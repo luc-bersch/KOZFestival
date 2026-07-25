@@ -17,6 +17,10 @@ android {
         val provisionOrigin = System.getenv("FEESTBOUWERS_PROVISION_ORIGIN")
             ?: "https://feestbouwers.steeghs.cc"
         buildConfigField("String", "PROVISION_ORIGIN", "\"${provisionOrigin.replace("\"", "\\\"")}\"")
+        // De App Link-intentfilter in het manifest heeft de kale hostnaam nodig.
+        manifestPlaceholders["provisionHost"] =
+            java.net.URI(provisionOrigin).host
+                ?: error("FEESTBOUWERS_PROVISION_ORIGIN mist een hostnaam.")
     }
 
     buildFeatures {

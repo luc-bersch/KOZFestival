@@ -26,6 +26,28 @@ server {
     client_max_body_size 1m;
     limit_req_status 429;
 
+    # De healthcheck is bedoeld voor de container en interne monitoring. Zij
+    # verklapt de status van de achtergrondworker en hoort niet op internet.
+    location = /health/ {
+        return 404;
+    }
+
+    # Android haalt dit bestand op om de App Link van de NFC-beheerapp te
+    # verifiëren. Het moet publiek en zonder redirect bereikbaar zijn.
+    location = /.well-known/assetlinks.json {
+        include /config/nginx/proxy.conf;
+
+        set $upstream_app 192.168.1.20;
+        set $upstream_port 8000;
+        set $upstream_proto http;
+
+        proxy_hide_header Strict-Transport-Security;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header X-Frame-Options;
+        proxy_pass $upstream_proto://$upstream_app:$upstream_port;
+    }
+
     location ~ ^/(inloggen/|registreren/|wachtwoord/|uitnodiging/|bewijs/) {
         include /config/nginx/proxy.conf;
 

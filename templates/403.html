@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Geen toegang · {{ platform_name }}{% endblock %}
+{% block content %}
+<section class="state-page error-state">
+  <div class="state-icon muted" aria-hidden="true">!</div>
+  <p class="eyebrow">Geen toegang</p>
+  <h1>Je mag deze pagina niet openen.</h1>
+  <p>
+    {% if exception %}{{ exception }}{% else %}Dit onderdeel hoort bij een rol die jouw account niet heeft. Vraag een beheerder om de juiste rechten.{% endif %}
+  </p>
+  <a class="button secondary" href="{% url 'dashboard' %}">Terug naar overzicht</a>
+</section>
+{% endblock %}

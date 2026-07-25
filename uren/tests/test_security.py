@@ -1,4 +1,5 @@
-from datetime import datetime, timezone as dt_timezone
+from datetime import datetime, UTC
+from cryptography.exceptions import InvalidTag
 from django.core.exceptions import PermissionDenied
 from django.http import JsonResponse
 from django.test import RequestFactory
@@ -21,7 +22,9 @@ class NFCCryptoTests(SimpleTestCase):
         encrypted = encrypt_tag_key(key, uid="0490A1B2C3D480")
         self.assertNotIn(key, encrypted)
         self.assertEqual(decrypt_tag_key(encrypted, uid="0490A1B2C3D480"), key)
-        with self.assertRaises(Exception):
+        # De UID is authenticated data van AES-GCM; een andere UID moet de
+        # ontsleuteling laten falen met precies deze fout.
+        with self.assertRaises(InvalidTag):
             decrypt_tag_key(encrypted, uid="0490A1B2C3D481")
 
     def test_sdm_mac_is_deterministic_and_truncated(self):
@@ -48,7 +51,7 @@ class QRSigningTests(SimpleTestCase):
     @freeze_time("2026-07-23 12:00:18 UTC")
     def test_scan_with_two_seconds_left_gets_accepted(self):
         token, payload = issue_qr_payload(self.Kiosk())
-        self.assertEqual(payload["exp"] - int(datetime.now(dt_timezone.utc).timestamp()), 2)
+        self.assertEqual(payload["exp"] - int(datetime.now(UTC).timestamp()), 2)
         self.assertEqual(verify_qr_payload(token)["window"], payload["window"])
 
     @freeze_time("2026-07-23 12:00:18 UTC")

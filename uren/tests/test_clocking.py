@@ -1,12 +1,9 @@
-from datetime import timedelta
-from django.core.exceptions import PermissionDenied
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from freezegun import freeze_time
-from uren.models import AttendanceProof, AuditEvent, ClockMode, Kiosk, NFCTag, TimeEntry
+from uren.models import AttendanceProof, AuditEvent, Kiosk, NFCTag, TimeEntry
 from uren.security import encrypt_tag_key, issue_qr_payload, ntag_sdm_mac
-from uren.services import bind_nfc_tap
 from .factories import location, mark_recent, passkey, user
 
 

@@ -20,6 +20,10 @@ SECRET_KEY = secret_value(
 )
 DEBUG = os.environ.get("DEBUG", "0") == "1"
 ENABLE_DJANGO_ADMIN = os.environ.get("ENABLE_DJANGO_ADMIN", "0") == "1"
+# Openbare zelfregistratie staat standaard uit. Op een van internet bereikbare
+# installatie kan iedereen anders ongelimiteerd wachtende accounts aanmaken die
+# een beheerder handmatig moet opruimen. Onboarding loopt via uitnodigingen.
+PUBLIC_REGISTRATION = os.environ.get("PUBLIC_REGISTRATION", "0") == "1"
 TRUST_PROXY_HEADERS = os.environ.get("TRUST_PROXY_HEADERS", "0") == "1"
 TRUSTED_PROXY_IPS = [
     value.strip()
@@ -149,6 +153,10 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = int(
     os.environ.get("DATA_UPLOAD_MAX_MEMORY_SIZE", str(1024 * 1024))
 )
 SECURE_SSL_REDIRECT = os.environ.get("SECURE_SSL_REDIRECT", "0") == "1"
+# De containerhealthcheck praat rechtstreeks HTTP met Gunicorn. Zonder deze
+# uitzondering zou zij altijd een 301 krijgen en dus nooit de echte
+# database- en workercontrole bereiken.
+SECURE_REDIRECT_EXEMPT = [r"^health/$"]
 SESSION_COOKIE_SECURE = os.environ.get("SECURE_COOKIES", "0") == "1"
 CSRF_COOKIE_SECURE = os.environ.get("SECURE_COOKIES", "0") == "1"
 SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "0"))
@@ -184,6 +192,16 @@ WEBAUTHN_CHALLENGE_SECONDS = int(
     os.environ.get("WEBAUTHN_CHALLENGE_SECONDS", "300")
 )
 ANDROID_APK_PATH = os.environ.get("ANDROID_APK_PATH", "")
+ANDROID_APP_PACKAGE = os.environ.get("ANDROID_APP_PACKAGE", "nl.feestbouwers.nfc")
+# SHA-256-vingerafdrukken van het ondertekeningscertificaat van de release-APK,
+# komma-gescheiden. Zolang deze leeg is kan Android de App Link niet verifiëren
+# en blijft de instellink het custom scheme gebruiken, dat door een andere app
+# op het toestel kan worden onderschept.
+ANDROID_APP_FINGERPRINTS = [
+    value.strip().upper()
+    for value in os.environ.get("ANDROID_APP_FINGERPRINTS", "").split(",")
+    if value.strip()
+]
 
 RATE_LIMIT_ENABLED = os.environ.get("RATE_LIMIT_ENABLED", "1") == "1"
 RATE_LIMIT_LOGIN_IP = int(os.environ.get("RATE_LIMIT_LOGIN_IP", "300"))

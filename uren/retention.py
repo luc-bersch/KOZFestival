@@ -1,4 +1,3 @@
-from datetime import timedelta
 
 from django.conf import settings
 from django.db import connection, transaction
@@ -129,7 +128,7 @@ def enforce_retention(now=None):
         )
         entry_ids = list(expired_entries.values_list("pk", flat=True))
         if entry_ids:
-            proof_ids = set(
+            proof_ids = {
                 value
                 for pair in expired_entries.values_list(
                     "start_proof_id",
@@ -137,7 +136,7 @@ def enforce_retention(now=None):
                 )
                 for value in pair
                 if value
-            )
+            }
             round_ids = set(
                 AttendanceRoundParticipant.objects.filter(
                     entry_id__in=entry_ids

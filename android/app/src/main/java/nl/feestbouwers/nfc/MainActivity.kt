@@ -56,26 +56,59 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
 
     private fun consumeIntent(intent: Intent) {
         val uri = intent.data
-        if (uri?.scheme == "feestbouwers" && uri.host == "provision") {
-            val receivedToken = uri.getQueryParameter("token")
-            val receivedApi = uri.getQueryParameter("api")
-            try {
-                require(!receivedToken.isNullOrBlank()) { "De instellink mist een token." }
-                require(!receivedApi.isNullOrBlank()) { "De instellink mist het serveradres." }
-                val safeApi = endpointPolicy.provisioningEndpoint(receivedApi)
-                token = receivedToken
-                apiUrl = safeApi
-                authorized = false
-                updateReadyState()
-                confirmDeviceOwner()
-            } catch (error: IllegalArgumentException) {
-                token = null
-                apiUrl = null
-                showStatus(error.message ?: "De instellink is ongeldig.")
+        val isAppLink = uri?.scheme == "https" &&
+            uri.path?.startsWith(APP_LINK_PREFIX) == true
+        val isLegacyScheme = uri?.scheme == "feestbouwers" && uri.host == "provision"
+
+        if (uri == null || (!isAppLink && !isLegacyScheme)) {
+            if (token == null) {
+                showStatus("Open eerst ‘NFC-sticker instellen’ in het beveiligde webbeheer.")
             }
-        } else if (token == null) {
-            showStatus("Open eerst ‘NFC-sticker instellen’ in het beveiligde webbeheer.")
+            return
         }
+
+        try {
+            val receivedToken: String
+            val safeApi: String
+            if (isAppLink) {
+                // Android heeft deze link geverifieerd tegen assetlinks.json van
+                // de server. De origin is daarmee vertrouwd en het serveradres
+                // wordt daaruit afgeleid in plaats van uit een queryparameter.
+                receivedToken = uri.path.orEmpty()
+                    .removePrefix(APP_LINK_PREFIX)
+                    .trim('/')
+                require(receivedToken.isNotBlank()) { "De instellink mist een token." }
+                safeApi = endpointPolicy.provisioningEndpoint(
+                    uri.buildUpon()
+                        .path(PROVISION_API_PATH)
+                        .clearQuery()
+                        .fragment(null)
+                        .build()
+                        .toString()
+                )
+            } else {
+                val legacyToken = uri.getQueryParameter("token")
+                val legacyApi = uri.getQueryParameter("api")
+                require(!legacyToken.isNullOrBlank()) { "De instellink mist een token." }
+                require(!legacyApi.isNullOrBlank()) { "De instellink mist het serveradres." }
+                receivedToken = legacyToken
+                safeApi = endpointPolicy.provisioningEndpoint(legacyApi)
+            }
+            token = receivedToken
+            apiUrl = safeApi
+            authorized = false
+            updateReadyState()
+            confirmDeviceOwner()
+        } catch (error: IllegalArgumentException) {
+            token = null
+            apiUrl = null
+            showStatus(error.message ?: "De instellink is ongeldig.")
+        }
+    }
+
+    private companion object {
+        const val APP_LINK_PREFIX = "/nfc/instellen/"
+        const val PROVISION_API_PATH = "/api/nfc/configureren/"
     }
 
     private fun confirmDeviceOwner() {

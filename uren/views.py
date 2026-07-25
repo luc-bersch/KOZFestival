@@ -1,8 +1,10 @@
 import base64
+import hashlib
 import io
 import json
 import os
 import secrets
+import uuid
 from pathlib import Path
 from urllib.parse import quote
 from datetime import datetime, time, timedelta
@@ -16,9 +18,11 @@ from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import SetPasswordForm
 from django.contrib.sessions.models import Session
+from django.contrib.staticfiles.storage import staticfiles_storage
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Count, F, Prefetch, Q
+from django.db.models import Count, F, OuterRef, Q, Subquery, Sum
+from django.db.models.functions import Coalesce
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -29,7 +33,12 @@ from django.views.decorators.http import require_GET, require_POST
 from .audit import record_event
 from .credits import render_credits_content
 from .rich_text import sanitize_credits_html
-from .decorators import admin_required, controller_required, volunteer_required
+from .decorators import (
+    active_operator_required,
+    admin_required,
+    controller_required,
+    volunteer_required,
+)
 from .exports import export_queryset
 from .forms import (
     AccountEmailForm,
@@ -167,10 +176,53 @@ def manifest(request):
     )
 
 
+SERVICE_WORKER_SHELL = (
+    "uren/app.css",
+    "uren/app.js",
+    "uren/htmx.min.js",
+    "uren/qr-camera.js",
+    "uren/qr-scanner.umd.min.js",
+    "uren/qr-scanner-worker.min.js",
+    "uren/icon.svg",
+    "uren/icon-192.png",
+    "uren/icon-512.png",
+    "uren/icon-maskable-512.png",
+    "uren/apple-touch-icon.png",
+)
+
+
+def _service_worker_shell():
+    """Resolve the shell through staticfiles so the hashes match the pages."""
+    urls = []
+    for path in SERVICE_WORKER_SHELL:
+        try:
+            urls.append(staticfiles_storage.url(path))
+        except ValueError:
+            # Een bestand dat (nog) niet is verzameld mag de registratie van de
+            # service worker niet blokkeren; het wordt dan simpelweg niet
+            # voorgeladen.
+            continue
+    urls.append(reverse("manifest"))
+    version = hashlib.sha256("|".join(urls).encode()).hexdigest()[:16]
+    return urls, version
+
+
 @require_GET
 def service_worker(request):
-    response = render(request, "uren/service-worker.js", content_type="application/javascript")
+    urls, version = _service_worker_shell()
+    response = render(
+        request,
+        "uren/service-worker.js",
+        {
+            "shell_urls": json.dumps(urls),
+            "shell_version": json.dumps(f"platform-shell-{version}"),
+            "static_prefix": json.dumps(settings.STATIC_URL),
+        },
+        content_type="application/javascript",
+    )
     response["Service-Worker-Allowed"] = "/"
+    # Zonder dit blijft een oude worker met een verouderde schil-lijst hangen.
+    response["Cache-Control"] = "no-cache, max-age=0"
     return response
 
 
@@ -178,22 +230,27 @@ def _current_hours_entries(queryset):
     return queryset.filter(hours_cycle=F("volunteer__current_hours_cycle"))
 
 
-@login_required
+def _is_uuid(value):
+    try:
+        uuid.UUID(str(value))
+    except (ValueError, AttributeError, TypeError):
+        return False
+    return True
+
+
+@active_operator_required
 def credits(request):
     page = CreditsPage.objects.filter(pk=1).first()
     if not page:
         page = CreditsPage(pk=1)
     if not page.enabled and not request.user.is_admin:
         raise Http404
-    approved_minutes = sum(
-        entry.duration_minutes
-        for entry in _current_hours_entries(
-            request.user.time_entries.filter(
-                status=TimeEntry.Status.APPROVED,
-                ended_at__isnull=False,
-            )
-        ).only("started_at", "ended_at")
-    )
+    approved_minutes = _current_hours_entries(
+        request.user.time_entries.filter(
+            status=TimeEntry.Status.APPROVED,
+            ended_at__isnull=False,
+        )
+    ).aggregate(total=Coalesce(Sum("stored_duration_minutes"), 0))["total"]
     return render(
         request,
         "uren/credits.html",
@@ -440,6 +497,8 @@ def passkey_user_policy_update(request, user_id):
 
 
 def register(request):
+    if not settings.PUBLIC_REGISTRATION:
+        raise Http404("Openbare registratie is uitgeschakeld.")
     if request.user.is_authenticated:
         return redirect("dashboard")
     if request.method == "POST":
@@ -577,16 +636,24 @@ def dashboard(request):
         hours_period_label = "Dit jaar"
     else:
         hours_period_label = "Alles"
-    approved_minutes = sum(
-        entry.duration_minutes
-        for entry in total_entries
-        if entry.status == TimeEntry.Status.APPROVED
+    period_totals = total_entries.aggregate(
+        approved=Coalesce(
+            Sum(
+                "stored_duration_minutes",
+                filter=Q(status=TimeEntry.Status.APPROVED),
+            ),
+            0,
+        ),
+        pending=Coalesce(
+            Sum(
+                "stored_duration_minutes",
+                filter=Q(status=TimeEntry.Status.PENDING),
+            ),
+            0,
+        ),
     )
-    pending_minutes = sum(
-        entry.duration_minutes
-        for entry in total_entries
-        if entry.status == TimeEntry.Status.PENDING
-    )
+    approved_minutes = period_totals["approved"]
+    pending_minutes = period_totals["pending"]
     admin_stats = None
     if request.user.is_admin:
         admin_stats = {
@@ -700,7 +767,26 @@ def clock_confirm(request):
             {"error": "Scan eerst de NFC-sticker of QR-code op je werkplek."},
             status=400,
         )
-    proof = get_object_or_404(AttendanceProof.objects.select_related("location"), pk=proof_id)
+    proof = (
+        AttendanceProof.objects.select_related("location")
+        .filter(pk=proof_id)
+        .first()
+        if _is_uuid(proof_id)
+        else None
+    )
+    if proof is None:
+        request.session.pop("pending_proof", None)
+        return render(
+            request,
+            "uren/proof_error.html",
+            {
+                "error": (
+                    "Dit aanwezigheidsbewijs is onbekend of verlopen. "
+                    "Scan de NFC-sticker of QR-code opnieuw."
+                )
+            },
+            status=403,
+        )
     has_open_entry = TimeEntry.objects.filter(
         volunteer=request.user,
         ended_at__isnull=True,
@@ -878,7 +964,7 @@ def manual_entry(request, entry_id=None):
 
 
 @require_POST
-@login_required
+@active_operator_required
 def passkey_registration_options(request):
     limited = enforce(request, PASSKEY_API, user_identity(request))
     if limited:
@@ -891,7 +977,7 @@ def passkey_registration_options(request):
 
 
 @require_POST
-@login_required
+@active_operator_required
 def passkey_registration_complete(request):
     limited = enforce(request, PASSKEY_API, user_identity(request))
     if limited:
@@ -913,7 +999,7 @@ def passkey_registration_complete(request):
 
 
 @require_POST
-@login_required
+@active_operator_required
 def passkey_authentication_options(request):
     limited = enforce(request, PASSKEY_API, user_identity(request))
     if limited:
@@ -932,7 +1018,7 @@ def passkey_authentication_options(request):
 
 
 @require_POST
-@login_required
+@active_operator_required
 def passkey_authentication_complete(request):
     limited = enforce(request, PASSKEY_API, user_identity(request))
     if limited:
@@ -957,7 +1043,7 @@ def passkey_authentication_complete(request):
     )
 
 
-@login_required
+@active_operator_required
 def passkey_manage(request):
     passkeys = request.user.passkeys.order_by("-created_at")
     has_passkey_history = passkeys.exists()
@@ -1039,7 +1125,7 @@ def passkey_manage(request):
 
 
 @require_POST
-@login_required
+@active_operator_required
 @never_cache
 def passkey_pairing_create(request):
     source_passkey = require_recent_passkey(
@@ -1091,7 +1177,7 @@ def passkey_pairing_create(request):
     )
 
 
-@login_required
+@active_operator_required
 @never_cache
 def passkey_pairing_claim(request, token):
     pairing = (
@@ -1117,7 +1203,7 @@ def passkey_pairing_claim(request, token):
     return redirect("passkey_pairing_finish")
 
 
-@login_required
+@active_operator_required
 @never_cache
 def passkey_pairing_finish(request):
     pairing = passkey_service.active_pairing(request)
@@ -1136,7 +1222,7 @@ def passkey_pairing_finish(request):
 
 
 @require_POST
-@login_required
+@active_operator_required
 def passkey_self_revoke(request, passkey_id):
     require_recent_passkey(
         request,
@@ -1169,7 +1255,7 @@ def passkey_self_revoke(request, passkey_id):
 
 
 @require_POST
-@login_required
+@active_operator_required
 def passkey_recovery_request(request):
     limited = enforce(request, PUBLIC_FORM, f"ip:{ip_identity(request)}")
     if limited:
@@ -1184,7 +1270,7 @@ def passkey_recovery_request(request):
     return redirect("passkey_manage")
 
 
-@login_required
+@active_operator_required
 @never_cache
 def passkey_recovery_authorize(request, token):
     recovery = PasskeyRecovery.objects.filter(
@@ -1492,46 +1578,61 @@ def admin_dashboard(request):
     active = _current_hours_entries(
         TimeEntry.objects.filter(ended_at__isnull=True)
     ).select_related("volunteer", "start_location")
-    volunteers = User.objects.filter(is_volunteer=True).prefetch_related(
-        Prefetch(
-            "time_entries",
-            queryset=_current_hours_entries(
-                TimeEntry.objects.only(
-                    "id",
-                    "volunteer_id",
-                    "hours_cycle",
-                    "started_at",
-                    "ended_at",
-                    "status",
-                )
-            ).order_by("-started_at"),
-            to_attr="overview_entries",
-        )
-    ).order_by("full_name", "username")
-    volunteer_overview = []
-    for volunteer in volunteers:
-        approved_minutes = sum(
-            entry.duration_minutes
-            for entry in volunteer.overview_entries
-            if entry.status == TimeEntry.Status.APPROVED and entry.ended_at
-        )
-        pending_minutes = sum(
-            entry.duration_minutes
-            for entry in volunteer.overview_entries
-            if entry.status == TimeEntry.Status.PENDING and entry.ended_at
-        )
-        volunteer_overview.append(
-            {
-                "user": volunteer,
-                "approved_label": _duration_label(approved_minutes),
-                "pending_label": _duration_label(pending_minutes),
-                "last_entry": (
-                    volunteer.overview_entries[0]
-                    if volunteer.overview_entries
-                    else None
+    # De totalen worden door de database opgeteld. De vorige opzet haalde per
+    # vrijwilliger alle registraties op om ze in Python te sommeren; dat draaide
+    # bij elke live-verversing opnieuw.
+    latest_entry = TimeEntry.objects.filter(
+        volunteer=OuterRef("pk"),
+        hours_cycle=OuterRef("current_hours_cycle"),
+    ).order_by("-started_at")
+    in_current_cycle = Q(time_entries__hours_cycle=F("current_hours_cycle"))
+    closed = Q(time_entries__ended_at__isnull=False)
+    volunteers = (
+        User.objects.filter(is_volunteer=True)
+        .annotate(
+            approved_minutes=Coalesce(
+                Sum(
+                    "time_entries__stored_duration_minutes",
+                    filter=in_current_cycle
+                    & closed
+                    & Q(time_entries__status=TimeEntry.Status.APPROVED),
                 ),
-            }
+                0,
+            ),
+            pending_minutes=Coalesce(
+                Sum(
+                    "time_entries__stored_duration_minutes",
+                    filter=in_current_cycle
+                    & closed
+                    & Q(time_entries__status=TimeEntry.Status.PENDING),
+                ),
+                0,
+            ),
+            last_started_at=Subquery(latest_entry.values("started_at")[:1]),
+            last_status=Subquery(latest_entry.values("status")[:1]),
+            last_assurance=Subquery(latest_entry.values("assurance")[:1]),
         )
+        .order_by("full_name", "username")
+    )
+    volunteer_overview = [
+        {
+            "user": volunteer,
+            "approved_label": _duration_label(volunteer.approved_minutes),
+            "pending_label": _duration_label(volunteer.pending_minutes),
+            # Een niet-opgeslagen instantie: puur om dezelfde statuslabels te
+            # hergebruiken zonder de rij nogmaals op te halen.
+            "last_entry": (
+                TimeEntry(
+                    started_at=volunteer.last_started_at,
+                    status=volunteer.last_status,
+                    assurance=volunteer.last_assurance,
+                )
+                if volunteer.last_started_at
+                else None
+            ),
+        }
+        for volunteer in volunteers
+    ]
     context = {
         "pending": pending,
         "pending_count": pending_count,
@@ -1567,8 +1668,11 @@ def admin_activity(request):
         request,
         "uren/admin_activity.html",
         {
+            # ``sequence`` is de enige strikt monotone ketenpositie. Sorteren op
+            # ``occurred_at`` plus de willekeurig sorterende UUID-sleutel kan
+            # gebeurtenissen binnen dezelfde microseconde omdraaien.
             "events": AuditEvent.objects.select_related("actor").order_by(
-                "-occurred_at", "-id"
+                "-sequence"
             )[:200]
         },
     )
@@ -2797,12 +2901,18 @@ def kiosk_qr_api(request, kiosk_id):
     limited = enforce(request, KIOSK_REFRESH, f"kiosk:{kiosk.pk}")
     if limited:
         return limited
-    token, payload = issue_qr_payload(kiosk)
+    now = timezone.now()
+    token, payload = issue_qr_payload(kiosk, now=now)
     scan_url = request.build_absolute_uri(f"{reverse('qr_scan')}?code={token}")
     return JsonResponse(
         {
             "window": payload["window"],
             "expires": payload["exp"],
+            # Een relatieve resterende tijd laat de kiosk aftellen op de eigen
+            # klok. Een tablet met een verkeerd ingestelde tijd zou anders elke
+            # code direct als verlopen zien en blijven verversen.
+            "ttl": max(0, int(payload["exp"] - now.timestamp())),
+            "window_seconds": settings.QR_WINDOW_SECONDS,
             "scan_url": scan_url,
             "image_url": request.build_absolute_uri(f"{reverse('kiosk_qr_image')}?data={token}"),
             "location": kiosk.location.name,
@@ -2830,6 +2940,46 @@ def kiosk_qr_image(request):
     return HttpResponse(output.getvalue(), content_type="image/svg+xml")
 
 
+@require_GET
+@never_cache
+def assetlinks(request):
+    """Digital Asset Links, zodat Android de instellink kan verifiëren.
+
+    Zonder dit bestand kan Android niet vaststellen dat deze site en de
+    beheerapp bij elkaar horen, en blijft alleen het custom scheme over. Dat
+    scheme is niet exclusief: elke andere app die het registreert kan de
+    instellink en daarmee het tagsleutelmateriaal onderscheppen.
+    """
+    if not settings.ANDROID_APP_FINGERPRINTS:
+        raise Http404("Er zijn geen Android-vingerafdrukken geconfigureerd.")
+    return JsonResponse(
+        [
+            {
+                "relation": ["delegate_permission/common.handle_all_urls"],
+                "target": {
+                    "namespace": "android_app",
+                    "package_name": settings.ANDROID_APP_PACKAGE,
+                    "sha256_cert_fingerprints": settings.ANDROID_APP_FINGERPRINTS,
+                },
+            }
+        ],
+        safe=False,
+    )
+
+
+@require_GET
+@never_cache
+def tag_provision_applink(request, token):
+    """Landingspagina voor de geverifieerde App Link.
+
+    Android stuurt deze URL rechtstreeks naar de beheerapp. Een browser komt
+    hier alleen wanneer de app ontbreekt of de verificatie nog niet rond is.
+    De pagina zegt bewust niets over de geldigheid van het token, zodat zij
+    geen orakel wordt.
+    """
+    return render(request, "uren/nfc_provision_applink.html")
+
+
 @require_POST
 @admin_required
 @never_cache
@@ -2847,10 +2997,26 @@ def tag_provision_link(request, tag_id):
         created_by=request.user,
         expires_at=timezone.now() + timedelta(minutes=5),
     )
-    api_url = request.build_absolute_uri(reverse("tag_provision_api"))
-    deep_link = f"feestbouwers://provision?token={raw}&api={quote(api_url, safe='')}"
-    record_event("nfc.provisioning_started", target=tag)
-    return JsonResponse({"deep_link": deep_link, "expires_in": 300})
+    if settings.ANDROID_APP_FINGERPRINTS:
+        # Geverifieerde App Link: Android levert hem uitsluitend af bij de app
+        # waarvan de handtekening in assetlinks.json staat. De app leidt het
+        # serveradres af uit de geverifieerde origin van de link zelf.
+        deep_link = request.build_absolute_uri(
+            reverse("tag_provision_applink", args=[raw])
+        )
+        link_type = "app_link"
+    else:
+        api_url = request.build_absolute_uri(reverse("tag_provision_api"))
+        deep_link = f"feestbouwers://provision?token={raw}&api={quote(api_url, safe='')}"
+        link_type = "custom_scheme"
+    record_event(
+        "nfc.provisioning_started",
+        target=tag,
+        details={"link_type": link_type},
+    )
+    return JsonResponse(
+        {"deep_link": deep_link, "expires_in": 300, "link_type": link_type}
+    )
 
 
 @csrf_exempt

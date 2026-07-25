@@ -10,6 +10,39 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13"
+      # Ruff is vastgezet zodat een nieuwe versie geen bestaande pull request
+      # laat omvallen op regels die er gisteren nog niet waren.
+      - run: python -m pip install ruff==0.14.0
+      - run: ruff check --output-format github .
+      # `ruff format --check` staat bewust nog niet in de poort: de bestaande
+      # code is niet ruff-geformatteerd en een eenmalige herformattering van 45
+      # bestanden zou de geschiedenis onleesbaar maken. Voer die opschoning uit
+      # in een eigen commit en zet deze stap daarna aan.
+
+  dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13"
+      # Bewust niet vastgezet: een scanner moet juist de nieuwste
+      # kwetsbaarhedendatabase gebruiken.
+      - run: python -m pip install pip-audit
+      - name: Bekende kwetsbaarheden in de runtime-afhankelijkheden
+        run: pip-audit --strict --requirement requirements.lock
+      - name: Bekende kwetsbaarheden in de back-upafhankelijkheden
+        run: pip-audit --strict --requirement requirements-backup.lock
+
   backend:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -21,6 +54,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.lock
       - run: python -m pip install --require-hashes -r requirements-dev.lock
+      - run: python -m pip install coverage==7.6.10
       - run: python manage.py check
       - run: python manage.py check --deploy
         env:
@@ -32,7 +66,11 @@ jobs:
           SECURE_HSTS_SECONDS: "31536000"
           SECURE_SSL_REDIRECT: "1"
       - run: python manage.py makemigrations --check --dry-run
-      - run: python -m pytest
+      - name: Tests met dekkingsdrempel
+        run: |
+          python -m coverage run --source=uren,feestbouwers \
+            --omit='*/tests/*,*/migrations/*' -m pytest
+          python -m coverage report --fail-under=85
 
   postgres:
     runs-on: ubuntu-24.04

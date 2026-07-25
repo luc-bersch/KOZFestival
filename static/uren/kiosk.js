@@ -17,9 +17,18 @@
   let payload = null;
   let lastWindow = null;
   let refreshing = false;
+  // De deadline wordt uit de resterende tijd van de server plus de lokale klok
+  // afgeleid. Een tablet met een afwijkende klok zou bij een absolute
+  // vervaltijd elke code direct als verlopen zien en in een verversstorm
+  // belanden die de snelheidsbegrenzing van de server raakt.
+  let deadline = 0;
+  let windowMs = 20000;
+  let nextRefreshAllowedAt = 0;
+  const MIN_REFRESH_INTERVAL_MS = 1000;
 
   function makeUnavailable(message) {
     payload = null;
+    deadline = 0;
     image.removeAttribute("src");
     image.hidden = true;
     unavailable.hidden = false;
@@ -50,7 +59,9 @@
       makeUnavailable("Geen netwerkverbinding. Zodra het netwerk terug is verschijnt automatisch een nieuwe code.");
       return;
     }
+    if (Date.now() < nextRefreshAllowedAt) return;
     refreshing = true;
+    nextRefreshAllowedAt = Date.now() + MIN_REFRESH_INTERVAL_MS;
     try {
       const response = await fetch(`/api/kiosk/${kioskId}/qr/`, {
         headers: {Authorization: `Bearer ${credential}`},
@@ -66,6 +77,11 @@
         lastWindow = data.window;
       }
       payload = data;
+      windowMs = Math.max(1000, Number(data.window_seconds || 20) * 1000);
+      const ttlMs = Number.isFinite(Number(data.ttl))
+        ? Math.max(0, Number(data.ttl) * 1000)
+        : windowMs;
+      deadline = Date.now() + ttlMs;
       errorNode.textContent = "";
     } catch (error) {
       makeUnavailable(error.message);
@@ -74,14 +90,15 @@
     }
   }
   function tick() {
-    if (payload) {
-      const left = Math.max(0, payload.expires * 1000 - Date.now());
-      countdown.textContent = Math.ceil(left / 1000);
-      progress.style.transform = `scaleX(${Math.min(1, left / 20000)})`;
-      if (left <= 0) {
-        makeUnavailable("De vorige code is verlopen. Een nieuwe code wordt opgehaald.");
-        refresh();
-      }
+    if (!payload) return;
+    const left = Math.max(0, deadline - Date.now());
+    countdown.textContent = Math.ceil(left / 1000);
+    progress.style.transform = `scaleX(${Math.min(1, left / windowMs)})`;
+    if (left <= 0) {
+      // Niet meteen leegmaken: de begrensde refresh haalt binnen een seconde
+      // een nieuwe code op en een knipperend scherm is voor de vrijwilliger
+      // verwarrender dan een code die net een tel te lang blijft staan.
+      refresh();
     }
   }
   window.addEventListener("offline", () => makeUnavailable(

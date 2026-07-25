@@ -173,13 +173,7 @@ def main():
     clock_events = AuditEvent.objects.filter(action="clock.in").count()
     print(f"verzoeken={len(results)} statussen={statuses}")
     print(
-        "duur={:.2f}s throughput={:.1f}/s p50={:.3f}s p95={:.3f}s max={:.3f}s".format(
-            elapsed,
-            len(results) / elapsed,
-            statistics.median(durations),
-            percentile(durations, 0.95),
-            max(durations),
-        )
+        f"duur={elapsed:.2f}s throughput={len(results) / elapsed:.1f}/s p50={statistics.median(durations):.3f}s p95={percentile(durations, 0.95):.3f}s max={max(durations):.3f}s"
     )
     print(f"registraties={created} auditregels_clock_in={clock_events}")
     return 0 if statuses == {302: args.users} and created == args.users else 1

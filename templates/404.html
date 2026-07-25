@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Pagina niet gevonden · {{ platform_name }}{% endblock %}
+{% block content %}
+<section class="state-page error-state">
+  <div class="state-icon muted" aria-hidden="true">?</div>
+  <p class="eyebrow">Niet gevonden</p>
+  <h1>Deze pagina bestaat niet.</h1>
+  <p>De link is mogelijk verlopen, ingetrokken of verkeerd overgenomen. Controleer de link of ga terug naar het overzicht.</p>
+  <a class="button secondary" href="{% url 'dashboard' %}">Terug naar overzicht</a>
+</section>
+{% endblock %}

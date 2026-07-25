@@ -1,0 +1,44 @@
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+extend-exclude = [
+    ".deps",
+    ".venv",
+    "artifacts",
+    "staticfiles",
+    "certs",
+    "private",
+    "secrets",
+    "uren/migrations",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "C4", "UP", "S"]
+ignore = [
+    # De codebase gebruikt bewust lange, beschrijvende Nederlandse teksten in
+    # foutmeldingen; regellengte wordt niet afgedwongen.
+    "E501",
+    # Losstaande scripts moeten django.setup() vóór hun imports draaien.
+    "E402",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"uren/tests/**" = [
+    "S101",  # assert hoort in tests
+    "S105",  # testwachtwoorden zijn geen secrets
+    "S106",
+    "S311",
+    "S603",  # tests roepen de eigen back-upscripts aan met vaste argumenten
+]
+"scripts/**" = [
+    "S101",
+    "S105",
+    "S106",
+    "S310",  # de scripts openen uitsluitend hun eigen, geconfigureerde URL's
+    "S603",  # subprocess-aanroepen met vaste argumentlijsten
+    "S108",
+    "B023",
+]
+"uren/management/commands/healthcheck.py" = ["S310"]
+"uren/management/commands/runworker.py" = ["S310"]
+"feestbouwers/settings.py" = ["S105"]

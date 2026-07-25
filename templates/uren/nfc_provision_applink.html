@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}NFC-sticker instellen · {{ platform_name }}{% endblock %}
+{% block content %}
+<section class="state-page">
+  <div class="state-icon muted" aria-hidden="true">◎</div>
+  <p class="eyebrow">NFC-sticker instellen</p>
+  <h1>Open deze link op het beheertoestel.</h1>
+  <p>
+    Deze instellink hoort te openen in de FeestBouwers-beheerapp. Zie je deze pagina, dan is de app
+    niet geïnstalleerd op dit toestel of heeft Android de koppeling nog niet geverifieerd.
+  </p>
+  <ol class="steps">
+    <li>Installeer de beheerapp via <strong>Beheer → Klokpunten → NFC-app downloaden</strong>.</li>
+    <li>Open daarna opnieuw <strong>NFC-sticker instellen</strong> in het webbeheer.</li>
+    <li>Tap de fysieke sticker binnen vijf minuten met het beheertoestel.</li>
+  </ol>
+  <p class="muted">De instellink verloopt na vijf minuten en werkt maar één keer.</p>
+  <a class="button secondary" href="{% url 'admin_devices' %}">Terug naar klokpunten</a>
+</section>
+{% endblock %}

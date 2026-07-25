@@ -142,6 +142,16 @@ urlpatterns = [
     path("kiosk/<uuid:kiosk_id>/enroll/<str:token>/", views.kiosk_enroll, name="kiosk_enroll"),
     path("api/kiosk/<uuid:kiosk_id>/qr/", views.kiosk_qr_api, name="kiosk_qr_api"),
     path("api/kiosk/qr-afbeelding/", views.kiosk_qr_image, name="kiosk_qr_image"),
+    path(
+        ".well-known/assetlinks.json",
+        views.assetlinks,
+        name="assetlinks",
+    ),
+    path(
+        "nfc/instellen/<str:token>/",
+        views.tag_provision_applink,
+        name="tag_provision_applink",
+    ),
     path("beheer/tags/<uuid:tag_id>/configureren/", views.tag_provision_link, name="tag_provision_link"),
     path("api/nfc/configureren/", views.tag_provision_api, name="tag_provision_api"),
     path("api/nfc/proeftap/", views.tag_validate_api, name="tag_validate_api"),

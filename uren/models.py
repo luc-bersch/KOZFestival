@@ -502,6 +502,14 @@ class TimeEntry(models.Model):
     rejection_reason = models.TextField(blank=True)
     risks = models.JSONField(default=list, blank=True)
     auto_closed = models.BooleanField(default=False)
+    # Afgeronde duur in hele minuten, bijgehouden bij het opslaan. Zonder deze
+    # kolom moet elke urensom alle rijen naar Python halen; met de kolom kan
+    # PostgreSQL optellen. De waarde is exact dezelfde afronding per registratie
+    # als de oude berekening, zodat totalen en exports niet verschuiven.
+    stored_duration_minutes = models.PositiveIntegerField(
+        default=0,
+        editable=False,
+    )
     assurance = models.CharField(
         "bevestigingsniveau",
         max_length=12,
@@ -528,10 +536,15 @@ class TimeEntry(models.Model):
             ),
         ]
 
+    @staticmethod
+    def minutes_between(started_at, ended_at):
+        return max(0, int((ended_at - started_at).total_seconds() // 60))
+
     @property
     def duration_minutes(self):
-        end = self.ended_at or timezone.now()
-        return max(0, int((end - self.started_at).total_seconds() // 60))
+        if self.ended_at is None:
+            return self.minutes_between(self.started_at, timezone.now())
+        return self.minutes_between(self.started_at, self.ended_at)
 
     @property
     def status_label(self):
@@ -586,6 +599,16 @@ class TimeEntry(models.Model):
             raise ValidationError("De eindtijd moet na de begintijd liggen.")
 
     def save(self, *args, **kwargs):
+        # Houd de opgeslagen duur altijd synchroon met de tijden, ook wanneer
+        # een aanroeper alleen ``ended_at`` in ``update_fields`` opneemt.
+        self.stored_duration_minutes = (
+            0
+            if self.ended_at is None
+            else self.minutes_between(self.started_at, self.ended_at)
+        )
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and {"started_at", "ended_at"} & set(update_fields):
+            kwargs["update_fields"] = set(update_fields) | {"stored_duration_minutes"}
         if self._state.adding:
             # Het accountslot ordent een nieuwe registratie ten opzichte van
             # een gelijktijdige urenreset. Zo valt een registratie altijd
@@ -699,7 +722,9 @@ class AuditEvent(models.Model):
     sequence = models.BigIntegerField(default=0, editable=False, db_index=True)
 
     class Meta:
-        ordering = ("-occurred_at",)
+        # De ketenpositie is de enige betrouwbare volgorde: ``occurred_at`` kan
+        # per microseconde botsen en de UUID-sleutel sorteert willekeurig.
+        ordering = ("-sequence",)
 
     @property
     def action_label(self):
@@ -719,6 +744,7 @@ class AuditEvent(models.Model):
             "account.hours_reset_all": "Urenperiode voor iedereen opnieuw gestart",
             "account.password_reset_created": "Wachtwoordherstel gemaakt",
             "account.password_reset_completed": "Wachtwoord gewijzigd",
+            "account.email_updated": "E-mailadres aangepast",
             "passkey.registered": "Toestel gekoppeld",
             "passkey.pairing_created": "Koppellink voor toestel gemaakt",
             "passkey.pairing_completed": "Toestel via koppellink gekoppeld",

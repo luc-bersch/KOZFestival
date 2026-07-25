@@ -184,7 +184,7 @@ def _shared_lock(model, pk):
                 # Identifiers come exclusively from Django model metadata and
                 # are quoted by the active database backend; only ``pk`` is
                 # external data and remains a bound parameter.
-                f"SELECT {column} FROM {table} WHERE {column} = %s FOR SHARE",  # nosec B608
+                f"SELECT {column} FROM {table} WHERE {column} = %s FOR SHARE",  # noqa: S608  # nosec B608
                 [pk],
             )
             if cursor.fetchone() is None:
@@ -203,26 +203,44 @@ def clock_with_proof(request, *, proof_id, passkey, idempotency_key):
         # Een lock per account voorkomt dat twee tabbladen tegelijk allebei
         # een nieuwe open registratie proberen te maken.
         User.objects.select_for_update().get(pk=request.user.pk)
-        proof = (
-            AttendanceProof.objects.select_for_update(of=("self",))
-            .select_related("location")
-            .get(pk=proof_id)
-        )
-        # Bewijzen zijn uniek per browser. Werkplek en klokpunt krijgen in
-        # PostgreSQL een gedeelde lock: veel vrijwilligers kunnen hierdoor
-        # tegelijk klokken, terwijl uitschakelen netjes vóór of ná deze acties
-        # wordt geordend.
-        location = _shared_lock(Location, proof.location_id)
-        tag = (
-            _shared_lock(NFCTag, proof.tag_id)
-            if proof.tag_id
-            else None
-        )
-        kiosk = (
-            _shared_lock(Kiosk, proof.kiosk_id)
-            if proof.kiosk_id
-            else None
-        )
+        # Een onbekend, opgeruimd of ongeldig gevormd bewijs is een normale
+        # afloop -- bijvoorbeeld nadat de bewaartermijn het bewijs heeft
+        # verwijderd -- en mag nooit als serverfout eindigen.
+        try:
+            proof = (
+                AttendanceProof.objects.select_for_update(of=("self",))
+                .select_related("location")
+                .get(pk=proof_id)
+            )
+            # Bewijzen zijn uniek per browser. Werkplek en klokpunt krijgen in
+            # PostgreSQL een gedeelde lock: veel vrijwilligers kunnen hierdoor
+            # tegelijk klokken, terwijl uitschakelen netjes vóór of ná deze
+            # acties wordt geordend.
+            location = _shared_lock(Location, proof.location_id)
+            tag = (
+                _shared_lock(NFCTag, proof.tag_id)
+                if proof.tag_id
+                else None
+            )
+            kiosk = (
+                _shared_lock(Kiosk, proof.kiosk_id)
+                if proof.kiosk_id
+                else None
+            )
+        except (
+            AttendanceProof.DoesNotExist,
+            Location.DoesNotExist,
+            NFCTag.DoesNotExist,
+            Kiosk.DoesNotExist,
+            # Een ``proof_id`` die geen geldige UUID is levert een
+            # ValidationError of ValueError op bij het opzoeken zelf.
+            ValidationError,
+            ValueError,
+        ) as exc:
+            raise PermissionDenied(
+                "Dit aanwezigheidsbewijs is onbekend of verlopen. "
+                "Scan de NFC-sticker of QR-code opnieuw."
+            ) from exc
         if proof.session_key_hash != session_binding(request):
             raise PermissionDenied("Dit aanwezigheidsbewijs hoort bij een andere browsersessie.")
         if not proof.usable:

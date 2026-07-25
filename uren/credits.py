@@ -2,7 +2,7 @@ import re
 from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_FLOOR
 
 
-APPROVED_HOURS_TOKEN = "AANTAL_UREN_GOEDGEKEURD"
+APPROVED_HOURS_TOKEN = "AANTAL_UREN_GOEDGEKEURD"  # noqa: S105 - tekstplaceholder, geen secret
 MULTIPLIER_PATTERN = re.compile(
     rf"%(?P<factor>\d{{1,8}}(?:[.,]\d{{1,4}})?)\s*\*\s*{APPROVED_HOURS_TOKEN}"
 )

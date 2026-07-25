@@ -20,6 +20,26 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!--
+              Geverifieerde App Link. Android levert deze URL alleen af bij een
+              app waarvan de handtekening in /.well-known/assetlinks.json van de
+              server staat, dus een andere app kan de instellink niet kapen.
+              Pas ${provisionHost} aan via FEESTBOUWERS_PROVISION_ORIGIN.
+            -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="${provisionHost}"
+                    android:pathPrefix="/nfc/instellen/" />
+            </intent-filter>
+            <!--
+              Compatibiliteit met toestellen waarop nog een oudere APK staat.
+              Een custom scheme is niet exclusief; verwijder dit filter zodra de
+              hele vloot de App Link-versie draait en assetlinks.json live is.
+            -->
             <intent-filter android:autoVerify="false">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

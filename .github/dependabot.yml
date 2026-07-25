@@ -1,0 +1,31 @@
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      python-runtime:
+        patterns: ["*"]
+    labels: ["afhankelijkheden"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    labels: ["afhankelijkheden", "ci"]
+
+  - package-ecosystem: docker
+    directories:
+      - "/"
+      - "/android"
+    schedule:
+      interval: weekly
+    labels: ["afhankelijkheden", "docker"]
+
+  - package-ecosystem: gradle
+    directory: "/android"
+    schedule:
+      interval: weekly
+    labels: ["afhankelijkheden", "android"]

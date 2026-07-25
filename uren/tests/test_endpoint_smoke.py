@@ -76,11 +76,14 @@ class EndpointSmokeTests(TestCase):
         anonymous = Client()
         for route in (
             reverse("login"),
-            reverse("register"),
             reverse("password_help"),
         ):
             with self.subTest(route=route):
                 self.assertEqual(anonymous.get(route).status_code, 200)
+
+    @override_settings(PUBLIC_REGISTRATION=True)
+    def test_registration_page_renders_when_explicitly_enabled(self):
+        self.assertEqual(Client().get(reverse("register")).status_code, 200)
 
     def test_manifest_describes_an_installable_mobile_app(self):
         manifest = self.client.get(reverse("manifest")).json()
@@ -107,8 +110,9 @@ class EndpointSmokeTests(TestCase):
         self.assertIn("camera=(self)", response["Permissions-Policy"])
 
         service_worker = self.client.get(reverse("service_worker"))
-        self.assertContains(service_worker, 'platform-shell-v12')
+        self.assertContains(service_worker, "platform-shell-")
         self.assertContains(service_worker, "qr-scanner-worker.min.js")
+        self.assertNotContains(service_worker, "&quot;")
 
     def test_admin_manual_hours_page_explains_time_override(self):
         response = self.client.get(reverse("manual_entry"))

@@ -11,7 +11,6 @@ from uren.models import (
     CreditsPage,
     TimeEntry,
     TimeEntryRevision,
-    User,
 )
 from uren.services import auto_close_stale_entries, record_observation, submit_manual_entry
 from .factories import location, mark_recent, passkey, user

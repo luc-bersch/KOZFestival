@@ -1,5 +1,7 @@
 services:
   db:
+    security_opt:
+      - no-new-privileges:true
     image: postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
     restart: unless-stopped
     environment:
@@ -26,6 +28,10 @@ services:
         max-file: "${LOG_MAX_FILES:-5}"
 
   web:
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     build: .
     restart: unless-stopped
     env_file: ${ENV_FILE:-.env}
@@ -79,13 +85,21 @@ services:
              fi;
              exec gunicorn feestbouwers.wsgi:application --bind 0.0.0.0:8000 --workers \"$${WEB_WORKERS:-3}\" --threads \"$${WEB_THREADS:-2}\" --timeout 30 --access-logfile - --error-logfile - $$tls_args"
     healthcheck:
-      test: ["CMD", "python", "-c", "import socket; connection = socket.create_connection(('127.0.0.1', 8000), 3); connection.close()"]
+      # Een kale TCP-connect blijft slagen terwijl de database weg is of de
+      # worker stilstaat. Deze check doet een echt HTTP-verzoek naar /health/,
+      # dat de database aanspreekt en de workerhartslag beoordeelt.
+      test: ["CMD", "python", "manage.py", "healthcheck", "--target", "web"]
       interval: 20s
-      timeout: 5s
+      timeout: 10s
       retries: 5
+      start_period: 60s
     logging: *service-logging
 
   worker:
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     build: .
     restart: unless-stopped
     env_file: ${ENV_FILE:-.env}
@@ -109,19 +123,18 @@ services:
         condition: service_healthy
     command: ["python", "manage.py", "runworker", "--interval", "60"]
     healthcheck:
-      test:
-        [
-          "CMD",
-          "python",
-          "-c",
-          "from pathlib import Path; import sys; sys.exit(0 if b'runworker' in Path('/proc/1/cmdline').read_bytes() else 1)",
-        ]
+      # Het bestaan van het proces zegt niets: de worker kan draaien terwijl
+      # elke cyclus faalt. Deze check beoordeelt de vastgelegde hartslag.
+      test: ["CMD", "python", "manage.py", "healthcheck", "--target", "worker"]
       interval: 30s
-      timeout: 5s
+      timeout: 10s
       retries: 3
+      start_period: 120s
     logging: *service-logging
 
   backup:
+    security_opt:
+      - no-new-privileges:true
     build:
       context: .
       dockerfile: Dockerfile.backup
@@ -163,6 +176,10 @@ services:
     logging: *service-logging
 
   init:
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     profiles: ["bootstrap"]
     build: .
     restart: "no"

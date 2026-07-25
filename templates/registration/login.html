@@ -17,7 +17,11 @@
     {{ form.password }}
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
     <button class="button primary" type="submit">Inloggen</button>
-    <p class="form-help">Nog geen account? <a href="{% url 'register' %}">Registreer je</a>.<br><a href="{% url 'password_help' %}">Wachtwoord vergeten?</a></p>
+    <p class="form-help">
+      {% if public_registration_enabled %}Nog geen account? <a href="{% url 'register' %}">Registreer je</a>.<br>
+      {% else %}Nog geen account? Vraag een uitnodiging aan een beheerder.<br>{% endif %}
+      <a href="{% url 'password_help' %}">Wachtwoord vergeten?</a>
+    </p>
   </form>
 </section>
 {% endblock %}

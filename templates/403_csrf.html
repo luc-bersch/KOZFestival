@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Formulier verlopen · {{ platform_name }}{% endblock %}
+{% block content %}
+<section class="state-page error-state">
+  <div class="state-icon muted" aria-hidden="true">!</div>
+  <p class="eyebrow">Formulier verlopen</p>
+  <h1>Deze pagina stond te lang open.</h1>
+  <p>De beveiligingscontrole van het formulier is verlopen. Ga terug, vernieuw de pagina en verstuur je gegevens opnieuw. Er is niets opgeslagen.</p>
+  <a class="button secondary" href="{% url 'dashboard' %}">Terug naar overzicht</a>
+</section>
+{% endblock %}

@@ -12,7 +12,6 @@ from uren.models import (
     AttendanceRoundParticipant,
     Kiosk,
     TimeEntry,
-    User,
 )
 from uren.rate_limits import RateLimit
 from uren.security import hash_token, issue_qr_payload

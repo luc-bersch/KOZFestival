@@ -11,10 +11,15 @@ WORKDIR /app
 COPY requirements.lock .
 RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 
-COPY --chown=app:app . .
+# De broncode blijft eigendom van root en is voor de applicatiegebruiker alleen
+# leesbaar. Zo kan een fout in de applicatie haar eigen code of de verzamelde
+# statische bestanden niet overschrijven.
+COPY . .
 RUN mkdir -p /app/staticfiles && \
     DJANGO_SECRET_KEY=collect-static-only NFC_MASTER_KEY=0000000000000000000000000000000000000000000000000000000000000000 \
-    python manage.py collectstatic --noinput --clear
+    python manage.py collectstatic --noinput --clear && \
+    chown -R root:root /app && \
+    chmod -R a-w /app
 
 USER app
 EXPOSE 8000
