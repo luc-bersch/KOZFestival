@@ -95,6 +95,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .main-nav { display: flex; align-items: center; gap: clamp(.9rem, 2vw, 1.6rem); font-size: .84rem; font-weight: 650; }
 .main-nav a, .link-button { text-decoration: none; color: var(--ink-soft); transition: color .18s ease; }
 .main-nav a:hover, .link-button:hover { color: var(--accent-text); }
+/* Zichtbaar maken waar je bent; kleur alleen zou voor kleurenblinde gebruikers
+   te weinig zijn, daarom ook een onderstreping. */
+.main-nav a[aria-current="page"] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
 .main-nav form { margin: 0; }
 .link-button {
   min-height: 44px;
@@ -314,8 +323,9 @@ h2 { letter-spacing: -.025em; }
 .reading-page { max-width: 760px; font-size: clamp(1rem, 1.4vw, 1.12rem); line-height: 1.75; }
 .reading-page p { margin: 0 0 1.25rem; }
 .toggle-field { margin-bottom: 1.25rem; display: flex; align-items: center; gap: .65rem; }
-.toggle-field input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
-.toggle-field label, .form-panel .toggle-field label { margin: 0; line-height: 20px; font-weight: 760; }
+/* Minimaal 24x24 CSS-pixels; zie WCAG 2.2 SC 2.5.8. */
+.toggle-field input { width: 24px; height: 24px; flex: 0 0 24px; margin: 0; accent-color: var(--accent); }
+.toggle-field label, .form-panel .toggle-field label { margin: 0; line-height: 24px; font-weight: 760; }
 .visibility-setting { margin: 0 0 1.4rem; padding: 0 0 1.25rem; border: 0; border-bottom: 1px solid var(--line); }
 .visibility-setting legend { margin-bottom: .8rem; padding: 0; color: var(--ink-soft); font-size: .68rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .visibility-setting .toggle-field { margin: 0 0 .35rem; }
@@ -357,6 +367,29 @@ td:last-child, th:last-child { padding-right: 0; text-align: right; }
   line-height: 1.35;
 }
 .registrations-table td:last-child .registration-value { justify-content: flex-end; }
+/* "Aanpassen" is de enige actie die een vrijwilliger op zijn eigen rij heeft;
+   als losstaand raakvlak was 18px hoog te weinig. */
+.registrations-table td:last-child a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 .2rem;
+}
+/* De afwijsreden hoort bij de status: zonder deze regel zag een vrijwilliger
+   alleen "Afgewezen" en nergens waarom. */
+.registration-reason {
+  display: block;
+  margin-top: .3rem;
+  max-width: 34ch;
+  color: var(--ink-soft);
+  font-size: .74rem;
+  line-height: 1.45;
+  text-align: left;
+  white-space: normal;
+}
+.registrations-table td .registration-value:has(.registration-reason) {
+  display: block;
+}
 .table-wrap td.empty-row { text-align: center; white-space: normal; }
 .empty-row { padding: 1.5rem 0; color: var(--ink-soft); text-align: center; }
 [hidden] { display: none !important; }
@@ -440,8 +473,11 @@ td:last-child, th:last-child { padding-right: 0; text-align: right; }
   cursor: pointer;
 }
 .checkbox-row input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
+  /* WCAG 2.2 SC 2.5.8 vraagt minimaal 24x24 CSS-pixels voor een raakvlak.
+     18px was met een handschoen of natte vinger op een festivalterrein
+     nauwelijks te raken. */
+  width: 24px;
+  height: 24px;
   margin: 0;
   accent-color: var(--accent-action);
 }
@@ -584,6 +620,12 @@ td:last-child, th:last-child { padding-right: 0; text-align: right; }
 .export-actions .button { flex: 0 0 auto; }
 .form-layout { display: grid; grid-template-columns: minmax(0, 800px) minmax(220px, 330px); gap: clamp(1.5rem, 4vw, 4rem); align-items: start; }
 .context-note { padding: 1.2rem 0; border-top: 2px solid var(--accent); color: var(--ink-soft); font-size: .84rem; line-height: 1.55; }
+/* De placeholdernamen zijn lange, spatieloze tokens. Zonder deze regel duwden
+   zij de hele pagina breder dan een 360px-scherm. */
+.context-note, .context-note p, .context-note li, .context-note code, code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
 .context-note strong { color: var(--ink); }
 .policy-status {
   margin: 0 0 1.5rem;
@@ -622,11 +664,13 @@ td:last-child, th:last-child { padding-right: 0; text-align: right; }
   border-color: rgba(188, 72, 38, .5);
   background: rgba(232, 103, 61, .07);
 }
+/* Minimaal 24x24 CSS-pixels; zie WCAG 2.2 SC 2.5.8. */
 .policy-option input[type="radio"] {
-  width: 16px;
-  height: 16px;
-  min-height: 16px;
-  margin: .12rem 0 0;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  flex: 0 0 24px;
+  margin: 0;
   padding: 0;
   accent-color: var(--accent-action);
 }
@@ -708,12 +752,17 @@ td:last-child, th:last-child { padding-right: 0; text-align: right; }
 .check-choice.is-present:hover { background: var(--success-surface); border-color: var(--success-surface); }
 .check-choice.is-missing { color: var(--danger-text); border-color: rgba(163, 60, 57, .32); }
 .check-options { position: static; }
-.check-options summary { width: max-content; color: var(--ink-soft); font-size: .74rem; font-weight: 720; cursor: pointer; }
+/* Achter dit vouwpunt zit "direct uitklokken". Een controleur bedient dat
+   staand, met één hand, dus het raakvlak moet ruim zijn. */
+.check-options summary { width: max-content; min-height: 44px; display: inline-flex; align-items: center; padding: .4rem .1rem; color: var(--ink-soft); font-size: .8rem; font-weight: 720; cursor: pointer; }
 .check-options summary::before { content: "+ "; color: var(--accent-text); }
 .check-options[open] summary::before { content: "– "; }
 .check-options > div { margin-top: .65rem; display: grid; grid-template-columns: 1fr auto; gap: .7rem; align-items: center; }
 .observation-form input[type=text] { margin: 0; }
-.checkbox-line { font-size: .76rem; color: var(--ink-soft); white-space: nowrap; }
+/* "Direct uitklokken" tijdens een aanwezigheidscheck. Dit vakje was 13x13 en
+   werd staand, met één hand op een festivalterrein bediend. */
+.checkbox-line { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; font-size: .8rem; color: var(--ink-soft); white-space: nowrap; cursor: pointer; }
+.checkbox-line input[type="checkbox"] { width: 24px; height: 24px; flex: 0 0 24px; margin: 0; accent-color: var(--accent-action); }
 .round-person-complete { grid-template-columns: minmax(240px, 1fr) auto; animation: settle .25s ease both; }
 .round-person-complete .avatar { background: var(--success-surface); }
 .observation-result { min-width: 190px; display: flex; flex-direction: column; align-items: flex-end; gap: .35rem; text-align: right; }
@@ -749,7 +798,8 @@ summary::-webkit-details-marker { display: none; }
 .account-identity { display: flex; flex-direction: column; }
 .role-form { display: flex; align-items: center; gap: .85rem; font-size: .76rem; }
 .role-form label { display: inline-flex; align-items: center; gap: .4rem; margin: 0; white-space: nowrap; line-height: 1.2; }
-.role-form input[type="checkbox"] { width: 16px; height: 16px; flex: 0 0 16px; margin: 0; accent-color: var(--accent-action); }
+/* Minimaal 24x24 CSS-pixels; zie WCAG 2.2 SC 2.5.8. */
+.role-form input[type="checkbox"] { width: 24px; height: 24px; flex: 0 0 24px; margin: 0; accent-color: var(--accent-action); }
 .role-form select { min-height: 44px; margin-left: .15rem; padding: .35rem .5rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
 .period-filter select,
 .form-panel select,
@@ -1088,7 +1138,23 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
   .nav-toggle { display: block; }
   .main-nav { display: none; width: calc(100% - 2.5rem); padding: 1rem; position: fixed; left: 1.25rem; top: 76px; flex-direction: column; align-items: stretch; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
   .main-nav.is-open { display: flex; }
-  .main-nav a, .main-nav form, .main-nav button { width: 100%; padding: .55rem; text-align: left; }
+  /* Alle menu-items krijgen dezelfde box, zodat "Afmelden" (een button in een
+     form) niet ingesprongen staat ten opzichte van de links ernaast. */
+  .main-nav a, .main-nav button {
+    width: 100%;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    padding: .55rem;
+    text-align: left;
+  }
+  .main-nav form { width: 100%; padding: 0; }
+  .main-nav a[aria-current="page"] {
+    background: var(--strong-surface);
+    color: var(--on-strong);
+    border-radius: 10px;
+    text-decoration: none;
+  }
   .page-shell { padding-top: 1.8rem; }
   .auth-layout, .confirm-layout { min-height: auto; grid-template-columns: 1fr; gap: 1.5rem; }
   .auth-intro h1, .confirm-layout h1, .confirm-layout h2 { font-size: clamp(2.4rem, 10vw, 3.8rem); }
@@ -1098,7 +1164,11 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
   .metrics-line { grid-template-columns: repeat(2, 1fr); }
   .metrics-line a:nth-child(2), .metrics-line > span:nth-child(2) { border-right: 0; }
   .metrics-line a:nth-child(-n+2), .metrics-line > span:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
-  .form-layout { grid-template-columns: 1fr; }
+  /* Een 1fr-track heeft als automatisch minimum de min-content van zijn
+     inhoud en kan dus breder worden dan de container. Op een 360px-scherm
+     duwde dat de hele pagina horizontaal scrollend. minmax(0, 1fr) laat de
+     track wel krimpen. */
+  .form-layout { grid-template-columns: minmax(0, 1fr); }
   .account-policy-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .account-policy-form .button { width: fit-content; }
   .hours-overview .section-heading { flex-direction: column; gap: .65rem; }

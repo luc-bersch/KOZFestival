@@ -30,12 +30,12 @@
     {% if user.is_authenticated %}
       <button class="nav-toggle" type="button" aria-controls="hoofdnavigatie" aria-expanded="false">Menu</button>
       <nav id="hoofdnavigatie" class="main-nav" aria-label="Hoofdnavigatie">
-        <a href="{% url 'dashboard' %}">Overzicht</a>
-        {% if nav_is_volunteer %}<a href="{% url 'manual_entry' %}">Uren toevoegen</a>{% endif %}
-        {% if nav_is_controller %}<a href="{% url 'round_start' %}">Aanwezigheidscheck</a>{% endif %}
-        {% if nav_credits_visible %}<a href="{% url 'credits' %}">Tegoeden</a>{% endif %}
-        {% if nav_is_admin %}<a href="{% url 'admin_dashboard' %}">Beheer</a>{% endif %}
-        <a href="{% url 'passkey_manage' %}">Mijn account</a>
+        <a href="{% url 'dashboard' %}"{% if nav_active == 'dashboard' %} aria-current="page"{% endif %}>Overzicht</a>
+        {% if nav_is_volunteer %}<a href="{% url 'manual_entry' %}"{% if nav_active == 'manual_entry' %} aria-current="page"{% endif %}>Uren toevoegen</a>{% endif %}
+        {% if nav_is_controller %}<a href="{% url 'round_start' %}"{% if nav_active == 'round_start' %} aria-current="page"{% endif %}>Aanwezigheidscheck</a>{% endif %}
+        {% if nav_credits_visible %}<a href="{% url 'credits' %}"{% if nav_active == 'credits' %} aria-current="page"{% endif %}>Tegoeden</a>{% endif %}
+        {% if nav_is_admin %}<a href="{% url 'admin_dashboard' %}"{% if nav_active == 'admin_dashboard' %} aria-current="page"{% endif %}>Beheer</a>{% endif %}
+        <a href="{% url 'passkey_manage' %}"{% if nav_active == 'passkey_manage' %} aria-current="page"{% endif %}>Mijn account</a>
         <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="link-button">Afmelden</button></form>
       </nav>
     {% endif %}

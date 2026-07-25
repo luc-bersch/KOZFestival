@@ -547,6 +547,20 @@ class TimeEntry(models.Model):
         return self.minutes_between(self.started_at, self.ended_at)
 
     @property
+    def duration_label(self):
+        """Leesbare duur, dezelfde notatie als de urentotalen.
+
+        Ruwe minuten ("420 min") zijn slecht te schatten en botsten met de
+        samenvatting bovenaan hetzelfde scherm, die al "7 u" toonde.
+        """
+        hours, minutes = divmod(self.duration_minutes, 60)
+        if not hours:
+            return f"{minutes} min"
+        if not minutes:
+            return f"{hours} u"
+        return f"{hours} u {minutes:02d} min"
+
+    @property
     def status_label(self):
         return {
             self.Status.OPEN: "Lopend",

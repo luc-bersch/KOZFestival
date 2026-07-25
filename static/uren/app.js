@@ -518,10 +518,22 @@
     startTimer();
   });
 
+  // Dezelfde notatie als TimeEntry.duration_label op de server, zodat de
+  // lopende teller niet in ruwe minuten staat terwijl de totalen eronder in
+  // uren en minuten staan.
+  const durationLabel = totalMinutes => {
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    if (!hours) return `${minutes} min`;
+    if (!minutes) return `${hours} u`;
+    return `${hours} u ${String(minutes).padStart(2, "0")} min`;
+  };
   const updateLiveDurations = () => {
     document.querySelectorAll(".live-duration").forEach(node => {
       const start = new Date(node.dataset.start);
-      node.textContent = `${Math.max(0, Math.floor((Date.now() - start) / 60000))} min`;
+      node.textContent = durationLabel(
+        Math.max(0, Math.floor((Date.now() - start) / 60000))
+      );
     });
   };
   updateLiveDurations();

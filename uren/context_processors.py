@@ -5,6 +5,20 @@ from .models import CreditsPage, PlatformSettings
 from .security import passkey_required, recent_passkey
 
 
+# Welke navigatie-ingang bij welke pagina hoort. Zonder dit kon een gebruiker
+# nergens zien in welk onderdeel hij zat.
+NAV_SECTIONS = {
+    "dashboard": "dashboard",
+    "manual_entry": "manual_entry",
+    "manual_entry_edit": "manual_entry",
+    "round_start": "round_start",
+    "round_detail": "round_start",
+    "credits": "credits",
+    "passkey_manage": "passkey_manage",
+    "passkey_pairing_create": "passkey_manage",
+    "passkey_pairing_finish": "passkey_manage",
+}
+
 PRIVILEGED_PAGE_NAMES = {
     "admin_dashboard",
     "admin_accounts",
@@ -19,6 +33,17 @@ PRIVILEGED_PAGE_NAMES = {
     "round_start",
     "round_detail",
 }
+
+
+def _active_section(resolver_match):
+    if not resolver_match:
+        return ""
+    name = resolver_match.url_name or ""
+    if name in NAV_SECTIONS:
+        return NAV_SECTIONS[name]
+    if name.startswith("admin_") or name in PRIVILEGED_PAGE_NAMES:
+        return "admin_dashboard"
+    return ""
 
 
 def navigation(request):
@@ -71,6 +96,7 @@ def navigation(request):
         "nav_is_controller": bool(authenticated and user.is_controller),
         "nav_is_admin": bool(authenticated and user.is_admin),
         "nav_credits_visible": SimpleLazyObject(credits_visible),
+        "nav_active": _active_section(resolver_match),
         "privileged_action_page": bool(
             resolver_match and resolver_match.url_name in PRIVILEGED_PAGE_NAMES
         ),

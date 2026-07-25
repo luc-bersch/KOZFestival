@@ -21,7 +21,18 @@ from django.contrib.sessions.models import Session
 from django.contrib.staticfiles.storage import staticfiles_storage
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Count, F, OuterRef, Q, Subquery, Sum
+from django.db.models import (
+    Case,
+    Count,
+    F,
+    IntegerField,
+    OuterRef,
+    Q,
+    Subquery,
+    Sum,
+    Value,
+    When,
+)
 from django.db.models.functions import Coalesce
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -1815,7 +1826,18 @@ def admin_accounts(request):
     accounts = list(
         User.objects.exclude(status=User.Status.DELETED)
         .prefetch_related("passkeys")
-        .order_by("status", "full_name")
+        # Sorteren op de ruwe statuswaarde zette "pending" alfabetisch achter
+        # "active" en "blocked". Het account dat juist op een beheerder wacht
+        # belandde daardoor onderaan, achter het "Meer tonen"-vouwpunt.
+        .annotate(
+            status_priority=Case(
+                When(status=User.Status.PENDING, then=Value(0)),
+                When(status=User.Status.ACTIVE, then=Value(1)),
+                default=Value(2),
+                output_field=IntegerField(),
+            )
+        )
+        .order_by("status_priority", "full_name")
     )
     open_entry_user_ids = set(
         TimeEntry.objects.filter(

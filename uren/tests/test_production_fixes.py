@@ -468,6 +468,114 @@ class ErrorPageTests(TestCase):
         self.assertIn("/static/", body)
 
 
+class InterfaceRegressionTests(TestCase):
+    """Bevindingen uit de UI-audit op mobiel en desktop."""
+
+    def setUp(self):
+        self.admin = user(username="uibeheer", full_name="Bea Beheer", is_admin=True)
+        self.key = passkey(self.admin)
+        self.client.force_login(self.admin)
+        mark_recent(self.client, self.key)
+
+    def test_accounts_awaiting_activation_are_listed_first(self):
+        """Sorteren op de ruwe status zette 'pending' alfabetisch achter
+        'active' en 'blocked'; het account dat op een beheerder wacht stond
+        daardoor onderaan, achter het 'Meer tonen'-vouwpunt."""
+        for index in range(6):
+            user(username=f"actief{index}", full_name=f"Aaa Actief {index}")
+        user(username="geblokkeerd", full_name="Aab Geblokkeerd", status=User.Status.BLOCKED)
+        waiting = user(username="wachtend", full_name="Zzz Wachtend", status=User.Status.PENDING)
+
+        accounts = self.client.get(reverse("admin_accounts")).context["accounts"]
+        self.assertEqual(accounts[0].pk, waiting.pk)
+        self.assertEqual(accounts[0].status, User.Status.PENDING)
+        self.assertEqual(accounts[-1].status, User.Status.BLOCKED)
+
+    def test_duration_is_shown_in_hours_and_minutes(self):
+        """De registratietabel toonde ruwe minuten ('420 min') terwijl de
+        samenvatting op hetzelfde scherm al uren gebruikte."""
+        volunteer = user(username="urenlezer")
+        started = timezone.now() - timedelta(hours=9)
+        TimeEntry.objects.create(
+            volunteer=volunteer,
+            started_at=started,
+            ended_at=started + timedelta(minutes=420),
+            source=TimeEntry.Source.MANUAL,
+            status=TimeEntry.Status.APPROVED,
+        )
+        self.client.force_login(volunteer)
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, "7 u")
+        self.assertNotContains(response, "420 min")
+
+    def test_duration_label_formats(self):
+        volunteer = user(username="labels")
+        started = timezone.now() - timedelta(hours=9)
+
+        def label(minutes):
+            return TimeEntry(
+                volunteer=volunteer,
+                started_at=started,
+                ended_at=started + timedelta(minutes=minutes),
+            ).duration_label
+
+        self.assertEqual(label(45), "45 min")
+        self.assertEqual(label(60), "1 u")
+        self.assertEqual(label(125), "2 u 05 min")
+
+    def test_volunteer_sees_why_hours_were_rejected(self):
+        """De afwijsreden stond wel in de database maar nergens op het scherm
+        van de vrijwilliger."""
+        volunteer = user(username="afgewezen")
+        started = timezone.now() - timedelta(hours=5)
+        TimeEntry.objects.create(
+            volunteer=volunteer,
+            started_at=started,
+            ended_at=started + timedelta(hours=2),
+            source=TimeEntry.Source.MANUAL,
+            status=TimeEntry.Status.REJECTED,
+            rejection_reason="Deze uren staan niet in het rooster.",
+        )
+        self.client.force_login(volunteer)
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, "Deze uren staan niet in het rooster.")
+
+    def test_navigation_marks_the_current_section(self):
+        for route, expected in (
+            ("dashboard", "Overzicht"),
+            ("admin_accounts", "Beheer"),
+            ("passkey_manage", "Mijn account"),
+        ):
+            with self.subTest(route=route):
+                body = self.client.get(reverse(route)).content.decode()
+                marked = [
+                    fragment
+                    for fragment in body.split("<a ")
+                    if 'aria-current="page"' in fragment.split("</a>")[0]
+                ]
+                self.assertEqual(len(marked), 1, f"{route}: {len(marked)} gemarkeerd")
+                self.assertIn(expected, marked[0].split("</a>")[0])
+
+    def test_kiosk_payload_carries_a_relative_deadline(self):
+        """Zie KioskCountdownTests; hier de koppeling met het venster zelf."""
+        spot = location("Kioskplein")
+        from uren.security import hash_token
+
+        kiosk = Kiosk.objects.create(
+            name="Tablet",
+            location=spot,
+            clock_mode=ClockMode.TOGGLE,
+            credential_hash=hash_token("kiosk-cred"),
+            enrolled_at=timezone.now(),
+        )
+        payload = self.client.get(
+            reverse("kiosk_qr_api", args=[kiosk.pk]),
+            headers={"authorization": "Bearer kiosk-cred"},
+        ).json()
+        self.assertEqual(payload["window_seconds"], 20)
+        self.assertLessEqual(payload["ttl"], 20)
+
+
 class ProofExpiryRegressionTests(TestCase):
     """Een geldig bewijs moet ná de fixes nog gewoon werken."""
 
