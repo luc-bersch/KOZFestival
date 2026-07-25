@@ -1579,19 +1579,25 @@ def round_cancel(request, round_id):
     return redirect("round_start")
 
 
-@admin_required
-def admin_dashboard(request):
-    pending_queryset = _current_hours_entries(
-        TimeEntry.objects.filter(status=TimeEntry.Status.PENDING)
-    ).select_related("volunteer")
-    pending_count = pending_queryset.count()
-    pending = pending_queryset[:50]
-    active = _current_hours_entries(
-        TimeEntry.objects.filter(ended_at__isnull=True)
-    ).select_related("volunteer", "start_location")
-    # De totalen worden door de database opgeteld. De vorige opzet haalde per
-    # vrijwilliger alle registraties op om ze in Python te sommeren; dat draaide
-    # bij elke live-verversing opnieuw.
+# Panelen van het beheeroverzicht. Voorheen stonden ze alle vijf onder elkaar
+# op één pagina: ruim tienduizend pixels op een telefoon, en de live-verversing
+# haalde elke vijf seconden het geheel opnieuw op. Nu wordt alleen het
+# geopende paneel berekend en ververst.
+ADMIN_PANELS = (
+    ("beoordelen", "Te beoordelen"),
+    ("uren", "Uren per vrijwilliger"),
+    ("werk", "Nu aan het werk"),
+    ("rondes", "Aanwezigheidschecks"),
+    ("downloaden", "Downloaden"),
+)
+ADMIN_PANEL_NAMES = {name for name, _ in ADMIN_PANELS}
+# Het downloadpaneel bevat een formulier dat de gebruiker aan het invullen kan
+# zijn; dat mag nooit onder zijn handen worden vervangen.
+LIVE_ADMIN_PANELS = {"beoordelen", "uren", "werk", "rondes"}
+
+
+def _volunteer_hours_overview():
+    """Totalen per vrijwilliger, in de database opgeteld."""
     latest_entry = TimeEntry.objects.filter(
         volunteer=OuterRef("pk"),
         hours_cycle=OuterRef("current_hours_cycle"),
@@ -1625,7 +1631,7 @@ def admin_dashboard(request):
         )
         .order_by("full_name", "username")
     )
-    volunteer_overview = [
+    return [
         {
             "user": volunteer,
             "approved_label": _duration_label(volunteer.approved_minutes),
@@ -1644,25 +1650,52 @@ def admin_dashboard(request):
         }
         for volunteer in volunteers
     ]
+
+
+@admin_required
+def admin_dashboard(request):
+    panel = request.GET.get("deel", "beoordelen")
+    if panel not in ADMIN_PANEL_NAMES:
+        panel = "beoordelen"
+
+    pending_queryset = _current_hours_entries(
+        TimeEntry.objects.filter(status=TimeEntry.Status.PENDING)
+    )
+    # De tellers staan boven elk paneel en blijven dus altijd nodig. Het zijn
+    # vier COUNT-queries in plaats van complete resultatensets.
     context = {
-        "pending": pending,
-        "pending_count": pending_count,
-        "active": active,
+        "panel": panel,
+        "panels": ADMIN_PANELS,
+        "panel_is_live": panel in LIVE_ADMIN_PANELS,
+        "active_count": _current_hours_entries(
+            TimeEntry.objects.filter(ended_at__isnull=True)
+        ).count(),
+        "pending_count": pending_queryset.count(),
         "missed_controls": AttendanceObservation.objects.filter(
             outcome=AttendanceObservation.Outcome.NOT_FOUND
         ).count(),
-        "risk_entries": _current_hours_entries(
-            TimeEntry.objects.filter(status=TimeEntry.Status.PENDING)
-        ).exclude(risks=[]).count(),
-        "export_form": ExportFilterForm(),
-        "volunteer_overview": volunteer_overview,
-        "recent_rounds": AttendanceRound.objects.select_related(
-            "controller", "location"
-        )
-        .prefetch_related("observations")
-        .exclude(controller=request.user, completed_at__isnull=True)
-        .order_by("-started_at")[:8],
+        "risk_entries": pending_queryset.exclude(risks=[]).count(),
+        "live_url": f"{reverse('admin_dashboard')}?deel={panel}",
     }
+
+    if panel == "beoordelen":
+        context["pending"] = pending_queryset.select_related("volunteer")[:50]
+    elif panel == "uren":
+        context["volunteer_overview"] = _volunteer_hours_overview()
+    elif panel == "werk":
+        context["active"] = _current_hours_entries(
+            TimeEntry.objects.filter(ended_at__isnull=True)
+        ).select_related("volunteer", "start_location")
+    elif panel == "rondes":
+        context["recent_rounds"] = (
+            AttendanceRound.objects.select_related("controller", "location")
+            .prefetch_related("observations")
+            .exclude(controller=request.user, completed_at__isnull=True)
+            .order_by("-started_at")[:8]
+        )
+    else:
+        context["export_form"] = ExportFilterForm()
+
     if request.headers.get("X-Live-Region") == "true":
         return render(request, "uren/_admin_dashboard_live.html", context)
     return render(request, "uren/admin_dashboard.html", context)
@@ -2804,7 +2837,7 @@ def export_selection(request):
             request,
             "Bevestig met de schermvergrendeling van je toestel en probeer het opnieuw.",
         )
-        return redirect(f"{reverse('admin_dashboard')}#exporteren")
+        return redirect(f"{reverse('admin_dashboard')}?deel=downloaden#exporteren")
     form = ExportFilterForm(request.GET)
     if not form.is_valid():
         messages.error(request, "Controleer de gekozen exportfilters.")

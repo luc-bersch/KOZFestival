@@ -1,0 +1,32 @@
+<section class="data-section volunteer-hours">
+  <div class="section-heading">
+    <div><h2>Uren per vrijwilliger</h2><p>Goedgekeurde uren en uren die nog gecontroleerd worden.</p></div>
+    <span class="live-label"><i></i> Actueel</span>
+  </div>
+  <div class="hours-table" role="table" aria-label="Uren per vrijwilliger" data-progressive-list data-list-key="volunteer-hours">
+    <div class="hours-row hours-header" role="row">
+      <span role="columnheader">Vrijwilliger</span>
+      <span role="columnheader">Goedgekeurd</span>
+      <span role="columnheader">In beoordeling</span>
+      <span role="columnheader">Laatste registratie</span>
+    </div>
+    {% for item in volunteer_overview %}
+      <div class="hours-row" role="row" data-progressive-item>
+        <span role="cell"><strong>{{ item.user.get_full_name }}</strong><small>@{{ item.user.username }}</small></span>
+        <span role="cell"><strong>{{ item.approved_label }}</strong></span>
+        <span role="cell">{{ item.pending_label }}</span>
+        <span role="cell">
+          {% if item.last_entry %}
+            {{ item.last_entry.started_at|date:"d M Y" }}
+            <small>{{ item.last_entry.status_label }}</small>
+            {% if item.last_entry.assurance == "session" %}<small class="assurance-warning">Zonder passkey</small>{% endif %}
+          {% else %}
+            <span class="muted">Nog geen uren</span>
+          {% endif %}
+        </span>
+      </div>
+    {% empty %}
+      <p class="empty-row">Er zijn nog geen vrijwilligers.</p>
+    {% endfor %}
+  </div>
+</section>

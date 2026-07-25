@@ -1,0 +1,37 @@
+<section class="data-section">
+  <div class="section-heading">
+    <div><h2>Te controleren uren</h2><p>Zelf ingevoerd, aangepast of met een aandachtspunt.</p></div>
+    <span>{{ pending_count }} open</span>
+  </div>
+  <div class="review-list" data-progressive-list data-list-key="pending-hours">
+  {% for entry in pending %}
+    <article class="review-row" data-progressive-item>
+      <div>
+        <strong>{{ entry.volunteer.get_full_name }}</strong>
+        <span>{{ entry.started_at|date:"d M H:i" }}–{{ entry.ended_at|date:"H:i" }} · {{ entry.duration_label }} · {{ entry.source_label }}</span>
+        {% if entry.risks %}<small class="risk">Aandachtspunt: {{ entry.risk_labels|join:", " }}</small>{% endif %}
+        {% if entry.assurance == "session" %}<small class="assurance-warning">Zonder passkey bevestigd</small>{% endif %}
+      </div>
+      <div class="review-actions">
+        <a class="button small secondary" href="{% url 'admin_entry_edit' entry.pk %}">Aanpassen</a>
+        <form method="post" action="{% url 'entry_approve' entry.pk %}" hx-post="{% url 'entry_approve' entry.pk %}" hx-target="closest article" hx-swap="outerHTML" hx-disabled-elt="button" data-requires-passkey>
+          {% csrf_token %}
+          <button class="button small primary">Goedkeuren</button>
+          <span class="inline-feedback" aria-live="polite"></span>
+        </form>
+        <details data-dismiss-on-outside>
+          <summary class="button small secondary">Afwijzen</summary>
+          <form method="post" action="{% url 'entry_reject' entry.pk %}" class="popover-form" data-requires-passkey>
+            {% csrf_token %}
+            <label>Reden<input name="reason" required></label>
+            <button class="button small danger">Afwijzen</button>
+            <span class="inline-feedback" aria-live="polite"></span>
+          </form>
+        </details>
+      </div>
+    </article>
+  {% empty %}
+    <p class="empty-row">Er zijn geen uren die gecontroleerd moeten worden.</p>
+  {% endfor %}
+  </div>
+</section>

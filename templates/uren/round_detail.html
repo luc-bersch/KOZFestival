@@ -7,9 +7,17 @@
 </header>
 {% include "uren/_round_live.html" %}
 {% if not round.completed_at %}
+{% comment %}
+Afronden en annuleren stonden naast elkaar, even groot. Op een telefoon is dat
+een mistap die de hele ronde beëindigt. Afronden is nu de duidelijke
+hoofdactie; annuleren staat eronder, terughoudend en op afstand.
+{% endcomment %}
 <div class="round-finish">
-  <form method="post" action="{% url 'round_cancel' round.pk %}" data-requires-passkey data-confirm="Deze aanwezigheidscheck annuleren? Reeds vastgelegde uitkomsten blijven bewaard.">{% csrf_token %}<button class="button secondary" type="submit">Check annuleren</button><span class="inline-feedback" aria-live="polite"></span></form>
   <form method="post" action="{% url 'round_complete' round.pk %}" data-requires-passkey>{% csrf_token %}<button class="button primary" type="submit">Check afronden</button><span class="inline-feedback" aria-live="polite"></span></form>
+</div>
+<div class="round-abandon">
+  <form method="post" action="{% url 'round_cancel' round.pk %}" data-requires-passkey data-confirm="Deze aanwezigheidscheck annuleren? Reeds vastgelegde uitkomsten blijven bewaard.">{% csrf_token %}<button class="link-danger" type="submit">Check annuleren</button><span class="inline-feedback" aria-live="polite"></span></form>
+  <p>Annuleren stopt de ronde zonder haar af te ronden. Wat al is vastgelegd blijft bewaard.</p>
 </div>
 {% endif %}
 {% endblock %}

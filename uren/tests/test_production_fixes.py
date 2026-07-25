@@ -16,6 +16,7 @@ from django.utils import timezone
 
 from uren.models import (
     AttendanceProof,
+    AttendanceRound,
     AuditEvent,
     ClockMode,
     Kiosk,
@@ -574,6 +575,182 @@ class InterfaceRegressionTests(TestCase):
         ).json()
         self.assertEqual(payload["window_seconds"], 20)
         self.assertLessEqual(payload["ttl"], 20)
+
+
+class AdminPanelTests(TestCase):
+    """Het beheeroverzicht was ruim tienduizend pixels lang op een telefoon en
+    werd in zijn geheel elke vijf seconden opnieuw opgehaald."""
+
+    def setUp(self):
+        self.admin = user(username="paneelbeheer", full_name="Paula Paneel", is_admin=True)
+        self.key = passkey(self.admin)
+        self.client.force_login(self.admin)
+        mark_recent(self.client, self.key)
+        volunteer = user(username="paneelvrijwilliger", full_name="Piet Paneel")
+        started = timezone.now() - timedelta(hours=4)
+        TimeEntry.objects.create(
+            volunteer=volunteer,
+            started_at=started,
+            ended_at=started + timedelta(hours=2),
+            source=TimeEntry.Source.MANUAL,
+            status=TimeEntry.Status.PENDING,
+        )
+
+    def test_only_the_open_panel_is_rendered(self):
+        beoordelen = self.client.get(reverse("admin_dashboard"))
+        self.assertContains(beoordelen, "Te controleren uren")
+        self.assertNotContains(beoordelen, "Uren per vrijwilliger</h2>")
+        self.assertNotContains(beoordelen, 'id="exporteren"')
+
+        uren = self.client.get(f"{reverse('admin_dashboard')}?deel=uren")
+        self.assertContains(uren, "Uren per vrijwilliger")
+        self.assertNotContains(uren, "Te controleren uren")
+
+    def test_unknown_panel_falls_back_to_the_default(self):
+        response = self.client.get(f"{reverse('admin_dashboard')}?deel=onzin")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["panel"], "beoordelen")
+
+    def test_counters_stay_visible_on_every_panel(self):
+        for name, _ in [("beoordelen", ""), ("uren", ""), ("werk", ""), ("rondes", ""), ("downloaden", "")]:
+            with self.subTest(panel=name):
+                response = self.client.get(f"{reverse('admin_dashboard')}?deel={name}")
+                self.assertContains(response, "uren controleren")
+                self.assertEqual(response.context["pending_count"], 1)
+
+    def test_live_polling_targets_the_open_panel_only(self):
+        response = self.client.get(f"{reverse('admin_dashboard')}?deel=werk")
+        self.assertContains(response, 'data-live-url="/beheer/?deel=werk"')
+
+    def test_download_panel_is_excluded_from_live_polling(self):
+        """Een formulier dat iemand aan het invullen is mag niet onder zijn
+        handen worden vervangen."""
+        response = self.client.get(f"{reverse('admin_dashboard')}?deel=downloaden")
+        self.assertContains(response, 'id="exporteren"')
+        self.assertNotContains(response, "data-live-url")
+
+    def test_open_panel_is_marked_in_the_tab_strip(self):
+        response = self.client.get(f"{reverse('admin_dashboard')}?deel=rondes")
+        body = response.content.decode()
+        tabs = [f for f in body.split('class="panel-tab') if 'aria-current="page"' in f.split("</a>")[0]]
+        self.assertEqual(len(tabs), 1)
+        self.assertIn("Aanwezigheidschecks", tabs[0].split("</a>")[0])
+
+    def test_date_fields_carry_an_order_hint(self):
+        """Het formaat van een native datumveld volgt de browsertaal, niet de
+        paginataal; een Nederlandstalige gebruiker kon mm/dd/yyyy zien."""
+        response = self.client.get(f"{reverse('admin_dashboard')}?deel=downloaden")
+        self.assertContains(response, "Dag, maand, jaar")
+
+
+class DestructiveActionTests(TestCase):
+    """Annuleren beëindigde de hele ronde en stond even zwaar en direct naast
+    de hoofdactie."""
+
+    def setUp(self):
+        self.controller = user(username="rondecontrole", is_controller=True)
+        self.key = passkey(self.controller)
+        self.client.force_login(self.controller)
+        mark_recent(self.client, self.key)
+        self.round = AttendanceRound.objects.create(
+            controller=self.controller,
+            location=location("Ronde-plein"),
+            roster_frozen_at=timezone.now(),
+        )
+
+    def test_cancel_is_separated_and_confirmed(self):
+        body = self.client.get(
+            reverse("round_detail", args=[self.round.pk])
+        ).content.decode()
+        cancel = body.split(reverse("round_cancel", args=[self.round.pk]))[1]
+        # Bevestiging aanwezig en geen knopvorm meer.
+        self.assertIn("data-confirm", body.split(reverse("round_cancel", args=[self.round.pk]))[0][-400:] + cancel[:200])
+        self.assertIn("link-danger", cancel[:400])
+        self.assertIn("round-abandon", body)
+        # De hoofdactie staat vóór de annuleeractie in de DOM.
+        self.assertLess(
+            body.index(reverse("round_complete", args=[self.round.pk])),
+            body.index(reverse("round_cancel", args=[self.round.pk])),
+        )
+
+
+class AccountListPresentationTests(TestCase):
+    """Zeventien identieke primaire knoppen lieten juist niets opvallen."""
+
+    def setUp(self):
+        self.admin = user(username="lijstbeheer", full_name="Lars Lijst", is_admin=True)
+        self.key = passkey(self.admin)
+        self.client.force_login(self.admin)
+        mark_recent(self.client, self.key)
+
+    def test_only_pending_accounts_get_the_prominent_button(self):
+        user(username="actiefaccount", full_name="Aaa Actief")
+        user(username="wachtaccount", full_name="Zzz Wacht", status=User.Status.PENDING)
+        body = self.client.get(reverse("admin_accounts")).content.decode()
+        rows = body.split('class="account-row')[1:]
+        self.assertEqual(len(rows), 3)  # beheerder, actief, wachtend
+
+        pending_rows = [r for r in rows if "needs-action" in r.split(">")[0]]
+        self.assertEqual(len(pending_rows), 1)
+        self.assertIn("Activeren", pending_rows[0])
+        self.assertIn("button small primary", pending_rows[0])
+
+        for row in rows:
+            if "needs-action" in row.split(">")[0]:
+                continue
+            self.assertIn("Rechten opslaan", row)
+            self.assertIn("button small secondary", row)
+
+
+class TemplateHygieneTests(TestCase):
+    """Een {# #}-commentaar over meerdere regels wordt door Django niet als
+    commentaar herkend en belandt zichtbaar op de pagina."""
+
+    def setUp(self):
+        self.admin = user(username="hygiene", full_name="Hanna Hygiene", is_admin=True, is_controller=True)
+        self.key = passkey(self.admin)
+        self.client.force_login(self.admin)
+        mark_recent(self.client, self.key)
+        self.round = AttendanceRound.objects.create(
+            controller=self.admin,
+            location=location("Hygiëneplein"),
+            roster_frozen_at=timezone.now(),
+        )
+
+    def test_no_page_leaks_template_syntax(self):
+        pages = [
+            reverse("dashboard"),
+            reverse("admin_dashboard"),
+            f"{reverse('admin_dashboard')}?deel=uren",
+            f"{reverse('admin_dashboard')}?deel=werk",
+            f"{reverse('admin_dashboard')}?deel=rondes",
+            f"{reverse('admin_dashboard')}?deel=downloaden",
+            reverse("admin_accounts"),
+            reverse("admin_devices"),
+            reverse("admin_activity"),
+            reverse("credits_edit"),
+            reverse("platform_settings_edit"),
+            reverse("passkey_policy_settings"),
+            reverse("passkey_manage"),
+            reverse("manual_entry"),
+            reverse("round_start"),
+            reverse("round_detail", args=[self.round.pk]),
+            reverse("privacy"),
+        ]
+        for path in pages:
+            with self.subTest(path=path):
+                body = self.client.get(path).content.decode()
+                # Alleen de inhoud van <main> en <body>; scripts en attributen
+                # bevatten legitiem accolades.
+                for marker in ("{#", "#}", "{% comment", "{% endcomment", "{% if ", "{{ "):
+                    self.assertNotIn(marker, body, f"{path} lekt {marker!r}")
+
+    def test_server_error_page_also_stays_clean(self):
+        from django.template.loader import get_template
+
+        body = get_template("500.html").render()
+        for marker in ("{#", "#}", "{% comment", "{% endcomment"):
+            self.assertNotIn(marker, body)
 
 
 class ProofExpiryRegressionTests(TestCase):

@@ -25,6 +25,8 @@
   let windowMs = 20000;
   let nextRefreshAllowedAt = 0;
   const MIN_REFRESH_INTERVAL_MS = 1000;
+  // Onder deze resterende tijd wordt alvast een volgende code opgehaald.
+  const PREFETCH_MARGIN_MS = 4000;
 
   function makeUnavailable(message) {
     payload = null;
@@ -94,10 +96,10 @@
     const left = Math.max(0, deadline - Date.now());
     countdown.textContent = Math.ceil(left / 1000);
     progress.style.transform = `scaleX(${Math.min(1, left / windowMs)})`;
-    if (left <= 0) {
-      // Niet meteen leegmaken: de begrensde refresh haalt binnen een seconde
-      // een nieuwe code op en een knipperend scherm is voor de vrijwilliger
-      // verwarrender dan een code die net een tel te lang blijft staan.
+    // Vroeg genoeg verversen dat er nooit een code in beeld staat die verlopen
+    // is voordat een telefoon hem heeft kunnen scherpstellen. De begrenzing in
+    // refresh() houdt dit op maximaal één verzoek per seconde.
+    if (left <= PREFETCH_MARGIN_MS) {
       refresh();
     }
   }

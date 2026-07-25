@@ -1,109 +1,14 @@
-<div id="admin-dashboard-live" class="live-region" data-live-url="{% url 'admin_dashboard' %}">
+<div id="admin-dashboard-live" class="live-region"{% if panel_is_live %} data-live-url="{{ live_url }}"{% endif %}>
   <section class="metrics-line" aria-label="Beheerstatus">
-    <span><strong>{{ active|length }}</strong><small>aan het werk</small></span>
-    <span><strong>{{ pending_count }}</strong><small>uren controleren</small></span>
+    <a href="?deel=werk"><strong>{{ active_count }}</strong><small>aan het werk</small></a>
+    <a href="?deel=beoordelen"><strong>{{ pending_count }}</strong><small>uren controleren</small></a>
     <span><strong>{{ missed_controls }}</strong><small>niet aangetroffen (totaal)</small></span>
-    <span><strong>{{ risk_entries }}</strong><small>aandachtspunten open</small></span>
+    <a href="?deel=beoordelen"><strong>{{ risk_entries }}</strong><small>aandachtspunten open</small></a>
   </section>
 
-  <section class="data-section">
-    <div class="section-heading">
-      <div><h2>Te controleren uren</h2><p>Zelf ingevoerd, aangepast of met een aandachtspunt.</p></div>
-      <span>{{ pending_count }} open</span>
-    </div>
-    <div class="review-list" data-progressive-list data-list-key="pending-hours">
-    {% for entry in pending %}
-      <article class="review-row" data-progressive-item>
-        <div>
-          <strong>{{ entry.volunteer.get_full_name }}</strong>
-          <span>{{ entry.started_at|date:"d M H:i" }}–{{ entry.ended_at|date:"H:i" }} · {{ entry.duration_label }} · {{ entry.source_label }}</span>
-          {% if entry.risks %}<small class="risk">Aandachtspunt: {{ entry.risk_labels|join:", " }}</small>{% endif %}
-          {% if entry.assurance == "session" %}<small class="assurance-warning">Zonder passkey bevestigd</small>{% endif %}
-        </div>
-        <div class="review-actions">
-          <a class="button small secondary" href="{% url 'admin_entry_edit' entry.pk %}">Aanpassen</a>
-          <form method="post" action="{% url 'entry_approve' entry.pk %}" hx-post="{% url 'entry_approve' entry.pk %}" hx-target="closest article" hx-swap="outerHTML" hx-disabled-elt="button" data-requires-passkey>
-            {% csrf_token %}
-            <button class="button small primary">Goedkeuren</button>
-            <span class="inline-feedback" aria-live="polite"></span>
-          </form>
-          <details data-dismiss-on-outside>
-            <summary class="button small secondary">Afwijzen</summary>
-            <form method="post" action="{% url 'entry_reject' entry.pk %}" class="popover-form" data-requires-passkey>
-              {% csrf_token %}
-              <label>Reden<input name="reason" required></label>
-              <button class="button small danger">Afwijzen</button>
-              <span class="inline-feedback" aria-live="polite"></span>
-            </form>
-          </details>
-        </div>
-      </article>
-    {% empty %}
-      <p class="empty-row">Er zijn geen uren die gecontroleerd moeten worden.</p>
-    {% endfor %}
-    </div>
-  </section>
-
-  <section class="data-section volunteer-hours">
-    <div class="section-heading">
-      <div><h2>Uren per vrijwilliger</h2><p>Goedgekeurde uren en uren die nog gecontroleerd worden.</p></div>
-      <span class="live-label"><i></i> Actueel</span>
-    </div>
-    <div class="hours-table" role="table" aria-label="Uren per vrijwilliger" data-progressive-list data-list-key="volunteer-hours">
-      <div class="hours-row hours-header" role="row">
-        <span role="columnheader">Vrijwilliger</span>
-        <span role="columnheader">Goedgekeurd</span>
-        <span role="columnheader">In beoordeling</span>
-        <span role="columnheader">Laatste registratie</span>
-      </div>
-      {% for item in volunteer_overview %}
-        <div class="hours-row" role="row" data-progressive-item>
-          <span role="cell"><strong>{{ item.user.get_full_name }}</strong><small>@{{ item.user.username }}</small></span>
-          <span role="cell"><strong>{{ item.approved_label }}</strong></span>
-          <span role="cell">{{ item.pending_label }}</span>
-          <span role="cell">
-            {% if item.last_entry %}
-              {{ item.last_entry.started_at|date:"d M Y" }}
-              <small>{{ item.last_entry.status_label }}</small>
-              {% if item.last_entry.assurance == "session" %}<small class="assurance-warning">Zonder passkey</small>{% endif %}
-            {% else %}
-              <span class="muted">Nog geen uren</span>
-            {% endif %}
-          </span>
-        </div>
-      {% empty %}
-        <p class="empty-row">Er zijn nog geen vrijwilligers.</p>
-      {% endfor %}
-    </div>
-  </section>
-
-  <section class="data-section">
-    <div class="section-heading"><div><h2>Nu aan het werk</h2><p>Vrijwilligers met een lopende registratie.</p></div><span class="live-label"><i></i> Actueel</span></div>
-    <div class="plain-list" data-progressive-list data-list-key="active-volunteers">
-      {% for entry in active %}
-        <div data-progressive-item><strong>{{ entry.volunteer.get_full_name }}</strong><span>{{ entry.start_location.name|default:"Geen locatie" }} · sinds {{ entry.started_at|date:"H:i" }}{% if entry.assurance == "session" %} · zonder passkey{% endif %}</span></div>
-      {% empty %}
-        <p class="empty-row">Niemand is ingeklokt.</p>
-      {% endfor %}
-    </div>
-  </section>
-
-  <section class="data-section">
-    <div class="section-heading"><div><h2>Recente aanwezigheidschecks</h2><p>Wie controleerde, waar en hoeveel mensen zijn bekeken.</p></div></div>
-    <div class="plain-list" data-progressive-list data-list-key="attendance-history">
-      {% for check in recent_rounds %}
-        <div data-progressive-item>
-          <span class="list-identity"><strong>{{ check.location.name }}</strong><small>{{ check.controller.get_full_name }} · {{ check.started_at|date:"d M H:i" }}</small></span>
-          <span class="button-group">
-            <span>{{ check.observations.all|length }} gecontroleerd · {% if check.cancelled_at %}geannuleerd{% elif check.completed_at %}afgerond{% else %}nog bezig{% endif %}</span>
-            {% if not check.completed_at %}
-              <form method="post" action="{% url 'round_cancel' check.pk %}" data-requires-passkey data-confirm="Deze aanwezigheidscheck annuleren? Reeds vastgelegde uitkomsten blijven bewaard.">{% csrf_token %}<button class="button small secondary" type="submit">Annuleren</button><span class="inline-feedback" aria-live="polite"></span></form>
-            {% endif %}
-          </span>
-        </div>
-      {% empty %}
-        <p class="empty-row">Er zijn nog geen aanwezigheidschecks uitgevoerd.</p>
-      {% endfor %}
-    </div>
-  </section>
+  {% if panel == "beoordelen" %}{% include "uren/_admin_panel_beoordelen.html" %}
+  {% elif panel == "uren" %}{% include "uren/_admin_panel_uren.html" %}
+  {% elif panel == "werk" %}{% include "uren/_admin_panel_werk.html" %}
+  {% elif panel == "rondes" %}{% include "uren/_admin_panel_rondes.html" %}
+  {% endif %}
 </div>

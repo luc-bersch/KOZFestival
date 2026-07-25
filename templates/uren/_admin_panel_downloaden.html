@@ -1,0 +1,21 @@
+<section class="data-section" id="exporteren">
+  <div class="section-heading"><div><h2>Welke uren wil je downloaden?</h2><p>Maak een selectie voor verdere verwerking.</p></div></div>
+  <form method="get" action="{% url 'export_selection' %}" class="form-panel export-panel" data-requires-passkey>
+    <div class="form-grid export-grid">
+      {% for field in export_form %}
+        <div>
+          {{ field.errors }}{{ field.label_tag }}{{ field }}
+          {% if field.field.widget.input_type == "date" %}
+            {% comment %}Het formaat van een native datumveld volgt de taal van de browser, niet die van de pagina. Deze hint maakt duidelijk welke volgorde bedoeld is.{% endcomment %}
+            <small class="field-hint">Dag, maand, jaar</small>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+    <div class="export-actions">
+      <p class="form-help">Kies ‘Eerdere urenperioden’ om uren van vóór een reset terug te halen. Excel bevat een detailblad én totalen per vrijwilliger; CSV bevat alle geselecteerde detailregels.</p>
+      <button class="button primary" type="submit">Bestand maken</button>
+    </div>
+    <span class="inline-feedback" aria-live="polite"></span>
+  </form>
+</section>

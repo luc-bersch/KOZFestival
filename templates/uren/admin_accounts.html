@@ -100,7 +100,7 @@
 </section>
 <section class="account-list" data-progressive-list data-list-key="accounts">
 {% for account in accounts %}
-  <article class="account-row" data-progressive-item>
+  <article class="account-row{% if account.status == "pending" %} needs-action{% endif %}" data-progressive-item>
     <div class="account-identity">
       <strong>{{ account.get_full_name }}</strong>
       <span>@{{ account.username }} · {{ account.get_status_display }}</span>
@@ -124,7 +124,8 @@
           </select>
         </label>
       {% endif %}
-      <button class="button small primary" type="submit">{% if account.status == "pending" %}Activeren{% else %}Rechten opslaan{% endif %}</button>
+      {% comment %}Alleen een account dat op activatie wacht krijgt de opvallende knop. Zeventien identieke primaire knoppen onder elkaar lieten juist niets opvallen.{% endcomment %}
+      <button class="button small {% if account.status == "pending" %}primary{% else %}secondary{% endif %}" type="submit">{% if account.status == "pending" %}Activeren{% else %}Rechten opslaan{% endif %}</button>
       <span class="inline-feedback" aria-live="polite"></span>
     </form>
     <details class="account-actions" data-dismiss-on-outside>

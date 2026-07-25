@@ -1,0 +1,10 @@
+<section class="data-section">
+  <div class="section-heading"><div><h2>Nu aan het werk</h2><p>Vrijwilligers met een lopende registratie.</p></div><span class="live-label"><i></i> Actueel</span></div>
+  <div class="plain-list" data-progressive-list data-list-key="active-volunteers">
+    {% for entry in active %}
+      <div data-progressive-item><strong>{{ entry.volunteer.get_full_name }}</strong><span>{{ entry.start_location.name|default:"Geen locatie" }} · sinds {{ entry.started_at|date:"H:i" }}{% if entry.assurance == "session" %} · zonder passkey{% endif %}</span></div>
+    {% empty %}
+      <p class="empty-row">Niemand is ingeklokt.</p>
+    {% endfor %}
+  </div>
+</section>

@@ -533,7 +533,7 @@ class AttendanceAndWorkerTests(TestCase):
         client = Client()
         client.force_login(admin)
         mark_recent(client, admin_key)
-        page = client.get(reverse("admin_dashboard"))
+        page = client.get(f"{reverse('admin_dashboard')}?deel=rondes")
         self.assertContains(page, self.location.name)
         self.assertContains(
             page,
@@ -659,7 +659,7 @@ class ExportAndAuditTests(TestCase):
         self.assertNotIn("Olaf Andere", content)
 
     def test_export_filter_is_available_on_admin_dashboard(self):
-        response = self.client.get(reverse("admin_dashboard"))
+        response = self.client.get(f"{reverse('admin_dashboard')}?deel=downloaden")
         self.assertContains(response, 'id="exporteren"', html=False)
         self.assertContains(response, 'name="date_from"', html=False)
         self.assertContains(response, 'name="volunteer"', html=False)
@@ -667,7 +667,7 @@ class ExportAndAuditTests(TestCase):
         self.assertContains(response, "data-requires-passkey", html=False)
 
     def test_admin_dashboard_shows_hours_per_volunteer(self):
-        response = self.client.get(reverse("admin_dashboard"))
+        response = self.client.get(f"{reverse('admin_dashboard')}?deel=uren")
         self.assertContains(response, "Uren per vrijwilliger")
         self.assertContains(response, "Vera Vrijwilliger")
         self.assertContains(response, "2 u")

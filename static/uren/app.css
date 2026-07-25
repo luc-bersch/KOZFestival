@@ -288,6 +288,47 @@ h2 { letter-spacing: -.025em; }
 .manual-clock-form .button { width: 100%; }
 .manual-clock-form .inline-feedback { margin: .4rem 0 0; display: block; font-size: .72rem; }
 
+/* Tabbladen van het beheeroverzicht. De vijf onderdelen stonden eerder onder
+   elkaar op één pagina van ruim tienduizend pixels. */
+.panel-tabs {
+  margin-bottom: 1.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  border-bottom: 1px solid var(--line);
+}
+.panel-tab {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: .55rem .9rem;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  color: var(--ink-soft);
+  font-size: .84rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+.panel-tab:hover { color: var(--accent-text); }
+.panel-tab.is-active {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+  box-shadow: inset 0 3px 0 var(--accent);
+}
+@media (max-width: 720px) {
+  /* Horizontaal scrollbaar in plaats van omvouwen: zo blijft zichtbaar dat er
+     meer onderdelen zijn dan er passen. */
+  .panel-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+  }
+  .panel-tab { flex: 0 0 auto; }
+}
+
 .metrics-line { margin-bottom: 2.75rem; display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .metrics-line a, .metrics-line > span { padding: 1.25rem 1rem; display: flex; flex-direction: column; text-decoration: none; border-right: 1px solid var(--line); }
 .metrics-line a:last-child, .metrics-line > span:last-child { border-right: 0; }
@@ -432,6 +473,7 @@ td:last-child, th:last-child { padding-right: 0; text-align: right; }
 .form-panel textarea { min-height: 100px; resize: vertical; }
 .form-panel .button { margin-top: .5rem; }
 .form-help { margin: 1.2rem 0 0 !important; color: var(--ink-soft); font-size: .78rem; }
+.field-hint { display: block; margin-top: .3rem; color: var(--ink-soft); font-size: .72rem; }
 .exception-fields {
   min-width: 0;
   margin: .25rem 0 1.25rem;
@@ -777,6 +819,31 @@ td:last-child, th:last-child { padding-right: 0; text-align: right; }
 .checked-section { opacity: .86; }
 .round-finish { margin-top: 1.5rem; display: flex; justify-content: flex-end; gap: .7rem; }
 .round-finish form { margin: 0; }
+.round-finish .button { min-width: min(100%, 260px); justify-content: center; }
+/* Bewust ver van de hoofdactie en zonder knopvorm: annuleren beëindigt de
+   hele ronde en mag geen mistap zijn. */
+.round-abandon { margin-top: 2.5rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.round-abandon form { margin: 0; }
+.round-abandon p { margin: .4rem 0 0; color: var(--ink-soft); font-size: .76rem; max-width: 46ch; }
+.link-danger {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--danger-text);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.link-danger:hover { text-decoration-thickness: 2px; }
+@media (max-width: 720px) {
+  .round-finish { justify-content: stretch; }
+  .round-finish form, .round-finish .button { width: 100%; }
+}
 
 .review-list, .plain-list { border-top: 1px solid var(--ink); }
 .review-row, .plain-list > div { padding: 1rem 0; display: flex; justify-content: space-between; gap: 1.5rem; align-items: center; border-bottom: 1px solid var(--line); }
@@ -795,8 +862,20 @@ summary::-webkit-details-marker { display: none; }
 .popover-form { width: 260px; padding: 1rem; position: absolute; right: 0; top: calc(100% + .5rem); z-index: 5; border: 1px solid var(--line); background: var(--surface); border-radius: 9px; box-shadow: var(--shadow); }
 .account-list { border-top: 1px solid var(--ink); }
 .account-row { padding: 1.1rem 0; display: grid; grid-template-columns: minmax(180px, .7fr) minmax(480px, 1.6fr) auto; gap: 1.25rem; align-items: center; border-bottom: 1px solid var(--line); }
+/* Een account dat op activatie wacht is de reden dat een beheerder deze pagina
+   opent. Het staat nu bovenaan en is ook zichtbaar te onderscheiden -- niet
+   alleen op kleur, maar ook met een accentrand. */
+.account-row.needs-action {
+  padding-left: .9rem;
+  border-left: 3px solid var(--accent);
+  background: rgba(232, 103, 61, .05);
+}
 .account-identity { display: flex; flex-direction: column; }
-.role-form { display: flex; align-items: center; gap: .85rem; font-size: .76rem; }
+/* De rolvelden mogen omvouwen en de gridkolom mag krimpen. Zonder allebei kon
+   deze rij breder worden dan het scherm zodra de raakvlakken op de vereiste
+   24px kwamen -- zichtbaar op tabletformaat. */
+.role-form { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .85rem; min-width: 0; font-size: .76rem; }
+.account-row > * { min-width: 0; }
 .role-form label { display: inline-flex; align-items: center; gap: .4rem; margin: 0; white-space: nowrap; line-height: 1.2; }
 /* Minimaal 24x24 CSS-pixels; zie WCAG 2.2 SC 2.5.8. */
 .role-form input[type="checkbox"] { width: 24px; height: 24px; flex: 0 0 24px; margin: 0; accent-color: var(--accent-action); }
@@ -1137,7 +1216,17 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
   .site-header { min-height: 68px; }
   .nav-toggle { display: block; }
   .main-nav { display: none; width: calc(100% - 2.5rem); padding: 1rem; position: fixed; left: 1.25rem; top: 76px; flex-direction: column; align-items: stretch; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
-  .main-nav.is-open { display: flex; }
+  .main-nav.is-open { display: flex; z-index: 40; }
+  /* Verduistering achter het menu plus een scrollslot, zodat duidelijk is dat
+     het menu de pagina overneemt. */
+  .main-nav.is-open::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: rgba(8, 19, 30, .45);
+  }
+  html.nav-is-open, html.nav-is-open body { overflow: hidden; }
   /* Alle menu-items krijgen dezelfde box, zodat "Afmelden" (een button in een
      form) niet ingesprongen staat ten opzichte van de links ernaast. */
   .main-nav a, .main-nav button {
@@ -1267,6 +1356,17 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
   .round-person { padding: 1.1rem 0; gap: 1rem; }
   .observation-result { min-width: 0; align-items: flex-start; text-align: left; }
   .review-row, .account-row { align-items: flex-start; grid-template-columns: 1fr; flex-direction: column; }
+  /* Naam boven, knoppen eronder over de volle breedte. Naast elkaar liepen ze
+     op smalle schermen scheef langs de omgevouwen naam heen. */
+  .plain-list > div {
+    align-items: stretch;
+    flex-direction: column;
+    gap: .75rem;
+  }
+  .plain-list > div > .button-group { justify-content: flex-start; }
+  .plain-list > div > .button-group form,
+  .plain-list > div > .button-group .button { flex: 1 1 auto; }
+  .plain-list > div > .button-group .button { width: 100%; justify-content: center; }
   .device-columns { grid-template-columns: 1fr; }
   .device-section-heading > form,
   .device-section-heading > .account-role {

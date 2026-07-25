@@ -460,16 +460,22 @@
 
   const toggle = document.querySelector(".nav-toggle");
   const navigation = document.querySelector(".main-nav");
+  // Het geopende menu legt zich over de pagina heen. Zonder deze klasse bleef
+  // de inhoud erachter meescrollen, waardoor het menu leek los te laten.
+  const setNavigationOpen = open => {
+    navigation?.classList.toggle("is-open", open);
+    document.documentElement.classList.toggle("nav-is-open", open);
+  };
   const closeNavigation = ({restoreFocus = false} = {}) => {
     if (!toggle || !navigation?.classList.contains("is-open")) return;
     toggle.setAttribute("aria-expanded", "false");
-    navigation.classList.remove("is-open");
+    setNavigationOpen(false);
     if (restoreFocus) toggle.focus();
   };
   if (toggle) toggle.addEventListener("click", () => {
     const expanded = toggle.getAttribute("aria-expanded") === "true";
     toggle.setAttribute("aria-expanded", String(!expanded));
-    navigation?.classList.toggle("is-open", !expanded);
+    setNavigationOpen(!expanded);
   });
 
   document.addEventListener("pointerdown", event => {
