@@ -6,6 +6,10 @@ from django.contrib.staticfiles.urls import staticfiles_urlpatterns
 from uren.auth_views import RateLimitedLoginView, RateLimitedPasswordResetView
 
 
+# Toont de huisstijl wanneer dat kan en valt terug op de statische pagina
+# wanneer bijvoorbeeld de database onbereikbaar is. Zie uren/error_views.py.
+handler500 = "uren.error_views.server_error"
+
 urlpatterns = [
     path(
         "inloggen/",

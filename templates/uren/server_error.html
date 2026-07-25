@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% comment %}
+Variant met huisstijl. Wordt alleen gebruikt wanneer zij zonder fout kan worden
+gerenderd; zie uren/error_views.py. Ligt de database plat, dan valt de handler
+terug op het zelfstandige 500.html.
+{% endcomment %}
+{% block title %}Er ging iets mis · {{ platform_name }}{% endblock %}
+{% block content %}
+<section class="state-page error-state">
+  <div class="state-icon muted" aria-hidden="true">!</div>
+  <p class="eyebrow">Serverfout</p>
+  <h1>Er ging iets mis.</h1>
+  <p>De actie is niet uitgevoerd en er is niets opgeslagen. Probeer het over een minuut opnieuw. Blijft dit gebeuren, meld het dan bij een beheerder.</p>
+  <a class="button secondary" href="{% url 'dashboard' %}">Terug naar overzicht</a>
+</section>
+{% endblock %}

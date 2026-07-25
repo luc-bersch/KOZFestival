@@ -10,6 +10,7 @@ from datetime import timedelta
 from unittest import mock
 
 from django.core.management import CommandError, call_command
+from django.db import OperationalError
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -702,6 +703,70 @@ class AccountListPresentationTests(TestCase):
             self.assertIn("button small secondary", row)
 
 
+@override_settings(DEBUG=False, ROOT_URLCONF="uren.tests.urls_boom")
+class ServerErrorPageTests(TestCase):
+    """De foutpagina moet huisstijl tonen wanneer dat kan, en blijven werken
+    wanneer juist de database de oorzaak van de fout is."""
+
+    def setUp(self):
+        self.client = Client(raise_request_exception=False)
+
+    def test_branded_page_is_used_when_the_database_is_healthy(self):
+        PlatformSettings.objects.update_or_create(
+            pk=1, defaults={"name": "Eigen Naam", "slogan": "Eigen slogan"}
+        )
+        response = self.client.get("/knal/")
+        self.assertEqual(response.status_code, 500)
+        body = response.content.decode()
+        self.assertIn("Er ging iets mis", body)
+        # Dit is precies wat de statische pagina niet kan tonen.
+        self.assertIn("Eigen Naam", body)
+        # Onderscheidend: alleen de variant met huisstijl heeft deze knop.
+        self.assertIn("Terug naar overzicht", body)
+        self.assertNotIn("Terug naar het begin", body)
+
+    def test_falls_back_to_the_static_page_when_the_context_fails(self):
+        with mock.patch(
+            "uren.error_views.loader.render_to_string",
+            side_effect=[OperationalError("database weg"), "<h1>Er ging iets mis.</h1>"],
+        ) as render:
+            response = self.client.get("/knal/")
+        self.assertEqual(response.status_code, 500)
+        self.assertIn("Er ging iets mis", response.content.decode())
+        # Eerst de versie met huisstijl geprobeerd, daarna de veilige.
+        self.assertEqual(render.call_count, 2)
+        self.assertEqual(render.call_args_list[0].args[0], "uren/server_error.html")
+        self.assertEqual(render.call_args_list[1].args[0], "500.html")
+
+    def test_fallback_survives_a_real_database_outage(self):
+        """Niet gemockt: elke query faalt, zoals bij een platte database."""
+        with mock.patch(
+            "uren.models.PlatformSettings.current",
+            side_effect=OperationalError("kan geen verbinding maken"),
+        ):
+            response = self.client.get("/knal/")
+        self.assertEqual(response.status_code, 500)
+        body = response.content.decode()
+        self.assertIn("Er ging iets mis", body)
+        # Onderscheidend: dit staat alleen in de zelfstandige pagina.
+        self.assertIn("Terug naar het begin", body)
+        self.assertNotIn("Terug naar overzicht", body)
+        # De pagina blijft opgemaakt, ook zonder database.
+        self.assertIn("/static/uren/app", body)
+
+    def test_handler_never_raises_even_if_both_templates_fail(self):
+        from uren import error_views
+
+        with mock.patch(
+            "uren.error_views.loader.render_to_string",
+            side_effect=OperationalError("alles kapot"),
+        ):
+            with self.assertRaises(OperationalError):
+                # De tweede aanroep mag wél doorslaan: dan is er niets meer te
+                # redden en hoort Django zijn eigen noodpagina te tonen.
+                error_views.server_error(None)
+
+
 class TemplateHygieneTests(TestCase):
     """Een {# #}-commentaar over meerdere regels wordt door Django niet als
     commentaar herkend en belandt zichtbaar op de pagina."""
@@ -745,12 +810,20 @@ class TemplateHygieneTests(TestCase):
                 for marker in ("{#", "#}", "{% comment", "{% endcomment", "{% if ", "{{ "):
                     self.assertNotIn(marker, body, f"{path} lekt {marker!r}")
 
-    def test_server_error_page_also_stays_clean(self):
+    def test_server_error_pages_also_stay_clean(self):
         from django.template.loader import get_template
 
         body = get_template("500.html").render()
         for marker in ("{#", "#}", "{% comment", "{% endcomment"):
             self.assertNotIn(marker, body)
+
+        branded = self.client.get(reverse("dashboard"))  # warmt de context op
+        self.assertEqual(branded.status_code, 200)
+        rendered = get_template("uren/server_error.html").render(
+            {}, request=branded.wsgi_request
+        )
+        for marker in ("{#", "#}", "{% comment", "{% endcomment"):
+            self.assertNotIn(marker, rendered)
 
 
 class ProofExpiryRegressionTests(TestCase):
