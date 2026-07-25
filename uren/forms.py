@@ -1,0 +1,443 @@
+from datetime import timedelta
+
+from django import forms
+from django.conf import settings
+from django.contrib.auth.forms import UserCreationForm
+from django.db.models import Q
+from django.utils import timezone
+from .models import (
+    AttendanceObservation,
+    CreditsPage,
+    Kiosk,
+    Location,
+    NFCTag,
+    PlatformSettings,
+    TimeEntry,
+    User,
+)
+from .rich_text import sanitize_credits_html
+
+
+class RegistrationForm(UserCreationForm):
+    full_name = forms.CharField(label="Volledige naam", max_length=180)
+    email = forms.EmailField(label="E-mailadres", required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["username"].label = "Gebruikersnaam"
+        self.fields["password1"].label = "Wachtwoord"
+        self.fields["password2"].label = "Wachtwoord herhalen"
+        self.fields["username"].help_text = (
+            "Maximaal 150 tekens; letters, cijfers en @/./+/-/_ zijn toegestaan."
+        )
+        self.fields["password1"].help_text = (
+            "Gebruik minimaal 8 tekens en kies geen voorspelbaar, "
+            "veelgebruikt of volledig numeriek wachtwoord."
+        )
+        self.fields["password2"].help_text = "Vul hetzelfde wachtwoord nogmaals in."
+
+    class Meta(UserCreationForm.Meta):
+        model = User
+        fields = ("username", "full_name", "email")
+
+    def clean_email(self):
+        email = self.cleaned_data.get("email", "").strip().casefold()
+        if email and User.objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError(
+                "Er bestaat al een account met dit e-mailadres."
+            )
+        return email or None
+
+
+class AccountEmailForm(forms.Form):
+    email = forms.EmailField(
+        label="E-mailadres",
+        required=False,
+        widget=forms.EmailInput(
+            attrs={
+                "autocomplete": "email",
+                "placeholder": "naam@voorbeeld.nl",
+            }
+        ),
+    )
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+        if not self.is_bound:
+            self.initial["email"] = user.email or ""
+
+    def clean_email(self):
+        email = self.cleaned_data.get("email", "").strip().casefold()
+        if (
+            email
+            and User.objects.exclude(pk=self.user.pk)
+            .filter(email__iexact=email)
+            .exists()
+        ):
+            raise forms.ValidationError(
+                "Dit e-mailadres wordt al door een ander account gebruikt."
+            )
+        return email or None
+
+
+class ManualEntryForm(forms.Form):
+    started_at = forms.DateTimeField(
+        label="Begintijd",
+        input_formats=("%Y-%m-%dT%H:%M",),
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}),
+    )
+    ended_at = forms.DateTimeField(
+        label="Eindtijd",
+        input_formats=("%Y-%m-%dT%H:%M",),
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}),
+    )
+    note = forms.CharField(
+        label="Opmerking", required=False, widget=forms.Textarea(attrs={"rows": 3})
+    )
+
+    def __init__(
+        self,
+        *args,
+        volunteer=None,
+        entry=None,
+        allow_override=False,
+        **kwargs,
+    ):
+        super().__init__(*args, **kwargs)
+        self.volunteer = volunteer
+        self.entry = entry
+        self.allow_override = allow_override
+        self.max_hours = settings.MANUAL_ENTRY_MAX_HOURS
+        if allow_override:
+            self.fields["allow_conflict"] = forms.BooleanField(
+                label="Toch opslaan als een tijdcontrole blokkeert",
+                required=False,
+            )
+            self.fields["override_reason"] = forms.CharField(
+                label="Verplichte reden bij een uitzondering",
+                required=False,
+                widget=forms.Textarea(attrs={"rows": 2}),
+            )
+
+    def clean(self):
+        cleaned = super().clean()
+        started_at = cleaned.get("started_at")
+        ended_at = cleaned.get("ended_at")
+        if not started_at or not ended_at:
+            return cleaned
+        if ended_at <= started_at:
+            self.add_error("ended_at", "De eindtijd moet na de begintijd liggen.")
+            return cleaned
+
+        issues = []
+        if ended_at - started_at > timedelta(hours=settings.MANUAL_ENTRY_MAX_HOURS):
+            issues.append(
+                f"Een registratie mag maximaal {settings.MANUAL_ENTRY_MAX_HOURS:g} uur duren."
+            )
+        if ended_at > timezone.now() + timedelta(
+            minutes=settings.MANUAL_ENTRY_FUTURE_TOLERANCE_MINUTES
+        ):
+            issues.append("De eindtijd mag niet in de toekomst liggen.")
+        if self.volunteer:
+            conflicts = TimeEntry.objects.filter(
+                volunteer=self.volunteer,
+                hours_cycle=self.volunteer.current_hours_cycle,
+                started_at__lt=ended_at,
+            ).filter(Q(ended_at__isnull=True) | Q(ended_at__gt=started_at))
+            if self.entry:
+                conflicts = conflicts.exclude(pk=self.entry.pk)
+            if conflicts.exists():
+                issues.append("Deze tijd overlapt met een bestaande registratie.")
+
+        override = bool(cleaned.get("allow_conflict")) if self.allow_override else False
+        if issues and not override:
+            self.add_error("ended_at", " ".join(issues))
+        if override and not cleaned.get("override_reason", "").strip():
+            self.add_error(
+                "override_reason",
+                "Leg vast waarom deze afwijking wordt toegestaan.",
+            )
+        return cleaned
+
+
+class CreditsPageForm(forms.ModelForm):
+    def clean_content(self):
+        return sanitize_credits_html(self.cleaned_data.get("content", ""))
+
+    class Meta:
+        model = CreditsPage
+        fields = (
+            "enabled",
+            "display_rounding",
+            "calculation_rounding",
+            "content",
+        )
+        labels = {
+            "enabled": "Tegoeden tonen in het portaal",
+            "display_rounding": "Weergave van goedgekeurde uren",
+            "calculation_rounding": "Afronding bij berekeningen",
+            "content": "Tekst op de pagina",
+        }
+        widgets = {
+            "content": forms.Textarea(
+                attrs={
+                    "rows": 14,
+                    "class": "rich-editor-source",
+                    "placeholder": "Beschrijf hier welke tegoeden beschikbaar zijn en hoe vrijwilligers ze kunnen gebruiken.",
+                }
+            )
+        }
+
+
+class PlatformSettingsForm(forms.ModelForm):
+    class Meta:
+        model = PlatformSettings
+        fields = ("name", "slogan")
+        labels = {
+            "name": "Platformnaam",
+            "slogan": "Slogan",
+        }
+
+
+class PasskeyPolicyForm(forms.ModelForm):
+    emergency_confirmation = forms.CharField(
+        label="Bevestiging voor noodstand",
+        required=False,
+        help_text="Typ exact PASSKEYS UIT om de noodstand te activeren.",
+    )
+
+    class Meta:
+        model = PlatformSettings
+        fields = ("passkey_policy", "passkey_policy_reason")
+        labels = {
+            "passkey_policy": "Platformbeleid",
+            "passkey_policy_reason": "Reden",
+        }
+        widgets = {
+            "passkey_policy": forms.RadioSelect,
+            "passkey_policy_reason": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def clean(self):
+        cleaned = super().clean()
+        policy = cleaned.get("passkey_policy")
+        reason = cleaned.get("passkey_policy_reason", "").strip()
+        if policy != PlatformSettings.PasskeyPolicy.REQUIRED and len(reason) < 10:
+            self.add_error(
+                "passkey_policy_reason",
+                "Leg in minimaal 10 tekens vast waarom het beleid wordt versoepeld.",
+            )
+        if (
+            policy == PlatformSettings.PasskeyPolicy.DISABLED
+            and cleaned.get("emergency_confirmation", "").strip() != "PASSKEYS UIT"
+        ):
+            self.add_error(
+                "emergency_confirmation",
+                "Typ exact PASSKEYS UIT om deze noodstand te bevestigen.",
+            )
+        cleaned["passkey_policy_reason"] = (
+            "" if policy == PlatformSettings.PasskeyPolicy.REQUIRED else reason
+        )
+        return cleaned
+
+
+class PasskeyUserPolicyForm(forms.ModelForm):
+    passkey_exempt_until = forms.DateTimeField(
+        label="Uitzondering geldig tot",
+        required=False,
+        input_formats=("%Y-%m-%dT%H:%M",),
+        widget=forms.DateTimeInput(
+            format="%Y-%m-%dT%H:%M",
+            attrs={"type": "datetime-local"},
+        ),
+    )
+
+    class Meta:
+        model = User
+        fields = (
+            "passkey_requirement",
+            "passkey_exemption_reason",
+            "passkey_exempt_until",
+        )
+        labels = {
+            "passkey_requirement": "Vereiste",
+            "passkey_exemption_reason": "Reden voor uitzondering",
+        }
+        widgets = {
+            "passkey_exemption_reason": forms.Textarea(attrs={"rows": 2}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.is_admin or self.instance.is_controller:
+            self.fields["passkey_requirement"].choices = (
+                (
+                    User.PasskeyRequirement.INHERIT,
+                    User.PasskeyRequirement.INHERIT.label,
+                ),
+                (
+                    User.PasskeyRequirement.REQUIRED,
+                    User.PasskeyRequirement.REQUIRED.label,
+                ),
+            )
+
+    def clean(self):
+        cleaned = super().clean()
+        requirement = cleaned.get("passkey_requirement")
+        reason = cleaned.get("passkey_exemption_reason", "").strip()
+        exempt_until = cleaned.get("passkey_exempt_until")
+        if requirement == User.PasskeyRequirement.EXEMPT:
+            if self.instance.is_admin or self.instance.is_controller:
+                self.add_error(
+                    "passkey_requirement",
+                    "Beheerders en controleurs kunnen geen uitzondering krijgen.",
+                )
+            if len(reason) < 10:
+                self.add_error(
+                    "passkey_exemption_reason",
+                    "Leg in minimaal 10 tekens vast waarom deze uitzondering nodig is.",
+                )
+            if exempt_until and exempt_until <= timezone.now():
+                self.add_error(
+                    "passkey_exempt_until",
+                    "Kies een tijdstip in de toekomst.",
+                )
+        else:
+            cleaned["passkey_exemption_reason"] = ""
+            cleaned["passkey_exempt_until"] = None
+        return cleaned
+
+
+class RoundStartForm(forms.Form):
+    location = forms.ModelChoiceField(
+        label="Locatie", queryset=Location.objects.filter(active=True)
+    )
+
+
+class ObservationForm(forms.Form):
+    outcome = forms.ChoiceField(
+        label="Uitkomst", choices=AttendanceObservation.Outcome.choices
+    )
+    note = forms.CharField(label="Opmerking", required=False)
+    clock_out = forms.BooleanField(label="Direct uitklokken", required=False)
+
+
+class RejectionForm(forms.Form):
+    reason = forms.CharField(
+        label="Reden van afwijzing", widget=forms.Textarea(attrs={"rows": 3})
+    )
+
+
+class ExportFilterForm(forms.Form):
+    date_from = forms.DateField(
+        label="Vanaf datum",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    date_through = forms.DateField(
+        label="Tot en met",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    volunteer = forms.ModelChoiceField(
+        label="Vrijwilliger",
+        queryset=User.objects.none(),
+        required=False,
+        empty_label="Alle vrijwilligers",
+    )
+    status = forms.ChoiceField(
+        label="Status",
+        required=False,
+        choices=(("", "Alle statussen"), *TimeEntry.Status.choices),
+    )
+    source = forms.ChoiceField(
+        label="Ingevoerd via",
+        required=False,
+        choices=(("", "Alle bronnen"), *TimeEntry.Source.choices),
+    )
+    location = forms.ModelChoiceField(
+        label="In- of uitkloklocatie",
+        queryset=Location.objects.none(),
+        required=False,
+        empty_label="Alle locaties",
+    )
+    risk = forms.ChoiceField(
+        label="Aandachtspunt",
+        required=False,
+        choices=(
+            ("", "Alle registraties"),
+            ("with", "Alleen met aandachtspunt"),
+            ("without", "Alleen zonder aandachtspunt"),
+        ),
+    )
+    hours_cycle = forms.ChoiceField(
+        label="Urenperiode",
+        required=False,
+        choices=(
+            ("current", "Huidige urenperiode"),
+            ("previous", "Eerdere urenperioden"),
+            ("all", "Alle urenperioden"),
+        ),
+        initial="current",
+    )
+    file_type = forms.ChoiceField(
+        label="Bestandsformaat",
+        choices=(("xlsx", "Excel (.xlsx)"), ("csv", "CSV (.csv)")),
+        initial="xlsx",
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["volunteer"].queryset = (
+            User.objects.filter(time_entries__isnull=False)
+            .distinct()
+            .order_by("full_name", "username")
+        )
+        self.fields["location"].queryset = Location.objects.order_by("name")
+
+    def clean(self):
+        cleaned = super().clean()
+        date_from = cleaned.get("date_from")
+        date_through = cleaned.get("date_through")
+        if date_from and date_through and date_through < date_from:
+            self.add_error(
+                "date_through", "De einddatum mag niet vóór de begindatum liggen."
+            )
+        return cleaned
+
+
+class LocationForm(forms.ModelForm):
+    class Meta:
+        model = Location
+        fields = ("name",)
+        labels = {"name": "Naam"}
+
+
+class LocationEditForm(forms.ModelForm):
+    class Meta:
+        model = Location
+        fields = ("name", "active")
+        labels = {"name": "Naam", "active": "Deze locatie kan worden gebruikt"}
+
+
+class KioskForm(forms.ModelForm):
+    class Meta:
+        model = Kiosk
+        fields = ("name", "location", "clock_mode")
+        labels = {
+            "name": "Naam",
+            "location": "Locatie",
+            "clock_mode": "Wat gebeurt er bij scannen?",
+        }
+
+
+class NFCTagForm(forms.ModelForm):
+    class Meta:
+        model = NFCTag
+        fields = ("name", "location", "clock_mode")
+        labels = {
+            "name": "Naam",
+            "location": "Locatie",
+            "clock_mode": "Wat gebeurt er bij scannen?",
+        }

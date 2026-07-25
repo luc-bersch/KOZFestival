@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Inloggen · {{ platform_name }}{% endblock %}
+{% block content %}
+<section class="auth-layout">
+  <div class="auth-intro">
+    <p class="eyebrow">{{ platform_name }}</p>
+    <h1>Inloggen bij {{ platform_name }}</h1>
+    <p>Log in om je uren te bekijken, toe te voegen of op locatie te klokken.</p>
+  </div>
+  <form method="post" class="form-panel">
+    {% csrf_token %}
+    <h2>Inloggen</h2>
+    {{ form.non_field_errors }}
+    <label for="{{ form.username.id_for_label }}">Gebruikersnaam</label>
+    {{ form.username }}
+    <label for="{{ form.password.id_for_label }}">Wachtwoord</label>
+    {{ form.password }}
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    <button class="button primary" type="submit">Inloggen</button>
+    <p class="form-help">Nog geen account? <a href="{% url 'register' %}">Registreer je</a>.<br><a href="{% url 'password_help' %}">Wachtwoord vergeten?</a></p>
+  </form>
+</section>
+{% endblock %}

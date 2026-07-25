@@ -1,0 +1,27 @@
+<fieldset class="exception-fields">
+  <legend>Uitzondering op de tijdcontrole</legend>
+  <p class="exception-intro">
+    Uren die je als beheerder invoert en correcties die je als beheerder doet, worden altijd direct
+    goedgekeurd. Dit vinkje is daar niet voor nodig. Gebruik het alleen om bewust één van deze
+    blokkades te passeren:
+  </p>
+  <ul class="exception-rules">
+    <li>de tijden overlappen met een bestaande registratie;</li>
+    <li>de registratie duurt langer dan {{ form.max_hours|floatformat:"-1" }} uur;</li>
+    <li>de eindtijd ligt in de toekomst.</li>
+  </ul>
+  <label class="checkbox-row">
+    {{ form.allow_conflict }}
+    <span>{{ form.allow_conflict.label }}</span>
+  </label>
+  {{ form.allow_conflict.errors }}
+  <p class="exception-note">
+    Laat dit uitgevinkt bij normale uren. Een eindtijd vóór of gelijk aan de begintijd kan nooit worden toegestaan.
+  </p>
+  <div class="exception-reason">
+    {{ form.override_reason.label_tag }}
+    {{ form.override_reason }}
+    {{ form.override_reason.errors }}
+    <p class="form-help">Alleen verplicht wanneer je de uitzondering aanvinkt. De reden komt in het logboek.</p>
+  </div>
+</fieldset>

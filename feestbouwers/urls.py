@@ -1,0 +1,51 @@
+from django.contrib import admin
+from django.contrib.auth import views as auth_views
+from django.conf import settings
+from django.urls import include, path
+from django.contrib.staticfiles.urls import staticfiles_urlpatterns
+from uren.auth_views import RateLimitedLoginView, RateLimitedPasswordResetView
+
+
+urlpatterns = [
+    path(
+        "inloggen/",
+        RateLimitedLoginView.as_view(),
+        name="login",
+    ),
+    path("uitloggen/", auth_views.LogoutView.as_view(), name="logout"),
+    path("", include("uren.urls")),
+]
+
+if settings.ENABLE_DJANGO_ADMIN:
+    urlpatterns += [path("django-admin/", admin.site.urls)]
+
+if settings.EMAIL_HOST:
+    urlpatterns += [
+        path(
+            "wachtwoord/herstellen/",
+            RateLimitedPasswordResetView.as_view(
+                template_name="registration/password_reset_form.html",
+                email_template_name="registration/password_reset_email.txt",
+                success_url="/wachtwoord/verzonden/",
+            ),
+            name="password_reset",
+        ),
+        path(
+            "wachtwoord/verzonden/",
+            auth_views.PasswordResetDoneView.as_view(
+                template_name="registration/password_reset_done.html"
+            ),
+            name="password_reset_done",
+        ),
+        path(
+            "wachtwoord/nieuw/<uidb64>/<token>/",
+            auth_views.PasswordResetConfirmView.as_view(
+                template_name="registration/password_reset_confirm.html",
+                success_url="/inloggen/",
+            ),
+            name="password_reset_confirm",
+        ),
+    ]
+
+if settings.DEBUG:
+    urlpatterns += staticfiles_urlpatterns()

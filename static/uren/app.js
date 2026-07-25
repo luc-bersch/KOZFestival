@@ -1,0 +1,621 @@
+(() => {
+  const csrf = () => document.cookie.split("; ").find(v => v.startsWith("csrftoken="))?.split("=")[1] || "";
+  const fromB64 = value => Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(value.length / 4) * 4, "=")), c => c.charCodeAt(0));
+  const toB64 = buffer => btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const credentialJSON = credential => {
+    const response = credential.response;
+    const data = {
+      id: credential.id,
+      rawId: toB64(credential.rawId),
+      type: credential.type,
+      response: { clientDataJSON: toB64(response.clientDataJSON) }
+    };
+    ["attestationObject", "authenticatorData", "signature", "userHandle"].forEach(key => {
+      if (response[key]) data.response[key] = toB64(response[key]);
+    });
+    if (response.getTransports) data.response.transports = response.getTransports();
+    if (credential.authenticatorAttachment) data.authenticatorAttachment = credential.authenticatorAttachment;
+    return data;
+  };
+  const normalizeRegistration = options => {
+    options.challenge = fromB64(options.challenge);
+    options.user.id = fromB64(options.user.id);
+    (options.excludeCredentials || []).forEach(item => item.id = fromB64(item.id));
+    return options;
+  };
+  const normalizeAuthentication = options => {
+    options.challenge = fromB64(options.challenge);
+    (options.allowCredentials || []).forEach(item => item.id = fromB64(item.id));
+    return options;
+  };
+  const post = async (url, body) => {
+    const response = await fetch(url, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {"X-CSRFToken": csrf(), "Content-Type": "application/json"},
+      body: JSON.stringify(body || {})
+    });
+    const data = await response.json();
+    if (!response.ok || data.ok === false) throw new Error(data.error || "Bevestigen is niet gelukt.");
+    return data;
+  };
+  const feedback = (button, text, error = false) => {
+    const target = button.closest("form")?.querySelector(".inline-feedback") || document.querySelector(".inline-feedback");
+    if (target) {
+      target.textContent = text;
+      target.classList.toggle("error", error);
+    }
+  };
+  const passkeysSupported = () => Boolean(
+    window.PublicKeyCredential
+    && navigator.credentials
+    && navigator.credentials.create
+    && navigator.credentials.get
+  );
+  const requirePasskeySupport = () => {
+    if (!passkeysSupported()) {
+      throw new Error(
+        "Deze browser ondersteunt geen passkeys. Open deze pagina in een recente versie van Safari, Chrome of Edge."
+      );
+    }
+  };
+  const authenticate = async (purpose = "privileged") => {
+    const rawOptions = await post("/api/passkeys/bevestiging/start/", {purpose});
+    if (rawOptions.passkey_required === false) {
+      return {ok: true, passkey_required: false, recent_for: 0};
+    }
+    requirePasskeySupport();
+    const options = normalizeAuthentication(rawOptions);
+    const credential = await navigator.credentials.get({publicKey: options});
+    const result = await post("/api/passkeys/bevestiging/voltooien/", {credential: credentialJSON(credential)});
+    if (purpose === "privileged") {
+      document.body.dataset.privilegedPasskeyValidUntil = String(
+        Math.floor(Date.now() / 1000) + Number(result.recent_for || 0)
+      );
+    }
+    return result;
+  };
+  const privilegedPasskeyIsRecent = () =>
+    Number(document.body.dataset.privilegedPasskeyValidUntil || 0) > Math.floor(Date.now() / 1000);
+  const setPasskeyActionPending = pending => {
+    if (pending) {
+      document.documentElement.dataset.passkeyActionPending = "true";
+    } else {
+      delete document.documentElement.dataset.passkeyActionPending;
+    }
+  };
+  const passkeyActionIsPending = () =>
+    document.documentElement.dataset.passkeyActionPending === "true";
+  window.FeestBouwers = {
+    confirmPrivileged: async () => {
+      if (!privilegedPasskeyIsRecent()) await authenticate("privileged");
+    }
+  };
+  document.querySelectorAll(".provision-tag").forEach(button => {
+    button.addEventListener("click", async () => {
+      try {
+        button.disabled = true;
+        await window.FeestBouwers.confirmPrivileged();
+        const response = await fetch(button.dataset.url, {
+          method: "POST",
+          headers: {"X-CSRFToken": csrf()}
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error || "De instellink kon niet worden gemaakt.");
+        }
+        const dialog = document.getElementById("provision-dialog");
+        dialog.querySelector("a").href = data.deep_link;
+        dialog.showModal();
+      } catch (error) {
+        window.alert(error.message || "Bevestigen is niet gelukt.");
+      } finally {
+        button.disabled = false;
+      }
+    });
+  });
+  document.querySelector(".dialog-close")?.addEventListener(
+    "click",
+    () => document.getElementById("provision-dialog")?.close()
+  );
+  if (!passkeysSupported()) {
+    document.querySelectorAll("[data-passkey-unsupported]").forEach(note => {
+      note.hidden = false;
+    });
+  } else if (PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) {
+    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()
+      .then(available => {
+        if (available) return;
+        document.querySelectorAll("[data-platform-authenticator-unavailable]").forEach(note => {
+          note.hidden = false;
+        });
+      })
+      .catch(() => {});
+  }
+
+  const policySelect = document.querySelector(
+    ".policy-form input[name=passkey_policy]:checked"
+  );
+  const syncEmergencyFields = () => {
+    const selected = document.querySelector(
+      ".policy-form input[name=passkey_policy]:checked"
+    );
+    const fields = document.querySelector("[data-emergency-fields]");
+    if (fields) fields.hidden = selected?.value !== "disabled";
+  };
+  if (policySelect) {
+    document.querySelectorAll(".policy-form input[name=passkey_policy]").forEach(
+      input => input.addEventListener("change", syncEmergencyFields)
+    );
+    syncEmergencyFields();
+  }
+  document.querySelectorAll(".account-policy-form").forEach(form => {
+    const select = form.querySelector("select[name$=passkey_requirement]");
+    const syncExemptionFields = () => {
+      form.querySelectorAll(".policy-exemption-fields").forEach(field => {
+        field.hidden = select?.value !== "exempt";
+      });
+    };
+    select?.addEventListener("change", syncExemptionFields);
+    syncExemptionFields();
+  });
+
+  const syncRichEditor = form => {
+    const editor = form?.querySelector("[data-rich-editor]");
+    const source = form?.querySelector(".rich-editor-source");
+    if (editor && source) source.value = editor.innerHTML;
+  };
+  const editorRange = (editor, savedRange) => {
+    const selection = window.getSelection();
+    if (
+      selection?.rangeCount
+      && editor.contains(selection.getRangeAt(0).commonAncestorContainer)
+    ) {
+      return selection.getRangeAt(0);
+    }
+    if (
+      savedRange
+      && savedRange.startContainer.isConnected
+      && editor.contains(savedRange.commonAncestorContainer)
+    ) {
+      return savedRange;
+    }
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    range.collapse(false);
+    return range;
+  };
+  const selectEditorRange = range => {
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  };
+  const wrapEditorSelection = (editor, range, tagName, attributes = {}) => {
+    if (range.collapsed) return range;
+    const wrapper = document.createElement(tagName);
+    Object.entries(attributes).forEach(([name, value]) => {
+      if (name === "styleColor") wrapper.style.color = value;
+      else wrapper.setAttribute(name, value);
+    });
+    wrapper.append(range.extractContents());
+    range.insertNode(wrapper);
+    const updated = document.createRange();
+    updated.selectNodeContents(wrapper);
+    selectEditorRange(updated);
+    return updated;
+  };
+  const replaceEditorBlock = (editor, range, tagName) => {
+    const start = range.startContainer.nodeType === Node.ELEMENT_NODE
+      ? range.startContainer
+      : range.startContainer.parentElement;
+    const current = start?.closest("p, h2, h3, div");
+    if (current && editor.contains(current)) {
+      const replacement = document.createElement(tagName);
+      while (current.firstChild) replacement.append(current.firstChild);
+      current.replaceWith(replacement);
+      const updated = document.createRange();
+      updated.selectNodeContents(replacement);
+      selectEditorRange(updated);
+      return updated;
+    }
+    return wrapEditorSelection(editor, range, tagName);
+  };
+  const makeEditorList = (editor, range) => {
+    const start = range.startContainer.nodeType === Node.ELEMENT_NODE
+      ? range.startContainer
+      : range.startContainer.parentElement;
+    const current = start?.closest("p, h2, h3, div");
+    const list = document.createElement("ul");
+    const item = document.createElement("li");
+    list.append(item);
+    if (current && editor.contains(current)) {
+      while (current.firstChild) item.append(current.firstChild);
+      current.replaceWith(list);
+    } else if (!range.collapsed) {
+      item.append(range.extractContents());
+      range.insertNode(list);
+    } else {
+      item.append(document.createElement("br"));
+      range.insertNode(list);
+    }
+    const updated = document.createRange();
+    updated.selectNodeContents(item);
+    updated.collapse(false);
+    selectEditorRange(updated);
+    return updated;
+  };
+  const insertEditorText = (range, value) => {
+    range.deleteContents();
+    const node = document.createTextNode(value);
+    range.insertNode(node);
+    const updated = document.createRange();
+    updated.setStartAfter(node);
+    updated.collapse(true);
+    selectEditorRange(updated);
+    return updated;
+  };
+  document.querySelectorAll("[data-rich-editor-field]").forEach(field => {
+    const editor = field.querySelector("[data-rich-editor]");
+    const toolbar = field.querySelector(".rich-editor-toolbar");
+    const source = field.querySelector(".rich-editor-source");
+    if (!editor || !toolbar || !source) return;
+    let savedRange;
+    const rememberRange = () => {
+      const selection = window.getSelection();
+      if (
+        selection?.rangeCount
+        && editor.contains(selection.getRangeAt(0).commonAncestorContainer)
+      ) {
+        savedRange = selection.getRangeAt(0).cloneRange();
+      }
+    };
+    editor.addEventListener("keyup", rememberRange);
+    editor.addEventListener("mouseup", rememberRange);
+    editor.addEventListener("focus", rememberRange);
+    toolbar.addEventListener("mousedown", event => {
+      rememberRange();
+      event.preventDefault();
+    });
+    toolbar.addEventListener("click", event => {
+      const command = event.target.closest("[data-rich-command]")?.dataset.richCommand;
+      const block = event.target.closest("[data-rich-block]")?.dataset.richBlock;
+      const color = event.target.closest("[data-rich-color]")?.dataset.richColor;
+      const placeholder = event.target.closest("[data-rich-placeholder]")?.dataset.richPlaceholder;
+      if (!command && !block && !color && !placeholder) return;
+      editor.focus();
+      let range = editorRange(editor, savedRange);
+      if (command === "bold") {
+        range = wrapEditorSelection(editor, range, "strong");
+      }
+      if (command === "italic") {
+        range = wrapEditorSelection(editor, range, "em");
+      }
+      if (command === "underline") {
+        range = wrapEditorSelection(editor, range, "u");
+      }
+      if (command === "insertUnorderedList") {
+        range = makeEditorList(editor, range);
+      }
+      if (block) range = replaceEditorBlock(editor, range, block);
+      if (color) {
+        range = wrapEditorSelection(
+          editor,
+          range,
+          "span",
+          {styleColor: color},
+        );
+      }
+      if (placeholder) {
+        let token = "%AANTAL_UREN_GOEDGEKEURD";
+        if (placeholder === "calculation") {
+          const factor = window.prompt("Hoeveel tegoed krijgt iemand per gewerkt uur?", "10");
+          if (factor === null) return;
+          if (!/^\d{1,8}(?:[.,]\d{1,4})?$/.test(factor.trim())) {
+            window.alert("Vul een positief getal in, bijvoorbeeld 10 of 2,5.");
+            return;
+          }
+          token = `%${factor.trim()}*AANTAL_UREN_GOEDGEKEURD`;
+        }
+        if (placeholder === "milestone") {
+          const hours = window.prompt("Hoeveel goedgekeurde uren zijn nodig?", "15");
+          if (hours === null) return;
+          if (!/^\d{1,8}(?:[.,]\d{1,4})?$/.test(hours.trim())) {
+            window.alert("Vul een positief aantal uren in, bijvoorbeeld 15.");
+            return;
+          }
+          token = `%MINIMAAL_${hours.trim()}_UREN_GEHAALD`;
+        }
+        range = insertEditorText(range, token);
+      }
+      savedRange = range.cloneRange();
+      source.value = editor.innerHTML;
+    });
+    editor.addEventListener("input", () => {
+      source.value = editor.innerHTML;
+    });
+  });
+
+  document.addEventListener("submit", async event => {
+    const form = event.target.closest("form[data-requires-passkey]");
+    if (!form || form.dataset.passkeyReady === "true") return;
+    syncRichEditor(form);
+    if (form.dataset.confirm && form.dataset.confirmed !== "true") {
+      if (!window.confirm(form.dataset.confirm)) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      form.dataset.confirmed = "true";
+    }
+    const purpose = form.dataset.passkeyPurpose || "privileged";
+    // Clocking and manual submissions are deliberately bound to one exact
+    // action. A recent general admin confirmation may never bypass them.
+    if (purpose === "privileged" && privilegedPasskeyIsRecent()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const button = event.submitter || form.querySelector("button[type=submit], input[type=submit]");
+    if (button) button.disabled = true;
+    if (button) feedback(button, "Bevestig met de schermvergrendeling van je toestel…");
+    setPasskeyActionPending(true);
+    try {
+      await authenticate(purpose);
+      form.dataset.passkeyReady = "true";
+      if (button) {
+        feedback(button, "Bevestigd. De wijziging wordt opgeslagen.");
+        button.disabled = false;
+        form.requestSubmit(button);
+      } else {
+        form.requestSubmit();
+      }
+    } catch (error) {
+      if (button) {
+        feedback(button, error.message || "Bevestiging geannuleerd.", true);
+        button.disabled = false;
+      }
+      setPasskeyActionPending(false);
+    }
+  }, true);
+
+  document.addEventListener("click", async event => {
+    const copyButton = event.target.closest("[data-copy-link]");
+    const shareButton = event.target.closest("[data-share-link]");
+    const linkButton = copyButton || shareButton;
+    if (linkButton) {
+      const surface = linkButton.closest(".state-page, .pairing-page");
+      const input = surface?.querySelector(".copy-field input");
+      const target = surface?.querySelector(".inline-feedback");
+      const link = input?.value || "";
+      if (shareButton && navigator.share) {
+        try {
+          await navigator.share({
+            title: `${document.body.dataset.platformName || "Platform"}-toestel koppelen`,
+            text: "Open deze tijdelijke link op het toestel dat je wilt koppelen.",
+            url: link
+          });
+          if (target) target.textContent = "De koppellink is gedeeld.";
+        } catch (error) {
+          if (error.name !== "AbortError" && target) {
+            target.textContent = "Delen is niet gelukt. Kopieer de link.";
+            target.classList.add("error");
+          }
+        }
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(link);
+        linkButton.textContent = "Gekopieerd";
+        if (target) target.textContent = "De koppellink staat op je klembord.";
+      } catch (_) {
+        input?.select();
+        if (target) {
+          target.textContent = "Selecteer en kopieer de link hierboven.";
+          target.classList.add("error");
+        }
+      }
+      return;
+    }
+    const confirmButton = event.target.closest("[data-passkey-confirm]");
+    const registerButton = event.target.closest("[data-passkey-register]");
+    const confirmRegisterButton = event.target.closest("[data-passkey-confirm-register]");
+    if (!confirmButton && !registerButton && !confirmRegisterButton) return;
+    const button = confirmButton || registerButton || confirmRegisterButton;
+    button.disabled = true;
+    feedback(button, "Wacht op bevestiging op je toestel…");
+    try {
+      if (registerButton || confirmRegisterButton) {
+        requirePasskeySupport();
+        const nameInput = button.dataset.passkeyNameInput
+          ? document.querySelector(button.dataset.passkeyNameInput)
+          : null;
+        const configuredName = nameInput?.value.trim();
+        if (nameInput && !configuredName) {
+          nameInput.focus();
+          throw new Error("Geef dit toestel eerst een herkenbare naam.");
+        }
+        if (confirmRegisterButton) {
+          await authenticate("passkey_management");
+          feedback(button, "Bevestigd. Maak nu de passkey op dit toestel…");
+        }
+        const options = normalizeRegistration(await post("/api/passkeys/registratie/start/"));
+        const credential = await navigator.credentials.create({publicKey: options});
+        const name = configuredName || window.prompt(
+          "Geef dit toestel een herkenbare naam:",
+          "Mijn toestel"
+        ) || "Mijn toestel";
+        await post("/api/passkeys/registratie/voltooien/", {credential: credentialJSON(credential), name});
+      } else {
+        await authenticate(button.dataset.passkeyPurpose || "privileged");
+      }
+      feedback(button, "Bevestigd. De pagina wordt bijgewerkt.");
+      const successUrl = button.dataset.passkeySuccessUrl;
+      window.setTimeout(
+        () => successUrl ? window.location.assign(successUrl) : window.location.reload(),
+        350
+      );
+    } catch (error) {
+      feedback(button, error.message || "Bevestiging geannuleerd.", true);
+      button.disabled = false;
+    }
+  });
+
+  const toggle = document.querySelector(".nav-toggle");
+  const navigation = document.querySelector(".main-nav");
+  const closeNavigation = ({restoreFocus = false} = {}) => {
+    if (!toggle || !navigation?.classList.contains("is-open")) return;
+    toggle.setAttribute("aria-expanded", "false");
+    navigation.classList.remove("is-open");
+    if (restoreFocus) toggle.focus();
+  };
+  if (toggle) toggle.addEventListener("click", () => {
+    const expanded = toggle.getAttribute("aria-expanded") === "true";
+    toggle.setAttribute("aria-expanded", String(!expanded));
+    navigation?.classList.toggle("is-open", !expanded);
+  });
+
+  document.addEventListener("pointerdown", event => {
+    if (
+      navigation?.classList.contains("is-open")
+      && !navigation.contains(event.target)
+      && !toggle?.contains(event.target)
+    ) {
+      closeNavigation();
+    }
+    document.querySelectorAll(
+      "details[data-dismiss-on-outside][open]"
+    ).forEach(details => {
+      if (!details.contains(event.target)) details.open = false;
+    });
+  });
+
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    closeNavigation({restoreFocus: true});
+    document.querySelectorAll(
+      "details[data-dismiss-on-outside][open]"
+    ).forEach(details => {
+      details.open = false;
+      details.querySelector("summary")?.focus();
+    });
+  });
+
+  document.querySelectorAll("[data-message]").forEach(message => {
+    let timer;
+    const dismiss = () => {
+      if (!message.isConnected || message.classList.contains("is-leaving")) return;
+      message.classList.add("is-leaving");
+      window.setTimeout(() => message.remove(), 220);
+    };
+    const startTimer = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(dismiss, Number(message.dataset.timeout || 5000));
+    };
+    const pauseTimer = () => window.clearTimeout(timer);
+    message.querySelector(".message-close")?.addEventListener("click", dismiss);
+    message.addEventListener("mouseenter", pauseTimer);
+    message.addEventListener("mouseleave", startTimer);
+    message.addEventListener("focusin", pauseTimer);
+    message.addEventListener("focusout", startTimer);
+    startTimer();
+  });
+
+  const updateLiveDurations = () => {
+    document.querySelectorAll(".live-duration").forEach(node => {
+      const start = new Date(node.dataset.start);
+      node.textContent = `${Math.max(0, Math.floor((Date.now() - start) / 60000))} min`;
+    });
+  };
+  updateLiveDurations();
+  window.setInterval(updateLiveDurations, 30000);
+
+  const initProgressiveLists = (scope = document) => {
+    const lists = [];
+    if (scope.matches?.("[data-progressive-list]")) lists.push(scope);
+    scope.querySelectorAll?.("[data-progressive-list]").forEach(list => lists.push(list));
+    lists.forEach(list => {
+      if (list.dataset.progressiveReady === "true") return;
+      list.dataset.progressiveReady = "true";
+      const items = Array.from(list.querySelectorAll(":scope > [data-progressive-item]"));
+      const initial = Math.max(1, Number(list.dataset.initialItems || 10));
+      const step = Math.max(1, Number(list.dataset.step || 10));
+      if (items.length <= initial) return;
+      const storageKey = `feestbouwers:list:${list.dataset.listKey || location.pathname}`;
+      let visible = Math.max(initial, Number(sessionStorage.getItem(storageKey) || 0));
+      const controls = document.createElement("div");
+      controls.className = "progressive-controls";
+      controls.dataset.progressiveControls = "true";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "button secondary";
+      controls.append(button);
+      const anchor = list.tagName === "TBODY" ? list.closest(".table-wrap") : list;
+      anchor.insertAdjacentElement("afterend", controls);
+      const render = () => {
+        items.forEach((item, index) => item.hidden = index >= visible);
+        const remaining = Math.max(0, items.length - visible);
+        button.textContent = remaining
+          ? `Meer tonen (${remaining} resterend)`
+          : "Alles wordt getoond";
+        controls.hidden = remaining === 0;
+      };
+      button.addEventListener("click", () => {
+        visible = Math.min(items.length, visible + step);
+        sessionStorage.setItem(storageKey, String(visible));
+        render();
+      });
+      render();
+    });
+  };
+  initProgressiveLists();
+
+  document.querySelectorAll("[data-live-url][id]").forEach(initialRegion => {
+    const regionId = initialRegion.id;
+    let refreshing = false;
+    const refresh = async () => {
+      const region = document.getElementById(regionId);
+      if (
+        refreshing ||
+        !region ||
+        document.hidden ||
+        passkeyActionIsPending() ||
+        region.contains(document.activeElement) ||
+        region.querySelector("details[open], .htmx-request")
+      ) return;
+      refreshing = true;
+      try {
+        const response = await fetch(region.dataset.liveUrl, {
+          credentials: "same-origin",
+          cache: "no-store",
+          headers: {"X-Live-Region": "true"}
+        });
+        if (!response.ok) return;
+        const documentFragment = new DOMParser().parseFromString(await response.text(), "text/html");
+        const updated = documentFragment.getElementById(regionId);
+        if (
+          !updated ||
+          !document.body.contains(region) ||
+          passkeyActionIsPending()
+        ) return;
+        if (updated.innerHTML === region.innerHTML) return;
+        region.replaceWith(updated);
+        if (window.htmx) window.htmx.process(updated);
+        updateLiveDurations();
+        initProgressiveLists(updated);
+      } catch (_) {
+        // Een tijdelijke netwerkfout mag het scherm niet onderbreken.
+      } finally {
+        refreshing = false;
+      }
+    };
+    window.setInterval(refresh, 5000);
+  });
+
+  document.body.addEventListener("htmx:responseError", event => {
+    const form = event.detail.elt?.closest?.("form");
+    const target = form?.querySelector(".inline-feedback");
+    if (!target) return;
+    target.textContent = event.detail.xhr.responseText || "Opslaan is niet gelukt. Probeer het opnieuw.";
+    target.classList.add("error");
+  });
+
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/service-worker.js");
+})();

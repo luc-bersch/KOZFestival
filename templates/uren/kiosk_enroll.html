@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}QR-scherm koppelen · {{ platform_name }}{% endblock %}
+{% block content %}
+<section class="state-page">
+  <img class="state-brand" src="{% static 'uren/icon.svg' %}" alt="">
+  <p class="eyebrow">Eenmalige koppeling</p>
+  <h1>{{ kiosk.name }} koppelen</h1>
+  <p>Controleer of dit de tablet is die op {{ kiosk.location.name }} de QR-code moet tonen.</p>
+  <form method="post">
+    {% csrf_token %}
+    <button class="button primary" type="submit">Dit QR-scherm koppelen</button>
+  </form>
+</section>
+{% endblock %}

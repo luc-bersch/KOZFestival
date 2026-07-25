@@ -1,0 +1,660 @@
+from datetime import timedelta
+from django.conf import settings
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import IntegrityError, connection, transaction
+from django.db.models import Q
+from django.utils import timezone
+from .audit import record_event
+from .models import (
+    ActionIdempotency,
+    AttendanceObservation,
+    AttendanceProof,
+    AttendanceRound,
+    AttendanceRoundParticipant,
+    ClockMode,
+    Kiosk,
+    Location,
+    NFCTag,
+    TimeEntry,
+    TimeEntryRevision,
+    User,
+)
+from .security import (
+    proof_expiry,
+    session_binding,
+    verify_ntag_sdm,
+    verify_qr_payload,
+)
+
+
+class NFCValidationError(PermissionDenied):
+    def __init__(self, message, *, action, tag=None, details=None):
+        super().__init__(message)
+        self.action = action
+        self.tag = tag
+        self.details = details or {}
+
+
+def _assurance_for(passkey):
+    return (
+        TimeEntry.Assurance.PASSKEY
+        if passkey is not None
+        else TimeEntry.Assurance.SESSION
+    )
+
+
+def _passkey_id(passkey):
+    return passkey.pk if passkey is not None else None
+
+
+def bind_nfc_tap(request, *, uid, counter, mac):
+    try:
+        with transaction.atomic():
+            try:
+                tag = NFCTag.objects.select_for_update().select_related("location").get(uid=uid.upper())
+            except NFCTag.DoesNotExist as exc:
+                raise NFCValidationError(
+                    "Deze NFC-tag is niet bekend.",
+                    action="nfc.unknown_rejected",
+                    details={"uid": uid[:32]},
+                ) from exc
+            if (
+                not tag.active
+                or tag.revoked_at
+                or tag.deleted_at
+                or not tag.location.active
+            ):
+                raise NFCValidationError(
+                    "Deze NFC-tag is ingetrokken.",
+                    action="nfc.revoked_rejected",
+                    tag=tag,
+                    details={"counter": counter},
+                )
+            if counter <= tag.last_counter:
+                raise NFCValidationError(
+                    "Deze NFC-tap is al gebruikt.",
+                    action="nfc.replay_rejected",
+                    tag=tag,
+                    details={"counter": counter, "last_counter": tag.last_counter},
+                )
+            if not verify_ntag_sdm(tag, counter, mac):
+                raise NFCValidationError(
+                    "De NFC-handtekening is ongeldig.",
+                    action="nfc.mac_rejected",
+                    tag=tag,
+                    details={"counter": counter},
+                )
+            tag.last_counter = counter
+            tag.save(update_fields=("last_counter", "updated_at"))
+            proof = AttendanceProof.objects.create(
+                source=AttendanceProof.Source.NFC,
+                session_key_hash=session_binding(request),
+                location=tag.location,
+                clock_mode=tag.clock_mode,
+                tag=tag,
+                counter=counter,
+                user=request.user if request.user.is_authenticated else None,
+                expires_at=proof_expiry(),
+            )
+            record_event(
+                "nfc.tap_bound",
+                target=proof,
+                details={"tag": str(tag.pk), "counter": counter},
+            )
+            return proof
+    except NFCValidationError as exc:
+        # Record after the lock transaction has rolled back; otherwise the
+        # security rejection itself would disappear together with that rollback.
+        record_event(exc.action, target=exc.tag, details=exc.details)
+        raise PermissionDenied(str(exc)) from exc
+
+
+def bind_qr_scan(request, *, token):
+    now = timezone.now()
+    payload = verify_qr_payload(token, now=now)
+    try:
+        kiosk = Kiosk.objects.select_related("location").get(pk=payload["kiosk"])
+    except (Kiosk.DoesNotExist, ValueError) as exc:
+        raise PermissionDenied("Deze kiosk is niet bekend.") from exc
+    if (
+        not kiosk.active
+        or kiosk.revoked_at
+        or kiosk.deleted_at
+        or not kiosk.location.active
+    ):
+        raise PermissionDenied("Deze kiosk is ingetrokken.")
+    if (
+        kiosk.location_id != payload["location"]
+        or kiosk.clock_mode != payload["mode"]
+    ):
+        raise PermissionDenied("De kioskconfiguratie is gewijzigd. Scan de nieuwe code.")
+    user = request.user if request.user.is_authenticated else None
+    if user and AttendanceProof.objects.filter(
+        source=AttendanceProof.Source.QR,
+        kiosk=kiosk,
+        user=user,
+        window=payload["window"],
+    ).exists():
+        raise PermissionDenied("Je hebt deze QR-code al gebruikt.")
+    try:
+        proof = AttendanceProof.objects.create(
+            source=AttendanceProof.Source.QR,
+            session_key_hash=session_binding(request),
+            location=kiosk.location,
+            clock_mode=kiosk.clock_mode,
+            kiosk=kiosk,
+            window=payload["window"],
+            nonce=payload["nonce"],
+            user=user,
+            expires_at=proof_expiry(),
+        )
+    except IntegrityError as exc:
+        raise PermissionDenied("Je hebt deze QR-code al gebruikt.") from exc
+    record_event(
+        "qr.scan_bound",
+        target=proof,
+        details={
+            "kiosk": str(kiosk.pk),
+            "window": payload["window"],
+            "credential_registered": bool(kiosk.credential_hash),
+        },
+    )
+    return proof
+
+
+def _resolve_action(mode, has_open):
+    if mode == ClockMode.CLOCK_IN:
+        if has_open:
+            raise ValidationError("Je bent al ingeklokt.")
+        return "in"
+    if mode == ClockMode.CLOCK_OUT:
+        if not has_open:
+            raise ValidationError("Je hebt geen actieve registratie.")
+        return "out"
+    return "out" if has_open else "in"
+
+
+def _shared_lock(model, pk):
+    """Let validations run together while still ordering them before revocation."""
+    if connection.vendor == "postgresql":
+        table = connection.ops.quote_name(model._meta.db_table)
+        column = connection.ops.quote_name(model._meta.pk.column)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                # Identifiers come exclusively from Django model metadata and
+                # are quoted by the active database backend; only ``pk`` is
+                # external data and remains a bound parameter.
+                f"SELECT {column} FROM {table} WHERE {column} = %s FOR SHARE",  # nosec B608
+                [pk],
+            )
+            if cursor.fetchone() is None:
+                raise model.DoesNotExist
+    return model.objects.get(pk=pk)
+
+
+def clock_with_proof(request, *, proof_id, passkey, idempotency_key):
+    now = timezone.now()
+    with transaction.atomic():
+        prior = ActionIdempotency.objects.select_related("result_entry").filter(
+            user=request.user, key=idempotency_key
+        ).first()
+        if prior:
+            return prior.result_entry, "idempotent"
+        # Een lock per account voorkomt dat twee tabbladen tegelijk allebei
+        # een nieuwe open registratie proberen te maken.
+        User.objects.select_for_update().get(pk=request.user.pk)
+        proof = (
+            AttendanceProof.objects.select_for_update(of=("self",))
+            .select_related("location")
+            .get(pk=proof_id)
+        )
+        # Bewijzen zijn uniek per browser. Werkplek en klokpunt krijgen in
+        # PostgreSQL een gedeelde lock: veel vrijwilligers kunnen hierdoor
+        # tegelijk klokken, terwijl uitschakelen netjes vóór of ná deze acties
+        # wordt geordend.
+        location = _shared_lock(Location, proof.location_id)
+        tag = (
+            _shared_lock(NFCTag, proof.tag_id)
+            if proof.tag_id
+            else None
+        )
+        kiosk = (
+            _shared_lock(Kiosk, proof.kiosk_id)
+            if proof.kiosk_id
+            else None
+        )
+        if proof.session_key_hash != session_binding(request):
+            raise PermissionDenied("Dit aanwezigheidsbewijs hoort bij een andere browsersessie.")
+        if not proof.usable:
+            raise PermissionDenied("Dit aanwezigheidsbewijs is verlopen of al gebruikt.")
+        if not location.active:
+            raise PermissionDenied("Deze werkplek is niet beschikbaar.")
+        if tag and (not tag.active or tag.revoked_at or tag.deleted_at):
+            raise PermissionDenied("Deze NFC-tag is inmiddels ingetrokken.")
+        if kiosk and (not kiosk.active or kiosk.revoked_at or kiosk.deleted_at):
+            raise PermissionDenied("Deze kiosk is inmiddels ingetrokken.")
+        if proof.user_id not in (None, request.user.pk):
+            raise PermissionDenied("Dit bewijs is door een ander account gebruikt.")
+        open_entry = (
+            TimeEntry.objects.select_for_update()
+            .filter(volunteer=request.user, ended_at__isnull=True)
+            .first()
+        )
+        action = _resolve_action(proof.clock_mode, bool(open_entry))
+        if action == "in":
+            source = (
+                TimeEntry.Source.NFC
+                if proof.source == AttendanceProof.Source.NFC
+                else TimeEntry.Source.QR
+            )
+            entry = TimeEntry.objects.create(
+                volunteer=request.user,
+                started_at=now,
+                source=source,
+                status=TimeEntry.Status.OPEN,
+                start_location=location,
+                start_proof=proof,
+                assurance=_assurance_for(passkey),
+                submitted_by_passkey=passkey,
+            )
+        else:
+            entry = open_entry
+            entry.ended_at = now
+            entry.end_location = location
+            entry.end_proof = proof
+            if passkey is None:
+                entry.assurance = TimeEntry.Assurance.SESSION
+            direct_approval = bool(request.user.is_admin)
+            entry.status = (
+                TimeEntry.Status.PENDING
+                if entry.risks and not direct_approval
+                else TimeEntry.Status.APPROVED
+            )
+            if entry.status == TimeEntry.Status.APPROVED:
+                entry.approved_at = now
+                entry.approved_by = request.user if entry.risks else None
+            entry.save(
+                update_fields=(
+                    "ended_at",
+                    "end_location",
+                    "end_proof",
+                    "assurance",
+                    "status",
+                    "approved_by",
+                    "approved_at",
+                    "updated_at",
+                )
+            )
+        try:
+            proof.user = request.user
+            proof.consumed_at = now
+            proof.save(update_fields=("user", "consumed_at"))
+        except IntegrityError as exc:
+            raise PermissionDenied("Je hebt dit QR-venster al gebruikt.") from exc
+        ActionIdempotency.objects.create(
+            user=request.user, key=idempotency_key, result_entry=entry
+        )
+        record_event(
+            f"clock.{action}",
+            actor=request.user,
+            target=entry,
+            details={
+                "proof": str(proof.pk),
+                "source": proof.source,
+                "location": location.name,
+                "passkey": _passkey_id(passkey),
+                "assurance": entry.assurance,
+            },
+        )
+        return entry, action
+
+
+def clock_manually(
+    *,
+    user,
+    passkey,
+    expected_action,
+    idempotency_key,
+):
+    """Start of stop de lopende teller zonder aanwezigheidsbewijs.
+
+    Zodra één klokmoment handmatig is, blijft de registratie herkenbaar als
+    aandachtspunt en kan een veilige NFC-/QR-stop hem niet automatisch
+    goedkeuren.
+    """
+    if expected_action not in {"in", "out"}:
+        raise ValidationError("De klokactie is ongeldig.")
+    now = timezone.now()
+    with transaction.atomic():
+        prior = ActionIdempotency.objects.select_related("result_entry").filter(
+            user=user,
+            key=idempotency_key,
+        ).first()
+        if prior:
+            return prior.result_entry, "idempotent"
+        User.objects.select_for_update().get(pk=user.pk)
+        open_entry = (
+            TimeEntry.objects.select_for_update()
+            .filter(volunteer=user, ended_at__isnull=True)
+            .first()
+        )
+        action = "out" if open_entry else "in"
+        if action != expected_action:
+            raise ValidationError(
+                "Je klokstatus is intussen gewijzigd. Vernieuw het overzicht en probeer opnieuw."
+            )
+
+        direct_approval = bool(user.is_admin)
+        if action == "in":
+            entry = TimeEntry.objects.create(
+                volunteer=user,
+                started_at=now,
+                source=TimeEntry.Source.MANUAL,
+                status=TimeEntry.Status.OPEN,
+                risks=["handmatig_geklokt"],
+                assurance=_assurance_for(passkey),
+                submitted_by_passkey=passkey,
+            )
+        else:
+            entry = open_entry
+            risks = list(entry.risks)
+            if "handmatig_geklokt" not in risks:
+                risks.append("handmatig_geklokt")
+            entry.ended_at = now
+            entry.risks = risks
+            entry.status = (
+                TimeEntry.Status.APPROVED
+                if direct_approval
+                else TimeEntry.Status.PENDING
+            )
+            if passkey is None:
+                entry.assurance = TimeEntry.Assurance.SESSION
+            entry.submitted_by_passkey = passkey
+            entry.approved_by = user if direct_approval else None
+            entry.approved_at = now if direct_approval else None
+            entry.rejection_reason = ""
+            entry.save(
+                update_fields=(
+                    "ended_at",
+                    "risks",
+                    "status",
+                    "assurance",
+                    "submitted_by_passkey",
+                    "approved_by",
+                    "approved_at",
+                    "rejection_reason",
+                    "updated_at",
+                )
+            )
+
+        ActionIdempotency.objects.create(
+            user=user,
+            key=idempotency_key,
+            result_entry=entry,
+        )
+        record_event(
+            f"clock.manual_{action}",
+            actor=user,
+            target=entry,
+            details={
+                "passkey": _passkey_id(passkey),
+                "assurance": entry.assurance,
+                "approved_directly": bool(action == "out" and direct_approval),
+            },
+        )
+        return entry, action
+
+
+def validate_manual_interval(
+    *, user, started_at, ended_at, entry=None, allow_conflict=False
+):
+    if ended_at <= started_at:
+        raise ValidationError("De eindtijd moet na de begintijd liggen.")
+    issues = []
+    if ended_at - started_at > timedelta(hours=settings.MANUAL_ENTRY_MAX_HOURS):
+        issues.append(
+            f"Een registratie mag maximaal {settings.MANUAL_ENTRY_MAX_HOURS:g} uur duren."
+        )
+    if ended_at > timezone.now() + timedelta(
+        minutes=settings.MANUAL_ENTRY_FUTURE_TOLERANCE_MINUTES
+    ):
+        issues.append("De eindtijd mag niet in de toekomst liggen.")
+    conflicts = TimeEntry.objects.filter(
+        volunteer=user,
+        hours_cycle=user.current_hours_cycle,
+        started_at__lt=ended_at,
+    ).filter(Q(ended_at__isnull=True) | Q(ended_at__gt=started_at))
+    if entry:
+        conflicts = conflicts.exclude(pk=entry.pk)
+    if conflicts.exists():
+        issues.append("Deze tijd overlapt met een bestaande registratie.")
+    if issues and not allow_conflict:
+        raise ValidationError(" ".join(issues))
+
+
+def submit_manual_entry(
+    *,
+    user,
+    started_at,
+    ended_at,
+    note,
+    passkey,
+    entry=None,
+    allow_conflict=False,
+    override_reason="",
+):
+    if allow_conflict and (not user.is_admin or not override_reason.strip()):
+        raise PermissionDenied(
+            "Alleen een beheerder kan met een vastgelegde reden een afwijking toestaan."
+        )
+    direct_approval = bool(user.is_admin)
+    now = timezone.now()
+    with transaction.atomic():
+        locked_user = User.objects.select_for_update().get(pk=user.pk)
+        validate_manual_interval(
+            user=locked_user,
+            started_at=started_at,
+            ended_at=ended_at,
+            entry=entry,
+            allow_conflict=allow_conflict,
+        )
+        if entry:
+            entry = TimeEntry.objects.select_for_update().get(pk=entry.pk)
+            if entry.volunteer_id != user.pk:
+                raise PermissionDenied
+            if entry.hours_cycle != locked_user.current_hours_cycle:
+                raise PermissionDenied(
+                    "Deze registratie hoort bij een eerdere urenperiode en kan niet meer worden aangepast."
+                )
+            old = {
+                "started_at": entry.started_at.isoformat(),
+                "ended_at": entry.ended_at.isoformat() if entry.ended_at else None,
+                "note": entry.note,
+                "status": entry.status,
+            }
+            entry.started_at = started_at
+            entry.ended_at = ended_at
+            entry.note = note
+            entry.status = (
+                TimeEntry.Status.APPROVED
+                if direct_approval
+                else TimeEntry.Status.PENDING
+            )
+            entry.rejection_reason = ""
+            entry.approved_by = user if direct_approval else None
+            entry.approved_at = now if direct_approval else None
+            if passkey is None:
+                entry.assurance = TimeEntry.Assurance.SESSION
+            entry.submitted_by_passkey = passkey
+            entry.save()
+            new = {
+                "started_at": started_at.isoformat(),
+                "ended_at": ended_at.isoformat(),
+                "note": note,
+                "status": entry.status,
+            }
+            TimeEntryRevision.objects.create(
+                entry=entry,
+                changed_by=user,
+                old_values=old,
+                new_values=new,
+                reason=override_reason.strip(),
+            )
+            action = "manual.updated"
+        else:
+            entry = TimeEntry.objects.create(
+                volunteer=locked_user,
+                started_at=started_at,
+                ended_at=ended_at,
+                source=TimeEntry.Source.MANUAL,
+                status=(
+                    TimeEntry.Status.APPROVED
+                    if direct_approval
+                    else TimeEntry.Status.PENDING
+                ),
+                note=note,
+                assurance=_assurance_for(passkey),
+                submitted_by_passkey=passkey,
+                approved_by=locked_user if direct_approval else None,
+                approved_at=now if direct_approval else None,
+            )
+            action = "manual.submitted"
+        record_event(
+            action,
+            actor=user,
+            target=entry,
+            details={
+                "passkey": _passkey_id(passkey),
+                "assurance": entry.assurance,
+                "approved_directly": direct_approval,
+                "override_reason": override_reason.strip(),
+            },
+        )
+        return entry
+
+
+def record_observation(*, round_obj, volunteer, outcome, note, clock_out=False):
+    now = timezone.now()
+    with transaction.atomic():
+        locked_round = AttendanceRound.objects.select_for_update().get(pk=round_obj.pk)
+        if locked_round.completed_at:
+            raise ValidationError("Deze presentieronde is al afgerond.")
+        if locked_round.roster_frozen_at:
+            try:
+                participant = AttendanceRoundParticipant.objects.get(
+                    round=locked_round,
+                    volunteer=volunteer,
+                )
+            except AttendanceRoundParticipant.DoesNotExist as exc:
+                raise TimeEntry.DoesNotExist from exc
+            entry = TimeEntry.objects.select_for_update().get(pk=participant.entry_id)
+        else:
+            entry = TimeEntry.objects.select_for_update().get(
+                volunteer=volunteer,
+                ended_at__isnull=True,
+                start_location=locked_round.location,
+            )
+        if clock_out and entry.ended_at:
+            raise ValidationError(
+                "Deze vrijwilliger is inmiddels al uitgeklokt."
+            )
+        observation = AttendanceObservation.objects.create(
+            round=locked_round,
+            volunteer=volunteer,
+            entry=entry,
+            outcome=outcome,
+            note=note,
+        )
+        had_risks_before_check = bool(entry.risks)
+        if outcome == AttendanceObservation.Outcome.NOT_FOUND:
+            risks = list(entry.risks)
+            if "niet_aangetroffen" not in risks:
+                risks.append("niet_aangetroffen")
+                entry.risks = risks
+                update_fields = ["risks", "updated_at"]
+                if entry.ended_at and entry.status == TimeEntry.Status.APPROVED:
+                    entry.status = TimeEntry.Status.PENDING
+                    entry.approved_by = None
+                    entry.approved_at = None
+                    update_fields.extend(("status", "approved_by", "approved_at"))
+                entry.save(update_fields=update_fields)
+        if clock_out:
+            entry.ended_at = now
+            direct_approval = bool(
+                locked_round.controller.is_admin
+                and outcome != AttendanceObservation.Outcome.NOT_FOUND
+                and not had_risks_before_check
+            )
+            entry.status = (
+                TimeEntry.Status.APPROVED
+                if direct_approval
+                else TimeEntry.Status.PENDING
+            )
+            entry.approved_by = locked_round.controller if direct_approval else None
+            entry.approved_at = now if direct_approval else None
+            risks = list(entry.risks)
+            if "uitgeklokt_door_controleur" not in risks:
+                risks.append("uitgeklokt_door_controleur")
+            entry.risks = risks
+            entry.end_location = locked_round.location
+            entry.save(
+                update_fields=(
+                    "ended_at",
+                    "status",
+                    "risks",
+                    "end_location",
+                    "approved_by",
+                    "approved_at",
+                    "updated_at",
+                )
+            )
+        record_event(
+            "attendance.observed",
+            actor=locked_round.controller,
+            target=observation,
+            details={
+                "outcome": outcome,
+                "location": locked_round.location.name,
+                "clock_out": clock_out,
+                "approved_directly": bool(
+                    clock_out and entry.status == TimeEntry.Status.APPROVED
+                ),
+            },
+        )
+        return observation
+
+
+def auto_close_stale_entries(now=None):
+    now = now or timezone.now()
+    cutoff = now - timedelta(hours=settings.AUTO_CLOSE_HOURS)
+    count = 0
+    for entry_id in TimeEntry.objects.filter(
+        ended_at__isnull=True, started_at__lte=cutoff
+    ).values_list("pk", flat=True):
+        with transaction.atomic():
+            entry = TimeEntry.objects.select_for_update().filter(
+                pk=entry_id, ended_at__isnull=True
+            ).first()
+            if not entry:
+                continue
+            entry.ended_at = entry.started_at + timedelta(hours=settings.AUTO_CLOSE_HOURS)
+            entry.status = TimeEntry.Status.PENDING
+            entry.auto_closed = True
+            risks = list(entry.risks)
+            if "automatisch_afgesloten" not in risks:
+                risks.append("automatisch_afgesloten")
+            entry.risks = risks
+            entry.save(
+                update_fields=("ended_at", "status", "auto_closed", "risks", "updated_at")
+            )
+            record_event("clock.auto_closed", target=entry, details={"cutoff": cutoff.isoformat()})
+            count += 1
+    return count
+
+
+def cleanup_expired_action_keys(now=None):
+    """Remove short-lived retry keys without touching the resulting entries."""
+    now = now or timezone.now()
+    cutoff = now - timedelta(hours=24)
+    deleted, _ = ActionIdempotency.objects.filter(created_at__lt=cutoff).delete()
+    return deleted

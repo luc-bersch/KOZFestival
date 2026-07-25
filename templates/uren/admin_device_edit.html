@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · {{ platform_name }}{% endblock %}
+{% block content %}
+<header class="page-heading narrow">
+  <div>
+    <p class="eyebrow">Klokpunten</p>
+    <h1>{{ title }}</h1>
+    <p>{{ intro }}</p>
+  </div>
+</header>
+<div class="form-layout">
+  <form method="post" class="form-panel wide" data-requires-passkey>
+    {% csrf_token %}
+    {{ form.as_p }}
+    {% if confirm_disable_required %}
+      <div class="form-warning" role="alert"><strong>Klokpunten stoppen</strong><p>Als je doorgaat, kunnen de gekoppelde QR-schermen en NFC-stickers niet meer worden gebruikt.</p></div>
+      <button class="button danger" type="submit" name="confirm_in_use" value="yes">Werkplek toch uitschakelen</button>
+    {% else %}
+      <button class="button primary" type="submit">Wijzigingen opslaan</button>
+    {% endif %}
+    <span class="inline-feedback" aria-live="polite"></span>
+  </form>
+  <aside class="context-note">
+    {% if affected_devices %}
+      <strong>In gebruik door</strong>
+      <p>Uitschakelen maakt deze klokpunten direct onbruikbaar:</p>
+      <ul>{% for device in affected_devices %}<li>{{ device }}</li>{% endfor %}</ul>
+    {% else %}
+      <strong>Direct actief</strong>
+      <p>Nieuwe scans gebruiken meteen de bijgewerkte instellingen.</p>
+    {% endif %}
+    <a href="{% url 'admin_devices' %}">Terug naar klokpunten</a>
+  </aside>
+</div>
+{% endblock %}

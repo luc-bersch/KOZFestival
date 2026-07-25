@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}Passkeybeleid · {{ platform_name }}{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">Beheer · beveiliging</p>
+    <h1>Passkeybeleid</h1>
+    <p>Bepaal waar een passkey verplicht is, zonder gekoppelde toestellen te verwijderen.</p>
+  </div>
+  <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
+</header>
+
+<section class="policy-status {% if platform.passkey_policy == 'disabled' %}is-emergency{% endif %}" aria-label="Huidig passkeybeleid">
+  <div>
+    <span>Huidige stand</span>
+    <strong>{{ platform.get_passkey_policy_display }}</strong>
+  </div>
+  <p>
+    {% if platform.passkey_policy == "required" %}
+      Iedere klokactie en beheerwijziging moet met een passkey worden bevestigd.
+    {% elif platform.passkey_policy == "flexible" %}
+      Alleen aangewezen vrijwilligers kunnen hun eigen uren zonder passkey vastleggen. Beheer en controle blijven beschermd.
+    {% else %}
+      Noodstand actief. Gewone klok- en beheeracties vragen tijdelijk geen passkey; beleids- en toestelbeheer blijven beschermd.
+    {% endif %}
+  </p>
+</section>
+
+<div class="form-layout security-policy-layout">
+  <form method="post" class="form-panel wide policy-form" data-requires-passkey data-passkey-purpose="security_policy">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <fieldset class="policy-options">
+      <legend>{{ form.passkey_policy.label }}</legend>
+      {{ form.passkey_policy.errors }}
+      <div class="policy-option-list">
+        {% for option in form.passkey_policy %}
+          <label class="policy-option" for="{{ option.id_for_label }}">
+            {{ option.tag }}
+            <span>
+              <strong>{{ option.choice_label }}</strong>
+              <small>
+                {% if option.data.value == "required" %}
+                  Iedereen bevestigt klok- en beheeracties met een passkey.
+                {% elif option.data.value == "flexible" %}
+                  Alleen gekozen vrijwilligers mogen hun eigen uren zonder passkey vastleggen.
+                {% else %}
+                  Tijdelijke versoepeling bij een platformbrede passkeystoring.
+                {% endif %}
+              </small>
+            </span>
+          </label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <div class="settings-field">
+      {{ form.passkey_policy_reason.label_tag }}
+      {{ form.passkey_policy_reason }}
+      {{ form.passkey_policy_reason.errors }}
+      <p class="form-help">Verplicht bij ‘Uitzonderingen’ en ‘Noodstand’; dit wordt in het activiteitenlog bewaard.</p>
+    </div>
+    <div class="form-warning" data-emergency-fields>
+      <strong>Noodstand verlaagt de beveiliging platformbreed</strong>
+      <p>Gekoppelde passkeys blijven bestaan. Herstel na de storing zo snel mogelijk de stand ‘Verplicht’ of ‘Uitzonderingen’.</p>
+      {{ form.emergency_confirmation.label_tag }}
+      {{ form.emergency_confirmation }}
+      {{ form.emergency_confirmation.errors }}
+      <p class="form-help">{{ form.emergency_confirmation.help_text }}</p>
+    </div>
+    <button class="button primary" type="submit">Platformbeleid opslaan</button>
+    <span class="inline-feedback" aria-live="polite"></span>
+  </form>
+  <aside class="context-note">
+    <strong>Blijft altijd met een passkey beschermd</strong>
+    <p>Het passkeybeleid wijzigen, een nieuw toestel aan een bestaand account koppelen en een eigen toestel loskoppelen.</p>
+    <p>Uren zonder passkey krijgen in beheer en exports het niveau ‘Zonder passkey bevestigd’.</p>
+  </aside>
+</div>
+
+<section class="data-section policy-accounts">
+  <div class="section-heading">
+    <div>
+      <h2>Beleid per persoon</h2>
+      <p>Persoonlijke uitzonderingen werken alleen in de stand ‘Uitzonderingen’ en alleen voor de eigen uren van vrijwilligers.</p>
+    </div>
+    <span>{{ policy_rows|length }} accounts</span>
+  </div>
+  <div class="policy-account-list" data-progressive-list data-list-key="passkey-policy-accounts">
+    {% for row in policy_rows %}
+      <article id="account-{{ row.account.pk }}" class="policy-account-row" data-progressive-item>
+        <div class="policy-account-identity">
+          <strong>{{ row.account.get_full_name }}</strong>
+          <span>@{{ row.account.username }} · {% if row.account.is_admin %}beheerder{% elif row.account.is_controller %}controleur{% else %}vrijwilliger{% endif %}</span>
+          <small>{{ row.effective }} · {{ row.account.active_passkey_count }} actieve passkey{{ row.account.active_passkey_count|pluralize }}</small>
+        </div>
+        <form method="post" action="{% url 'passkey_user_policy_update' row.account.pk %}" class="account-policy-form" data-requires-passkey data-passkey-purpose="security_policy">
+          {% csrf_token %}
+          <div>
+            {{ row.form.passkey_requirement.label_tag }}
+            {{ row.form.passkey_requirement }}
+          </div>
+          <div class="policy-exemption-fields">
+            {{ row.form.passkey_exemption_reason.label_tag }}
+            {{ row.form.passkey_exemption_reason }}
+          </div>
+          <div class="policy-exemption-fields">
+            {{ row.form.passkey_exempt_until.label_tag }}
+            {{ row.form.passkey_exempt_until }}
+            <p class="form-help">Leeg betekent: geen automatische einddatum.</p>
+          </div>
+          <button class="button small primary" type="submit">Opslaan</button>
+          {% if row.account.is_admin or row.account.is_controller %}
+            <p class="form-help policy-role-note">Beheer- en controlerechten sluiten een uitzondering uit.</p>
+          {% endif %}
+          <span class="inline-feedback" aria-live="polite"></span>
+        </form>
+      </article>
+    {% empty %}
+      <p class="empty-row">Er zijn geen accounts.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

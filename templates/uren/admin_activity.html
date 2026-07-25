@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Activiteiten · {{ platform_name }}{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">Beheer</p>
+    <h1>Activiteiten</h1>
+    <p>De laatste beveiligings-, klok- en beheerhandelingen. Deze geschiedenis kan niet worden aangepast.</p>
+  </div>
+  <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
+</header>
+<section class="data-section">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Moment</th><th>Activiteit</th><th>Door</th><th>Onderdeel</th></tr></thead>
+      <tbody data-progressive-list data-list-key="audit-events">
+      {% for event in events %}
+        <tr data-progressive-item>
+          <td>{{ event.occurred_at|date:"d M Y H:i" }}</td>
+          <td><strong>{{ event.action_label }}</strong></td>
+          <td>{{ event.actor.get_full_name|default:"Systeem" }}</td>
+          <td>{{ event.target_label|default:"—" }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="4" class="empty-row">Er zijn nog geen activiteiten vastgelegd.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

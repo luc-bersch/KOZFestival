@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{{ clock_action_label }} · {{ platform_name }}{% endblock %}
+{% block content %}
+<section class="confirm-layout">
+  <div>
+    <p class="eyebrow">{{ proof.location.name }}</p>
+    <h1>{{ clock_action_label }}</h1>
+    <p>{% if is_clock_out %}Je rondt je lopende urenregistratie af.{% else %}Je start nu je urenregistratie.{% endif %}</p>
+    <dl class="proof-facts">
+      <div><dt>Locatie</dt><dd>{{ proof.location.name }}</dd></div>
+      <div><dt>Via</dt><dd>{% if proof.source == "nfc" %}NFC-sticker{% else %}QR-code{% endif %}</dd></div>
+      <div><dt>Gescand om</dt><dd>{{ proof.created_at|date:"H:i" }}</dd></div>
+    </dl>
+  </div>
+  <div class="confirm-action">
+    <svg class="confirmation-symbol" viewBox="0 0 48 48" aria-hidden="true">
+      <path d="M24 4 40 10v12c0 10.4-6.7 18.3-16 22-9.3-3.7-16-11.6-16-22V10l16-6Z"></path>
+      <path d="m16.5 24 5 5 10-11"></path>
+    </svg>
+    <h2>{% if passkey_required %}Bevestig dat jij het bent{% else %}Bevestig je klokactie{% endif %}</h2>
+    <p>{% if passkey_required %}Gebruik de vingerafdruk, gezichtsherkenning of pincode van dit toestel.{% else %}Voor jouw eigen uren is tijdelijk geen passkey nodig. De registratie krijgt in beheer het niveau ‘zonder passkey’.{% endif %}</p>
+    <form method="post" action="{% url 'clock_action' %}" data-requires-passkey data-passkey-purpose="{{ passkey_purpose }}">
+      {% csrf_token %}
+      <input type="hidden" name="proof_id" value="{{ proof.pk }}">
+      <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
+      <button class="button primary full" type="submit">{{ clock_action_label }}</button>
+      <p class="inline-feedback" aria-live="polite"></p>
+    </form>
+  </div>
+</section>
+{% endblock %}

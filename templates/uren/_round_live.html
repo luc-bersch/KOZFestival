@@ -1,0 +1,61 @@
+<div id="round-live" class="live-region" data-live-url="{% url 'round_detail' round.pk %}">
+  <section class="round-section" aria-labelledby="nog-controleren">
+    <div class="section-heading">
+      <div>
+        <h2 id="nog-controleren">Nog controleren</h2>
+        <p>Tik direct op de juiste uitkomst. Een opmerking of uitklokken is alleen nodig als er iets bijzonders is.</p>
+      </div>
+    </div>
+    <div class="round-list" data-progressive-list data-list-key="round-{{ round.pk }}-open">
+    {% for entry in active_entries %}
+      <article class="round-person" id="vrijwilliger-{{ entry.volunteer_id }}" data-progressive-item>
+        <div class="person-summary">
+          <span class="avatar">{{ entry.volunteer.full_name|slice:":1" }}</span>
+          <div>
+            <h2>{{ entry.volunteer.get_full_name }}</h2>
+            <p>Ingeklokt om {{ entry.started_at|date:"H:i" }}{% if entry.ended_at %} · inmiddels uitgeklokt om {{ entry.ended_at|date:"H:i" }}{% endif %}{% if entry.start_location %} · {{ entry.start_location.name }}{% endif %}{% if entry.start_proof %} · laatste scan {{ entry.start_proof.created_at|date:"H:i" }}{% endif %}</p>
+          </div>
+        </div>
+        <form method="post" action="{% url 'observe' round.pk entry.volunteer_id %}" hx-post="{% url 'observe' round.pk entry.volunteer_id %}" hx-target="closest article" hx-swap="outerHTML" hx-disabled-elt="button" class="observation-form" data-requires-passkey>
+          {% csrf_token %}
+          <details class="check-options">
+            <summary>Opmerking of uitklokken</summary>
+            <div>
+              <input type="text" name="note" placeholder="Opmerking (optioneel)" aria-label="Opmerking over {{ entry.volunteer.get_full_name }}">
+              <label class="checkbox-line"><input type="checkbox" name="clock_out"> Nu uitklokken</label>
+            </div>
+          </details>
+          <div class="check-choices" aria-label="Uitkomst voor {{ entry.volunteer.get_full_name }}">
+            <button type="submit" name="outcome" value="present" class="check-choice is-present">Aanwezig</button>
+            <button type="submit" name="outcome" value="not_found" class="check-choice is-missing">Niet aangetroffen</button>
+            <button type="submit" name="outcome" value="not_checked" class="check-choice is-skipped">Niet gecontroleerd</button>
+          </div>
+          <span class="inline-feedback" aria-live="polite"></span>
+        </form>
+      </article>
+    {% empty %}
+      <div class="round-empty">
+        <strong>Iedereen is gecontroleerd.</strong>
+        <span>Je kunt de check nu afronden.</span>
+      </div>
+    {% endfor %}
+    </div>
+  </section>
+
+  {% if observations %}
+  <section class="round-section checked-section" aria-labelledby="al-gecontroleerd">
+    <div class="section-heading">
+      <div>
+        <h2 id="al-gecontroleerd">Al gecontroleerd</h2>
+        <p>Deze resultaten zijn vastgelegd en blijven zichtbaar.</p>
+      </div>
+      <span>{{ observations|length }} personen</span>
+    </div>
+    <div class="round-list" data-progressive-list data-list-key="round-{{ round.pk }}-checked">
+      {% for observation in observations %}
+        <div data-progressive-item>{% include "uren/_round_observation.html" %}</div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+</div>

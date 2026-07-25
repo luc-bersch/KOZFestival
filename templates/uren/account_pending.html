@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="state-page">
+  <div class="state-icon muted">…</div>
+  <p class="eyebrow">Accountstatus</p>
+  {% if user.status == "blocked" %}
+    <h1>Je account is geblokkeerd.</h1>
+    <p>Neem contact op met een beheerder.</p>
+  {% else %}
+    <h1>Je account wacht op activatie.</h1>
+    <p>Een beheerder moet je toegang nog bevestigen.</p>
+  {% endif %}
+</section>
+{% endblock %}

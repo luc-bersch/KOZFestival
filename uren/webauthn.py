@@ -1,0 +1,217 @@
+import time
+from django.conf import settings
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
+from django.utils import timezone
+from webauthn import (
+    generate_authentication_options,
+    generate_registration_options,
+    options_to_json,
+    verify_authentication_response,
+    verify_registration_response,
+)
+from webauthn.helpers.structs import (
+    AuthenticatorSelectionCriteria,
+    PublicKeyCredentialDescriptor,
+    ResidentKeyRequirement,
+    UserVerificationRequirement,
+)
+from .audit import record_event
+from .models import Passkey, PasskeyPairing, PasskeyRecovery, PlatformSettings
+from .security import mark_passkey_recent, require_recent_passkey
+
+
+def active_pairing(request, *, for_update=False):
+    pairing_id = request.session.get("passkey_pairing_id")
+    valid_until = request.session.get("passkey_pairing_until", 0)
+    if not pairing_id or int(valid_until) <= int(time.time()):
+        return None
+    queryset = PasskeyPairing.objects.select_related("source_passkey").filter(
+        pk=pairing_id,
+        user=request.user,
+        used_at__isnull=True,
+        expires_at__gt=timezone.now(),
+        source_passkey__revoked_at__isnull=True,
+    )
+    if for_update:
+        queryset = queryset.select_for_update()
+    return queryset.first()
+
+
+def active_recovery(request, *, for_update=False):
+    recovery_id = request.session.get("passkey_recovery_id")
+    valid_until = request.session.get("passkey_recovery_until", 0)
+    if not recovery_id or int(valid_until) <= int(time.time()):
+        return None
+    queryset = PasskeyRecovery.objects.filter(
+        pk=recovery_id,
+        user=request.user,
+        status=PasskeyRecovery.Status.APPROVED,
+        used_at__isnull=True,
+        expires_at__gt=timezone.now(),
+    )
+    if for_update:
+        queryset = queryset.select_for_update()
+    return queryset.first()
+
+
+def registration_options(request):
+    passkeys = request.user.passkeys.all()
+    has_history = passkeys.exists()
+    has_active = passkeys.filter(revoked_at__isnull=True).exists()
+    recovery = active_recovery(request)
+    pairing = active_pairing(request)
+    if has_history and not recovery and not pairing:
+        if not has_active:
+            raise PermissionDenied(
+                "Alle gekoppelde toestellen zijn ingetrokken. Vraag eerst herstel aan bij een beheerder."
+            )
+        require_recent_passkey(
+            request,
+            purpose="passkey_management",
+            always=True,
+        )
+    options = generate_registration_options(
+        rp_id=settings.PASSKEY_RP_ID,
+        rp_name=PlatformSettings.current().name,
+        user_id=str(request.user.pk).encode(),
+        user_name=request.user.username,
+        user_display_name=request.user.get_full_name(),
+        exclude_credentials=[
+            PublicKeyCredentialDescriptor(id=bytes(p.credential_id))
+            for p in request.user.passkeys.filter(revoked_at__isnull=True)
+        ],
+        authenticator_selection=AuthenticatorSelectionCriteria(
+            resident_key=ResidentKeyRequirement.PREFERRED,
+            user_verification=UserVerificationRequirement.REQUIRED,
+        ),
+    )
+    request.session["webauthn_registration_challenge"] = options.challenge.hex()
+    request.session["webauthn_registration_started_at"] = int(time.time())
+    return options_to_json(options)
+
+
+def complete_registration(request, credential, name):
+    challenge_hex = request.session.pop("webauthn_registration_challenge", None)
+    started_at = request.session.pop("webauthn_registration_started_at", 0)
+    if (
+        not challenge_hex
+        or int(time.time()) - int(started_at) > settings.WEBAUTHN_CHALLENGE_SECONDS
+    ):
+        raise ValidationError("De registratie-uitdaging ontbreekt of is verlopen.")
+    pairing_session = bool(request.session.get("passkey_pairing_id"))
+    recovery_session = bool(request.session.get("passkey_recovery_id"))
+    with transaction.atomic():
+        # Serialise registration per account. This prevents two first-device
+        # ceremonies from both bypassing the existing-device/recovery check.
+        request.user.__class__.objects.select_for_update().get(pk=request.user.pk)
+        pairing = active_pairing(request, for_update=True)
+        recovery = active_recovery(request, for_update=True)
+        if pairing_session and not pairing:
+            raise ValidationError("Deze koppellink is inmiddels verlopen of gebruikt.")
+        if recovery_session and not recovery:
+            raise ValidationError("Deze herstelsessie is inmiddels verlopen of gebruikt.")
+        passkeys = Passkey.objects.filter(user=request.user)
+        has_history = passkeys.exists()
+        has_active = passkeys.filter(revoked_at__isnull=True).exists()
+        if has_history and not pairing and not recovery:
+            if not has_active:
+                raise PermissionDenied(
+                    "Alle gekoppelde toestellen zijn ingetrokken. Vraag eerst herstel aan bij een beheerder."
+                )
+            require_recent_passkey(
+                request,
+                purpose="passkey_management",
+                always=True,
+            )
+        verification = verify_registration_response(
+            credential=credential,
+            expected_challenge=bytes.fromhex(challenge_hex),
+            expected_rp_id=settings.PASSKEY_RP_ID,
+            expected_origin=settings.PASSKEY_ORIGIN,
+            require_user_verification=True,
+        )
+        passkey = Passkey.objects.create(
+            user=request.user,
+            name=(name or "Mijn toestel")[:100],
+            credential_id=verification.credential_id,
+            public_key=verification.credential_public_key,
+            sign_count=verification.sign_count,
+            transports=credential.get("response", {}).get("transports", []),
+        )
+        if pairing:
+            pairing.used_at = timezone.now()
+            pairing.save(update_fields=("used_at",))
+            record_event("passkey.pairing_completed", target=pairing)
+        if recovery:
+            now = timezone.now()
+            request.user.passkeys.exclude(pk=passkey.pk).filter(
+                revoked_at__isnull=True
+            ).update(revoked_at=now)
+            recovery.status = PasskeyRecovery.Status.USED
+            recovery.used_at = now
+            recovery.save(update_fields=("status", "used_at"))
+            record_event("passkey.recovery_completed", target=recovery)
+    mark_passkey_recent(request, passkey, purpose="registration")
+    request.session.pop("passkey_pairing_id", None)
+    request.session.pop("passkey_pairing_until", None)
+    request.session.pop("passkey_recovery_id", None)
+    request.session.pop("passkey_recovery_until", None)
+    record_event("passkey.registered", target=passkey)
+    return passkey
+
+
+def authentication_options(request, purpose):
+    active = list(request.user.passkeys.filter(revoked_at__isnull=True))
+    if not active:
+        raise PermissionDenied("Registreer eerst een passkey.")
+    options = generate_authentication_options(
+        rp_id=settings.PASSKEY_RP_ID,
+        allow_credentials=[
+            PublicKeyCredentialDescriptor(id=bytes(p.credential_id)) for p in active
+        ],
+        user_verification=UserVerificationRequirement.REQUIRED,
+    )
+    request.session["webauthn_authentication_challenge"] = options.challenge.hex()
+    request.session["webauthn_authentication_purpose"] = purpose[:120]
+    request.session["webauthn_authentication_started_at"] = int(time.time())
+    return options_to_json(options)
+
+
+def complete_authentication(request, credential):
+    challenge_hex = request.session.pop("webauthn_authentication_challenge", None)
+    started_at = request.session.pop("webauthn_authentication_started_at", 0)
+    if (
+        not challenge_hex
+        or int(time.time()) - int(started_at) > settings.WEBAUTHN_CHALLENGE_SECONDS
+    ):
+        raise ValidationError("De bevestigingsuitdaging ontbreekt of is verlopen.")
+    purpose = request.session.pop("webauthn_authentication_purpose", "privileged")
+    try:
+        credential_id = _b64url_decode(credential["rawId"])
+        passkey = request.user.passkeys.get(
+            credential_id=credential_id, revoked_at__isnull=True
+        )
+    except (KeyError, Passkey.DoesNotExist) as exc:
+        raise PermissionDenied("Deze passkey is onbekend of ingetrokken.") from exc
+    verification = verify_authentication_response(
+        credential=credential,
+        expected_challenge=bytes.fromhex(challenge_hex),
+        expected_rp_id=settings.PASSKEY_RP_ID,
+        expected_origin=settings.PASSKEY_ORIGIN,
+        credential_public_key=bytes(passkey.public_key),
+        credential_current_sign_count=passkey.sign_count,
+        require_user_verification=True,
+    )
+    passkey.sign_count = verification.new_sign_count
+    passkey.last_used_at = timezone.now()
+    passkey.save(update_fields=("sign_count", "last_used_at"))
+    mark_passkey_recent(request, passkey, purpose=purpose)
+    record_event("passkey.verified", target=passkey)
+    return passkey
+
+
+def _b64url_decode(value):
+    import base64
+
+    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))

@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Uitnodiging aannemen · {{ platform_name }}{% endblock %}
+{% block content %}
+<section class="auth-layout">
+  <div class="auth-intro"><p class="eyebrow">{% if invitation.multi_use %}Uitnodiging van {{ platform_name }}{% else %}Eenmalige uitnodiging{% endif %}</p><h1>Maak je account aan.</h1><p>Na activatie kun je: {{ invitation.role_labels|join:", " }}.</p></div>
+  <form method="post" class="form-panel">{% csrf_token %}<h2>Account afronden</h2>{{ form.as_p }}<button class="button primary">Account activeren</button></form>
+</section>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Registreren · {{ platform_name }}{% endblock %}
+{% block content %}
+<section class="auth-layout">
+  <div class="auth-intro">
+    <p class="eyebrow">Nieuw bij de ploeg</p>
+    <h1>Maak je account.</h1>
+    <p>Een beheerder controleert en activeert je registratie voordat je kunt klokken.</p>
+  </div>
+  <form method="post" class="form-panel registration-form">
+    {% csrf_token %}
+    <h2>Registreren</h2>
+    {{ form.as_p }}
+    <button class="button primary" type="submit">Account aanvragen</button>
+    <p class="form-help"><a href="{% url 'login' %}">Terug naar inloggen</a></p>
+  </form>
+</section>
+{% endblock %}

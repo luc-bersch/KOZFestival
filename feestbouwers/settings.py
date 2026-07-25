@@ -1,0 +1,232 @@
+from pathlib import Path
+import os
+
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def secret_value(env_name, file_env_name, default=""):
+    value = os.environ.get(env_name)
+    if value:
+        return value
+    file_name = os.environ.get(file_env_name)
+    if file_name and Path(file_name).exists():
+        return Path(file_name).read_text().strip()
+    return default
+
+
+SECRET_KEY = secret_value(
+    "DJANGO_SECRET_KEY", "DJANGO_SECRET_KEY_FILE", "dev-only-change-me"
+)
+DEBUG = os.environ.get("DEBUG", "0") == "1"
+ENABLE_DJANGO_ADMIN = os.environ.get("ENABLE_DJANGO_ADMIN", "0") == "1"
+TRUST_PROXY_HEADERS = os.environ.get("TRUST_PROXY_HEADERS", "0") == "1"
+TRUSTED_PROXY_IPS = [
+    value.strip()
+    for value in os.environ.get("TRUSTED_PROXY_IPS", "127.0.0.1,::1").split(",")
+    if value.strip()
+]
+ALLOWED_HOSTS = [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1,testserver").split(",") if h.strip()]
+CSRF_TRUSTED_ORIGINS = [
+    u.strip() for u in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if u.strip()
+]
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "uren",
+]
+MIDDLEWARE = [
+    "uren.middleware.TrustedProxyHeadersMiddleware",
+    "uren.middleware.SecurityHeadersMiddleware",
+    "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "uren.middleware.AuditContextMiddleware",
+]
+ROOT_URLCONF = "feestbouwers.urls"
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [BASE_DIR / "templates"],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+                "uren.context_processors.navigation",
+            ],
+        },
+    },
+]
+WSGI_APPLICATION = "feestbouwers.wsgi.application"
+ASGI_APPLICATION = "feestbouwers.asgi.application"
+
+if os.environ.get("DATABASE_URL"):
+    from urllib.parse import urlparse
+
+    parsed = urlparse(os.environ["DATABASE_URL"])
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": parsed.path.lstrip("/"),
+            "USER": parsed.username,
+            "PASSWORD": parsed.password,
+            "HOST": parsed.hostname,
+            "PORT": parsed.port or 5432,
+            "CONN_MAX_AGE": 60,
+        }
+    }
+elif os.environ.get("POSTGRES_HOST"):
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": os.environ.get("POSTGRES_DB", "feestbouwers"),
+            "USER": os.environ.get("POSTGRES_USER", "feestbouwers"),
+            "PASSWORD": secret_value(
+                "POSTGRES_PASSWORD", "POSTGRES_PASSWORD_FILE"
+            ),
+            "HOST": os.environ["POSTGRES_HOST"],
+            "PORT": int(os.environ.get("POSTGRES_PORT", "5432")),
+            "CONN_MAX_AGE": 60,
+        }
+    }
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+        }
+    }
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+AUTH_USER_MODEL = "uren.User"
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "dashboard"
+LOGOUT_REDIRECT_URL = "login"
+LANGUAGE_CODE = "nl"
+TIME_ZONE = os.environ.get("TIME_ZONE", "Europe/Amsterdam")
+USE_I18N = True
+USE_TZ = True
+STATIC_URL = "/static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+STATICFILES_DIRS = [BASE_DIR / "static"]
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"
+    },
+}
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+SECURE_PROXY_SSL_HEADER = (
+    ("HTTP_X_FORWARDED_PROTO", "https") if TRUST_PROXY_HEADERS else None
+)
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_AGE = int(os.environ.get("SESSION_COOKIE_AGE", "43200"))
+SESSION_EXPIRE_AT_BROWSER_CLOSE = (
+    os.environ.get("SESSION_EXPIRE_AT_BROWSER_CLOSE", "0") == "1"
+)
+CSRF_COOKIE_SAMESITE = "Lax"
+SECURE_REFERRER_POLICY = "same-origin"
+X_FRAME_OPTIONS = "DENY"
+DATA_UPLOAD_MAX_MEMORY_SIZE = int(
+    os.environ.get("DATA_UPLOAD_MAX_MEMORY_SIZE", str(1024 * 1024))
+)
+SECURE_SSL_REDIRECT = os.environ.get("SECURE_SSL_REDIRECT", "0") == "1"
+SESSION_COOKIE_SECURE = os.environ.get("SECURE_COOKIES", "0") == "1"
+CSRF_COOKIE_SECURE = os.environ.get("SECURE_COOKIES", "0") == "1"
+SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "0"))
+SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_HSTS_SECONDS > 0
+SECURE_HSTS_PRELOAD = SECURE_HSTS_SECONDS > 0
+EMAIL_BACKEND = os.environ.get(
+    "EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend"
+)
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = secret_value(
+    "EMAIL_HOST_PASSWORD",
+    "EMAIL_HOST_PASSWORD_FILE",
+)
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "uren@localhost")
+
+NFC_MASTER_KEY_FILE = os.environ.get("NFC_MASTER_KEY_FILE", "/run/secrets/nfc_master_key")
+NFC_MASTER_KEY = os.environ.get("NFC_MASTER_KEY", "")
+AUTO_CLOSE_HOURS = int(os.environ.get("AUTO_CLOSE_HOURS", "16"))
+MANUAL_ENTRY_MAX_HOURS = float(os.environ.get("MANUAL_ENTRY_MAX_HOURS", "24"))
+MANUAL_ENTRY_FUTURE_TOLERANCE_MINUTES = int(
+    os.environ.get("MANUAL_ENTRY_FUTURE_TOLERANCE_MINUTES", "5")
+)
+PASSKEY_RP_ID = os.environ.get("PASSKEY_RP_ID", "localhost")
+PASSKEY_RP_NAME = os.environ.get("PASSKEY_RP_NAME", "FeestBouwers")
+PASSKEY_ORIGIN = os.environ.get("PASSKEY_ORIGIN", "http://localhost:8000")
+PASSKEY_RECENT_SECONDS = int(os.environ.get("PASSKEY_RECENT_SECONDS", "900"))
+QR_WINDOW_SECONDS = 20
+PROOF_TTL_SECONDS = 120
+WEBAUTHN_CHALLENGE_SECONDS = int(
+    os.environ.get("WEBAUTHN_CHALLENGE_SECONDS", "300")
+)
+ANDROID_APK_PATH = os.environ.get("ANDROID_APK_PATH", "")
+
+RATE_LIMIT_ENABLED = os.environ.get("RATE_LIMIT_ENABLED", "1") == "1"
+RATE_LIMIT_LOGIN_IP = int(os.environ.get("RATE_LIMIT_LOGIN_IP", "300"))
+RATE_LIMIT_LOGIN_ACCOUNT = int(
+    os.environ.get("RATE_LIMIT_LOGIN_ACCOUNT", "10")
+)
+RATE_LIMIT_PUBLIC_FORM = int(os.environ.get("RATE_LIMIT_PUBLIC_FORM", "150"))
+RATE_LIMIT_PROOF_SCAN = int(os.environ.get("RATE_LIMIT_PROOF_SCAN", "600"))
+RATE_LIMIT_KIOSK_REFRESH = int(
+    os.environ.get("RATE_LIMIT_KIOSK_REFRESH", "90")
+)
+RATE_LIMIT_PASSKEY_API = int(os.environ.get("RATE_LIMIT_PASSKEY_API", "120"))
+RATE_LIMIT_EXPORT = int(os.environ.get("RATE_LIMIT_EXPORT", "12"))
+
+WORKER_HEARTBEAT_MAX_AGE_SECONDS = int(
+    os.environ.get("WORKER_HEARTBEAT_MAX_AGE_SECONDS", "180")
+)
+ALERT_WEBHOOK_URL = os.environ.get("ALERT_WEBHOOK_URL", "")
+AUDIT_STORE_IP = os.environ.get("AUDIT_STORE_IP", "0") == "1"
+AUDIT_STORE_USER_AGENT = (
+    os.environ.get("AUDIT_STORE_USER_AGENT", "0") == "1"
+)
+PRIVACY_CONTACT_NAME = os.environ.get("PRIVACY_CONTACT_NAME", "")
+PRIVACY_CONTACT_EMAIL = os.environ.get("PRIVACY_CONTACT_EMAIL", "")
+PRIVACY_HOURS_RETENTION_YEARS = int(
+    os.environ.get("PRIVACY_HOURS_RETENTION_YEARS", "7")
+)
+PRIVACY_AUDIT_RETENTION_YEARS = int(
+    os.environ.get(
+        "PRIVACY_AUDIT_RETENTION_YEARS",
+        str(PRIVACY_HOURS_RETENTION_YEARS),
+    )
+)
+PRIVACY_RETENTION_INTERVAL_HOURS = int(
+    os.environ.get("PRIVACY_RETENTION_INTERVAL_HOURS", "24")
+)
+CONTENT_SECURITY_POLICY = os.environ.get(
+    "CONTENT_SECURITY_POLICY",
+    (
+        "default-src 'self'; base-uri 'self'; object-src 'none'; "
+        "frame-ancestors 'none'; form-action 'self'; "
+        "script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; font-src 'self' data:; "
+        "connect-src 'self'; manifest-src 'self'; worker-src 'self'"
+    ),
+)

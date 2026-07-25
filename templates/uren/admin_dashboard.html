@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Beheer · {{ platform_name }}{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">{{ platform_name }}</p>
+    <h1>Beheer</h1>
+    <p>Alles wat aandacht nodig heeft, op één plek.</p>
+  </div>
+  <div class="button-group">
+    <a class="button secondary" href="{% url 'admin_accounts' %}">Mensen & toegang</a>
+    <a class="button secondary" href="{% url 'admin_devices' %}">Klokpunten</a>
+    <a class="button secondary" href="{% url 'admin_activity' %}">Activiteiten</a>
+    <a class="button secondary" href="{% url 'credits_edit' %}">Tegoeden</a>
+    <a class="button secondary" href="{% url 'platform_settings_edit' %}">Platform</a>
+    <a class="button secondary" href="{% url 'passkey_policy_settings' %}">Beveiliging</a>
+    <a class="button secondary" href="#exporteren">Downloaden</a>
+  </div>
+</header>
+
+{% include "uren/_admin_dashboard_live.html" %}
+
+<section class="data-section" id="exporteren">
+  <div class="section-heading"><div><h2>Welke uren wil je downloaden?</h2><p>Maak een selectie voor verdere verwerking.</p></div></div>
+  <form method="get" action="{% url 'export_selection' %}" class="form-panel export-panel" data-requires-passkey>
+    <div class="form-grid export-grid">
+      {% for field in export_form %}
+        <div>{{ field.errors }}{{ field.label_tag }}{{ field }}</div>
+      {% endfor %}
+    </div>
+    <div class="export-actions">
+      <p class="form-help">Kies ‘Eerdere urenperioden’ om uren van vóór een reset terug te halen. Excel bevat een detailblad én totalen per vrijwilliger; CSV bevat alle geselecteerde detailregels.</p>
+      <button class="button primary" type="submit">Bestand maken</button>
+    </div>
+    <span class="inline-feedback" aria-live="polite"></span>
+  </form>
+</section>
+{% endblock %}

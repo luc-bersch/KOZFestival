@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Aanwezigheidscheck · {{ round.location.name }}{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div><p class="eyebrow">{% if round.cancelled_at %}Geannuleerd om {{ round.cancelled_at|date:"H:i" }}{% elif round.completed_at %}Afgerond om {{ round.completed_at|date:"H:i" }}{% else %}Gestart om {{ round.started_at|date:"H:i" }}{% endif %}</p><h1>Aanwezig op {{ round.location.name }}</h1></div>
+  <span id="round-progress" class="account-role">{% if round.cancelled_at %}Geannuleerd · {% elif round.completed_at %}Afgerond · {% endif %}{{ active_entries|length }} te gaan · {{ observations|length }} vastgelegd</span>
+</header>
+{% include "uren/_round_live.html" %}
+{% if not round.completed_at %}
+<div class="round-finish">
+  <form method="post" action="{% url 'round_cancel' round.pk %}" data-requires-passkey data-confirm="Deze aanwezigheidscheck annuleren? Reeds vastgelegde uitkomsten blijven bewaard.">{% csrf_token %}<button class="button secondary" type="submit">Check annuleren</button><span class="inline-feedback" aria-live="polite"></span></form>
+  <form method="post" action="{% url 'round_complete' round.pk %}" data-requires-passkey>{% csrf_token %}<button class="button primary" type="submit">Check afronden</button><span class="inline-feedback" aria-live="polite"></span></form>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,9 @@
+[Unit]
+Description=Versleutelde FeestBouwers-databaseback-up
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/data/FeestBouwers
+EnvironmentFile=/data/FeestBouwers/.env.backup
+ExecStart=/data/FeestBouwers/scripts/backup.sh /data/FeestBouwers/backups

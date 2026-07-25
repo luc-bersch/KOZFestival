@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Platform beheren · {{ platform_name }}{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">Beheer</p>
+    <h1>Platform</h1>
+    <p>Pas de naam en slogan aan die in het portaal en de installeerbare app worden getoond.</p>
+  </div>
+  <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
+</header>
+<div class="form-layout">
+  <form method="post" class="form-panel wide" data-requires-passkey>
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {{ form.name.label_tag }}{{ form.name }}{{ form.name.errors }}
+    {{ form.slogan.label_tag }}{{ form.slogan }}{{ form.slogan.errors }}
+    <button class="button primary" type="submit">Platform opslaan</button>
+    <p class="inline-feedback" aria-live="polite"></p>
+  </form>
+  <aside class="context-note">
+    <strong>Waar wordt dit aangepast?</strong>
+    <p>De naam en slogan verschijnen in de kop, voettekst, paginatitels, het PWA-manifest en bij het aanmaken van nieuwe passkeys.</p>
+    <p>Het pictogram en reeds aangemaakte passkeys blijven ongewijzigd.</p>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,194 @@
+services:
+  db:
+    image: postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-feestbouwers}
+      POSTGRES_USER: ${POSTGRES_USER:-feestbouwers}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    volumes:
+      - type: bind
+        source: ${POSTGRES_DATA_PATH:-./data/postgres}
+        target: /var/lib/postgresql/data
+      - type: bind
+        source: ${SECRETS_PATH:-./secrets}/postgres_password
+        target: /run/secrets/postgres_password
+        read_only: true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-feestbouwers} -d ${POSTGRES_DB:-feestbouwers}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: &service-logging
+      driver: local
+      options:
+        max-size: "${LOG_MAX_SIZE:-10m}"
+        max-file: "${LOG_MAX_FILES:-5}"
+
+  web:
+    build: .
+    restart: unless-stopped
+    env_file: ${ENV_FILE:-.env}
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      DJANGO_SECRET_KEY_FILE: /run/secrets/django_secret_key
+      NFC_MASTER_KEY_FILE: /run/secrets/nfc_master_key
+      INITIAL_ADMIN_PASSWORD_FILE: /run/secrets/initial_admin_password
+    ports:
+      - "${WEB_BIND_IP:-0.0.0.0}:${WEB_PORT:-8000}:8000"
+    volumes:
+      - type: bind
+        source: ${SECRETS_PATH:-./secrets}/postgres_password
+        target: /run/secrets/postgres_password
+        read_only: true
+      - type: bind
+        source: ${SECRETS_PATH:-./secrets}/django_secret_key
+        target: /run/secrets/django_secret_key
+        read_only: true
+      - type: bind
+        source: ${SECRETS_PATH:-./secrets}/nfc_master_key
+        target: /run/secrets/nfc_master_key
+        read_only: true
+      - type: bind
+        source: ${SECRETS_PATH:-./secrets}/initial_admin_password
+        target: /run/secrets/initial_admin_password
+        read_only: true
+      - type: bind
+        source: ${SMTP_PASSWORD_PATH:-./deploy/secrets/empty}
+        target: /run/secrets/smtp_password
+        read_only: true
+      - type: bind
+        source: ${PRIVATE_DATA_PATH:-./private}
+        target: /app/private
+        read_only: true
+      - type: bind
+        source: ${TLS_CERTS_PATH:-./certs}
+        target: /run/tls
+        read_only: true
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -ec "python manage.py migrate --noinput;
+             python manage.py ensure_initial_admin;
+             tls_args='';
+             if [ \"$${WEB_TLS_ENABLED:-0}\" = '1' ]; then
+               test -f /run/tls/tls.crt && test -f /run/tls/tls.key;
+               tls_args='--certfile /run/tls/tls.crt --keyfile /run/tls/tls.key';
+             fi;
+             exec gunicorn feestbouwers.wsgi:application --bind 0.0.0.0:8000 --workers \"$${WEB_WORKERS:-3}\" --threads \"$${WEB_THREADS:-2}\" --timeout 30 --access-logfile - --error-logfile - $$tls_args"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; connection = socket.create_connection(('127.0.0.1', 8000), 3); connection.close()"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+    logging: *service-logging
+
+  worker:
+    build: .
+    restart: unless-stopped
+    env_file: ${ENV_FILE:-.env}
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      DJANGO_SECRET_KEY_FILE: /run/secrets/django_secret_key
+    volumes:
+      - type: bind
+        source: ${SECRETS_PATH:-./secrets}/postgres_password
+        target: /run/secrets/postgres_password
+        read_only: true
+      - type: bind
+        source: ${SECRETS_PATH:-./secrets}/django_secret_key
+        target: /run/secrets/django_secret_key
+        read_only: true
+    depends_on:
+      db:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    command: ["python", "manage.py", "runworker", "--interval", "60"]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "from pathlib import Path; import sys; sys.exit(0 if b'runworker' in Path('/proc/1/cmdline').read_bytes() else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *service-logging
+
+  backup:
+    build:
+      context: .
+      dockerfile: Dockerfile.backup
+    restart: unless-stopped
+    env_file: ${ENV_FILE:-.env}
+    environment:
+      POSTGRES_HOST: db
+      BACKUP_DATA_PATH: /backups
+      BACKUP_REMOTE_PATH: /remote-backups
+    volumes:
+      - type: bind
+        source: ${SECRETS_PATH:-./secrets}/postgres_password
+        target: /run/secrets/postgres_password
+        read_only: true
+      - type: bind
+        source: ${SECRETS_PATH:-./secrets}/backup_encryption_key
+        target: /run/secrets/backup_encryption_key
+        read_only: true
+      - type: bind
+        source: ${BACKUP_DATA_PATH:-./backups}
+        target: /backups
+      - type: bind
+        source: ${BACKUP_REMOTE_PATH:-./backups}
+        target: /remote-backups
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["/app/scripts/container_backup.sh", "--loop"]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "test -f /backups/.last-success && find /backups/.last-success -mmin -${BACKUP_HEALTH_MAX_AGE_MINUTES:-1560} -print -quit | grep -q .",
+        ]
+      interval: 5m
+      timeout: 10s
+      retries: 2
+      start_period: 2m
+    logging: *service-logging
+
+  init:
+    profiles: ["bootstrap"]
+    build: .
+    restart: "no"
+    env_file: ${ENV_FILE:-.env}
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      DJANGO_SECRET_KEY_FILE: /run/secrets/django_secret_key
+      INITIAL_ADMIN_PASSWORD_FILE: /run/secrets/initial_admin_password
+    volumes:
+      - type: bind
+        source: ${SECRETS_PATH:-./secrets}/postgres_password
+        target: /run/secrets/postgres_password
+        read_only: true
+      - type: bind
+        source: ${SECRETS_PATH:-./secrets}/django_secret_key
+        target: /run/secrets/django_secret_key
+        read_only: true
+      - type: bind
+        source: ${SECRETS_PATH:-./secrets}/initial_admin_password
+        target: /run/secrets/initial_admin_password
+        read_only: true
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -ec "python manage.py migrate --noinput;
+              python manage.py ensure_initial_admin"
+    logging: *service-logging

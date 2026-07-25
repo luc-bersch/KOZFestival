@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Toestel koppelen · {{ platform_name }}{% endblock %}
+{% block content %}
+<section class="pairing-page">
+  <div class="pairing-copy">
+    <p class="eyebrow">10 minuten geldig</p>
+    <h1>Open dit op het nieuwe toestel.</h1>
+    <p>Scan de QR-code met een telefoon of stuur de link via het deelmenu naar het nieuwe toestel. Log daar in met hetzelfde {{ platform_name }}-account.</p>
+    <label class="copy-field">Koppellink<input value="{{ pairing_url }}" readonly></label>
+    <div class="button-group">
+      <button class="button primary" type="button" data-share-link>Link delen</button>
+      <button class="button secondary" type="button" data-copy-link>Koppellink kopiëren</button>
+    </div>
+    <p class="inline-feedback" aria-live="polite"></p>
+    <p class="pairing-tip"><strong>Van telefoon naar computer?</strong> Open op de computer ‘Mijn account’ en kies onder ‘Mijn toestellen’ voor ‘Dit toestel toevoegen’. Scan vervolgens de QR-code van de browser met je telefoon; je hoeft deze link niet over te typen.</p>
+    <p class="pairing-tip"><strong>Van telefoon naar telefoon?</strong> Kies ‘Link delen’ en stuur de koppellink via bijvoorbeeld AirDrop, Nearby Share, WhatsApp of e-mail naar de andere telefoon.</p>
+  </div>
+  <div class="pairing-qr">
+    <img src="{{ qr_data_url }}" alt="QR-code om de telefoon te koppelen">
+    <strong>Scan voor een telefoon</strong>
+    <span>Geldig tot {{ expires_at|date:"H:i" }}</span>
+  </div>
+</section>
+{% endblock %}

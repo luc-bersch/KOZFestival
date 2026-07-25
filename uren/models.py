@@ -1,0 +1,840 @@
+import secrets
+import uuid
+from django.conf import settings
+from django.contrib.auth.models import AbstractUser, UserManager
+from django.core.exceptions import ValidationError
+from django.db import models, transaction
+from django.db.models import Q
+from django.db.models.functions import Lower
+from django.utils import timezone
+
+
+class OptionalEmailUserManager(UserManager):
+    def _create_user(self, username, email, password, **extra_fields):
+        return super()._create_user(username, email or None, password, **extra_fields)
+
+    def create_superuser(self, username, email=None, password=None, **extra_fields):
+        extra_fields.setdefault("status", User.Status.ACTIVE)
+        extra_fields.setdefault("is_admin", True)
+        extra_fields.setdefault("is_staff", True)
+        extra_fields.setdefault("is_superuser", True)
+        return self._create_user(username, email, password, **extra_fields)
+
+
+class User(AbstractUser):
+    LAST_ACTIVE_ADMIN_ERROR = (
+        "Er moet altijd minimaal één actief adminaccount overblijven."
+    )
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Wacht op activatie"
+        ACTIVE = "active", "Actief"
+        BLOCKED = "blocked", "Geblokkeerd"
+        DELETED = "deleted", "Verwijderd"
+
+    class PasskeyRequirement(models.TextChoices):
+        INHERIT = "inherit", "Platformbeleid volgen"
+        REQUIRED = "required", "Altijd verplicht"
+        EXEMPT = "exempt", "Uitzondering voor eigen uren"
+
+    email = models.EmailField("e-mailadres", unique=True, null=True, blank=True)
+    full_name = models.CharField("volledige naam", max_length=180)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    is_volunteer = models.BooleanField("vrijwilliger", default=True)
+    is_controller = models.BooleanField("controleur", default=False)
+    is_admin = models.BooleanField("admin", default=False)
+    passkey_requirement = models.CharField(
+        "passkeyvereiste",
+        max_length=16,
+        choices=PasskeyRequirement.choices,
+        default=PasskeyRequirement.INHERIT,
+    )
+    passkey_exemption_reason = models.TextField(
+        "reden voor passkey-uitzondering",
+        blank=True,
+    )
+    passkey_exempt_until = models.DateTimeField(
+        "passkey-uitzondering geldig tot",
+        null=True,
+        blank=True,
+    )
+    passkey_policy_updated_by = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    passkey_policy_updated_at = models.DateTimeField(null=True, blank=True)
+    current_hours_cycle = models.PositiveIntegerField(default=1, editable=False)
+    hours_cycle_started_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        editable=False,
+    )
+    objects = OptionalEmailUserManager()
+    REQUIRED_FIELDS = ["full_name"]
+
+    @property
+    def is_active_operator(self):
+        return self.status == self.Status.ACTIVE and self.is_active
+
+    @property
+    def is_active_admin(self):
+        return self.is_admin and self.status == self.Status.ACTIVE and self.is_active
+
+    def _protect_last_active_admin(self):
+        if not self.pk:
+            return
+        previous = type(self).objects.filter(pk=self.pk).values(
+            "is_admin", "status", "is_active"
+        ).first()
+        previously_active_admin = bool(
+            previous
+            and previous["is_admin"]
+            and previous["status"] == self.Status.ACTIVE
+            and previous["is_active"]
+        )
+        if (
+            previously_active_admin
+            and not self.is_active_admin
+            and not type(self).objects.exclude(pk=self.pk).filter(
+                is_admin=True,
+                status=self.Status.ACTIVE,
+                is_active=True,
+            ).exists()
+        ):
+            raise ValidationError(self.LAST_ACTIVE_ADMIN_ERROR)
+
+    def clean(self):
+        super().clean()
+        self._protect_last_active_admin()
+
+    def save(self, *args, **kwargs):
+        self._protect_last_active_admin()
+        self.email = self.email.strip().casefold() if self.email else None
+        if self.status in (self.Status.BLOCKED, self.Status.DELETED):
+            self.is_active = False
+        elif self.status == self.Status.ACTIVE:
+            self.is_active = True
+        # De applicatierol geeft alleen toegang tot ons eigen beheer. Alleen
+        # accounts die expliciet via createsuperuser/bootstrap zijn gemaakt
+        # houden de afzonderlijke Django-beheerrechten.
+        if not self.is_admin:
+            self.is_staff = False
+            self.is_superuser = False
+        if kwargs.get("update_fields") is not None and not self.is_admin:
+            kwargs["update_fields"] = set(kwargs["update_fields"]) | {
+                "is_staff",
+                "is_superuser",
+            }
+        if (
+            kwargs.get("update_fields") is not None
+            and "status" in kwargs["update_fields"]
+        ):
+            kwargs["update_fields"] = set(kwargs["update_fields"]) | {"is_active"}
+        return super().save(*args, **kwargs)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                Lower("email"),
+                condition=Q(email__isnull=False),
+                name="unique_user_email_case_insensitive",
+            )
+        ]
+
+    def delete(self, *args, **kwargs):
+        if self.is_active_admin and not type(self).objects.exclude(pk=self.pk).filter(
+            is_admin=True,
+            status=self.Status.ACTIVE,
+            is_active=True,
+        ).exists():
+            raise ValidationError(self.LAST_ACTIVE_ADMIN_ERROR)
+        return super().delete(*args, **kwargs)
+
+    def get_full_name(self):
+        return self.full_name or self.username
+
+
+class Location(models.Model):
+    name = models.CharField(max_length=120, unique=True)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ("name",)
+
+    def __str__(self):
+        return self.name
+
+
+class Passkey(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="passkeys")
+    name = models.CharField(max_length=100, default="Mijn passkey")
+    credential_id = models.BinaryField(unique=True)
+    public_key = models.BinaryField()
+    sign_count = models.PositiveBigIntegerField(default=0)
+    transports = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def active(self):
+        return self.revoked_at is None
+
+
+class PasskeyPairing(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="passkey_pairings",
+    )
+    source_passkey = models.ForeignKey(
+        Passkey,
+        on_delete=models.PROTECT,
+        related_name="pairings",
+    )
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def usable(self):
+        return (
+            self.used_at is None
+            and self.expires_at > timezone.now()
+            and self.source_passkey.revoked_at is None
+        )
+
+
+class PasskeyRecovery(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Wacht op beheerder"
+        APPROVED = "approved", "Goedgekeurd"
+        USED = "used", "Gebruikt"
+        REJECTED = "rejected", "Afgewezen"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="passkey_recoveries")
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    requested_at = models.DateTimeField(auto_now_add=True)
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    token_hash = models.CharField(max_length=64, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+
+class CreditsPage(models.Model):
+    class DisplayRounding(models.TextChoices):
+        DECIMAL = "decimal", "Met maximaal twee decimalen"
+        DOWN = "down", "Naar beneden op hele uren"
+        UP = "up", "Naar boven op hele uren"
+
+    class CalculationRounding(models.TextChoices):
+        EXACT = "exact", "Niet afronden"
+        DOWN = "down", "Naar beneden op hele uren"
+        UP = "up", "Naar boven op hele uren"
+
+    enabled = models.BooleanField(default=False)
+    display_rounding = models.CharField(
+        max_length=8,
+        choices=DisplayRounding.choices,
+        default=DisplayRounding.DECIMAL,
+    )
+    calculation_rounding = models.CharField(
+        max_length=8,
+        choices=CalculationRounding.choices,
+        default=CalculationRounding.EXACT,
+    )
+    content = models.TextField(blank=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class PlatformSettings(models.Model):
+    class PasskeyPolicy(models.TextChoices):
+        REQUIRED = "required", "Verplicht voor iedereen"
+        FLEXIBLE = "flexible", "Uitzonderingen voor vrijwilligers toestaan"
+        DISABLED = "disabled", "Noodstand: passkeyvereiste uit"
+
+    name = models.CharField(max_length=80, default="FeestBouwers")
+    slogan = models.CharField(
+        max_length=160,
+        default="We gaan een feestje bouwen!",
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+    passkey_policy = models.CharField(
+        "passkeybeleid",
+        max_length=16,
+        choices=PasskeyPolicy.choices,
+        default=PasskeyPolicy.REQUIRED,
+    )
+    passkey_policy_reason = models.TextField(
+        "reden voor aangepast passkeybeleid",
+        blank=True,
+    )
+    passkey_policy_updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    passkey_policy_updated_at = models.DateTimeField(null=True, blank=True)
+
+    @classmethod
+    def current(cls):
+        return cls.objects.filter(pk=1).first() or cls(
+            pk=1,
+            name=settings.PASSKEY_RP_NAME,
+        )
+
+
+class RequestRateLimit(models.Model):
+    """Small, shared fixed-window counter for security-sensitive endpoints."""
+
+    scope = models.CharField(max_length=48)
+    identity_hash = models.CharField(max_length=64)
+    window = models.PositiveBigIntegerField()
+    count = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("scope", "identity_hash", "window"),
+                name="unique_request_rate_limit_window",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=("scope", "window"),
+                name="rate_limit_scope_window_idx",
+            )
+        ]
+
+
+class WorkerHeartbeat(models.Model):
+    """Last successful maintenance cycle, used by health checks and monitoring."""
+
+    name = models.CharField(max_length=40, primary_key=True)
+    last_seen_at = models.DateTimeField()
+    last_success_at = models.DateTimeField(null=True, blank=True)
+    last_retention_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=500, blank=True)
+
+
+class PasswordResetGrant(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="password_reset_grants",
+    )
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def usable(self):
+        return self.used_at is None and self.expires_at > timezone.now()
+
+
+class Invitation(models.Model):
+    token_hash = models.CharField(max_length=64, unique=True)
+    label = models.CharField(max_length=120, blank=True)
+    email = models.EmailField(null=True, blank=True)
+    roles = models.JSONField(default=list)
+    multi_use = models.BooleanField(default=False)
+    use_count = models.PositiveIntegerField(default=0)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def usable(self):
+        return (
+            self.used_at is None
+            and self.revoked_at is None
+            and self.expires_at > timezone.now()
+        )
+
+    @property
+    def role_labels(self):
+        labels = {
+            "volunteer": "eigen uren",
+            "controller": "aanwezigheid controleren",
+            "admin": "beheren",
+        }
+        return [labels.get(role, role) for role in self.roles]
+
+
+class ClockMode(models.TextChoices):
+    TOGGLE = "toggle", "In- en uitklokken"
+    CLOCK_IN = "clock_in", "Alleen inklokken"
+    CLOCK_OUT = "clock_out", "Alleen uitklokken"
+
+
+class NFCTag(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=120)
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="nfc_tags")
+    clock_mode = models.CharField(max_length=16, choices=ClockMode.choices, default=ClockMode.TOGGLE)
+    uid = models.CharField(max_length=32, unique=True, null=True, blank=True)
+    encrypted_key = models.BinaryField(blank=True, default=bytes)
+    last_counter = models.PositiveBigIntegerField(default=0)
+    key_version = models.PositiveSmallIntegerField(default=1)
+    active = models.BooleanField(default=True)
+    configured_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.name
+
+
+class Kiosk(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=120)
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="kiosks")
+    clock_mode = models.CharField(max_length=16, choices=ClockMode.choices, default=ClockMode.TOGGLE)
+    enrollment_token_hash = models.CharField(max_length=64, blank=True)
+    enrollment_expires_at = models.DateTimeField(null=True, blank=True)
+    credential_hash = models.CharField(max_length=64, blank=True)
+    enrolled_at = models.DateTimeField(null=True, blank=True)
+    active = models.BooleanField(default=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return self.name
+
+
+class AttendanceProof(models.Model):
+    class Source(models.TextChoices):
+        NFC = "nfc", "NFC"
+        QR = "qr", "QR-kiosk"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    source = models.CharField(max_length=8, choices=Source.choices)
+    session_key_hash = models.CharField(max_length=64)
+    location = models.ForeignKey(Location, on_delete=models.PROTECT)
+    clock_mode = models.CharField(max_length=16, choices=ClockMode.choices)
+    tag = models.ForeignKey(NFCTag, null=True, blank=True, on_delete=models.PROTECT)
+    kiosk = models.ForeignKey(Kiosk, null=True, blank=True, on_delete=models.PROTECT)
+    counter = models.PositiveBigIntegerField(null=True, blank=True)
+    window = models.PositiveBigIntegerField(null=True, blank=True)
+    nonce = models.CharField(max_length=64, blank=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    consumed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("kiosk", "user", "window"),
+                condition=Q(source="qr"),
+                name="unique_qr_window_per_user",
+            ),
+            models.UniqueConstraint(
+                fields=("tag", "counter"),
+                condition=Q(source="nfc"),
+                name="unique_nfc_counter",
+            ),
+        ]
+
+    @property
+    def usable(self):
+        return self.consumed_at is None and self.expires_at > timezone.now()
+
+
+class TimeEntry(models.Model):
+    class Source(models.TextChoices):
+        NFC = "nfc", "NFC"
+        QR = "qr", "QR-kiosk"
+        MANUAL = "manual", "Handmatig"
+
+    class Status(models.TextChoices):
+        OPEN = "open", "Actief"
+        PENDING = "pending", "Te beoordelen"
+        APPROVED = "approved", "Goedgekeurd"
+        REJECTED = "rejected", "Afgewezen"
+
+    class Assurance(models.TextChoices):
+        PASSKEY = "passkey", "Met passkey bevestigd"
+        SESSION = "session", "Zonder passkey bevestigd"
+
+    volunteer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="time_entries")
+    hours_cycle = models.PositiveIntegerField(default=1, editable=False, db_index=True)
+    started_at = models.DateTimeField()
+    ended_at = models.DateTimeField(null=True, blank=True)
+    source = models.CharField(max_length=12, choices=Source.choices)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.OPEN)
+    start_location = models.ForeignKey(Location, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    end_location = models.ForeignKey(Location, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    start_proof = models.OneToOneField(AttendanceProof, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    end_proof = models.OneToOneField(AttendanceProof, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    note = models.TextField(blank=True)
+    rejection_reason = models.TextField(blank=True)
+    risks = models.JSONField(default=list, blank=True)
+    auto_closed = models.BooleanField(default=False)
+    assurance = models.CharField(
+        "bevestigingsniveau",
+        max_length=12,
+        choices=Assurance.choices,
+        default=Assurance.PASSKEY,
+    )
+    submitted_by_passkey = models.ForeignKey(Passkey, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-started_at",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("volunteer",),
+                condition=Q(ended_at__isnull=True),
+                name="one_open_entry_per_volunteer",
+            ),
+            models.CheckConstraint(
+                condition=Q(ended_at__isnull=True) | Q(ended_at__gt=models.F("started_at")),
+                name="entry_end_after_start",
+            ),
+        ]
+
+    @property
+    def duration_minutes(self):
+        end = self.ended_at or timezone.now()
+        return max(0, int((end - self.started_at).total_seconds() // 60))
+
+    @property
+    def status_label(self):
+        return {
+            self.Status.OPEN: "Lopend",
+            self.Status.PENDING: "In beoordeling",
+            self.Status.APPROVED: "Goedgekeurd",
+            self.Status.REJECTED: "Afgewezen",
+        }.get(self.status, self.get_status_display())
+
+    @property
+    def source_label(self):
+        if "handmatig_geklokt" in self.risks:
+            start_label = {
+                self.Source.NFC: "NFC-sticker",
+                self.Source.QR: "QR-scherm",
+                self.Source.MANUAL: "Handmatig",
+            }.get(self.source, self.get_source_display())
+            if not self.ended_at:
+                return f"{start_label} gestart"
+            if self.end_proof_id:
+                end_label = (
+                    "NFC-sticker"
+                    if self.end_proof.source == AttendanceProof.Source.NFC
+                    else "QR-scherm"
+                )
+            elif "uitgeklokt_door_controleur" in self.risks:
+                end_label = "controleur"
+            elif "automatisch_afgesloten" in self.risks:
+                end_label = "automatisch"
+            else:
+                end_label = "handmatig"
+            return f"{start_label} → {end_label}"
+        return {
+            self.Source.NFC: "NFC-sticker",
+            self.Source.QR: "QR-scherm",
+            self.Source.MANUAL: "Zelf ingevoerd",
+        }.get(self.source, self.get_source_display())
+
+    @property
+    def risk_labels(self):
+        labels = {
+            "handmatig_geklokt": "handmatig in- of uitgeklokt",
+            "niet_aangetroffen": "niet gevonden bij aanwezigheidscheck",
+            "uitgeklokt_door_controleur": "uitgeklokt tijdens aanwezigheidscheck",
+            "automatisch_afgesloten": "automatisch afgesloten",
+        }
+        return [labels.get(risk, risk.replace("_", " ")) for risk in self.risks]
+
+    def clean(self):
+        if self.ended_at and self.ended_at <= self.started_at:
+            raise ValidationError("De eindtijd moet na de begintijd liggen.")
+
+    def save(self, *args, **kwargs):
+        if self._state.adding:
+            # Het accountslot ordent een nieuwe registratie ten opzichte van
+            # een gelijktijdige urenreset. Zo valt een registratie altijd
+            # volledig in de oude óf de nieuwe urenperiode.
+            with transaction.atomic():
+                self.hours_cycle = (
+                    User.objects.select_for_update()
+                    .values_list("current_hours_cycle", flat=True)
+                    .get(pk=self.volunteer_id)
+                )
+                return super().save(*args, **kwargs)
+        return super().save(*args, **kwargs)
+
+
+class TimeEntryRevision(models.Model):
+    entry = models.ForeignKey(TimeEntry, on_delete=models.PROTECT, related_name="revisions")
+    changed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    old_values = models.JSONField()
+    new_values = models.JSONField()
+    reason = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class AttendanceRound(models.Model):
+    controller = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    location = models.ForeignKey(Location, on_delete=models.PROTECT)
+    started_at = models.DateTimeField(auto_now_add=True)
+    roster_frozen_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("controller", "location"),
+                condition=Q(completed_at__isnull=True),
+                name="one_open_round_per_controller_location",
+            )
+        ]
+
+
+class AttendanceRoundParticipant(models.Model):
+    round = models.ForeignKey(
+        AttendanceRound,
+        on_delete=models.PROTECT,
+        related_name="participants",
+    )
+    volunteer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+    )
+    entry = models.ForeignKey(TimeEntry, on_delete=models.PROTECT)
+    captured_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("round", "volunteer"),
+                name="one_participant_per_round",
+            ),
+            models.UniqueConstraint(
+                fields=("round", "entry"),
+                name="one_participant_entry_per_round",
+            ),
+        ]
+
+
+class AttendanceObservation(models.Model):
+    class Outcome(models.TextChoices):
+        PRESENT = "present", "Aanwezig"
+        NOT_FOUND = "not_found", "Niet aangetroffen"
+        NOT_CHECKED = "not_checked", "Niet gecontroleerd"
+
+    round = models.ForeignKey(AttendanceRound, on_delete=models.PROTECT, related_name="observations")
+    volunteer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    entry = models.ForeignKey(TimeEntry, on_delete=models.PROTECT)
+    outcome = models.CharField(max_length=16, choices=Outcome.choices)
+    note = models.TextField(blank=True)
+    checked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("round", "volunteer"), name="one_observation_per_round")
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValidationError("Een controlewaarneming is onveranderbaar.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Een controlewaarneming is onveranderbaar.")
+
+
+class AuditEvent(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    occurred_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
+    action = models.CharField(max_length=80, db_index=True)
+    target_type = models.CharField(max_length=80, blank=True)
+    target_id = models.CharField(max_length=80, blank=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.CharField(max_length=300, blank=True)
+    details = models.JSONField(default=dict)
+    event_hash = models.CharField(max_length=64, unique=True)
+    previous_hash = models.CharField(max_length=64, blank=True)
+    # Strictly monotonic chain position assigned under the audit advisory lock.
+    # ``occurred_at`` alone is not a safe chain order: two events can share a
+    # microsecond and the UUID primary key sorts randomly, which would let
+    # verification reconstruct the chain in the wrong order.
+    sequence = models.BigIntegerField(default=0, editable=False, db_index=True)
+
+    class Meta:
+        ordering = ("-occurred_at",)
+
+    @property
+    def action_label(self):
+        labels = {
+            "authentication.login": "Ingelogd",
+            "authentication.logout": "Afgemeld",
+            "authentication.failed": "Inloggen mislukt",
+            "account.registered": "Account aangevraagd",
+            "account.initial_admin_created": "Eerste beheerder aangemaakt",
+            "account.invitation_created": "Uitnodiging gemaakt",
+            "account.invitation_revoked": "Uitnodiging ingetrokken",
+            "account.invitation_accepted": "Uitnodiging gebruikt",
+            "account.activated": "Account geactiveerd",
+            "account.access_updated": "Toegang aangepast",
+            "account.deleted": "Account verwijderd",
+            "account.hours_reset": "Urenperiode opnieuw gestart",
+            "account.hours_reset_all": "Urenperiode voor iedereen opnieuw gestart",
+            "account.password_reset_created": "Wachtwoordherstel gemaakt",
+            "account.password_reset_completed": "Wachtwoord gewijzigd",
+            "passkey.registered": "Toestel gekoppeld",
+            "passkey.pairing_created": "Koppellink voor toestel gemaakt",
+            "passkey.pairing_completed": "Toestel via koppellink gekoppeld",
+            "passkey.revoked": "Toestel losgekoppeld",
+            "passkey.verified": "Identiteit bevestigd",
+            "passkey.recovery_requested": "Herstel van toestel aangevraagd",
+            "passkey.recovery_approved": "Herstel van toestel goedgekeurd",
+            "passkey.recovery_rejected": "Herstel van toestel afgewezen",
+            "passkey.recovery_completed": "Herstel van toestel afgerond",
+            "security.passkey_policy_updated": "Passkeybeleid aangepast",
+            "security.passkey_exception_updated": "Passkeybeleid voor account aangepast",
+            "clock.in": "Ingeklokt",
+            "clock.out": "Uitgeklokt",
+            "clock.manual_in": "Handmatig ingeklokt",
+            "clock.manual_out": "Handmatig uitgeklokt",
+            "clock.auto_closed": "Registratie automatisch gestopt",
+            "manual.submitted": "Uren toegevoegd",
+            "manual.updated": "Uren aangepast",
+            "entry.approved": "Uren goedgekeurd",
+            "entry.rejected": "Uren afgewezen",
+            "entry.admin_corrected": "Uren gecorrigeerd",
+            "attendance.round_started": "Aanwezigheidscheck gestart",
+            "attendance.round_completed": "Aanwezigheidscheck afgerond",
+            "attendance.round_cancelled": "Aanwezigheidscheck geannuleerd",
+            "attendance.observed": "Aanwezigheid vastgelegd",
+            "export.created": "Bestand gedownload",
+            "location.created": "Werkplek toegevoegd",
+            "location.updated": "Werkplek aangepast",
+            "kiosk.created": "QR-scherm toegevoegd",
+            "kiosk.updated": "QR-scherm aangepast",
+            "kiosk.revoked": "QR-scherm uitgeschakeld",
+            "kiosk.reenrollment_created": "Nieuwe koppellink voor QR-scherm gemaakt",
+            "kiosk.deleted": "QR-scherm verwijderd",
+            "kiosk.enrolled": "QR-scherm gekoppeld",
+            "nfc.tag_created": "NFC-sticker toegevoegd",
+            "nfc.tag_updated": "NFC-sticker aangepast",
+            "nfc.tag_revoked": "NFC-sticker uitgeschakeld",
+            "nfc.tag_deleted": "NFC-sticker verwijderd",
+            "nfc.provisioned": "NFC-sticker ingesteld",
+            "nfc.provisioning_started": "Instellen van NFC-sticker gestart",
+            "nfc.provisioning_claimed": "NFC-sticker aangeraakt voor instelling",
+            "nfc.test_tap_validated": "NFC-sticker getest en geactiveerd",
+            "android.apk_downloaded": "NFC-beheerapp gedownload",
+            "nfc.tap_bound": "NFC-scan geaccepteerd",
+            "nfc.unknown_rejected": "Onbekende NFC-scan geweigerd",
+            "nfc.revoked_rejected": "Uitgeschakelde NFC-sticker geweigerd",
+            "nfc.replay_rejected": "Herhaalde NFC-scan geweigerd",
+            "nfc.mac_rejected": "Ongeldige NFC-scan geweigerd",
+            "qr.scan_bound": "QR-scan geaccepteerd",
+            "credits.updated": "Pagina Tegoeden aangepast",
+            "platform.updated": "Platformgegevens aangepast",
+            "privacy.retention_enforced": "Bewaartermijn toegepast",
+        }
+        return labels.get(self.action, self.action.replace(".", " · ").replace("_", " "))
+
+    @property
+    def target_label(self):
+        labels = {
+            "uren.user": "account",
+            "uren.invitation": "uitnodiging",
+            "uren.passwordresetgrant": "wachtwoordherstel",
+            "uren.passkey": "toestel",
+            "uren.passkeypairing": "toestelkoppeling",
+            "uren.passkeyrecovery": "toestelherstel",
+            "uren.timeentry": "urenregistratie",
+            "uren.attendanceproof": "aanwezigheidsbewijs",
+            "uren.attendanceround": "aanwezigheidscheck",
+            "uren.attendanceobservation": "aanwezigheidsuitkomst",
+            "uren.location": "werkplek",
+            "uren.kiosk": "QR-scherm",
+            "uren.nfctag": "NFC-sticker",
+            "uren.creditspage": "pagina Tegoeden",
+            "uren.platformsettings": "platform",
+        }
+        return labels.get(self.target_type, "")
+
+    def save(self, *args, **kwargs):
+        if self.pk and AuditEvent.objects.filter(pk=self.pk).exists():
+            raise ValidationError("Auditregels zijn append-only.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Auditregels zijn append-only.")
+
+
+class AuditChainAnchor(models.Model):
+    """Verifiable head of the audit prefix removed by the retention policy."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    previous_hash = models.CharField(max_length=64, blank=True)
+    pruned_count = models.PositiveBigIntegerField(default=0)
+    pruned_through_at = models.DateTimeField(null=True, blank=True)
+    # Highest chain sequence removed by the retention policy, so a new event can
+    # continue the monotonic sequence even after every stored event is pruned.
+    last_sequence = models.BigIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class ActionIdempotency(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    key = models.CharField(max_length=80)
+    result_entry = models.ForeignKey(TimeEntry, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("user", "key"), name="unique_clock_idempotency")
+        ]
+
+
+class TagProvisioningToken(models.Model):
+    token_hash = models.CharField(max_length=64, unique=True)
+    tag = models.ForeignKey(NFCTag, on_delete=models.CASCADE)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    nonce = models.CharField(max_length=48, default=secrets.token_urlsafe)
+    claimed_uid = models.CharField(max_length=32, blank=True)
+    encrypted_new_key = models.BinaryField(blank=True, default=bytes)

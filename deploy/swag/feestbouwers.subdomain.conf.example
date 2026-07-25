@@ -1,0 +1,59 @@
+## SWAG terminates HTTPS and reaches FeestBouwers through the published
+## server-IP and WEB_PORT. A shared Docker network is not required.
+##
+## Before enabling this file:
+##   1. Replace 192.168.1.20 with the IP address of the FeestBouwers server.
+##   2. Keep 8000 equal to WEB_PORT in the FeestBouwers .env.
+##   3. Change "uren.*" when another SWAG server_name pattern is required.
+
+# Deze zones staan bewust buiten het serverblok: nginx staat ze alleen in de
+# http-context toe. De limieten zijn ruim genoeg voor circa 80 vrijwilligers
+# achter één gedeeld wifi-adres; fijnmazige account-/toestellimieten gebeuren
+# daarnaast in Django.
+limit_req_zone $binary_remote_addr zone=feestbouwers_general:10m rate=50r/s;
+limit_req_zone $binary_remote_addr zone=feestbouwers_sensitive:10m rate=2r/s;
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+
+    server_name feestbouwers.*;
+
+    # Kopieer ook deploy/swag/feestbouwers.ssl.conf naar
+    # /config/nginx/feestbouwers.ssl.conf.
+    include /config/nginx/feestbouwers.ssl.conf;
+
+    client_max_body_size 1m;
+    limit_req_status 429;
+
+    location ~ ^/(inloggen/|registreren/|wachtwoord/|uitnodiging/|bewijs/) {
+        include /config/nginx/proxy.conf;
+
+        set $upstream_app 192.168.1.20;
+        set $upstream_port 8000;
+        set $upstream_proto http;
+
+        limit_req zone=feestbouwers_sensitive burst=60 nodelay;
+        # SWAG ssl.conf voegt deze headers zelf toe; voorkom dubbele waarden.
+        proxy_hide_header Strict-Transport-Security;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header X-Frame-Options;
+        proxy_pass $upstream_proto://$upstream_app:$upstream_port;
+    }
+
+    location / {
+        include /config/nginx/proxy.conf;
+
+        set $upstream_app 192.168.1.20;
+        set $upstream_port 8000;
+        set $upstream_proto http;
+
+        limit_req zone=feestbouwers_general burst=200 nodelay;
+        proxy_hide_header Strict-Transport-Security;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header X-Frame-Options;
+        proxy_pass $upstream_proto://$upstream_app:$upstream_port;
+    }
+}

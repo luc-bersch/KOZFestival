@@ -1,0 +1,142 @@
+import hashlib
+import hmac
+import time
+from dataclasses import dataclass
+
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from django.http import JsonResponse
+from django.shortcuts import render
+
+from .middleware import request_ip
+from .models import RequestRateLimit
+
+
+@dataclass(frozen=True)
+class RateLimit:
+    scope: str
+    limit: int
+    window_seconds: int
+
+
+LOGIN_IP = RateLimit("login_ip", settings.RATE_LIMIT_LOGIN_IP, 300)
+LOGIN_ACCOUNT = RateLimit("login_account", settings.RATE_LIMIT_LOGIN_ACCOUNT, 900)
+PUBLIC_FORM = RateLimit("public_form", settings.RATE_LIMIT_PUBLIC_FORM, 3600)
+PROOF_SCAN = RateLimit("proof_scan", settings.RATE_LIMIT_PROOF_SCAN, 60)
+KIOSK_REFRESH = RateLimit("kiosk_refresh", settings.RATE_LIMIT_KIOSK_REFRESH, 60)
+PASSKEY_API = RateLimit("passkey_api", settings.RATE_LIMIT_PASSKEY_API, 300)
+EXPORT = RateLimit("export", settings.RATE_LIMIT_EXPORT, 60)
+
+
+def _identity_hash(scope, identity):
+    value = f"{scope}:{str(identity).strip().casefold()}".encode()
+    return hmac.new(
+        settings.SECRET_KEY.encode(),
+        value,
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def ip_identity(request):
+    return request_ip(request) or "unknown"
+
+
+def user_identity(request):
+    if request.user.is_authenticated:
+        return f"user:{request.user.pk}"
+    return f"ip:{ip_identity(request)}"
+
+
+def account_identity(username):
+    return f"account:{str(username).strip().casefold()[:150]}"
+
+
+def _current_window(rule, now=None):
+    timestamp = int(now or time.time())
+    return timestamp // rule.window_seconds
+
+
+def status(rule, identity, *, now=None):
+    if not settings.RATE_LIMIT_ENABLED:
+        return False, 0
+    window = _current_window(rule, now)
+    count = (
+        RequestRateLimit.objects.filter(
+            scope=rule.scope,
+            identity_hash=_identity_hash(rule.scope, identity),
+            window=window,
+        )
+        .values_list("count", flat=True)
+        .first()
+        or 0
+    )
+    retry_after = rule.window_seconds - (int(now or time.time()) % rule.window_seconds)
+    return count >= rule.limit, max(1, retry_after)
+
+
+def hit(rule, identity, *, now=None):
+    """Consume one attempt and return whether the request may proceed."""
+
+    if not settings.RATE_LIMIT_ENABLED:
+        return True, 0
+    timestamp = int(now or time.time())
+    window = _current_window(rule, timestamp)
+    identity_hash = _identity_hash(rule.scope, identity)
+    for attempt in range(2):
+        try:
+            with transaction.atomic():
+                counter, _ = (
+                    RequestRateLimit.objects.select_for_update().get_or_create(
+                        scope=rule.scope,
+                        identity_hash=identity_hash,
+                        window=window,
+                        defaults={"count": 0},
+                    )
+                )
+                if counter.count >= rule.limit:
+                    retry_after = rule.window_seconds - (
+                        timestamp % rule.window_seconds
+                    )
+                    return False, max(1, retry_after)
+                counter.count += 1
+                counter.save(update_fields=("count", "updated_at"))
+                return True, 0
+        except IntegrityError:
+            if attempt:
+                raise
+    return False, rule.window_seconds
+
+
+def clear(rule, identity):
+    if not settings.RATE_LIMIT_ENABLED:
+        return
+    RequestRateLimit.objects.filter(
+        scope=rule.scope,
+        identity_hash=_identity_hash(rule.scope, identity),
+        window=_current_window(rule),
+    ).delete()
+
+
+def too_many_requests(request, retry_after):
+    message = (
+        "Er zijn kort na elkaar te veel verzoeken gedaan. "
+        "Wacht even en probeer het daarna opnieuw."
+    )
+    if request.path.startswith("/api/") or "application/json" in request.headers.get(
+        "Accept", ""
+    ):
+        response = JsonResponse({"ok": False, "error": message}, status=429)
+    else:
+        response = render(
+            request,
+            "429.html",
+            {"retry_after": retry_after},
+            status=429,
+        )
+    response["Retry-After"] = str(max(1, int(retry_after)))
+    return response
+
+
+def enforce(request, rule, identity):
+    allowed, retry_after = hit(rule, identity)
+    return None if allowed else too_many_requests(request, retry_after)

@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Overzicht · {{ platform_name }}{% endblock %}
+{% block page_scripts %}
+{% if user.is_volunteer %}
+  <script src="{% static 'uren/qr-scanner.umd.min.js' %}" defer></script>
+  <script src="{% static 'uren/qr-camera.js' %}" defer></script>
+{% endif %}
+{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">{{ now|date:"l j F" }}</p>
+    <h1>Welkom, {{ user.get_full_name }}.</h1>
+  </div>
+  <span class="account-role">
+    {% if user.is_volunteer %}Vrijwilliger{% endif %}{% if user.is_volunteer and user.is_controller %} · {% endif %}{% if user.is_controller %}Controleur{% endif %}{% if user.is_admin and user.is_volunteer or user.is_admin and user.is_controller %} · {% endif %}{% if user.is_admin %}Beheerder{% endif %}
+  </span>
+</header>
+
+{% if not has_passkey %}
+<section class="notice-strip urgent">
+  <div><strong>Beveilig je account</strong><span>Gebruik voortaan de vingerafdruk, gezichtsherkenning of pincode van je toestel.</span></div>
+  <a class="button light" href="{% url 'passkey_manage' %}">Nu instellen</a>
+</section>
+{% endif %}
+
+{% include "uren/_dashboard_live.html" %}
+
+{% if user.is_volunteer %}
+<dialog
+  id="qr-scanner-dialog"
+  class="qr-scanner-dialog"
+  aria-labelledby="qr-scanner-title"
+  aria-describedby="qr-scanner-status"
+  data-qr-scan-path="{% url 'qr_scan' %}"
+>
+  <div class="qr-scanner-shell">
+    <header class="qr-scanner-header">
+      <div>
+        <p class="eyebrow">QR-code scannen</p>
+        <h2 id="qr-scanner-title">Richt op het QR-scherm</h2>
+      </div>
+      <button class="qr-scanner-close" type="button" data-qr-scanner-close aria-label="Scanner sluiten">×</button>
+    </header>
+    <div class="qr-camera-stage" data-qr-camera-stage>
+      <video data-qr-camera playsinline muted aria-label="Live camerabeeld"></video>
+      <div class="qr-scan-frame" aria-hidden="true">
+        <i></i><i></i><i></i><i></i>
+        <span></span>
+      </div>
+      <div class="qr-camera-placeholder" data-qr-camera-placeholder>
+        <span>Camera wordt gestart…</span>
+      </div>
+    </div>
+    <div class="qr-scanner-footer">
+      <p id="qr-scanner-status" class="qr-scanner-status" data-qr-scanner-status aria-live="polite">
+        Geef cameratoegang en houd de code binnen het kader.
+      </p>
+      <div class="qr-scanner-actions">
+        <button class="button secondary" type="button" data-qr-flash hidden>Zaklamp aan</button>
+        <label class="button secondary qr-photo-button" for="qr-photo-input">QR-foto kiezen</label>
+        <input
+          id="qr-photo-input"
+          class="visually-hidden"
+          type="file"
+          accept="image/*"
+          data-qr-photo
+        >
+        <button class="button secondary" type="button" data-qr-retry hidden>Camera opnieuw proberen</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+{% endif %}
+{% endblock %}

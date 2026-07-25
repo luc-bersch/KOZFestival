@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Privacy · {{ platform_name }}{% endblock %}
+{% block content %}
+<header class="page-heading narrow">
+  <div>
+    <p class="eyebrow">Privacy</p>
+    <h1>Zo gaan we met je gegevens om.</h1>
+    <p>Deze pagina beschrijft welke gegevens nodig zijn om uren veilig te registreren en te controleren.</p>
+  </div>
+</header>
+<div class="reading-page">
+  <section>
+    <h2>Welke gegevens gebruiken we?</h2>
+    <p>We verwerken je accountnaam, volledige naam, eventueel e-mailadres, rollen, geregistreerde tijden, werkplekken, klokmethode, bevestigingsniveau, beoordelingen en aanwezigheidschecks. Als een beheerder een persoonlijke passkey-uitzondering instelt, bewaren we ook de gekozen stand, reden, eventuele einddatum en wie deze wijzigde. Passkeys worden als openbare cryptografische sleutel opgeslagen; je biometrie of toestel-PIN verlaat je toestel nooit.</p>
+  </section>
+  <section>
+    <h2>Waarom?</h2>
+    <p>Deze gegevens zijn nodig voor toegangsbeheer, een controleerbare vrijwilligersadministratie, het beoordelen en exporteren van uren en het onderzoeken van misbruik of technische fouten.</p>
+  </section>
+  <section>
+    <h2>Bewaren en verwijderen</h2>
+    <p>Uren, beoordelingen en bijbehorende aanwezigheidscontroles worden maximaal {{ hours_retention_years }} jaar bewaard en daarna automatisch verwijderd, tenzij een toepasselijke wettelijke verplichting een andere termijn vereist. Een geblokkeerd account blijft herkenbaar maar kan niet meer inloggen. Bij verwijderen worden naam, gebruikersnaam, e-mailadres, wachtwoord en toesteltoegang gewist of geanonimiseerd; historische uren blijven zonder directe contactgegevens beschikbaar zolang de bewaartermijn loopt.</p>
+  </section>
+  <section>
+    <h2>Beveiligingslogboek</h2>
+    <p>Belangrijke handelingen worden maximaal {{ audit_retention_years }} jaar in een controleerbare hashketen vastgelegd. Na verwijdering van verlopen regels blijft de resterende keten cryptografisch controleerbaar.{% if audit_network_data %} Voor beveiligingsonderzoek worden daarbij ook het IP-adres en/of browsertype bewaard.{% else %} Standaard worden daarbij geen IP-adres of browsertype opgeslagen.{% endif %}</p>
+  </section>
+  <section>
+    <h2>Vragen of een verzoek?</h2>
+    {% if privacy_contact_name or privacy_contact_email %}
+      <p>Neem contact op met {% if privacy_contact_name %}{{ privacy_contact_name }}{% endif %}{% if privacy_contact_name and privacy_contact_email %} via {% endif %}{% if privacy_contact_email %}<a href="mailto:{{ privacy_contact_email }}">{{ privacy_contact_email }}</a>{% endif %} voor inzage, correctie, beperking of verwijdering.</p>
+    {% else %}
+      <p>Neem hiervoor contact op met de organisatie die dit platform beheert. Vul vóór ingebruikname de privacycontactgegevens in de omgevingsconfiguratie in.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

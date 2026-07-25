@@ -1,0 +1,219 @@
+from datetime import timedelta
+
+from django.conf import settings
+from django.db import connection, transaction
+from django.db.models import Q
+from django.utils import timezone
+
+from .audit import record_event
+from .models import (
+    AttendanceObservation,
+    AttendanceProof,
+    AttendanceRound,
+    AttendanceRoundParticipant,
+    AuditChainAnchor,
+    AuditEvent,
+    TimeEntry,
+    TimeEntryRevision,
+)
+
+
+RETENTION_AUDIT_LOCK = 734822
+
+
+def years_ago(moment, years):
+    if years < 1:
+        raise ValueError("Een bewaartermijn moet minimaal één jaar zijn.")
+    try:
+        return moment.replace(year=moment.year - years)
+    except ValueError:
+        # 29 februari wordt in een niet-schrikkeljaar 28 februari.
+        return moment.replace(year=moment.year - years, day=28)
+
+
+def retention_cutoffs(now=None):
+    now = now or timezone.now()
+    return {
+        "hours": years_ago(now, settings.PRIVACY_HOURS_RETENTION_YEARS),
+        "audit": years_ago(now, settings.PRIVACY_AUDIT_RETENTION_YEARS),
+    }
+
+
+def retention_preview(now=None):
+    cutoffs = retention_cutoffs(now)
+    expired_entries = TimeEntry.objects.filter(
+        ended_at__isnull=False,
+        ended_at__lt=cutoffs["hours"],
+    )
+    entry_ids = expired_entries.values("pk")
+    return {
+        "hours_cutoff": cutoffs["hours"],
+        "audit_cutoff": cutoffs["audit"],
+        "entries": expired_entries.count(),
+        "revisions": TimeEntryRevision.objects.filter(entry_id__in=entry_ids).count(),
+        "observations": AttendanceObservation.objects.filter(
+            entry_id__in=entry_ids
+        ).count(),
+        "participants": AttendanceRoundParticipant.objects.filter(
+            entry_id__in=entry_ids
+        ).count(),
+        "audit_events": AuditEvent.objects.filter(
+            occurred_at__lt=cutoffs["audit"]
+        ).count(),
+    }
+
+
+def _allow_retention_deletes():
+    if connection.vendor == "postgresql":
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SET LOCAL feestbouwers.retention_cleanup = 'on'"
+            )
+
+
+def _prune_audit_prefix(cutoff):
+    expired = AuditEvent.objects.filter(occurred_at__lt=cutoff)
+    # Anchor on the highest chain sequence in the pruned prefix so the first
+    # surviving event keeps a verifiable predecessor hash and the sequence stays
+    # monotonic even once every stored event has been removed.
+    last_expired = expired.order_by("-sequence").first()
+    if not last_expired:
+        return 0
+
+    count = expired.count()
+    anchor, _ = AuditChainAnchor.objects.select_for_update().get_or_create(pk=1)
+    anchor.previous_hash = last_expired.event_hash
+    anchor.pruned_count += count
+    anchor.pruned_through_at = last_expired.occurred_at
+    anchor.last_sequence = last_expired.sequence
+    anchor.save(
+        update_fields=(
+            "previous_hash",
+            "pruned_count",
+            "pruned_through_at",
+            "last_sequence",
+            "updated_at",
+        )
+    )
+    expired._raw_delete(expired.db)
+    return count
+
+
+def enforce_retention(now=None):
+    """Apply configured privacy retention while preserving audit verification."""
+
+    now = now or timezone.now()
+    cutoffs = retention_cutoffs(now)
+    counts = {
+        "entries": 0,
+        "revisions": 0,
+        "observations": 0,
+        "participants": 0,
+        "rounds": 0,
+        "proofs": 0,
+        "audit_events": 0,
+    }
+
+    with transaction.atomic():
+        if connection.vendor == "postgresql":
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT pg_advisory_xact_lock(%s)",
+                    [RETENTION_AUDIT_LOCK],
+                )
+        _allow_retention_deletes()
+
+        expired_entries = TimeEntry.objects.select_for_update().filter(
+            ended_at__isnull=False,
+            ended_at__lt=cutoffs["hours"],
+        )
+        entry_ids = list(expired_entries.values_list("pk", flat=True))
+        if entry_ids:
+            proof_ids = set(
+                value
+                for pair in expired_entries.values_list(
+                    "start_proof_id",
+                    "end_proof_id",
+                )
+                for value in pair
+                if value
+            )
+            round_ids = set(
+                AttendanceRoundParticipant.objects.filter(
+                    entry_id__in=entry_ids
+                ).values_list("round_id", flat=True)
+            )
+            round_ids.update(
+                AttendanceObservation.objects.filter(
+                    entry_id__in=entry_ids
+                ).values_list("round_id", flat=True)
+            )
+
+            revisions = TimeEntryRevision.objects.filter(entry_id__in=entry_ids)
+            counts["revisions"] = revisions.count()
+            revisions._raw_delete(revisions.db)
+
+            observations = AttendanceObservation.objects.filter(
+                entry_id__in=entry_ids
+            )
+            counts["observations"] = observations.count()
+            observations._raw_delete(observations.db)
+
+            participants = AttendanceRoundParticipant.objects.filter(
+                entry_id__in=entry_ids
+            )
+            counts["participants"], _ = participants.delete()
+
+            counts["entries"] = len(entry_ids)
+            expired_entries.delete()
+
+            if proof_ids:
+                counts["proofs"], _ = AttendanceProof.objects.filter(
+                    pk__in=proof_ids
+                ).delete()
+
+            if round_ids:
+                empty_rounds = AttendanceRound.objects.filter(
+                    pk__in=round_ids,
+                ).filter(
+                    Q(completed_at__lt=cutoffs["hours"])
+                    | Q(cancelled_at__lt=cutoffs["hours"])
+                    | Q(
+                        completed_at__isnull=True,
+                        cancelled_at__isnull=True,
+                        started_at__lt=cutoffs["hours"],
+                    ),
+                )
+                empty_rounds = empty_rounds.filter(
+                    participants__isnull=True,
+                    observations__isnull=True,
+                )
+                counts["rounds"], _ = empty_rounds.delete()
+
+        referenced_start_proofs = TimeEntry.objects.exclude(
+            start_proof_id__isnull=True
+        ).values("start_proof_id")
+        referenced_end_proofs = TimeEntry.objects.exclude(
+            end_proof_id__isnull=True
+        ).values("end_proof_id")
+        orphaned_proofs = AttendanceProof.objects.filter(
+            created_at__lt=cutoffs["hours"]
+        ).exclude(pk__in=referenced_start_proofs).exclude(
+            pk__in=referenced_end_proofs
+        )
+        orphaned_count, _ = orphaned_proofs.delete()
+        counts["proofs"] += orphaned_count
+
+        counts["audit_events"] = _prune_audit_prefix(cutoffs["audit"])
+
+        if any(counts.values()):
+            record_event(
+                "privacy.retention_enforced",
+                details={
+                    **counts,
+                    "hours_cutoff": cutoffs["hours"].isoformat(),
+                    "audit_cutoff": cutoffs["audit"].isoformat(),
+                },
+            )
+
+    return counts

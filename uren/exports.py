@@ -1,0 +1,149 @@
+import csv
+from io import BytesIO
+from django.http import HttpResponse
+from django.utils import timezone
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill
+from .audit import record_event
+from .models import AttendanceObservation, TimeEntry
+
+
+HEADERS = [
+    "Naam",
+    "Gebruikersnaam",
+    "Urenperiode",
+    "Begintijd",
+    "Eindtijd",
+    "Duur (minuten)",
+    "Bron",
+    "Inkloklocatie",
+    "Uitkloklocatie",
+    "Inklokpunt",
+    "Uitklokpunt",
+    "Bevestigingsniveau",
+    "Status",
+    "Risico's",
+    "Controles",
+    "Opmerking",
+    "Gewijzigd",
+]
+
+
+def safe_spreadsheet_value(value):
+    if isinstance(value, str) and value.startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
+
+def entry_row(entry):
+    def device_name(proof):
+        if not proof:
+            return ""
+        if proof.tag_id:
+            return proof.tag.name
+        if proof.kiosk_id:
+            return proof.kiosk.name
+        return ""
+
+    controls = AttendanceObservation.objects.filter(entry=entry).select_related(
+        "round__controller", "round__location"
+    )
+    control_text = "; ".join(
+        (
+            f"{o.get_outcome_display()} door "
+            f"{o.round.controller.get_full_name()} op "
+            f"{timezone.localtime(o.checked_at).strftime('%d-%m-%Y %H:%M')} "
+            f"bij {o.round.location.name}"
+            + (f" ({o.note})" if o.note else "")
+        )
+        for o in controls
+    )
+    local_start = timezone.localtime(entry.started_at)
+    local_end = timezone.localtime(entry.ended_at) if entry.ended_at else None
+    values = [
+        entry.volunteer.get_full_name(),
+        entry.volunteer.username,
+        (
+            "Huidig"
+            if entry.hours_cycle == entry.volunteer.current_hours_cycle
+            else f"Eerder (periode {entry.hours_cycle})"
+        ),
+        local_start.strftime("%d-%m-%Y %H:%M"),
+        local_end.strftime("%d-%m-%Y %H:%M") if local_end else "",
+        entry.duration_minutes,
+        entry.source_label,
+        entry.start_location.name if entry.start_location else "",
+        entry.end_location.name if entry.end_location else "",
+        device_name(entry.start_proof),
+        device_name(entry.end_proof),
+        entry.get_assurance_display(),
+        entry.get_status_display(),
+        ", ".join(entry.risk_labels),
+        control_text,
+        entry.note,
+        timezone.localtime(entry.updated_at).strftime("%d-%m-%Y %H:%M"),
+    ]
+    return [safe_spreadsheet_value(value) for value in values]
+
+
+def export_queryset(request, queryset, file_type):
+    entries = list(
+        queryset.select_related(
+            "volunteer",
+            "start_location",
+            "end_location",
+            "start_proof__tag",
+            "start_proof__kiosk",
+            "end_proof__tag",
+            "end_proof__kiosk",
+        )
+    )
+    if file_type == "csv":
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="uren-export.csv"'
+        response.write("\ufeff")
+        writer = csv.writer(response, dialect="excel", delimiter=";")
+        writer.writerow(HEADERS)
+        for entry in entries:
+            writer.writerow(entry_row(entry))
+    else:
+        workbook = Workbook()
+        details = workbook.active
+        details.title = "Detail"
+        details.append(HEADERS)
+        for cell in details[1]:
+            cell.font = Font(bold=True, color="FFFFFF")
+            cell.fill = PatternFill("solid", fgColor="13243A")
+        for entry in entries:
+            details.append(entry_row(entry))
+        details.freeze_panes = "A2"
+        totals = workbook.create_sheet("Totalen")
+        totals.append(
+            ["Naam", "Gebruikersnaam", "Goedgekeurde minuten", "Goedgekeurde uren"]
+        )
+        per_user = {}
+        for entry in entries:
+            if entry.status == TimeEntry.Status.APPROVED:
+                user_key = (
+                    entry.volunteer_id,
+                    entry.volunteer.get_full_name(),
+                    entry.volunteer.username,
+                )
+                per_user.setdefault(user_key, 0)
+                per_user[user_key] += entry.duration_minutes
+        for (_, name, username), minutes in sorted(
+            per_user.items(), key=lambda item: (item[0][1], item[0][2])
+        ):
+            totals.append([name, username, minutes, round(minutes / 60, 2)])
+        output = BytesIO()
+        workbook.save(output)
+        response = HttpResponse(
+            output.getvalue(),
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        response["Content-Disposition"] = 'attachment; filename="uren-export.xlsx"'
+    record_event(
+        "export.created",
+        details={"type": file_type, "rows": len(entries), "filters": dict(request.GET)},
+    )
+    return response

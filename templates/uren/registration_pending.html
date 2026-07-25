@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="state-page">
+  <div class="state-icon">✓</div>
+  <p class="eyebrow">Aanvraag ontvangen</p>
+  <h1>Je account wacht op controle.</h1>
+  <p>Na activatie kun je inloggen en de beveiliging van je toestel koppelen.</p>
+  <a class="button primary" href="{% url 'login' %}">Naar inloggen</a>
+</section>
+{% endblock %}

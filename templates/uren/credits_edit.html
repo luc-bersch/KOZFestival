@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Tegoeden beheren · {{ platform_name }}{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">Beheer</p>
+    <h1>Tegoeden</h1>
+    <p>Bepaal of de pagina zichtbaar is en welke tekst vrijwilligers lezen.</p>
+  </div>
+  <div class="button-group">
+    <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
+    <a class="button secondary" href="{% url 'credits' %}">Voorbeeld bekijken</a>
+  </div>
+</header>
+<div class="form-layout">
+  <form method="post" class="form-panel wide" data-requires-passkey>
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <fieldset class="visibility-setting">
+      <legend>Zichtbaarheid</legend>
+      <div class="toggle-field">{{ form.enabled }}{{ form.enabled.label_tag }}</div>
+      <p>Schakel de pagina in wanneer vrijwilligers de tekst mogen zien.</p>
+      {{ form.enabled.errors }}
+    </fieldset>
+    <div class="settings-field">
+      {{ form.display_rounding.label_tag }}{{ form.display_rounding }}{{ form.display_rounding.errors }}
+      <p>Bepaalt hoe <code>%AANTAL_UREN_GOEDGEKEURD</code> in de tekst wordt weergegeven.</p>
+    </div>
+    <div class="settings-field">
+      {{ form.calculation_rounding.label_tag }}{{ form.calculation_rounding }}{{ form.calculation_rounding.errors }}
+      <p>Deze keuze geldt alleen voor berekeningen in de tekst.</p>
+    </div>
+    {{ form.content.label_tag }}
+    <div class="rich-editor-field" data-rich-editor-field>
+      <div class="rich-editor-toolbar" role="toolbar" aria-label="Tekstopmaak">
+        <button type="button" data-rich-block="p" aria-label="Gewone tekst">Tekst</button>
+        <button type="button" data-rich-block="h2" aria-label="Kop">Kop</button>
+        <span class="toolbar-divider" aria-hidden="true"></span>
+        <button type="button" data-rich-command="bold" aria-label="Vet"><strong>B</strong></button>
+        <button type="button" data-rich-command="italic" aria-label="Cursief"><em>I</em></button>
+        <button type="button" data-rich-command="underline" aria-label="Onderstrepen"><u>U</u></button>
+        <button type="button" data-rich-command="insertUnorderedList" aria-label="Opsomming">• Lijst</button>
+        <span class="toolbar-divider" aria-hidden="true"></span>
+        <button class="color-choice ink" type="button" data-rich-color="#17324d" aria-label="Donkerblauw"></button>
+        <button class="color-choice orange" type="button" data-rich-color="#bc4826" aria-label="Oranje"></button>
+        <button class="color-choice green" type="button" data-rich-color="#247154" aria-label="Groen"></button>
+        <button class="color-choice red" type="button" data-rich-color="#a33c39" aria-label="Rood"></button>
+        <span class="toolbar-divider" aria-hidden="true"></span>
+        <button type="button" data-rich-placeholder="hours" aria-label="Aantal goedgekeurde uren invoegen">Uren invoegen</button>
+        <button type="button" data-rich-placeholder="calculation" aria-label="Berekening invoegen">Berekening</button>
+        <button type="button" data-rich-placeholder="milestone" aria-label="Mijlpaal invoegen">Mijlpaal</button>
+      </div>
+      <div class="rich-editor" contenteditable="true" role="textbox" aria-label="Tekst op de pagina" aria-multiline="true" data-rich-editor>{{ credits_editor_html|safe }}</div>
+      {{ form.content }}
+    </div>
+    {{ form.content.errors }}
+    <button class="button primary" type="submit">Wijzigingen opslaan</button>
+    <p class="inline-feedback" aria-live="polite"></p>
+  </form>
+  <aside class="context-note">
+    <strong>Persoonlijke uren gebruiken</strong>
+    <p><code>%AANTAL_UREN_GOEDGEKEURD</code> wordt vervangen door het aantal goedgekeurde uren. Bij 2 uur en 30 minuten toont dit 2,5, 2 of 3 — afhankelijk van de gekozen weergave.</p>
+    <p>Voor een berekening gebruik je bijvoorbeeld <code>%10*AANTAL_UREN_GOEDGEKEURD</code>. Bij 1,5 uur toont dit zonder afronding 15, naar beneden 10 en naar boven 20.</p>
+    <p><code>%MINIMAAL_15_UREN_GEHAALD</code> toont <em>wel</em> of <em>niet</em>. Mijlpalen worden altijd met het exacte aantal minuten gecontroleerd.</p>
+    <strong>Veilige tekst</strong>
+    <p>De werkbalk ondersteunt koppen, vet, cursief, onderstrepen, lijsten en een beperkt kleurenpalet. Scripts en onveilige HTML worden bij opslaan verwijderd.</p>
+    <p>Uitgeschakeld blijft de pagina als voorbeeld beschikbaar voor beheerders, maar verdwijnt hij voor vrijwilligers.</p>
+  </aside>
+</div>
+{% endblock %}

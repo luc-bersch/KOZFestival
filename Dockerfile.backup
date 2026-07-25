@@ -1,0 +1,18 @@
+FROM python:3.13-slim@sha256:6771159cd4fa5d9bba1258caf0b82e6b73458c694d178ad97c5e925c2d0e1a91
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+COPY requirements-backup.lock /tmp/requirements-backup.lock
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-client \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir --require-hashes -r /tmp/requirements-backup.lock \
+    && rm /tmp/requirements-backup.lock
+
+WORKDIR /app
+COPY scripts/backup_crypto.py scripts/backup_retention.py scripts/migrate_legacy_backups.py scripts/production_preflight.py scripts/container_backup.sh scripts/container_verify_restore.sh /app/scripts/
+RUN chmod 0555 /app/scripts/backup_crypto.py /app/scripts/backup_retention.py /app/scripts/migrate_legacy_backups.py /app/scripts/production_preflight.py /app/scripts/container_backup.sh /app/scripts/container_verify_restore.sh
+
+CMD ["/app/scripts/container_backup.sh", "--loop"]

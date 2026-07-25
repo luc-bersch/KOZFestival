@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="state-page">
+  <div class="state-icon">✓</div><p class="eyebrow">Eenmalige link</p><h1>{{ title }}</h1><p>{{ explanation }}</p>
+  <label class="copy-field">{{ device_label|default:"Koppellink" }}<input value="{{ device_url }}" readonly></label>
+  <button class="button primary" type="button" data-copy-link>Koppellink kopiëren</button>
+  <p class="inline-feedback" aria-live="polite"></p>
+</section>
+{% endblock %}

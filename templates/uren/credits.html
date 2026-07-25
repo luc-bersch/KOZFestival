@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Tegoeden · {{ platform_name }}{% endblock %}
+{% block content %}
+<header class="page-heading narrow">
+  <div>
+    <p class="eyebrow">Voor vrijwilligers</p>
+    <h1>Tegoeden</h1>
+    {% if not credits_page.enabled %}<p>Deze pagina is nog niet zichtbaar voor vrijwilligers.</p>{% endif %}
+  </div>
+  {% if request.user.is_admin %}
+    <a class="button secondary" href="{% url 'credits_edit' %}">Tegoeden beheren</a>
+  {% endif %}
+</header>
+<article class="reading-page">
+  {% if rendered_content %}
+    {{ rendered_content|safe }}
+  {% else %}
+    <p class="empty-row">Er is nog geen tekst toegevoegd.</p>
+  {% endif %}
+</article>
+{% endblock %}

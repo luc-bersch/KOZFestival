@@ -1,0 +1,38 @@
+{% load static %}
+<!doctype html>
+<html lang="nl" class="kiosk-root">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#13243a">
+  <link rel="icon" href="{% static 'uren/icon.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'uren/app.css' %}">
+  <title>{{ kiosk.name }} · {{ platform_name }} kiosk</title>
+</head>
+<body class="kiosk-screen" data-kiosk-id="{{ kiosk.pk }}">
+  {% if credential %}{{ credential|json_script:"enrollment-credential" }}{% endif %}
+  <header><img class="brand-mark" src="{% static 'uren/icon.svg' %}" alt=""><div><strong>{{ kiosk.name }}</strong><small>{{ kiosk.location.name }}</small></div></header>
+  <main>
+    <div class="kiosk-copy">
+      <p class="eyebrow">Urenregistratie</p>
+      <h1>
+        {% if kiosk.clock_mode == "clock_in" %}Scan om in te klokken.
+        {% elif kiosk.clock_mode == "clock_out" %}Scan om uit te klokken.
+        {% else %}Scan om in of uit te klokken.{% endif %}
+      </h1>
+      <p>Open de camera van je telefoon. Bevestig daarna met de schermvergrendeling van je eigen toestel.</p>
+    </div>
+    <div class="qr-stage">
+      <img alt="Actuele QR-code om te klokken">
+      <div class="qr-unavailable" hidden>
+        <strong>Even geen geldige code</strong>
+        <span>De verbinding wordt automatisch hersteld.</span>
+      </div>
+      <div class="qr-progress"><span></span></div>
+      <p>Nieuwe code over <strong data-countdown>20</strong> sec</p>
+    </div>
+  </main>
+  <p class="kiosk-error" aria-live="assertive"></p>
+  <script src="{% static 'uren/kiosk.js' %}"></script>
+</body>
+</html>

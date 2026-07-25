@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}Mijn account · {{ platform_name }}{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">Persoonlijke instellingen</p>
+    <h1>Mijn account</h1>
+    <p>Beheer je contactgegevens en de toestellen waarmee je acties bevestigt.</p>
+  </div>
+</header>
+<section class="data-section account-contact-section">
+  <div class="section-heading">
+    <div>
+      <h2>Contactgegevens</h2>
+      <p>Je kunt je e-mailadres zelf toevoegen, wijzigen of verwijderen.</p>
+    </div>
+  </div>
+  <form method="post" class="account-email-form" data-requires-passkey data-passkey-purpose="account_email">
+    {% csrf_token %}
+    {{ email_form.non_field_errors }}
+    <div class="account-email-field">
+      {{ email_form.email.label_tag }}
+      {{ email_form.email }}
+      {{ email_form.email.errors }}
+      <p>
+        {% if email_recovery_available %}
+          Dit adres kan worden gebruikt om zelf je wachtwoord te herstellen.
+        {% else %}
+          Dit adres is zichtbaar voor beheerders. Zelfservice-wachtwoordherstel is pas beschikbaar zodra e-mailverzending is ingesteld.
+        {% endif %}
+        Laat het veld leeg om je huidige adres te verwijderen.
+      </p>
+    </div>
+    <button class="button primary" type="submit" {% if account_email_passkey_required and not has_active_passkey %}disabled{% endif %}>E-mailadres opslaan</button>
+    <span class="inline-feedback" aria-live="polite"></span>
+  </form>
+  {% if account_email_passkey_required and not has_active_passkey %}
+    <p class="account-security-note">Koppel hieronder eerst een toestel om je e-mailadres veilig te kunnen wijzigen.</p>
+  {% elif not account_email_passkey_required %}
+    <p class="account-security-note">De passkeyvereiste staat tijdelijk uit. Deze wijziging wordt wel in het activiteitenlog vastgelegd.</p>
+  {% else %}
+    <p class="account-security-note">Bij iedere wijziging bevestig je eenmalig met de schermvergrendeling van je toestel.</p>
+  {% endif %}
+</section>
+<p class="browser-support-note" data-passkey-unsupported hidden>
+  Deze browser ondersteunt geen passkeys. Open deze pagina in een recente versie van Safari, Chrome of Edge en controleer of je toestel een pincode, patroon of biometrische schermvergrendeling heeft.
+</p>
+<p class="browser-support-note" data-platform-authenticator-unavailable hidden>
+  Deze browsersessie meldt geen ingebouwde passkey. In incognito- of privémodus kan de browser die verbergen. Probeer een normaal browservenster, of kies in het browservenster een telefoon of beveiligingssleutel met eigen pincode.
+</p>
+<section class="data-section">
+  <div class="section-heading"><div><h2>Mijn toestellen</h2><p>Telefoons en computers waarmee je veilig kunt bevestigen.</p></div></div>
+  <div class="key-list" data-progressive-list data-list-key="my-devices">
+  {% for passkey in passkeys %}
+    <div class="key-row" data-progressive-item>
+      <svg class="linked-device-icon" viewBox="0 0 40 40" aria-hidden="true">
+        <rect x="4.5" y="8.5" width="24" height="17" rx="2.5"></rect>
+        <path d="M2.5 29.5h26"></path>
+        <rect x="25.5" y="14.5" width="10" height="18" rx="2.5"></rect>
+        <path d="M29 29.5h3"></path>
+      </svg>
+      <div><strong>{{ passkey.name }}</strong><span>Toegevoegd {{ passkey.created_at|date:"d M Y" }}{% if passkey.last_used_at %} · laatst gebruikt {{ passkey.last_used_at|date:"d M H:i" }}{% endif %}</span></div>
+      <div class="key-actions">
+        <span class="status {% if passkey.active %}status-approved{% else %}status-rejected{% endif %}">{% if passkey.active %}Actief{% else %}Ingetrokken{% endif %}</span>
+        {% if passkey.active %}
+          <form method="post" action="{% url 'passkey_self_revoke' passkey.pk %}" data-requires-passkey data-passkey-purpose="passkey_management" data-confirm="‘{{ passkey.name|escapejs }}’ loskoppelen? Je kunt dit toestel daarna niet meer gebruiken om acties te bevestigen.">
+            {% csrf_token %}
+            <button class="link-button danger-link" type="submit">Loskoppelen</button>
+            <span class="inline-feedback" aria-live="polite"></span>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+  {% empty %}
+    <p class="empty-row">Er is nog geen toestel gekoppeld. Voeg het toestel toe waarmee je wilt klokken.</p>
+  {% endfor %}
+  </div>
+</section>
+
+<section class="data-section">
+  <div class="section-heading">
+    <div>
+      <h2>Toestel toevoegen</h2>
+      <p>Kies waar je de nieuwe passkey wilt gebruiken.</p>
+    </div>
+  </div>
+  <div class="device-add-options">
+    <article>
+      <div>
+        <p class="eyebrow">Op dit scherm</p>
+        <h3>Dit toestel toevoegen</h3>
+        <p>Open deze pagina op het toestel dat je wilt koppelen. Van telefoon naar computer? Open de pagina op de computer; na je klik scan je de QR-code van de browser met je telefoon.</p>
+      </div>
+      <label for="current-device-name">Naam van het toestel</label>
+      <input id="current-device-name" class="device-name-input" value="{% if has_active_passkey %}Nieuw toestel{% else %}Mijn telefoon{% endif %}" maxlength="100">
+      <button
+        class="button primary"
+        type="button"
+        {% if registration_blocked %}disabled{% elif can_add %}data-passkey-register{% else %}data-passkey-confirm-register{% endif %}
+        data-passkey-name-input="#current-device-name"
+      >{% if registration_blocked %}Herstel eerst je toegang{% else %}Dit toestel toevoegen{% endif %}</button>
+      {% if registration_blocked %}
+        <p class="device-add-hint">Je eerdere toestellen zijn ingetrokken. Vraag hieronder herstel aan; na goedkeuring kun je hier een nieuw toestel toevoegen.</p>
+      {% elif not can_add %}
+        <p class="device-add-hint">Bevestig eerst met een al gekoppeld toestel. Op een computer kun je hiervoor de QR-code in het browservenster met je telefoon scannen.</p>
+      {% endif %}
+    </article>
+    {% if has_active_passkey %}
+    <article>
+      <div>
+        <p class="eyebrow">Vanaf dit scherm</p>
+        <h3>Ander toestel via een link</h3>
+        <p>Van computer naar telefoon? Scan de QR-code. Van telefoon naar telefoon? Maak de link en kies daarna ‘Link delen’. Log op het nieuwe toestel in en maak daar de passkey.</p>
+      </div>
+      <form method="post" action="{% url 'passkey_pairing_create' %}" data-requires-passkey data-passkey-purpose="passkey_management">
+        {% csrf_token %}
+        <button class="button secondary" type="submit">QR-code en koppellink maken</button>
+        <span class="inline-feedback" aria-live="polite"></span>
+      </form>
+    </article>
+    {% endif %}
+  </div>
+  {% if passkeys %}
+  <div class="context-note">
+    <strong>Geen toegang meer tot je gekoppelde toestel?</strong>
+    {% if recovery.status == "pending" %}<p>Je herstelverzoek wacht op een beheerder.</p>
+    {% elif recovery.status == "approved" %}<p>Het verzoek is goedgekeurd. Gebruik de eenmalige link van de beheerder.</p>
+    {% else %}<form method="post" action="{% url 'passkey_recovery_request' %}">{% csrf_token %}<p>Vraag herstel aan. Een beheerder controleert je verzoek voordat je een nieuw toestel kunt koppelen.</p><button class="button secondary">Toegang herstellen</button></form>{% endif %}
+  </div>
+  {% endif %}
+  <p class="inline-feedback" aria-live="polite"></p>
+</section>
+{% endblock %}

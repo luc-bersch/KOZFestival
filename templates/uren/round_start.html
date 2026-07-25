@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Aanwezigheidscheck · {{ platform_name }}{% endblock %}
+{% block content %}
+<header class="page-heading narrow">
+  <div>
+    <p class="eyebrow">Aanwezigheidscheck</p>
+    <h1>Controleer wie er aanwezig is.</h1>
+    <p>Hervat eerst een lopende check of start een nieuwe check voor één werkplek.</p>
+  </div>
+</header>
+{% if open_rounds %}
+<section class="data-section round-open-section">
+  <div class="section-heading">
+    <div>
+      <h2>Lopende checks</h2>
+      <p>Deze checks zijn nog niet afgerond.</p>
+    </div>
+    <span>{{ open_rounds|length }} open</span>
+  </div>
+  <div class="plain-list" data-progressive-list data-list-key="my-open-rounds">
+    {% for open_round in open_rounds %}
+      <div data-progressive-item>
+        <span>
+          <strong>{{ open_round.location.name }}</strong>
+          <small>Gestart {{ open_round.started_at|date:"d M" }} om {{ open_round.started_at|date:"H:i" }}</small>
+        </span>
+        <span class="button-group">
+          <a class="button small primary" href="{% url 'round_detail' open_round.pk %}">Verdergaan</a>
+          <form method="post" action="{% url 'round_cancel' open_round.pk %}" data-requires-passkey data-confirm="Deze aanwezigheidscheck annuleren? Reeds vastgelegde uitkomsten blijven bewaard.">
+            {% csrf_token %}
+            <button class="button small secondary" type="submit">Annuleren</button>
+            <span class="inline-feedback" aria-live="polite"></span>
+          </form>
+        </span>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+<section class="confirm-layout round-start-layout">
+  <div><p class="eyebrow">Nieuwe check</p><h2>Start op een werkplek.</h2><p>Je ziet alleen vrijwilligers die op de gekozen werkplek zijn ingeklokt.</p></div>
+  <form method="post" class="form-panel" data-requires-passkey>
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button class="button primary full" type="submit">Check starten</button>
+    <span class="inline-feedback" aria-live="polite"></span>
+  </form>
+</section>
+{% endblock %}

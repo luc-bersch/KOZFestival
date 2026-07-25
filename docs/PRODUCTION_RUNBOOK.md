@@ -1,0 +1,179 @@
+# Productiedraaiboek FeestBouwers
+
+Dit document is de operationele go-livecheck voor een installatie met circa
+80 vrijwilligers. Een release is pas gereed wanneer alle blokkerende vakken
+hieronder voor de echte productieomgeving zijn afgevinkt.
+
+## Blokkerende go-livecontroles
+
+- [ ] De containergebaseerde `production_preflight.py` slaagt zonder
+      uitzonderingen.
+- [ ] De productieback-up is versleuteld, gekopieerd naar een tweede
+      opslaglocatie en met `scripts/verify_restore.sh` hersteld.
+- [ ] `PRIVACY_CONTACT_NAME`, `PRIVACY_CONTACT_EMAIL` en de organisatorisch
+      vastgestelde bewaartermijn zijn ingevuld en de privacytekst is beoordeeld.
+- [ ] `/health/` wordt iedere minuut extern gecontroleerd; een HTTP 503 en een
+      worker-webhook leiden aantoonbaar tot een melding bij de beheerder.
+- [ ] De SWAG-configuratie is met `nginx -t` gevalideerd en de apppoort is vanaf
+      internet niet rechtstreeks bereikbaar.
+- [ ] Minimaal twee actieve beheerders hebben ieder twee werkende passkeys op
+      onafhankelijke toestellen; de herstelprocedure is geoefend.
+- [ ] **Beheer → Beveiliging** staat op **Verplicht voor iedereen**, of iedere
+      persoonlijke uitzondering heeft een eigenaar, concrete reden en passende
+      einddatum. De noodstand staat uit.
+- [ ] De definitieve Android-release is met de vaste productie-origin gebouwd,
+      de signing fingerprint is gecontroleerd en de keystore heeft een
+      versleutelde externe back-up.
+- [ ] Personalisatie, rotatie, hervatten na een onderbroken tap en de proeftap
+      zijn op de werkelijk gebruikte NTAG 424 DNA-revisie getest.
+- [ ] **QR-code scannen** is via de productie-HTTPS-origin op ieder beoogd
+      iOS-/Android-toestel getest: toestemming toestaan, weigeren en opnieuw
+      verlenen, een echte kiosk-QR scannen, een QR-foto kiezen en controleren
+      dat camera-indicator en camerastream direct stoppen na sluiten.
+- [ ] De volledige backend- en Playwright-suite, Android-unit-tests, loadtest en
+      mobiele browsermatrix zijn groen op de definitieve release.
+
+## Dagelijkse controle
+
+1. Controleer `/health/`: database en worker moeten beide `ok` zijn.
+2. Controleer het dashboard op automatisch afgesloten registraties, open
+   aanwezigheidschecks, risico's, registraties zonder passkey en de
+   beoordelingswachtrij.
+3. Controleer of de nachtelijke back-up en externe kopie recent en groter dan
+   nul zijn. Een checksum is geen vervanging voor de periodieke hersteltest.
+4. Een rode melding **Noodstand actief** is altijd een incident: herstel het
+   normale passkeybeleid of leg vast wie de storing behandelt.
+
+## Wekelijkse controle
+
+1. Voer `docker compose exec web python manage.py verify_audit` uit.
+2. Controleer schijfruimte, containerherstarts en loggroei.
+3. Test één kiosk op slaapstand, netwerkverlies, intrekken en opnieuw koppelen.
+4. Beoordeel geblokkeerde/verwijderde accounts en ingetrokken toestellen.
+5. Controleer persoonlijke passkey-uitzonderingen, redenen en vervaldata via
+   **Beheer → Beveiliging**.
+6. Scan op één productietoestel een actuele kiosk-QR vanuit het
+   vrijwilligersdashboard en sluit de scanner; controleer dat de camera daarna
+   niet actief blijft.
+
+## Releaseprocedure
+
+```bash
+cd /data/FeestBouwers
+docker compose build
+docker compose run --rm --no-deps backup /app/scripts/container_backup.sh
+docker compose run --rm --no-deps backup \
+  /app/scripts/container_verify_restore.sh \
+  /backups/feestbouwers-DATUM.sql.gz.enc
+docker compose run --rm --no-deps \
+  -e BACKUP_DATA_PATH=/backups \
+  -e BACKUP_REMOTE_PATH=/remote-backups \
+  backup python /app/scripts/production_preflight.py --from-environment
+docker compose run --rm web python manage.py check --deploy
+docker compose run --rm web python manage.py migrate --plan
+docker compose up -d
+docker compose ps
+curl --fail --show-error https://PRODUCTIEHOST/health/
+docker compose exec web python manage.py verify_audit
+```
+
+Maak de nieuwe image eerst in een gelijkwaardige stagingomgeving. Gebruik
+`init` niet bij een update: deze service is uitsluitend voor de eerste
+beheerder bij een nieuwe installatie. Controleer na een release ook in
+**Beheer → Beveiliging** dat de bedoelde stand nog actief is; migratie `0022`
+maakt bestaande uren standaard herkenbaar als **Met passkey bevestigd** en
+start met **Verplicht voor iedereen**.
+
+## Terugrollen
+
+Applicatiecode kan naar het vorige image worden teruggezet zolang de nieuwe
+migraties achterwaarts compatibel zijn. Bij een gegevensherstel:
+
+1. zet web en worker stil;
+2. maak ook van de foutieve toestand een forensische back-up;
+3. herstel uitsluitend een gecontroleerde back-up met `scripts/restore.sh`;
+4. voer migraties en `verify_audit` uit;
+5. start web en worker en controleer `/health/`.
+
+Oefen deze procedure met `scripts/verify_restore.sh`; herstel nooit als eerste
+oefening rechtstreeks over productie.
+
+Wanneer de hostgebruiker de afgeschermde `0600`-back-ups door Docker
+user-isolation niet kan lezen, voer dezelfde controle binnen de back-upcontainer
+uit:
+
+```bash
+docker compose run --rm --no-deps backup \
+  /app/scripts/container_verify_restore.sh \
+  /backups/feestbouwers-DATUM.sql.gz.enc
+```
+
+## Incidenten
+
+### Verloren of gestolen telefoon
+
+Blokkeer zo nodig eerst het account, trek de betreffende passkey in en beëindig
+actieve sessies via een wachtwoordherstel. Beoordeel klokacties en wijzigingen
+sinds het laatst bekende veilige moment. Koppel pas daarna een nieuw toestel.
+
+### Brede passkeystoring
+
+Gebruik **Noodstand: passkeyvereiste uit** alleen als meerdere gebruikers door
+dezelfde storing geen noodzakelijke klok- of beheeractie meer kunnen uitvoeren.
+Leg in het verplichte redenveld incidentnummer, oorzaak en verantwoordelijke
+vast. De activerende beheerder moet de wijziging nog met een werkende passkey
+bevestigen; als geen beheerder meer een werkende passkey heeft, volg dan eerst
+de bestaande herstelprocedure.
+
+De rode beheermelding blijft zichtbaar zolang de noodstand actief is. Herstel
+zo snel mogelijk **Verplicht voor iedereen** of de stand met persoonlijke
+uitzonderingen. Controleer daarna het auditlog en exporteer de registraties met
+bevestigingsniveau **Zonder passkey bevestigd** over het incidentvenster.
+Bestaande passkeys hoeven niet opnieuw te worden gekoppeld.
+
+### Gestolen kiosk
+
+Trek het QR-scherm direct in. De lokale credential kan daarna geen nieuwe codes
+meer ophalen. Maak pas na controle een nieuwe koppellink; oude QR-codes verlopen
+uiterlijk aan het einde van hun tijdvenster.
+
+### Vermoedelijk gekopieerde of beschadigde NFC-sticker
+
+Schakel de sticker server-side uit. Bewaar hem voor onderzoek, controleer teller-
+en replaymeldingen en personaliseer een nieuwe fysieke NTAG 424 DNA. Hergebruik
+van sleutels is niet toegestaan.
+
+### Database- of workerstoring
+
+Laat de app niet ongemerkt zonder worker doordraaien: `/health/` geeft dan 503.
+Herstel databaseconnectiviteit, voer `runworker --once` uit en beoordeel daarna
+automatisch afgesloten registraties.
+
+### Internetstoring op locatie
+
+Kiosks verbergen verlopen codes en halen na herstel automatisch een nieuwe op.
+Gebruik in de storing handmatig in-/uitklokken; deze registraties blijven
+bewust ter beoordeling staan. Noteer begin/einde van de storing voor de
+beoordelaar.
+
+### Camera of QR-scanner werkt niet
+
+Controleer eerst of de app via de definitieve HTTPS-origin is geopend en of
+cameratoegang voor precies die site is toegestaan. De camera is bewust alleen
+beschikbaar op het vrijwilligersdashboard; op andere pagina's meldt de
+`Permissions-Policy` `camera=()`. Sluit andere apps die de camera bezet houden,
+open de scanner opnieuw en probeer zo nodig **QR-foto kiezen**. Privé- of
+incognitomodus kan eerder gegeven toestemming vergeten. Laat een vrijwilliger
+nooit de beveiligingswaarschuwing omzeilen door een externe QR-link handmatig
+te openen; gebruik bij aanhoudende storing handmatig klokken en registreer het
+incident.
+
+## Capaciteit
+
+De standaard 3 workers × 2 threads biedt zes gelijktijdige webverzoeken.
+PostgreSQL en database-locks bewaken dubbele klokacties. Voer voor iedere grote
+wijziging de loadtest alleen tegen een database uit waarvan de naam eindigt op
+`_loadtest`. Monitor tijdens de test CPU, geheugen, databaseverbindingen, p95 en
+foutpercentage. `scripts/run_load_test.sh` maakt hiervoor een geïsoleerde
+database en tijdelijke webcontainer en ruimt beide altijd weer op. Schaal pas
+op basis van deze metingen.

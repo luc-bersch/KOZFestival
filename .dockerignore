@@ -1,0 +1,25 @@
+.git
+.deps
+.venv
+.env
+.env.*
+db.sqlite3
+.pytest_cache
+__pycache__
+*.pyc
+staticfiles/
+backups/
+
+# Runtime bind mounts must never enter the image or even be traversed by the
+# Docker build-context sender. They may deliberately be unreadable to the host
+# user that invokes Docker.
+data/
+private/
+certs/
+secrets/
+
+android/.gradle
+android/**/build
+android/keystore.properties
+android/*.jks
+android/*.keystore

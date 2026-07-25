@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{% if entry %}Uren wijzigen{% else %}Uren invoeren{% endif %} · {{ platform_name }}{% endblock %}
+{% block content %}
+<header class="page-heading narrow">
+  <div>
+    <p class="eyebrow">Urenoverzicht</p>
+    <h1>{% if entry %}Uren aanpassen{% else %}Uren toevoegen{% endif %}</h1>
+    <p>Registreer hier werkzaamheden die je niet via een klokpunt vastlegt, bijvoorbeeld voorbereiding of afronding.</p>
+  </div>
+</header>
+<div class="form-layout">
+  <form method="post" class="form-panel wide" data-requires-passkey data-passkey-purpose="{{ passkey_purpose }}">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="form-grid">
+      <div>{{ form.started_at.label_tag }}{{ form.started_at }}{{ form.started_at.errors }}</div>
+      <div>{{ form.ended_at.label_tag }}{{ form.ended_at }}{{ form.ended_at.errors }}</div>
+    </div>
+    {{ form.note.label_tag }}{{ form.note }}{{ form.note.errors }}
+    {% if form.allow_conflict %}
+      {% include "uren/partials/manual_exception_fields.html" %}
+    {% endif %}
+    <button class="button primary" type="submit">{% if entry %}Wijziging indienen{% else %}Uren indienen{% endif %}</button>
+    <p class="inline-feedback" aria-live="polite"></p>
+  </form>
+  <aside class="context-note">
+    <strong>Goed om te weten</strong>
+    <p>{% if passkey_required %}We vragen zo nodig de schermvergrendeling van je toestel.{% else %}Voor jouw eigen uren is tijdelijk geen passkey nodig; beheer ziet dit bij de registratie.{% endif %}{% if not request.user.is_admin %} Een beheerder controleert de uren daarna.{% endif %}</p>
+    {% if entry.status == "approved" %}<p>{% if request.user.is_admin %}De vorige gegevens blijven bij een wijziging bewaard in het logboek.{% else %}Na een wijziging worden deze uren opnieuw gecontroleerd. De vorige gegevens blijven bewaard.{% endif %}</p>{% endif %}
+  </aside>
+</div>
+{% endblock %}

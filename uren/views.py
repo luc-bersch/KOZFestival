@@ -1,0 +1,3055 @@
+import base64
+import io
+import json
+import os
+import secrets
+from pathlib import Path
+from urllib.parse import quote
+from datetime import datetime, time, timedelta
+import qrcode
+import qrcode.image.svg
+from cryptography.exceptions import InvalidTag
+from webauthn.helpers.exceptions import WebAuthnException
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth import login, logout
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import SetPasswordForm
+from django.contrib.sessions.models import Session
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import IntegrityError, connection, transaction
+from django.db.models import Count, F, Prefetch, Q
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_POST
+from .audit import record_event
+from .credits import render_credits_content
+from .rich_text import sanitize_credits_html
+from .decorators import admin_required, controller_required, volunteer_required
+from .exports import export_queryset
+from .forms import (
+    AccountEmailForm,
+    CreditsPageForm,
+    ExportFilterForm,
+    LocationForm,
+    LocationEditForm,
+    ManualEntryForm,
+    KioskForm,
+    NFCTagForm,
+    ObservationForm,
+    PasskeyPolicyForm,
+    PasskeyUserPolicyForm,
+    PlatformSettingsForm,
+    RegistrationForm,
+    RejectionForm,
+    RoundStartForm,
+)
+from .models import (
+    ActionIdempotency,
+    AttendanceObservation,
+    AttendanceProof,
+    AttendanceRound,
+    AttendanceRoundParticipant,
+    AuditEvent,
+    CreditsPage,
+    Invitation,
+    Kiosk,
+    Location,
+    NFCTag,
+    Passkey,
+    PasskeyPairing,
+    PasskeyRecovery,
+    PasswordResetGrant,
+    PlatformSettings,
+    TagProvisioningToken,
+    TimeEntry,
+    TimeEntryRevision,
+    User,
+    WorkerHeartbeat,
+)
+from .security import (
+    decrypt_tag_key,
+    encrypt_tag_key,
+    hash_token,
+    issue_qr_payload,
+    kiosk_credential_matches,
+    ntag_sdm_mac,
+    passkey_required,
+    recent_passkey,
+    require_recent_passkey,
+    verify_qr_payload,
+)
+from .rate_limits import (
+    EXPORT,
+    KIOSK_REFRESH,
+    PASSKEY_API,
+    PROOF_SCAN,
+    PUBLIC_FORM,
+    enforce,
+    ip_identity,
+    user_identity,
+)
+from .services import (
+    bind_nfc_tap,
+    bind_qr_scan,
+    clock_manually,
+    clock_with_proof,
+    record_observation,
+    submit_manual_entry,
+    validate_manual_interval,
+)
+from . import webauthn as passkey_service
+
+
+def health(request):
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT 1")
+        cursor.fetchone()
+    heartbeat = WorkerHeartbeat.objects.filter(name="periodic").first()
+    max_age = settings.WORKER_HEARTBEAT_MAX_AGE_SECONDS
+    worker_ok = bool(
+        heartbeat
+        and heartbeat.last_success_at
+        and heartbeat.last_success_at >= timezone.now() - timedelta(seconds=max_age)
+        and not heartbeat.last_error
+    )
+    payload = {
+        "status": "ok" if worker_ok else "degraded",
+        "database": "ok",
+        "worker": "ok" if worker_ok else "stale",
+    }
+    if heartbeat and heartbeat.last_success_at:
+        payload["worker_last_success"] = heartbeat.last_success_at.isoformat()
+    return JsonResponse(payload, status=200 if worker_ok else 503)
+
+
+def manifest(request):
+    platform = PlatformSettings.current()
+    return JsonResponse(
+        {
+            "id": "/",
+            "name": platform.name,
+            "short_name": platform.name[:30],
+            "start_url": reverse("dashboard"),
+            "scope": "/",
+            "display": "standalone",
+            "background_color": "#f3f0e9",
+            "theme_color": "#13243a",
+            "lang": "nl",
+            "description": platform.slogan,
+            "orientation": "portrait-primary",
+            "prefer_related_applications": False,
+            "icons": [
+                {
+                    "src": "/static/uren/icon-192.png",
+                    "sizes": "192x192",
+                    "type": "image/png",
+                    "purpose": "any",
+                },
+                {
+                    "src": "/static/uren/icon-512.png",
+                    "sizes": "512x512",
+                    "type": "image/png",
+                    "purpose": "any",
+                },
+                {
+                    "src": "/static/uren/icon-maskable-512.png",
+                    "sizes": "512x512",
+                    "type": "image/png",
+                    "purpose": "maskable",
+                },
+            ],
+        }
+    )
+
+
+@require_GET
+def service_worker(request):
+    response = render(request, "uren/service-worker.js", content_type="application/javascript")
+    response["Service-Worker-Allowed"] = "/"
+    return response
+
+
+def _current_hours_entries(queryset):
+    return queryset.filter(hours_cycle=F("volunteer__current_hours_cycle"))
+
+
+@login_required
+def credits(request):
+    page = CreditsPage.objects.filter(pk=1).first()
+    if not page:
+        page = CreditsPage(pk=1)
+    if not page.enabled and not request.user.is_admin:
+        raise Http404
+    approved_minutes = sum(
+        entry.duration_minutes
+        for entry in _current_hours_entries(
+            request.user.time_entries.filter(
+                status=TimeEntry.Status.APPROVED,
+                ended_at__isnull=False,
+            )
+        ).only("started_at", "ended_at")
+    )
+    return render(
+        request,
+        "uren/credits.html",
+        {
+            "credits_page": page,
+            "rendered_content": render_credits_content(
+                sanitize_credits_html(page.content),
+                approved_minutes,
+                page.calculation_rounding,
+                page.display_rounding,
+            ),
+        },
+    )
+
+
+@admin_required
+def credits_edit(request):
+    page, _ = CreditsPage.objects.get_or_create(pk=1)
+    form = CreditsPageForm(request.POST or None, instance=page)
+    if request.method == "POST" and form.is_valid():
+        require_recent_passkey(request)
+        page = form.save(commit=False)
+        page.updated_by = request.user
+        page.save()
+        record_event(
+            "credits.updated",
+            target=page,
+            details={
+                "enabled": page.enabled,
+                "display_rounding": page.display_rounding,
+                "calculation_rounding": page.calculation_rounding,
+            },
+        )
+        messages.success(request, "De pagina Tegoeden is bijgewerkt.")
+        return redirect("credits_edit")
+    return render(
+        request,
+        "uren/credits_edit.html",
+        {
+            "form": form,
+            "credits_page": page,
+            "credits_editor_html": sanitize_credits_html(form["content"].value()),
+        },
+    )
+
+
+@admin_required
+def platform_settings_edit(request):
+    platform, _ = PlatformSettings.objects.get_or_create(
+        pk=1,
+        defaults={"name": settings.PASSKEY_RP_NAME},
+    )
+    form = PlatformSettingsForm(request.POST or None, instance=platform)
+    if request.method == "POST" and form.is_valid():
+        require_recent_passkey(request)
+        platform = form.save(commit=False)
+        platform.updated_by = request.user
+        platform.save()
+        record_event(
+            "platform.updated",
+            target=platform,
+            details={"name": platform.name, "slogan": platform.slogan},
+        )
+        messages.success(request, "De platformnaam en slogan zijn bijgewerkt.")
+        return redirect("platform_settings_edit")
+    return render(request, "uren/platform_settings.html", {"form": form})
+
+
+def _passkey_policy_rows(platform):
+    rows = []
+    for account in (
+        User.objects.exclude(status=User.Status.DELETED)
+        .annotate(active_passkey_count=Count(
+            "passkeys",
+            filter=Q(passkeys__revoked_at__isnull=True),
+        ))
+        .order_by("full_name", "username")
+    ):
+        if platform.passkey_policy == PlatformSettings.PasskeyPolicy.DISABLED:
+            effective = "Noodstand: niet verplicht"
+        elif platform.passkey_policy == PlatformSettings.PasskeyPolicy.REQUIRED:
+            effective = "Verplicht door platform"
+        elif account.is_admin or account.is_controller:
+            effective = "Verplicht voor beheer en controle"
+        elif account.passkey_requirement == User.PasskeyRequirement.REQUIRED:
+            effective = "Altijd verplicht"
+        elif account.passkey_requirement == User.PasskeyRequirement.EXEMPT:
+            if (
+                account.passkey_exempt_until
+                and account.passkey_exempt_until <= timezone.now()
+            ):
+                effective = "Verplicht: uitzondering verlopen"
+            elif account.passkey_exempt_until:
+                effective = (
+                    "Uitzondering voor eigen uren tot "
+                    f"{timezone.localtime(account.passkey_exempt_until):%d-%m-%Y %H:%M}"
+                )
+            else:
+                effective = "Uitzondering voor eigen uren"
+        else:
+            effective = "Verplicht: volgt platform"
+        rows.append(
+            {
+                "account": account,
+                "form": PasskeyUserPolicyForm(
+                    instance=account,
+                    prefix=f"account-{account.pk}",
+                ),
+                "effective": effective,
+            }
+        )
+    return rows
+
+
+@admin_required
+def passkey_policy_settings(request):
+    platform, _ = PlatformSettings.objects.get_or_create(
+        pk=1,
+        defaults={"name": settings.PASSKEY_RP_NAME},
+    )
+    form = PasskeyPolicyForm(request.POST or None, instance=platform)
+    if request.method == "POST" and form.is_valid():
+        require_recent_passkey(
+            request,
+            purpose="security_policy",
+            consume=True,
+            always=True,
+        )
+        old_policy = platform.passkey_policy
+        old_reason = platform.passkey_policy_reason
+        platform = form.save(commit=False)
+        platform.passkey_policy_updated_by = request.user
+        platform.passkey_policy_updated_at = timezone.now()
+        platform.save()
+        record_event(
+            "security.passkey_policy_updated",
+            target=platform,
+            details={
+                "old_policy": old_policy,
+                "new_policy": platform.passkey_policy,
+                "old_reason": old_reason,
+                "reason": platform.passkey_policy_reason,
+            },
+        )
+        if platform.passkey_policy == PlatformSettings.PasskeyPolicy.DISABLED:
+            messages.warning(
+                request,
+                "De noodstand is actief. Gewone acties vragen tijdelijk geen passkey.",
+            )
+        else:
+            messages.success(request, "Het passkeybeleid is bijgewerkt.")
+        return redirect("passkey_policy_settings")
+    return render(
+        request,
+        "uren/passkey_policy_settings.html",
+        {
+            "form": form,
+            "platform": platform,
+            "policy_rows": _passkey_policy_rows(platform),
+        },
+    )
+
+
+@require_POST
+@admin_required
+def passkey_user_policy_update(request, user_id):
+    account = get_object_or_404(
+        User.objects.exclude(status=User.Status.DELETED),
+        pk=user_id,
+    )
+    form = PasskeyUserPolicyForm(
+        request.POST,
+        instance=account,
+        prefix=f"account-{account.pk}",
+    )
+    if not form.is_valid():
+        error = next(
+            (
+                str(message)
+                for messages_list in form.errors.values()
+                for message in messages_list
+            ),
+            "Controleer de gekozen passkey-instelling.",
+        )
+        messages.error(request, error)
+        return redirect(f"{reverse('passkey_policy_settings')}#account-{account.pk}")
+
+    require_recent_passkey(
+        request,
+        purpose="security_policy",
+        always=True,
+    )
+    with transaction.atomic():
+        locked = User.objects.select_for_update().get(pk=account.pk)
+        locked_form = PasskeyUserPolicyForm(
+            request.POST,
+            instance=locked,
+            prefix=f"account-{locked.pk}",
+        )
+        if not locked_form.is_valid():
+            raise ValidationError("De passkey-instelling kon niet worden opgeslagen.")
+        old = {
+            "requirement": locked.passkey_requirement,
+            "reason": locked.passkey_exemption_reason,
+            "exempt_until": (
+                locked.passkey_exempt_until.isoformat()
+                if locked.passkey_exempt_until
+                else None
+            ),
+        }
+        locked = locked_form.save(commit=False)
+        locked.passkey_policy_updated_by = request.user
+        locked.passkey_policy_updated_at = timezone.now()
+        locked.save(
+            update_fields=(
+                "passkey_requirement",
+                "passkey_exemption_reason",
+                "passkey_exempt_until",
+                "passkey_policy_updated_by",
+                "passkey_policy_updated_at",
+            )
+        )
+        record_event(
+            "security.passkey_exception_updated",
+            target=locked,
+            details={
+                "old": old,
+                "new": {
+                    "requirement": locked.passkey_requirement,
+                    "reason": locked.passkey_exemption_reason,
+                    "exempt_until": (
+                        locked.passkey_exempt_until.isoformat()
+                        if locked.passkey_exempt_until
+                        else None
+                    ),
+                },
+            },
+        )
+    messages.success(
+        request,
+        f"Het passkeybeleid voor {locked.get_full_name()} is bijgewerkt.",
+    )
+    return redirect(f"{reverse('passkey_policy_settings')}#account-{locked.pk}")
+
+
+def register(request):
+    if request.user.is_authenticated:
+        return redirect("dashboard")
+    if request.method == "POST":
+        limited = enforce(request, PUBLIC_FORM, f"ip:{ip_identity(request)}")
+        if limited:
+            return limited
+    form = RegistrationForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        user = form.save(commit=False)
+        user.status = User.Status.PENDING
+        user.is_active = True
+        user.save()
+        record_event("account.registered", target=user)
+        return render(request, "uren/registration_pending.html")
+    return render(request, "uren/register.html", {"form": form})
+
+
+def password_help(request):
+    return render(
+        request,
+        "registration/password_help.html",
+        {"email_recovery_available": bool(settings.EMAIL_HOST)},
+    )
+
+
+def privacy(request):
+    platform = PlatformSettings.current()
+    privacy_email = settings.PRIVACY_CONTACT_EMAIL
+    if not privacy_email and not settings.DEFAULT_FROM_EMAIL.endswith("@localhost"):
+        privacy_email = settings.DEFAULT_FROM_EMAIL
+    return render(
+        request,
+        "uren/privacy.html",
+        {
+            "privacy_contact_name": (
+                settings.PRIVACY_CONTACT_NAME or platform.name
+            ),
+            "privacy_contact_email": privacy_email,
+            "hours_retention_years": settings.PRIVACY_HOURS_RETENTION_YEARS,
+            "audit_retention_years": settings.PRIVACY_AUDIT_RETENTION_YEARS,
+            "audit_network_data": bool(
+                settings.AUDIT_STORE_IP or settings.AUDIT_STORE_USER_AGENT
+            ),
+        },
+    )
+
+
+@never_cache
+def invitation_accept(request, token):
+    if request.method == "POST":
+        limited = enforce(request, PUBLIC_FORM, f"ip:{ip_identity(request)}")
+        if limited:
+            return limited
+    invitation = Invitation.objects.filter(
+        token_hash=hash_token(token),
+        used_at__isnull=True,
+        revoked_at__isnull=True,
+        expires_at__gt=timezone.now(),
+    ).first()
+    if not invitation:
+        return render(
+            request,
+            "uren/proof_error.html",
+            {"error": "Deze uitnodiging is ongeldig, verlopen of al gebruikt."},
+            status=403,
+        )
+    form = RegistrationForm(request.POST or None, initial={"email": invitation.email})
+    if request.method == "POST" and form.is_valid():
+        if invitation.email and (
+            form.cleaned_data.get("email", "").casefold()
+            != invitation.email.casefold()
+        ):
+            form.add_error("email", "Gebruik het e-mailadres waarvoor je bent uitgenodigd.")
+        else:
+            with transaction.atomic():
+                locked = Invitation.objects.select_for_update().get(pk=invitation.pk)
+                if not locked.usable:
+                    raise PermissionDenied("Deze uitnodiging is inmiddels gebruikt.")
+                user = form.save(commit=False)
+                user.status = User.Status.ACTIVE
+                user.is_volunteer = "volunteer" in locked.roles
+                user.is_controller = "controller" in locked.roles
+                user.is_admin = "admin" in locked.roles
+                user.save()
+                locked.use_count += 1
+                if locked.multi_use:
+                    locked.save(update_fields=("use_count",))
+                else:
+                    locked.used_at = timezone.now()
+                    locked.save(update_fields=("used_at", "use_count"))
+                record_event(
+                    "account.invitation_accepted",
+                    actor=user,
+                    target=locked,
+                    details={
+                        "roles": locked.roles,
+                        "multi_use": locked.multi_use,
+                        "use_count": locked.use_count,
+                    },
+                )
+            login(request, user)
+            messages.success(request, "Je account is actief. Beveilig nu je account.")
+            return redirect("passkey_manage")
+    return render(request, "uren/invitation_accept.html", {"form": form, "invitation": invitation})
+
+
+@login_required
+def dashboard(request):
+    if not request.user.is_active_operator:
+        return render(request, "uren/account_pending.html")
+    user_entries = _current_hours_entries(
+        TimeEntry.objects.filter(volunteer=request.user)
+    )
+    open_entry = user_entries.filter(ended_at__isnull=True).first()
+    recent_entries = user_entries[:8]
+    hours_period = request.GET.get("periode", "month")
+    if hours_period not in ("month", "year", "all"):
+        hours_period = "month"
+    total_entries = user_entries.filter(
+        ended_at__isnull=False,
+        status__in=(TimeEntry.Status.APPROVED, TimeEntry.Status.PENDING),
+    )
+    local_today = timezone.localdate()
+    if hours_period == "month":
+        period_start = timezone.make_aware(
+            datetime.combine(local_today.replace(day=1), time.min)
+        )
+        total_entries = total_entries.filter(started_at__gte=period_start)
+        hours_period_label = "Deze maand"
+    elif hours_period == "year":
+        period_start = timezone.make_aware(
+            datetime.combine(local_today.replace(month=1, day=1), time.min)
+        )
+        total_entries = total_entries.filter(started_at__gte=period_start)
+        hours_period_label = "Dit jaar"
+    else:
+        hours_period_label = "Alles"
+    approved_minutes = sum(
+        entry.duration_minutes
+        for entry in total_entries
+        if entry.status == TimeEntry.Status.APPROVED
+    )
+    pending_minutes = sum(
+        entry.duration_minutes
+        for entry in total_entries
+        if entry.status == TimeEntry.Status.PENDING
+    )
+    admin_stats = None
+    if request.user.is_admin:
+        admin_stats = {
+            "active": _current_hours_entries(
+                TimeEntry.objects.filter(ended_at__isnull=True)
+            ).count(),
+            "pending_accounts": User.objects.filter(status=User.Status.PENDING).count(),
+            "pending_entries": _current_hours_entries(
+                TimeEntry.objects.filter(status=TimeEntry.Status.PENDING)
+            ).count(),
+            "auto_closed": _current_hours_entries(
+                TimeEntry.objects.filter(
+                    auto_closed=True,
+                    status=TimeEntry.Status.PENDING,
+                )
+            ).count(),
+            "risks": _current_hours_entries(
+                TimeEntry.objects.filter(risks__isnull=False)
+            ).exclude(risks=[]).count(),
+        }
+    context = {
+        "open_entry": open_entry,
+        "recent_entries": recent_entries,
+        "admin_stats": admin_stats,
+        "has_passkey": request.user.passkeys.filter(revoked_at__isnull=True).exists(),
+        "hours_period": hours_period,
+        "hours_period_label": hours_period_label,
+        "dashboard_live_url": f"{reverse('dashboard')}?periode={hours_period}",
+        "manual_clock_action": "out" if open_entry else "in",
+        "manual_clock_label": (
+            "Handmatig uitklokken" if open_entry else "Handmatig inklokken"
+        ),
+        "manual_clock_passkey_required": passkey_required(
+            request.user,
+            purpose=f"manual_clock:{'out' if open_entry else 'in'}",
+        ),
+        "manual_clock_idempotency_key": secrets.token_urlsafe(18),
+        "volunteer_totals": {
+            "approved": _duration_label(approved_minutes),
+            "pending": _duration_label(pending_minutes),
+            "registered": _duration_label(approved_minutes + pending_minutes),
+        },
+    }
+    if request.headers.get("X-Live-Region") == "true":
+        return render(request, "uren/_dashboard_live.html", context)
+    return render(request, "uren/dashboard.html", context)
+
+
+def nfc_tap(request):
+    limited = enforce(request, PROOF_SCAN, f"ip:{ip_identity(request)}")
+    if limited:
+        return limited
+    try:
+        # NTAG 424 mirrors the three counter bytes as six hexadecimal digits.
+        counter = int(request.GET.get("ctr", ""), 16)
+        proof = bind_nfc_tap(
+            request,
+            uid=request.GET.get("uid", "").upper(),
+            counter=counter,
+            mac=request.GET.get("cmac", ""),
+        )
+    except (ValueError, PermissionDenied) as exc:
+        return render(
+            request,
+            "uren/proof_error.html",
+            {"error": str(exc), "scan_error": True},
+            status=403,
+        )
+    request.session["pending_proof"] = str(proof.pk)
+    if not request.user.is_authenticated:
+        messages.info(
+            request,
+            "Log binnen 2 minuten in met een actief vrijwilligersaccount. "
+            "Nog geen account? Vraag er een aan en scan na activatie opnieuw.",
+        )
+        return redirect(f"{reverse('login')}?next={reverse('clock_confirm')}")
+    return redirect("clock_confirm")
+
+
+def qr_scan(request):
+    limited = enforce(request, PROOF_SCAN, f"ip:{ip_identity(request)}")
+    if limited:
+        return limited
+    try:
+        proof = bind_qr_scan(request, token=request.GET.get("code", ""))
+    except PermissionDenied as exc:
+        return render(
+            request,
+            "uren/proof_error.html",
+            {"error": str(exc), "scan_error": True},
+            status=403,
+        )
+    request.session["pending_proof"] = str(proof.pk)
+    if not request.user.is_authenticated:
+        messages.info(
+            request,
+            "Log binnen 2 minuten in met een actief vrijwilligersaccount. "
+            "Nog geen account? Vraag er een aan en scan na activatie opnieuw.",
+        )
+        return redirect(f"{reverse('login')}?next={reverse('clock_confirm')}")
+    return redirect("clock_confirm")
+
+
+@volunteer_required
+def clock_confirm(request):
+    proof_id = request.session.get("pending_proof")
+    if not proof_id:
+        return render(
+            request,
+            "uren/proof_error.html",
+            {"error": "Scan eerst de NFC-sticker of QR-code op je werkplek."},
+            status=400,
+        )
+    proof = get_object_or_404(AttendanceProof.objects.select_related("location"), pk=proof_id)
+    has_open_entry = TimeEntry.objects.filter(
+        volunteer=request.user,
+        ended_at__isnull=True,
+    ).exists()
+    if proof.clock_mode == "clock_in":
+        clock_action_label = "Inklokken"
+    elif proof.clock_mode == "clock_out":
+        clock_action_label = "Uitklokken"
+    else:
+        clock_action_label = "Uitklokken" if has_open_entry else "Inklokken"
+    passkey_purpose = f"clock:{proof.pk}"
+    idempotency_key = secrets.token_urlsafe(18)
+    return render(
+        request,
+        "uren/clock_confirm.html",
+        {
+            "proof": proof,
+            "idempotency_key": idempotency_key,
+            "passkey_recent": bool(recent_passkey(request, purpose=passkey_purpose)),
+            "passkey_required": passkey_required(
+                request.user,
+                purpose=passkey_purpose,
+            ),
+            "passkey_purpose": passkey_purpose,
+            "clock_action_label": clock_action_label,
+            "is_clock_out": clock_action_label == "Uitklokken",
+        },
+    )
+
+
+@require_POST
+@volunteer_required
+def clock_action(request):
+    proof_id = request.POST.get("proof_id", "")
+    idempotency_key = request.POST.get("idempotency_key", "")
+    if not idempotency_key:
+        raise ValidationError("Idempotentiesleutel ontbreekt.")
+    prior = ActionIdempotency.objects.filter(
+        user=request.user, key=idempotency_key
+    ).first()
+    if prior:
+        request.session.pop("pending_proof", None)
+        return redirect("dashboard")
+    passkey = require_recent_passkey(
+        request, purpose=f"clock:{proof_id}", consume=True
+    )
+    try:
+        entry, action = clock_with_proof(
+            request,
+            proof_id=proof_id,
+            passkey=passkey,
+            idempotency_key=idempotency_key,
+        )
+    except (PermissionDenied, ValidationError) as exc:
+        return render(request, "uren/proof_error.html", {"error": str(exc)}, status=403)
+    request.session.pop("pending_proof", None)
+    messages.success(
+        request, "Je bent ingeklokt." if action == "in" else "Je bent uitgeklokt."
+    )
+    return redirect("dashboard")
+
+
+@require_POST
+@volunteer_required
+def manual_clock_action(request):
+    expected_action = request.POST.get("action", "")
+    idempotency_key = request.POST.get("idempotency_key", "")
+    if expected_action not in {"in", "out"} or not idempotency_key:
+        messages.error(request, "De handmatige klokactie kon niet worden uitgevoerd.")
+        return redirect("dashboard")
+    prior = ActionIdempotency.objects.filter(
+        user=request.user,
+        key=idempotency_key,
+    ).first()
+    if prior:
+        return redirect("dashboard")
+    try:
+        passkey = require_recent_passkey(
+            request,
+            purpose=f"manual_clock:{expected_action}",
+            consume=True,
+        )
+        _, action = clock_manually(
+            user=request.user,
+            passkey=passkey,
+            expected_action=expected_action,
+            idempotency_key=idempotency_key,
+        )
+    except (PermissionDenied, ValidationError) as exc:
+        messages.error(request, str(exc))
+        return redirect("dashboard")
+    if action == "in":
+        messages.success(
+            request,
+            "Je bent handmatig ingeklokt. Na het uitklokken wordt de registratie beoordeeld.",
+        )
+    elif request.user.is_admin:
+        messages.success(
+            request,
+            "Je bent handmatig uitgeklokt. De registratie is als beheerder direct goedgekeurd.",
+        )
+    else:
+        messages.success(
+            request,
+            "Je bent handmatig uitgeklokt. De registratie staat klaar voor beoordeling.",
+        )
+    return redirect("dashboard")
+
+
+@volunteer_required
+def manual_entry(request, entry_id=None):
+    entry = None
+    if entry_id:
+        entry = get_object_or_404(
+            TimeEntry,
+            pk=entry_id,
+            volunteer=request.user,
+            hours_cycle=request.user.current_hours_cycle,
+        )
+    initial = None
+    if entry:
+        initial = {
+            "started_at": timezone.localtime(entry.started_at).strftime("%Y-%m-%dT%H:%M"),
+            "ended_at": timezone.localtime(entry.ended_at).strftime("%Y-%m-%dT%H:%M") if entry.ended_at else "",
+            "note": entry.note,
+        }
+    form = ManualEntryForm(
+        request.POST or None,
+        initial=initial,
+        volunteer=request.user,
+        entry=entry,
+        allow_override=request.user.is_admin,
+    )
+    passkey_purpose = f"manual:{entry.pk if entry else 'new'}"
+    if request.method == "POST" and form.is_valid():
+        try:
+            passkey = require_recent_passkey(
+                request, purpose=passkey_purpose, consume=True
+            )
+            submit_manual_entry(
+                user=request.user,
+                started_at=form.cleaned_data["started_at"],
+                ended_at=form.cleaned_data["ended_at"],
+                note=form.cleaned_data["note"],
+                passkey=passkey,
+                entry=entry,
+                allow_conflict=bool(form.cleaned_data.get("allow_conflict")),
+                override_reason=form.cleaned_data.get("override_reason", ""),
+            )
+        except (PermissionDenied, ValidationError) as exc:
+            message = "; ".join(exc.messages) if hasattr(exc, "messages") else str(exc)
+            form.add_error(None, message)
+        else:
+            messages.success(
+                request,
+                "De uren zijn opgeslagen en direct goedgekeurd."
+                if request.user.is_admin
+                else "De uren staan klaar voor beoordeling.",
+            )
+            return redirect("dashboard")
+    return render(
+        request,
+        "uren/manual_entry.html",
+        {
+            "form": form,
+            "entry": entry,
+            "passkey_recent": bool(recent_passkey(request, purpose=passkey_purpose)),
+            "passkey_purpose": passkey_purpose,
+            "passkey_required": passkey_required(
+                request.user,
+                purpose=passkey_purpose,
+            ),
+        },
+    )
+
+
+@require_POST
+@login_required
+def passkey_registration_options(request):
+    limited = enforce(request, PASSKEY_API, user_identity(request))
+    if limited:
+        return limited
+    try:
+        options = passkey_service.registration_options(request)
+    except (ValueError, ValidationError, PermissionDenied) as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=403)
+    return HttpResponse(options, content_type="application/json")
+
+
+@require_POST
+@login_required
+def passkey_registration_complete(request):
+    limited = enforce(request, PASSKEY_API, user_identity(request))
+    if limited:
+        return limited
+    try:
+        data = json.loads(request.body)
+        passkey = passkey_service.complete_registration(
+            request, data["credential"], data.get("name", "")
+        )
+    except (
+        KeyError,
+        ValueError,
+        ValidationError,
+        PermissionDenied,
+        WebAuthnException,
+    ) as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=400)
+    return JsonResponse({"ok": True, "id": passkey.pk})
+
+
+@require_POST
+@login_required
+def passkey_authentication_options(request):
+    limited = enforce(request, PASSKEY_API, user_identity(request))
+    if limited:
+        return limited
+    try:
+        data = json.loads(request.body or "{}")
+        purpose = str(data.get("purpose", "privileged"))[:120]
+        if not purpose:
+            purpose = "privileged"
+        if not passkey_required(request.user, purpose=purpose):
+            return JsonResponse({"ok": True, "passkey_required": False})
+        options = passkey_service.authentication_options(request, purpose)
+    except (ValueError, PermissionDenied) as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=403)
+    return HttpResponse(options, content_type="application/json")
+
+
+@require_POST
+@login_required
+def passkey_authentication_complete(request):
+    limited = enforce(request, PASSKEY_API, user_identity(request))
+    if limited:
+        return limited
+    try:
+        data = json.loads(request.body)
+        passkey = passkey_service.complete_authentication(request, data["credential"])
+    except (
+        KeyError,
+        ValueError,
+        ValidationError,
+        PermissionDenied,
+        WebAuthnException,
+    ) as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=400)
+    return JsonResponse(
+        {
+            "ok": True,
+            "id": passkey.pk,
+            "recent_for": settings.PASSKEY_RECENT_SECONDS,
+        }
+    )
+
+
+@login_required
+def passkey_manage(request):
+    passkeys = request.user.passkeys.order_by("-created_at")
+    has_passkey_history = passkeys.exists()
+    has_active_passkey = passkeys.filter(revoked_at__isnull=True).exists()
+    has_active_recovery = bool(passkey_service.active_recovery(request))
+    has_active_pairing = bool(passkey_service.active_pairing(request))
+    email_form = AccountEmailForm(request.POST or None, user=request.user)
+
+    if request.method == "POST" and email_form.is_valid():
+        new_email = email_form.cleaned_data["email"]
+        old_email = request.user.email or None
+        if new_email == old_email:
+            messages.info(request, "Het e-mailadres is niet gewijzigd.")
+            return redirect("passkey_manage")
+        try:
+            require_recent_passkey(
+                request,
+                purpose="account_email",
+                consume=True,
+            )
+            with transaction.atomic():
+                account = User.objects.select_for_update().get(pk=request.user.pk)
+                old_email = account.email or None
+                account.email = new_email
+                account.save(update_fields=("email",))
+                change = (
+                    "toegevoegd"
+                    if not old_email and new_email
+                    else "verwijderd"
+                    if old_email and not new_email
+                    else "gewijzigd"
+                )
+                record_event(
+                    "account.email_updated",
+                    target=account,
+                    details={"change": change},
+                )
+        except PermissionDenied as exc:
+            email_form.add_error(None, str(exc))
+        except IntegrityError:
+            email_form.add_error(
+                "email",
+                "Dit e-mailadres wordt al door een ander account gebruikt.",
+            )
+        else:
+            messages.success(
+                request,
+                "Je e-mailadres is verwijderd."
+                if not new_email
+                else "Je e-mailadres is opgeslagen.",
+            )
+            return redirect("passkey_manage")
+
+    return render(
+        request,
+        "uren/passkeys.html",
+        {
+            "email_form": email_form,
+            "email_recovery_available": bool(settings.EMAIL_HOST),
+            "passkeys": passkeys,
+            "has_active_passkey": has_active_passkey,
+            "account_email_passkey_required": passkey_required(
+                request.user,
+                purpose="account_email",
+            ),
+            "registration_blocked": (
+                has_passkey_history
+                and not has_active_passkey
+                and not has_active_recovery
+                and not has_active_pairing
+            ),
+            "can_add": not has_passkey_history
+            or has_active_recovery
+            or has_active_pairing
+            or bool(recent_passkey(request)),
+            "recovery": request.user.passkey_recoveries.order_by("-requested_at").first(),
+        },
+    )
+
+
+@require_POST
+@login_required
+@never_cache
+def passkey_pairing_create(request):
+    source_passkey = require_recent_passkey(
+        request,
+        purpose="passkey_management",
+        always=True,
+    )
+    now = timezone.now()
+    PasskeyPairing.objects.filter(
+        user=request.user,
+        used_at__isnull=True,
+        expires_at__gt=now,
+    ).update(expires_at=now)
+    raw = secrets.token_urlsafe(32)
+    pairing = PasskeyPairing.objects.create(
+        user=request.user,
+        source_passkey=source_passkey,
+        token_hash=hash_token(raw),
+        expires_at=now + timedelta(minutes=10),
+    )
+    pairing_url = request.build_absolute_uri(
+        reverse("passkey_pairing_claim", args=[raw])
+    )
+    image = qrcode.make(
+        pairing_url,
+        image_factory=qrcode.image.svg.SvgPathImage,
+        box_size=8,
+        border=2,
+    )
+    output = io.BytesIO()
+    image.save(output)
+    qr_data_url = (
+        "data:image/svg+xml;base64,"
+        + base64.b64encode(output.getvalue()).decode()
+    )
+    record_event(
+        "passkey.pairing_created",
+        target=pairing,
+        details={"source_passkey": source_passkey.pk},
+    )
+    return render(
+        request,
+        "uren/passkey_pair_created.html",
+        {
+            "pairing_url": pairing_url,
+            "qr_data_url": qr_data_url,
+            "expires_at": pairing.expires_at,
+        },
+    )
+
+
+@login_required
+@never_cache
+def passkey_pairing_claim(request, token):
+    pairing = (
+        PasskeyPairing.objects.select_related("source_passkey")
+        .filter(
+            user=request.user,
+            token_hash=hash_token(token),
+            used_at__isnull=True,
+            expires_at__gt=timezone.now(),
+            source_passkey__revoked_at__isnull=True,
+        )
+        .first()
+    )
+    if not pairing:
+        return render(
+            request,
+            "uren/proof_error.html",
+            {"error": "Deze koppellink is ongeldig, verlopen of al gebruikt."},
+            status=403,
+        )
+    request.session["passkey_pairing_id"] = pairing.pk
+    request.session["passkey_pairing_until"] = int(pairing.expires_at.timestamp())
+    return redirect("passkey_pairing_finish")
+
+
+@login_required
+@never_cache
+def passkey_pairing_finish(request):
+    pairing = passkey_service.active_pairing(request)
+    if not pairing:
+        return render(
+            request,
+            "uren/proof_error.html",
+            {"error": "Deze koppellink is ongeldig, verlopen of al gebruikt."},
+            status=403,
+        )
+    return render(
+        request,
+        "uren/passkey_pair_finish.html",
+        {"pairing": pairing},
+    )
+
+
+@require_POST
+@login_required
+def passkey_self_revoke(request, passkey_id):
+    require_recent_passkey(
+        request,
+        purpose="passkey_management",
+        always=True,
+    )
+    with transaction.atomic():
+        passkey = get_object_or_404(
+            Passkey.objects.select_for_update(),
+            pk=passkey_id,
+            user=request.user,
+            revoked_at__isnull=True,
+        )
+        active_ids = list(
+            request.user.passkeys.select_for_update()
+            .filter(revoked_at__isnull=True)
+            .values_list("pk", flat=True)
+        )
+        if len(active_ids) <= 1:
+            messages.error(
+                request,
+                "Koppel eerst een ander toestel voordat je dit laatste toestel loskoppelt.",
+            )
+            return redirect("passkey_manage")
+        passkey.revoked_at = timezone.now()
+        passkey.save(update_fields=("revoked_at",))
+        record_event("passkey.revoked", target=passkey)
+    messages.success(request, f"{passkey.name} is losgekoppeld.")
+    return redirect("passkey_manage")
+
+
+@require_POST
+@login_required
+def passkey_recovery_request(request):
+    limited = enforce(request, PUBLIC_FORM, f"ip:{ip_identity(request)}")
+    if limited:
+        return limited
+    existing = request.user.passkey_recoveries.filter(
+        status__in=(PasskeyRecovery.Status.PENDING, PasskeyRecovery.Status.APPROVED)
+    ).first()
+    if not existing:
+        recovery = PasskeyRecovery.objects.create(user=request.user)
+        record_event("passkey.recovery_requested", target=recovery)
+    messages.success(request, "Een beheerder beoordeelt je herstelverzoek.")
+    return redirect("passkey_manage")
+
+
+@login_required
+@never_cache
+def passkey_recovery_authorize(request, token):
+    recovery = PasskeyRecovery.objects.filter(
+        user=request.user,
+        status=PasskeyRecovery.Status.APPROVED,
+        token_hash=hash_token(token),
+        expires_at__gt=timezone.now(),
+        used_at__isnull=True,
+    ).first()
+    if not recovery:
+        return render(
+            request,
+            "uren/proof_error.html",
+            {"error": "Deze link voor een nieuw toestel is ongeldig of verlopen."},
+            status=403,
+        )
+    request.session["passkey_recovery_until"] = int(
+        (timezone.now() + timedelta(minutes=10)).timestamp()
+    )
+    request.session["passkey_recovery_id"] = recovery.pk
+    messages.info(request, "Koppel binnen tien minuten een nieuw toestel.")
+    return redirect("passkey_manage")
+
+
+@require_POST
+@admin_required
+def passkey_recovery_approve(request, recovery_id):
+    require_recent_passkey(request)
+    with transaction.atomic():
+        recovery = get_object_or_404(
+            PasskeyRecovery.objects.select_for_update(),
+            pk=recovery_id,
+            status=PasskeyRecovery.Status.PENDING,
+        )
+        raw = secrets.token_urlsafe(32)
+        recovery.status = PasskeyRecovery.Status.APPROVED
+        recovery.approved_by = request.user
+        recovery.approved_at = timezone.now()
+        recovery.token_hash = hash_token(raw)
+        recovery.expires_at = timezone.now() + timedelta(hours=1)
+        recovery.save()
+        record_event("passkey.recovery_approved", target=recovery)
+    recovery_url = request.build_absolute_uri(
+        reverse("passkey_recovery_authorize", args=[raw])
+    )
+    return render(
+        request,
+        "uren/device_created.html",
+        {
+            "title": "Nieuw toestel toegestaan",
+            "explanation": "Geef deze eenmalige link alleen aan de accounteigenaar. Hij verloopt over één uur.",
+            "device_url": recovery_url,
+        },
+    )
+
+
+@require_POST
+@admin_required
+def passkey_recovery_reject(request, recovery_id):
+    require_recent_passkey(request)
+    with transaction.atomic():
+        recovery = get_object_or_404(
+            PasskeyRecovery.objects.select_for_update(),
+            pk=recovery_id,
+            status=PasskeyRecovery.Status.PENDING,
+        )
+        recovery.status = PasskeyRecovery.Status.REJECTED
+        recovery.token_hash = ""
+        recovery.expires_at = None
+        recovery.save(update_fields=("status", "token_hash", "expires_at"))
+        record_event("passkey.recovery_rejected", target=recovery)
+    messages.success(request, "Het herstelverzoek is afgewezen.")
+    return redirect("admin_accounts")
+
+
+@require_POST
+@admin_required
+def passkey_revoke(request, passkey_id):
+    require_recent_passkey(request)
+    with transaction.atomic():
+        passkey = get_object_or_404(
+            Passkey.objects.select_for_update(),
+            pk=passkey_id,
+            revoked_at__isnull=True,
+        )
+        if passkey.user_id == request.user.pk:
+            active_ids = list(
+                request.user.passkeys.select_for_update()
+                .filter(revoked_at__isnull=True)
+                .values_list("pk", flat=True)
+            )
+            if len(active_ids) <= 1:
+                messages.error(
+                    request,
+                    "Koppel eerst een ander toestel voordat je je laatste toestel loskoppelt.",
+                )
+                return redirect("admin_accounts")
+        passkey.revoked_at = timezone.now()
+        passkey.save(update_fields=("revoked_at",))
+        record_event("passkey.revoked", target=passkey)
+    messages.success(request, "Het toestel is losgekoppeld.")
+    return redirect("admin_accounts")
+
+
+@controller_required
+def round_start(request):
+    form = RoundStartForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        require_recent_passkey(request)
+        try:
+            with transaction.atomic():
+                round_obj = AttendanceRound.objects.create(
+                    controller=request.user,
+                    location=form.cleaned_data["location"],
+                    roster_frozen_at=timezone.now(),
+                )
+                entries = list(
+                    TimeEntry.objects.filter(
+                        ended_at__isnull=True,
+                        start_location=round_obj.location,
+                    ).only("pk", "volunteer_id")
+                )
+                AttendanceRoundParticipant.objects.bulk_create(
+                    [
+                        AttendanceRoundParticipant(
+                            round=round_obj,
+                            volunteer_id=entry.volunteer_id,
+                            entry=entry,
+                        )
+                        for entry in entries
+                    ]
+                )
+        except IntegrityError:
+            messages.error(
+                request,
+                "Voor deze werkplek heb je al een lopende check. Hervat die eerst.",
+            )
+            return redirect("round_start")
+        record_event("attendance.round_started", target=round_obj)
+        return redirect("round_detail", round_id=round_obj.pk)
+    open_rounds = (
+        AttendanceRound.objects.filter(
+            controller=request.user,
+            completed_at__isnull=True,
+        )
+        .select_related("location")
+        .order_by("-started_at")
+    )
+    return render(
+        request,
+        "uren/round_start.html",
+        {"form": form, "open_rounds": open_rounds},
+    )
+
+
+@controller_required
+def round_detail(request, round_id):
+    round_obj = get_object_or_404(
+        AttendanceRound.objects.select_related("location"), pk=round_id, controller=request.user
+    )
+    observations = (
+        AttendanceObservation.objects.filter(round=round_obj)
+        .select_related(
+            "volunteer",
+            "entry",
+            "entry__start_location",
+        )
+        .order_by("-checked_at")
+    )
+    active_entries = _round_remaining_entries(round_obj, observations).select_related(
+        "volunteer", "start_location", "start_proof"
+    )
+    if round_obj.completed_at:
+        active_entries = active_entries.none()
+    context = {
+        "round": round_obj,
+        "active_entries": active_entries,
+        "observations": observations,
+    }
+    if request.headers.get("X-Live-Region") == "true":
+        return render(request, "uren/_round_live.html", context)
+    return render(request, "uren/round_detail.html", context)
+
+
+def _round_remaining_entries(round_obj, observations=None):
+    observations = observations or AttendanceObservation.objects.filter(
+        round=round_obj
+    )
+    if round_obj.roster_frozen_at:
+        queryset = TimeEntry.objects.filter(
+            pk__in=round_obj.participants.values("entry_id")
+        )
+    else:
+        queryset = TimeEntry.objects.filter(
+            ended_at__isnull=True,
+            start_location=round_obj.location,
+        )
+    return queryset.exclude(pk__in=observations.values("entry_id"))
+
+
+@require_POST
+@controller_required
+def observe(request, round_id, user_id):
+    require_recent_passkey(request)
+    round_obj = get_object_or_404(AttendanceRound, pk=round_id, controller=request.user)
+    volunteer = get_object_or_404(User, pk=user_id, is_volunteer=True)
+    form = ObservationForm(request.POST)
+    observation = None
+    error = ""
+    if not form.is_valid():
+        error = "Kies een geldige uitkomst."
+        messages.error(request, error)
+    else:
+        try:
+            observation = record_observation(
+                round_obj=round_obj,
+                volunteer=volunteer,
+                outcome=form.cleaned_data["outcome"],
+                note=form.cleaned_data["note"],
+                clock_out=form.cleaned_data["clock_out"],
+            )
+        except TimeEntry.DoesNotExist:
+            error = "Deze vrijwilliger is niet meer actief op deze werkplek."
+            messages.error(request, error)
+        except IntegrityError:
+            error = "Deze vrijwilliger is al vastgelegd in deze check."
+            messages.error(request, error)
+        except ValidationError as exc:
+            error = str(exc)
+            messages.error(request, error)
+    if request.headers.get("HX-Request") == "true":
+        if not observation:
+            return HttpResponse(error or "Opslaan is niet gelukt.", status=422)
+        remaining_count = _round_remaining_entries(round_obj).count()
+        return render(
+            request,
+            "uren/_round_observation_response.html",
+            {
+                "observation": observation,
+                "remaining_count": remaining_count,
+                "checked_count": round_obj.observations.count(),
+            },
+        )
+    return redirect("round_detail", round_id=round_obj.pk)
+
+
+@require_POST
+@controller_required
+def round_complete(request, round_id):
+    require_recent_passkey(request)
+    with transaction.atomic():
+        round_obj = get_object_or_404(
+            AttendanceRound.objects.select_for_update(),
+            pk=round_id,
+            controller=request.user,
+        )
+        remaining = _round_remaining_entries(round_obj).exists()
+        if remaining:
+            messages.error(
+                request,
+                "Leg voor iedereen een uitkomst vast voordat je de check afrondt.",
+            )
+            return redirect("round_detail", round_id=round_obj.pk)
+        if not round_obj.completed_at:
+            round_obj.completed_at = timezone.now()
+            round_obj.save(update_fields=("completed_at",))
+            record_event("attendance.round_completed", target=round_obj)
+    return redirect("round_start")
+
+
+@require_POST
+@login_required
+def round_cancel(request, round_id):
+    if not request.user.is_active_operator or not (
+        request.user.is_controller or request.user.is_admin
+    ):
+        raise PermissionDenied
+    require_recent_passkey(request)
+    with transaction.atomic():
+        round_obj = get_object_or_404(
+            AttendanceRound.objects.select_for_update(),
+            pk=round_id,
+        )
+        if not request.user.is_admin and round_obj.controller_id != request.user.pk:
+            raise PermissionDenied
+        if not round_obj.completed_at:
+            now = timezone.now()
+            round_obj.cancelled_at = now
+            round_obj.completed_at = now
+            round_obj.save(update_fields=("cancelled_at", "completed_at"))
+            record_event("attendance.round_cancelled", target=round_obj)
+    messages.success(request, "De aanwezigheidscheck is geannuleerd.")
+    if request.user.is_admin and round_obj.controller_id != request.user.pk:
+        return redirect("admin_dashboard")
+    return redirect("round_start")
+
+
+@admin_required
+def admin_dashboard(request):
+    pending_queryset = _current_hours_entries(
+        TimeEntry.objects.filter(status=TimeEntry.Status.PENDING)
+    ).select_related("volunteer")
+    pending_count = pending_queryset.count()
+    pending = pending_queryset[:50]
+    active = _current_hours_entries(
+        TimeEntry.objects.filter(ended_at__isnull=True)
+    ).select_related("volunteer", "start_location")
+    volunteers = User.objects.filter(is_volunteer=True).prefetch_related(
+        Prefetch(
+            "time_entries",
+            queryset=_current_hours_entries(
+                TimeEntry.objects.only(
+                    "id",
+                    "volunteer_id",
+                    "hours_cycle",
+                    "started_at",
+                    "ended_at",
+                    "status",
+                )
+            ).order_by("-started_at"),
+            to_attr="overview_entries",
+        )
+    ).order_by("full_name", "username")
+    volunteer_overview = []
+    for volunteer in volunteers:
+        approved_minutes = sum(
+            entry.duration_minutes
+            for entry in volunteer.overview_entries
+            if entry.status == TimeEntry.Status.APPROVED and entry.ended_at
+        )
+        pending_minutes = sum(
+            entry.duration_minutes
+            for entry in volunteer.overview_entries
+            if entry.status == TimeEntry.Status.PENDING and entry.ended_at
+        )
+        volunteer_overview.append(
+            {
+                "user": volunteer,
+                "approved_label": _duration_label(approved_minutes),
+                "pending_label": _duration_label(pending_minutes),
+                "last_entry": (
+                    volunteer.overview_entries[0]
+                    if volunteer.overview_entries
+                    else None
+                ),
+            }
+        )
+    context = {
+        "pending": pending,
+        "pending_count": pending_count,
+        "active": active,
+        "missed_controls": AttendanceObservation.objects.filter(
+            outcome=AttendanceObservation.Outcome.NOT_FOUND
+        ).count(),
+        "risk_entries": _current_hours_entries(
+            TimeEntry.objects.filter(status=TimeEntry.Status.PENDING)
+        ).exclude(risks=[]).count(),
+        "export_form": ExportFilterForm(),
+        "volunteer_overview": volunteer_overview,
+        "recent_rounds": AttendanceRound.objects.select_related(
+            "controller", "location"
+        )
+        .prefetch_related("observations")
+        .exclude(controller=request.user, completed_at__isnull=True)
+        .order_by("-started_at")[:8],
+    }
+    if request.headers.get("X-Live-Region") == "true":
+        return render(request, "uren/_admin_dashboard_live.html", context)
+    return render(request, "uren/admin_dashboard.html", context)
+
+
+def _duration_label(minutes):
+    hours, remainder = divmod(minutes, 60)
+    return f"{hours} u" if not remainder else f"{hours} u {remainder:02d} min"
+
+
+@admin_required
+def admin_activity(request):
+    return render(
+        request,
+        "uren/admin_activity.html",
+        {
+            "events": AuditEvent.objects.select_related("actor").order_by(
+                "-occurred_at", "-id"
+            )[:200]
+        },
+    )
+
+
+@require_POST
+@admin_required
+def entry_approve(request, entry_id):
+    require_recent_passkey(request)
+    with transaction.atomic():
+        entry = get_object_or_404(
+            TimeEntry.objects.select_for_update(),
+            pk=entry_id,
+            status=TimeEntry.Status.PENDING,
+            ended_at__isnull=False,
+        )
+        entry.status = TimeEntry.Status.APPROVED
+        entry.approved_by = request.user
+        entry.approved_at = timezone.now()
+        entry.rejection_reason = ""
+        entry.save(update_fields=("status", "approved_by", "approved_at", "rejection_reason", "updated_at"))
+        record_event("entry.approved", target=entry)
+    if request.headers.get("HX-Request") == "true":
+        return HttpResponse("")
+    return redirect("admin_dashboard")
+
+
+@require_POST
+@admin_required
+def entry_reject(request, entry_id):
+    require_recent_passkey(request)
+    form = RejectionForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Een reden is verplicht.")
+        return redirect("admin_dashboard")
+    with transaction.atomic():
+        entry = get_object_or_404(
+            TimeEntry.objects.select_for_update(),
+            pk=entry_id,
+            status=TimeEntry.Status.PENDING,
+            ended_at__isnull=False,
+        )
+        entry.status = TimeEntry.Status.REJECTED
+        entry.rejection_reason = form.cleaned_data["reason"]
+        entry.approved_by = None
+        entry.approved_at = None
+        entry.save(update_fields=("status", "rejection_reason", "approved_by", "approved_at", "updated_at"))
+        record_event("entry.rejected", target=entry, details={"reason": form.cleaned_data["reason"]})
+    return redirect("admin_dashboard")
+
+
+@admin_required
+def admin_entry_edit(request, entry_id):
+    entry = get_object_or_404(TimeEntry, pk=entry_id)
+    initial = {
+        "started_at": timezone.localtime(entry.started_at).strftime("%Y-%m-%dT%H:%M"),
+        "ended_at": timezone.localtime(entry.ended_at).strftime("%Y-%m-%dT%H:%M") if entry.ended_at else "",
+        "note": entry.note,
+    }
+    form = ManualEntryForm(
+        request.POST or None,
+        initial=initial,
+        volunteer=entry.volunteer,
+        entry=entry,
+        allow_override=True,
+    )
+    if request.method == "POST" and form.is_valid():
+        require_recent_passkey(request)
+        with transaction.atomic():
+            locked = TimeEntry.objects.select_for_update().get(pk=entry.pk)
+            locked_volunteer = User.objects.select_for_update().get(
+                pk=locked.volunteer_id
+            )
+            validate_manual_interval(
+                user=locked_volunteer,
+                started_at=form.cleaned_data["started_at"],
+                ended_at=form.cleaned_data["ended_at"],
+                entry=locked,
+                allow_conflict=bool(form.cleaned_data.get("allow_conflict")),
+            )
+            old = {
+                "started_at": locked.started_at.isoformat(),
+                "ended_at": locked.ended_at.isoformat() if locked.ended_at else None,
+                "note": locked.note,
+                "status": locked.status,
+            }
+            locked.started_at = form.cleaned_data["started_at"]
+            locked.ended_at = form.cleaned_data["ended_at"]
+            locked.note = form.cleaned_data["note"]
+            locked.status = TimeEntry.Status.APPROVED
+            locked.approved_by = request.user
+            locked.approved_at = timezone.now()
+            locked.rejection_reason = ""
+            locked.save()
+            new = {
+                "started_at": locked.started_at.isoformat(),
+                "ended_at": locked.ended_at.isoformat(),
+                "note": locked.note,
+                "status": locked.status,
+            }
+            TimeEntryRevision.objects.create(
+                entry=locked,
+                changed_by=request.user,
+                old_values=old,
+                new_values=new,
+                reason=(
+                    form.cleaned_data.get("override_reason", "").strip()
+                    or "Correctie door beheerder"
+                ),
+            )
+            record_event(
+                "entry.admin_corrected",
+                target=locked,
+                details={
+                    "old": old,
+                    "new": new,
+                    "override_reason": form.cleaned_data.get(
+                        "override_reason", ""
+                    ).strip(),
+                },
+            )
+        messages.success(request, "De correctie is opgeslagen en direct goedgekeurd.")
+        return redirect("admin_dashboard")
+    return render(
+        request,
+        "uren/admin_entry_edit.html",
+        {"entry": entry, "form": form},
+    )
+
+
+@admin_required
+def admin_accounts(request):
+    active_admin_ids = list(
+        User.objects.filter(
+            is_admin=True,
+            status=User.Status.ACTIVE,
+            is_active=True,
+        ).values_list("pk", flat=True)[:2]
+    )
+    accounts = list(
+        User.objects.exclude(status=User.Status.DELETED)
+        .prefetch_related("passkeys")
+        .order_by("status", "full_name")
+    )
+    open_entry_user_ids = set(
+        TimeEntry.objects.filter(
+            ended_at__isnull=True,
+            volunteer_id__in=[account.pk for account in accounts],
+        ).values_list("volunteer_id", flat=True)
+    )
+    pending_entry_user_ids = set(
+        TimeEntry.objects.filter(
+            status=TimeEntry.Status.PENDING,
+            volunteer_id__in=[account.pk for account in accounts],
+        ).values_list("volunteer_id", flat=True)
+    )
+    protected_admin_id = (
+        active_admin_ids[0] if len(active_admin_ids) == 1 else None
+    )
+    for account in accounts:
+        account.active_passkey_count = sum(
+            1 for key in account.passkeys.all() if key.active
+        )
+        if account.pk == request.user.pk:
+            account.deletion_blocked_reason = (
+                "Je kunt je eigen account niet verwijderen."
+            )
+        elif account.pk == protected_admin_id:
+            account.deletion_blocked_reason = (
+                "Dit is het laatste actieve beheeraccount."
+            )
+        elif account.pk in open_entry_user_ids:
+            account.deletion_blocked_reason = (
+                "Klok deze persoon eerst uit."
+            )
+        else:
+            account.deletion_blocked_reason = ""
+        if account.pk in open_entry_user_ids:
+            account.hours_reset_blocked_reason = (
+                "Klok deze persoon eerst uit."
+            )
+        elif account.pk in pending_entry_user_ids:
+            account.hours_reset_blocked_reason = (
+                "Beoordeel eerst de openstaande uren."
+            )
+        else:
+            account.hours_reset_blocked_reason = ""
+    return render(
+        request,
+        "uren/admin_accounts.html",
+        {
+            "accounts": accounts,
+            "protected_admin_id": protected_admin_id,
+            "hours_reset_blocked_count": len(
+                open_entry_user_ids | pending_entry_user_ids
+            ),
+            "recoveries": PasskeyRecovery.objects.filter(
+                status=PasskeyRecovery.Status.PENDING
+            ).select_related("user"),
+            "invitations": Invitation.objects.filter(
+                used_at__isnull=True,
+                revoked_at__isnull=True,
+                expires_at__gt=timezone.now(),
+            )
+            .select_related("created_by")
+            .order_by("-created_at"),
+        },
+    )
+
+
+@require_POST
+@admin_required
+def account_hours_reset(request, user_id):
+    require_recent_passkey(request)
+    with transaction.atomic():
+        account = get_object_or_404(
+            User.objects.select_for_update(),
+            pk=user_id,
+        )
+        if account.status == User.Status.DELETED:
+            messages.error(request, "Een verwijderd account kan niet worden gereset.")
+            return redirect("admin_accounts")
+        unresolved = (
+            TimeEntry.objects.select_for_update()
+            .filter(volunteer=account)
+            .filter(
+                Q(ended_at__isnull=True)
+                | Q(status=TimeEntry.Status.PENDING)
+            )
+        )
+        if unresolved.exists():
+            messages.error(
+                request,
+                "Klok deze persoon uit en beoordeel alle openstaande uren voordat je de teller op nul zet.",
+            )
+            return redirect("admin_accounts")
+        previous_cycle = account.current_hours_cycle
+        now = timezone.now()
+        account.current_hours_cycle += 1
+        account.hours_cycle_started_at = now
+        account.save(
+            update_fields=("current_hours_cycle", "hours_cycle_started_at")
+        )
+        record_event(
+            "account.hours_reset",
+            target=account,
+            details={
+                "previous_cycle": previous_cycle,
+                "new_cycle": account.current_hours_cycle,
+                "reset_at": now.isoformat(),
+            },
+        )
+    messages.success(
+        request,
+        f"De urenteller van {account.get_full_name()} staat weer op nul. De eerdere uren blijven beschikbaar voor export.",
+    )
+    return redirect("admin_accounts")
+
+
+@require_POST
+@admin_required
+def all_account_hours_reset(request):
+    require_recent_passkey(request)
+    with transaction.atomic():
+        accounts = list(
+            User.objects.select_for_update()
+            .exclude(status=User.Status.DELETED)
+            .order_by("pk")
+        )
+        if not accounts:
+            messages.info(request, "Er zijn geen accounts om te resetten.")
+            return redirect("admin_accounts")
+        unresolved = (
+            TimeEntry.objects.select_for_update()
+            .filter(volunteer__in=accounts)
+            .filter(
+                Q(ended_at__isnull=True)
+                | Q(status=TimeEntry.Status.PENDING)
+            )
+            .select_related("volunteer")
+        )
+        blocked = unresolved.first()
+        if blocked:
+            messages.error(
+                request,
+                (
+                    "De urentellers zijn niet gereset. "
+                    f"{blocked.volunteer.get_full_name()} heeft nog een lopende "
+                    "of te beoordelen registratie. Rond eerst alle openstaande uren af."
+                ),
+            )
+            return redirect("admin_accounts")
+        now = timezone.now()
+        for account in accounts:
+            account.current_hours_cycle += 1
+            account.hours_cycle_started_at = now
+        User.objects.bulk_update(
+            accounts,
+            ("current_hours_cycle", "hours_cycle_started_at"),
+        )
+        record_event(
+            "account.hours_reset_all",
+            details={
+                "accounts": len(accounts),
+                "reset_at": now.isoformat(),
+            },
+        )
+    messages.success(
+        request,
+        f"De urentellers van {len(accounts)} accounts staan weer op nul. Alle eerdere uren blijven beschikbaar voor export.",
+    )
+    return redirect("admin_accounts")
+
+
+@require_POST
+@admin_required
+def admin_password_reset_create(request, user_id):
+    require_recent_passkey(request)
+    user = get_object_or_404(User, pk=user_id)
+    raw = secrets.token_urlsafe(32)
+    grant = PasswordResetGrant.objects.create(
+        user=user,
+        token_hash=hash_token(raw),
+        created_by=request.user,
+        expires_at=timezone.now() + timedelta(hours=1),
+    )
+    record_event(
+        "account.password_reset_created",
+        target=user,
+        details={"grant": grant.pk, "expires_at": grant.expires_at.isoformat()},
+    )
+    reset_url = request.build_absolute_uri(
+        reverse("admin_password_reset_confirm", args=[raw])
+    )
+    return render(
+        request,
+        "uren/device_created.html",
+        {
+            "title": "Herstellink aangemaakt",
+            "explanation": (
+                "Geef deze eenmalige link alleen aan de accounteigenaar. "
+                "De link verloopt over één uur."
+            ),
+            "device_url": reset_url,
+            "device_label": "Eenmalige herstellink",
+        },
+    )
+
+
+def _end_user_sessions(user):
+    for session in Session.objects.filter(expire_date__gte=timezone.now()).iterator():
+        if str(session.get_decoded().get("_auth_user_id", "")) == str(user.pk):
+            session.delete()
+
+
+@require_POST
+@admin_required
+def account_delete(request, user_id):
+    require_recent_passkey(request)
+    if user_id == request.user.pk:
+        messages.error(request, "Je kunt je eigen account niet verwijderen.")
+        return redirect("admin_accounts")
+    with transaction.atomic():
+        # Vergrendel alle actieve beheerders zodat twee gelijktijdige
+        # verwijderacties nooit samen de laatste beheerder kunnen weghalen.
+        active_admin_ids = list(
+            User.objects.select_for_update()
+            .filter(
+                is_admin=True,
+                status=User.Status.ACTIVE,
+                is_active=True,
+            )
+            .values_list("pk", flat=True)
+        )
+        account = get_object_or_404(
+            User.objects.select_for_update(),
+            pk=user_id,
+        )
+        if account.status == User.Status.DELETED:
+            messages.info(request, "Dit account was al verwijderd.")
+            return redirect("admin_accounts")
+        if TimeEntry.objects.select_for_update().filter(
+            volunteer=account,
+            ended_at__isnull=True,
+        ).exists():
+            messages.error(
+                request,
+                "Dit account heeft nog een lopende registratie. Klok de persoon eerst uit.",
+            )
+            return redirect("admin_accounts")
+        if account.is_active_admin and len(active_admin_ids) <= 1:
+            messages.error(request, User.LAST_ACTIVE_ADMIN_ERROR)
+            return redirect("admin_accounts")
+
+        now = timezone.now()
+        removed_display_name = account.get_full_name()
+        old_access = {
+            "had_email": bool(account.email),
+            "volunteer": account.is_volunteer,
+            "controller": account.is_controller,
+            "admin": account.is_admin,
+            "status": account.status,
+        }
+        account.username = f"verwijderd-{account.pk}-{secrets.token_hex(4)}"
+        account.full_name = f"Verwijderd account {account.pk}"
+        account.first_name = ""
+        account.last_name = ""
+        account.email = None
+        account.status = User.Status.DELETED
+        account.is_active = False
+        account.is_volunteer = False
+        account.is_controller = False
+        account.is_admin = False
+        account.passkey_requirement = User.PasskeyRequirement.INHERIT
+        account.passkey_exemption_reason = ""
+        account.passkey_exempt_until = None
+        account.passkey_policy_updated_by = None
+        account.passkey_policy_updated_at = None
+        account.set_unusable_password()
+        account.save()
+        account.passkeys.filter(revoked_at__isnull=True).update(revoked_at=now)
+        PasswordResetGrant.objects.filter(
+            user=account,
+            used_at__isnull=True,
+        ).update(used_at=now)
+        PasskeyRecovery.objects.filter(
+            user=account,
+            status__in=(
+                PasskeyRecovery.Status.PENDING,
+                PasskeyRecovery.Status.APPROVED,
+            ),
+        ).update(status=PasskeyRecovery.Status.REJECTED)
+        record_event(
+            "account.deleted",
+            target=account,
+            details=old_access,
+        )
+    _end_user_sessions(account)
+    messages.success(
+        request,
+        f"Het account van {removed_display_name} is verwijderd. Historische uren en activiteiten blijven geanonimiseerd bewaard.",
+    )
+    return redirect("admin_accounts")
+
+
+@never_cache
+def admin_password_reset_confirm(request, token):
+    token_hash = hash_token(token)
+    grant = (
+        PasswordResetGrant.objects.select_related("user")
+        .filter(
+            token_hash=token_hash,
+            used_at__isnull=True,
+            expires_at__gt=timezone.now(),
+        )
+        .first()
+    )
+    if not grant:
+        return render(
+            request,
+            "uren/proof_error.html",
+            {"error": "Deze herstellink is ongeldig, verlopen of al gebruikt."},
+            status=403,
+        )
+
+    form = SetPasswordForm(grant.user, request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            locked = (
+                PasswordResetGrant.objects.select_for_update()
+                .select_related("user")
+                .filter(
+                    pk=grant.pk,
+                    used_at__isnull=True,
+                    expires_at__gt=timezone.now(),
+                )
+                .first()
+            )
+            if not locked:
+                return render(
+                    request,
+                    "uren/proof_error.html",
+                    {"error": "Deze herstellink is inmiddels gebruikt of verlopen."},
+                    status=403,
+                )
+            locked.user.set_password(form.cleaned_data["new_password1"])
+            locked.user.save(update_fields=("password",))
+            used_at = timezone.now()
+            PasswordResetGrant.objects.filter(
+                user=locked.user,
+                used_at__isnull=True,
+            ).update(used_at=used_at)
+            locked.used_at = used_at
+            record_event(
+                "account.password_reset_completed",
+                actor=locked.user,
+                target=locked.user,
+                details={"grant": locked.pk},
+            )
+        _end_user_sessions(grant.user)
+        messages.success(
+            request,
+            "Je wachtwoord is gewijzigd. Je kunt nu opnieuw inloggen.",
+        )
+        return redirect("login")
+    return render(
+        request,
+        "registration/admin_password_reset_confirm.html",
+        {"form": form, "reset_user": grant.user},
+    )
+
+
+@require_POST
+@admin_required
+def invitation_create(request):
+    require_recent_passkey(request)
+    multi_use = request.POST.get("invite_type") == "general"
+    roles = [
+        role
+        for role in ("volunteer", "controller", "admin")
+        if request.POST.get(role) == "on"
+    ]
+    if not roles:
+        messages.error(request, "Kies minimaal één rol.")
+        return redirect("admin_accounts")
+    if multi_use and "admin" in roles:
+        messages.error(
+            request,
+            "Een algemene link kan geen beheerrechten uitdelen. Gebruik daarvoor een eenmalige uitnodiging.",
+        )
+        return redirect("admin_accounts")
+    label = request.POST.get("label", "").strip()[:120]
+    if multi_use and not label:
+        messages.error(request, "Geef de algemene link een herkenbare naam.")
+        return redirect("admin_accounts")
+    raw = secrets.token_urlsafe(32)
+    invitation = Invitation.objects.create(
+        token_hash=hash_token(raw),
+        label=label,
+        email=(
+            None
+            if multi_use
+            else (request.POST.get("email") or "").strip().casefold() or None
+        ),
+        roles=roles,
+        multi_use=multi_use,
+        expires_at=timezone.now()
+        + (timedelta(days=30) if multi_use else timedelta(hours=48)),
+        created_by=request.user,
+    )
+    record_event(
+        "account.invitation_created",
+        target=invitation,
+        details={"roles": roles, "multi_use": multi_use, "label": label},
+    )
+    invite_url = request.build_absolute_uri(reverse("invitation_accept", args=[raw]))
+    return render(
+        request,
+        "uren/device_created.html",
+        {
+            "title": (
+                "Algemene uitnodigingslink gemaakt"
+                if multi_use
+                else "Uitnodiging aangemaakt"
+            ),
+            "explanation": (
+                "Iedereen met deze link kan 30 dagen lang een eigen account met de gekozen rechten aanmaken. Trek de link eerder in wanneer hij niet meer nodig is."
+                if multi_use
+                else "De link activeert één account met de gekozen rechten en verloopt over 48 uur."
+            ),
+            "device_url": invite_url,
+        },
+    )
+
+
+@require_POST
+@admin_required
+def invitation_revoke(request, invitation_id):
+    require_recent_passkey(request)
+    invitation = get_object_or_404(
+        Invitation,
+        pk=invitation_id,
+        used_at__isnull=True,
+        revoked_at__isnull=True,
+    )
+    invitation.revoked_at = timezone.now()
+    invitation.save(update_fields=("revoked_at",))
+    record_event("account.invitation_revoked", target=invitation)
+    messages.success(request, "De uitnodiging is ingetrokken.")
+    return redirect("admin_accounts")
+
+
+@admin_required
+def admin_devices(request):
+    apk_path = Path(settings.ANDROID_APK_PATH) if settings.ANDROID_APK_PATH else None
+    return render(
+        request,
+        "uren/admin_devices.html",
+        {
+            "locations": Location.objects.order_by("name"),
+            "kiosks": Kiosk.objects.filter(deleted_at__isnull=True)
+            .select_related("location")
+            .order_by("name"),
+            "tags": NFCTag.objects.filter(deleted_at__isnull=True)
+            .select_related("location")
+            .order_by("name"),
+            "location_form": LocationForm(prefix="location"),
+            "kiosk_form": KioskForm(prefix="kiosk"),
+            "tag_form": NFCTagForm(prefix="tag"),
+            "android_apk_available": bool(
+                apk_path and apk_path.is_file() and os.access(apk_path, os.R_OK)
+            ),
+        },
+    )
+
+
+@admin_required
+def location_edit(request, location_id):
+    location = get_object_or_404(Location, pk=location_id)
+    old = {"name": location.name, "active": location.active}
+    affected_kiosks = list(
+        Kiosk.objects.filter(
+            location=location,
+            active=True,
+            deleted_at__isnull=True,
+        ).values_list("name", flat=True)
+    )
+    affected_tags = list(
+        NFCTag.objects.filter(
+            location=location,
+            active=True,
+            deleted_at__isnull=True,
+        ).values_list("name", flat=True)
+    )
+    affected_devices = [
+        *(f"QR-scherm ‘{name}’" for name in affected_kiosks),
+        *(f"NFC-sticker ‘{name}’" for name in affected_tags),
+    ]
+    form = LocationEditForm(request.POST or None, instance=location)
+    confirm_disable_required = False
+    if request.method == "POST" and form.is_valid():
+        require_recent_passkey(request)
+        disabling_in_use = (
+            old["active"]
+            and not form.cleaned_data["active"]
+            and bool(affected_devices)
+        )
+        if disabling_in_use and request.POST.get("confirm_in_use") != "yes":
+            confirm_disable_required = True
+            form.add_error(
+                "active",
+                "Deze werkplek wordt nog door actieve klokpunten gebruikt. Bevestig hieronder dat je ze wilt stoppen.",
+            )
+        else:
+            location = form.save()
+            record_event(
+                "location.updated",
+                target=location,
+                details={
+                    "old": old,
+                    "new": {"name": location.name, "active": location.active},
+                    "affected_devices": affected_devices if disabling_in_use else [],
+                },
+            )
+            if disabling_in_use:
+                messages.warning(
+                    request,
+                    "De werkplek en de gekoppelde actieve klokpunten zijn nu niet beschikbaar.",
+                )
+            else:
+                messages.success(request, "De werkplek is bijgewerkt.")
+            return redirect("admin_devices")
+    return render(
+        request,
+        "uren/admin_device_edit.html",
+        {
+            "title": "Werkplek aanpassen",
+            "intro": "Wijzig de naam of maak deze werkplek tijdelijk onbeschikbaar.",
+            "form": form,
+            "affected_devices": affected_devices,
+            "confirm_disable_required": confirm_disable_required,
+        },
+    )
+
+
+@require_POST
+@admin_required
+def location_create(request):
+    try:
+        require_recent_passkey(request)
+    except PermissionDenied:
+        messages.error(
+            request,
+            "Bevestig met de schermvergrendeling van je toestel en probeer het opnieuw.",
+        )
+        return redirect("admin_devices")
+    form = LocationForm(request.POST, prefix="location")
+    if not form.is_valid():
+        messages.error(
+            request,
+            "De locatie kon niet worden aangemaakt. Gebruik een unieke naam.",
+        )
+        return redirect("admin_devices")
+    location = form.save()
+    record_event("location.created", target=location)
+    messages.success(request, f"Locatie ‘{location.name}’ is aangemaakt.")
+    return redirect("admin_devices")
+
+
+@admin_required
+def kiosk_edit(request, kiosk_id):
+    kiosk = get_object_or_404(Kiosk, pk=kiosk_id, deleted_at__isnull=True)
+    form = KioskForm(request.POST or None, instance=kiosk)
+    if request.method == "POST" and form.is_valid():
+        require_recent_passkey(request)
+        old = {
+            "name": kiosk.name,
+            "location": kiosk.location_id,
+            "clock_mode": kiosk.clock_mode,
+        }
+        kiosk = form.save()
+        record_event(
+            "kiosk.updated",
+            target=kiosk,
+            details={
+                "old": old,
+                "new": {
+                    "name": kiosk.name,
+                    "location": kiosk.location_id,
+                    "clock_mode": kiosk.clock_mode,
+                },
+            },
+        )
+        messages.success(request, "Het QR-scherm is bijgewerkt.")
+        return redirect("admin_devices")
+    return render(
+        request,
+        "uren/admin_device_edit.html",
+        {
+            "title": "QR-scherm aanpassen",
+            "intro": (
+                "De eerstvolgende QR-code gebruikt deze instellingen. "
+                "Opnieuw koppelen is niet nodig."
+            ),
+            "form": form,
+        },
+    )
+
+
+@require_POST
+@admin_required
+def kiosk_create(request):
+    require_recent_passkey(request)
+    form = KioskForm(request.POST, prefix="kiosk")
+    if not form.is_valid():
+        messages.error(request, "Controleer de gegevens van het QR-scherm.")
+        return redirect("admin_devices")
+    raw = secrets.token_urlsafe(32)
+    kiosk = form.save(commit=False)
+    kiosk.enrollment_token_hash = hash_token(raw)
+    kiosk.enrollment_expires_at = timezone.now() + timedelta(minutes=15)
+    kiosk.save()
+    record_event("kiosk.created", target=kiosk)
+    enrollment_url = request.build_absolute_uri(
+        reverse("kiosk_enroll", args=[kiosk.pk, raw])
+    )
+    return render(
+        request,
+        "uren/device_created.html",
+        {
+            "title": "QR-scherm aangemaakt",
+            "explanation": "Open deze link één keer op de tablet. Hij verloopt over 15 minuten.",
+            "device_url": enrollment_url,
+        },
+    )
+
+
+@require_POST
+@admin_required
+def kiosk_revoke(request, kiosk_id):
+    require_recent_passkey(request)
+    kiosk = get_object_or_404(Kiosk, pk=kiosk_id, deleted_at__isnull=True)
+    kiosk.active = False
+    kiosk.revoked_at = timezone.now()
+    kiosk.credential_hash = ""
+    kiosk.save(update_fields=("active", "revoked_at", "credential_hash"))
+    record_event("kiosk.revoked", target=kiosk)
+    messages.success(request, "Het QR-scherm is uitgeschakeld.")
+    return redirect("admin_devices")
+
+
+@require_POST
+@admin_required
+def kiosk_reenroll(request, kiosk_id):
+    require_recent_passkey(request)
+    kiosk = get_object_or_404(Kiosk, pk=kiosk_id, deleted_at__isnull=True)
+    raw = secrets.token_urlsafe(32)
+    kiosk.active = True
+    kiosk.revoked_at = None
+    kiosk.credential_hash = ""
+    kiosk.enrolled_at = None
+    kiosk.enrollment_token_hash = hash_token(raw)
+    kiosk.enrollment_expires_at = timezone.now() + timedelta(minutes=15)
+    kiosk.save(
+        update_fields=(
+            "active",
+            "revoked_at",
+            "credential_hash",
+            "enrolled_at",
+            "enrollment_token_hash",
+            "enrollment_expires_at",
+        )
+    )
+    record_event("kiosk.reenrollment_created", target=kiosk)
+    enrollment_url = request.build_absolute_uri(
+        reverse("kiosk_enroll", args=[kiosk.pk, raw])
+    )
+    return render(
+        request,
+        "uren/device_created.html",
+        {
+            "title": "Nieuwe koppellink gemaakt",
+            "explanation": (
+                "Open deze link één keer op het QR-scherm. "
+                "De vorige apparaatkoppeling werkt niet meer."
+            ),
+            "device_url": enrollment_url,
+        },
+    )
+
+
+@require_POST
+@admin_required
+def kiosk_delete(request, kiosk_id):
+    require_recent_passkey(request)
+    kiosk = get_object_or_404(Kiosk, pk=kiosk_id, deleted_at__isnull=True)
+    now = timezone.now()
+    kiosk.active = False
+    kiosk.revoked_at = kiosk.revoked_at or now
+    kiosk.deleted_at = now
+    kiosk.credential_hash = ""
+    kiosk.enrollment_token_hash = ""
+    kiosk.enrollment_expires_at = None
+    kiosk.save(
+        update_fields=(
+            "active",
+            "revoked_at",
+            "deleted_at",
+            "credential_hash",
+            "enrollment_token_hash",
+            "enrollment_expires_at",
+        )
+    )
+    record_event("kiosk.deleted", target=kiosk)
+    messages.success(request, "Het QR-scherm is verwijderd.")
+    return redirect("admin_devices")
+
+
+@admin_required
+def tag_edit(request, tag_id):
+    tag = get_object_or_404(NFCTag, pk=tag_id, deleted_at__isnull=True)
+    form = NFCTagForm(request.POST or None, instance=tag)
+    if request.method == "POST" and form.is_valid():
+        require_recent_passkey(request)
+        old = {
+            "name": tag.name,
+            "location": tag.location_id,
+            "clock_mode": tag.clock_mode,
+        }
+        tag = form.save()
+        record_event(
+            "nfc.tag_updated",
+            target=tag,
+            details={
+                "old": old,
+                "new": {
+                    "name": tag.name,
+                    "location": tag.location_id,
+                    "clock_mode": tag.clock_mode,
+                },
+            },
+        )
+        messages.success(request, "De NFC-sticker is bijgewerkt.")
+        return redirect("admin_devices")
+    return render(
+        request,
+        "uren/admin_device_edit.html",
+        {
+            "title": "NFC-sticker aanpassen",
+            "intro": (
+                "Naam, werkplek en klokrichting veranderen direct. "
+                "Je hoeft de sticker hiervoor niet opnieuw te scannen."
+            ),
+            "form": form,
+        },
+    )
+
+
+@require_POST
+@admin_required
+def tag_create(request):
+    require_recent_passkey(request)
+    form = NFCTagForm(request.POST, prefix="tag")
+    if not form.is_valid():
+        messages.error(request, "Controleer de gegevens van de NFC-sticker.")
+        return redirect("admin_devices")
+    tag = form.save()
+    record_event("nfc.tag_created", target=tag)
+    messages.success(request, "NFC-sticker toegevoegd. Stel hem nu in met de Android-app.")
+    return redirect("admin_devices")
+
+
+@require_POST
+@admin_required
+def tag_revoke(request, tag_id):
+    require_recent_passkey(request)
+    tag = get_object_or_404(NFCTag, pk=tag_id, deleted_at__isnull=True)
+    tag.active = False
+    tag.revoked_at = timezone.now()
+    tag.save(update_fields=("active", "revoked_at", "updated_at"))
+    record_event("nfc.tag_revoked", target=tag)
+    messages.success(request, "De NFC-sticker is uitgeschakeld.")
+    return redirect("admin_devices")
+
+
+@require_POST
+@admin_required
+def tag_delete(request, tag_id):
+    require_recent_passkey(request)
+    tag = get_object_or_404(NFCTag, pk=tag_id, deleted_at__isnull=True)
+    now = timezone.now()
+    tag.active = False
+    tag.revoked_at = tag.revoked_at or now
+    tag.deleted_at = now
+    tag.save(update_fields=("active", "revoked_at", "deleted_at", "updated_at"))
+    TagProvisioningToken.objects.filter(
+        tag=tag,
+        expires_at__gt=now,
+    ).update(expires_at=now)
+    record_event("nfc.tag_deleted", target=tag)
+    messages.success(request, "De NFC-sticker is verwijderd.")
+    return redirect("admin_devices")
+
+
+@require_POST
+@admin_required
+def account_activate(request, user_id):
+    require_recent_passkey(request)
+    requested_roles = {
+        "volunteer": request.POST.get("volunteer") == "on",
+        "controller": request.POST.get("controller") == "on",
+        "admin": request.POST.get("admin") == "on",
+    }
+    if not any(requested_roles.values()):
+        messages.error(request, "Een account moet minimaal één recht hebben.")
+        return redirect("admin_accounts")
+    requested_status = request.POST.get("status", User.Status.ACTIVE)
+    if requested_status not in (User.Status.ACTIVE, User.Status.BLOCKED):
+        messages.error(request, "Kies een geldige accountstatus.")
+        return redirect("admin_accounts")
+
+    with transaction.atomic():
+        # Serialiseer gelijktijdige rolwijzigingen van admins, zodat twee
+        # beheerders elkaar niet tegelijk als laatste admin kunnen verwijderen.
+        list(
+            User.objects.select_for_update()
+            .filter(
+                is_admin=True,
+                status=User.Status.ACTIVE,
+                is_active=True,
+            )
+            .order_by("pk")
+            .values_list("pk", flat=True)
+        )
+        user = get_object_or_404(User.objects.select_for_update(), pk=user_id)
+        has_open_entry = TimeEntry.objects.select_for_update().filter(
+            volunteer=user,
+            ended_at__isnull=True,
+        ).exists()
+        if has_open_entry and (
+            requested_status != User.Status.ACTIVE
+            or not requested_roles["volunteer"]
+        ):
+            messages.error(
+                request,
+                "Dit account heeft nog een lopende registratie. Klok de persoon eerst uit voordat je het account blokkeert of het recht ‘Eigen uren’ verwijdert.",
+            )
+            return redirect("admin_accounts")
+        old = {
+            "status": user.status,
+            "volunteer": user.is_volunteer,
+            "controller": user.is_controller,
+            "admin": user.is_admin,
+        }
+        user.status = requested_status
+        user.is_active = requested_status == User.Status.ACTIVE
+        user.is_volunteer = requested_roles["volunteer"]
+        user.is_controller = requested_roles["controller"]
+        user.is_admin = requested_roles["admin"]
+        policy_cleared = bool(
+            (user.is_admin or user.is_controller)
+            and user.passkey_requirement == User.PasskeyRequirement.EXEMPT
+        )
+        update_fields = [
+            "status",
+            "is_volunteer",
+            "is_controller",
+            "is_admin",
+            "is_active",
+        ]
+        if policy_cleared:
+            user.passkey_requirement = User.PasskeyRequirement.INHERIT
+            user.passkey_exemption_reason = ""
+            user.passkey_exempt_until = None
+            user.passkey_policy_updated_by = request.user
+            user.passkey_policy_updated_at = timezone.now()
+            update_fields.extend(
+                (
+                    "passkey_requirement",
+                    "passkey_exemption_reason",
+                    "passkey_exempt_until",
+                    "passkey_policy_updated_by",
+                    "passkey_policy_updated_at",
+                )
+            )
+        try:
+            user.save(update_fields=update_fields)
+        except ValidationError as exc:
+            messages.error(request, " ".join(exc.messages))
+            return redirect("admin_accounts")
+        record_event(
+            (
+                "account.activated"
+                if old["status"] != User.Status.ACTIVE
+                and user.status == User.Status.ACTIVE
+                else "account.access_updated"
+            ),
+            target=user,
+            details={
+                "old": old,
+                "new": {"status": user.status, **requested_roles},
+                "passkey_exception_cleared": policy_cleared,
+            },
+        )
+        if policy_cleared:
+            record_event(
+                "security.passkey_exception_updated",
+                target=user,
+                details={
+                    "reason": "Automatisch verwijderd na toekenning van beheer- of controlerechten.",
+                    "new": {"requirement": User.PasskeyRequirement.INHERIT},
+                },
+            )
+
+    if user.status == User.Status.BLOCKED:
+        if user.pk == request.user.pk:
+            logout(request)
+            messages.success(request, "Je account is geblokkeerd en je bent afgemeld.")
+            return redirect("login")
+        _end_user_sessions(user)
+    messages.success(request, f"Toegang van {user.get_full_name()} is opgeslagen.")
+    if user.pk == request.user.pk and not user.is_admin:
+        return redirect("dashboard")
+    return redirect("admin_accounts")
+
+
+def _apply_export_filters(queryset, filters):
+    hours_cycle = filters.get("hours_cycle") or "current"
+    if hours_cycle == "current":
+        queryset = queryset.filter(
+            hours_cycle=F("volunteer__current_hours_cycle")
+        )
+    elif hours_cycle == "previous":
+        queryset = queryset.filter(
+            hours_cycle__lt=F("volunteer__current_hours_cycle")
+        )
+    if filters.get("date_from"):
+        queryset = queryset.filter(started_at__date__gte=filters["date_from"])
+    if filters.get("date_through"):
+        queryset = queryset.filter(started_at__date__lte=filters["date_through"])
+    if filters.get("volunteer"):
+        queryset = queryset.filter(volunteer=filters["volunteer"])
+    if filters.get("status"):
+        queryset = queryset.filter(status=filters["status"])
+    if filters.get("source"):
+        queryset = queryset.filter(source=filters["source"])
+    if filters.get("location"):
+        queryset = queryset.filter(
+            Q(start_location=filters["location"]) | Q(end_location=filters["location"])
+        )
+    if filters.get("risk") == "with":
+        queryset = queryset.exclude(risks=[])
+    elif filters.get("risk") == "without":
+        queryset = queryset.filter(risks=[])
+    return queryset
+
+
+@admin_required
+def export_selection(request):
+    limited = enforce(request, EXPORT, user_identity(request))
+    if limited:
+        return limited
+    try:
+        require_recent_passkey(request)
+    except PermissionDenied:
+        messages.error(
+            request,
+            "Bevestig met de schermvergrendeling van je toestel en probeer het opnieuw.",
+        )
+        return redirect(f"{reverse('admin_dashboard')}#exporteren")
+    form = ExportFilterForm(request.GET)
+    if not form.is_valid():
+        messages.error(request, "Controleer de gekozen exportfilters.")
+        return redirect("admin_dashboard")
+    queryset = _apply_export_filters(TimeEntry.objects.all(), form.cleaned_data)
+    return export_queryset(request, queryset, form.cleaned_data["file_type"])
+
+
+@admin_required
+def export_entries(request, file_type):
+    limited = enforce(request, EXPORT, user_identity(request))
+    if limited:
+        return limited
+    require_recent_passkey(request)
+    hours_cycle = request.GET.get("hours_cycle", "current")
+    if hours_cycle not in ("current", "previous", "all"):
+        raise Http404
+    queryset = _apply_export_filters(
+        TimeEntry.objects.all(),
+        {"hours_cycle": hours_cycle},
+    )
+    if request.GET.get("status"):
+        queryset = queryset.filter(status=request.GET["status"])
+    if request.GET.get("from"):
+        queryset = queryset.filter(started_at__date__gte=request.GET["from"])
+    if request.GET.get("through"):
+        queryset = queryset.filter(started_at__date__lte=request.GET["through"])
+    if file_type not in ("csv", "xlsx"):
+        raise Http404
+    return export_queryset(request, queryset, file_type)
+
+
+def _bearer(request):
+    value = request.headers.get("Authorization", "")
+    return value[7:] if value.startswith("Bearer ") else ""
+
+
+@never_cache
+def kiosk_enroll(request, kiosk_id, token):
+    kiosk = get_object_or_404(Kiosk, pk=kiosk_id, deleted_at__isnull=True)
+
+    def valid(candidate):
+        return (
+            candidate.active
+            and not candidate.enrolled_at
+            and candidate.enrollment_expires_at
+            and candidate.enrollment_expires_at > timezone.now()
+            and secrets.compare_digest(
+                candidate.enrollment_token_hash,
+                hash_token(token),
+            )
+        )
+
+    if not valid(kiosk):
+        return render(
+            request,
+            "uren/proof_error.html",
+            {"error": "Deze koppellink is ongeldig of al gebruikt."},
+            status=403,
+        )
+    if request.method != "POST":
+        return render(request, "uren/kiosk_enroll.html", {"kiosk": kiosk})
+    with transaction.atomic():
+        kiosk = Kiosk.objects.select_for_update().get(pk=kiosk.pk)
+        if not valid(kiosk):
+            return render(
+                request,
+                "uren/proof_error.html",
+                {"error": "Deze koppellink is inmiddels gebruikt of verlopen."},
+                status=403,
+            )
+        credential = secrets.token_urlsafe(40)
+        kiosk.credential_hash = hash_token(credential)
+        kiosk.enrolled_at = timezone.now()
+        kiosk.enrollment_token_hash = ""
+        kiosk.enrollment_expires_at = None
+        kiosk.save(
+            update_fields=(
+                "credential_hash",
+                "enrolled_at",
+                "enrollment_token_hash",
+                "enrollment_expires_at",
+            )
+        )
+        record_event("kiosk.enrolled", target=kiosk)
+    return render(request, "uren/kiosk.html", {"kiosk": kiosk, "credential": credential})
+
+
+def kiosk_display(request, kiosk_id):
+    kiosk = get_object_or_404(
+        Kiosk,
+        pk=kiosk_id,
+        active=True,
+        revoked_at__isnull=True,
+        deleted_at__isnull=True,
+        location__active=True,
+    )
+    return render(request, "uren/kiosk.html", {"kiosk": kiosk, "credential": ""})
+
+
+@require_GET
+@never_cache
+def kiosk_qr_api(request, kiosk_id):
+    kiosk = get_object_or_404(
+        Kiosk.objects.select_related("location"),
+        pk=kiosk_id,
+        deleted_at__isnull=True,
+    )
+    if (
+        not kiosk.active
+        or kiosk.revoked_at
+        or not kiosk.location.active
+        or not kiosk_credential_matches(kiosk, _bearer(request))
+    ):
+        return JsonResponse({"error": "Ongeldige apparaatcredential."}, status=403)
+    limited = enforce(request, KIOSK_REFRESH, f"kiosk:{kiosk.pk}")
+    if limited:
+        return limited
+    token, payload = issue_qr_payload(kiosk)
+    scan_url = request.build_absolute_uri(f"{reverse('qr_scan')}?code={token}")
+    return JsonResponse(
+        {
+            "window": payload["window"],
+            "expires": payload["exp"],
+            "scan_url": scan_url,
+            "image_url": request.build_absolute_uri(f"{reverse('kiosk_qr_image')}?data={token}"),
+            "location": kiosk.location.name,
+            "mode": kiosk.get_clock_mode_display(),
+        }
+    )
+
+
+@require_GET
+def kiosk_qr_image(request):
+    token = request.GET.get("data", "")
+    if not token or len(token) > 2048:
+        return HttpResponse(status=400)
+    try:
+        payload = verify_qr_payload(token)
+    except PermissionDenied:
+        return HttpResponse(status=403)
+    limited = enforce(request, KIOSK_REFRESH, f"kiosk-image:{payload['kiosk']}")
+    if limited:
+        return limited
+    scan_url = request.build_absolute_uri(f"{reverse('qr_scan')}?code={token}")
+    image = qrcode.make(scan_url, image_factory=qrcode.image.svg.SvgPathImage, box_size=12, border=2)
+    output = io.BytesIO()
+    image.save(output)
+    return HttpResponse(output.getvalue(), content_type="image/svg+xml")
+
+
+@require_POST
+@admin_required
+@never_cache
+def tag_provision_link(request, tag_id):
+    require_recent_passkey(request)
+    tag = get_object_or_404(NFCTag, pk=tag_id, deleted_at__isnull=True)
+    TagProvisioningToken.objects.filter(
+        tag=tag,
+        expires_at__gt=timezone.now(),
+    ).update(expires_at=timezone.now())
+    raw = secrets.token_urlsafe(32)
+    TagProvisioningToken.objects.create(
+        token_hash=hash_token(raw),
+        tag=tag,
+        created_by=request.user,
+        expires_at=timezone.now() + timedelta(minutes=5),
+    )
+    api_url = request.build_absolute_uri(reverse("tag_provision_api"))
+    deep_link = f"feestbouwers://provision?token={raw}&api={quote(api_url, safe='')}"
+    record_event("nfc.provisioning_started", target=tag)
+    return JsonResponse({"deep_link": deep_link, "expires_in": 300})
+
+
+@csrf_exempt
+@require_POST
+@never_cache
+def tag_provision_api(request):
+    limited = enforce(request, PASSKEY_API, f"nfc-ip:{ip_identity(request)}")
+    if limited:
+        return limited
+    try:
+        data = json.loads(request.body)
+        raw_token = data["token"]
+        uid = str(data["uid"]).upper()
+        if len(uid) != 14:
+            raise ValueError
+        bytes.fromhex(uid)
+    except (ValueError, KeyError, TypeError):
+        return JsonResponse({"error": "Ongeldige aanvraag."}, status=400)
+    with transaction.atomic():
+        provisioning = TagProvisioningToken.objects.select_for_update().select_related("tag").filter(
+            token_hash=hash_token(raw_token),
+            expires_at__gt=timezone.now(),
+            tag__deleted_at__isnull=True,
+        ).first()
+        if not provisioning:
+            return JsonResponse({"error": "Token ongeldig of verlopen."}, status=403)
+        tag = provisioning.tag
+        if NFCTag.objects.exclude(pk=tag.pk).filter(uid=uid).exists():
+            return JsonResponse(
+                {"error": "Deze fysieke sticker hoort al bij een ander klokpunt."},
+                status=409,
+            )
+        if tag.uid and tag.uid != uid:
+            return JsonResponse(
+                {"error": "Deze fysieke sticker hoort niet bij dit beheerrecord."},
+                status=409,
+            )
+        if provisioning.used_at:
+            if provisioning.claimed_uid != uid or not provisioning.encrypted_new_key:
+                return JsonResponse(
+                    {"error": "Deze instelsessie is al voor een andere sticker gebruikt."},
+                    status=409,
+                )
+            try:
+                tag_key = decrypt_tag_key(
+                    provisioning.encrypted_new_key,
+                    uid=provisioning.claimed_uid,
+                )
+            except (InvalidTag, ValueError):
+                return JsonResponse(
+                    {"error": "De tijdelijke tagsleutel kan niet worden gelezen."},
+                    status=409,
+                )
+        else:
+            tag_key = secrets.token_bytes(16)
+            provisioning.claimed_uid = uid
+            provisioning.encrypted_new_key = encrypt_tag_key(tag_key, uid=uid)
+            provisioning.used_at = timezone.now()
+            provisioning.save(
+                update_fields=("claimed_uid", "encrypted_new_key", "used_at")
+            )
+            tag.active = False
+            tag.save(update_fields=("active", "updated_at"))
+            record_event(
+                "nfc.provisioning_claimed",
+                actor=provisioning.created_by,
+                target=tag,
+                details={"uid": uid},
+            )
+        try:
+            current_key = (
+                decrypt_tag_key(tag.encrypted_key, uid=tag.uid)
+                if tag.uid and tag.encrypted_key
+                else bytes(16)
+            )
+        except (InvalidTag, ValueError):
+            return JsonResponse(
+                {
+                    "error": (
+                        "De huidige tagsleutel kan niet worden gelezen. "
+                        "Controleer NFC_MASTER_KEY."
+                    )
+                },
+                status=409,
+            )
+    return JsonResponse(
+        {
+            "tag_id": str(tag.pk),
+            "key": base64.b64encode(tag_key).decode(),
+            "current_key": base64.b64encode(current_key).decode(),
+            "key_version": (tag.key_version + 1) % 256,
+            "factory_keys": not bool(
+                tag.uid and tag.encrypted_key and tag.configured_at
+            ),
+            "sdm_url": request.build_absolute_uri(reverse("nfc_tap"))
+            + "?uid=00000000000000&ctr=000000&cmac=0000000000000000",
+            "validation_url": request.build_absolute_uri(reverse("tag_validate_api")),
+            "lock_ndef": True,
+        }
+    )
+
+
+@csrf_exempt
+@require_POST
+@never_cache
+def tag_validate_api(request):
+    limited = enforce(request, PASSKEY_API, f"nfc-ip:{ip_identity(request)}")
+    if limited:
+        return limited
+    try:
+        data = json.loads(request.body)
+        token = data["token"]
+        uid = str(data["uid"]).upper()
+        if len(uid) != 14:
+            raise ValueError
+        bytes.fromhex(uid)
+        counter = int(data["counter"])
+        supplied = bytes.fromhex(data["cmac"])
+    except (ValueError, KeyError, TypeError):
+        return JsonResponse({"ok": False, "error": "Ongeldige proeftap."}, status=400)
+    with transaction.atomic():
+        provisioning = (
+            TagProvisioningToken.objects.select_for_update()
+            .select_related("tag")
+            .filter(
+                token_hash=hash_token(token),
+                used_at__isnull=False,
+                expires_at__gt=timezone.now(),
+                claimed_uid=uid,
+                tag__deleted_at__isnull=True,
+            )
+            .first()
+        )
+        if not provisioning:
+            return JsonResponse({"ok": False, "error": "Validatietoken ongeldig of verlopen."}, status=403)
+        tag = provisioning.tag
+        if not provisioning.encrypted_new_key:
+            return JsonResponse(
+                {"ok": False, "error": "De nieuwe tagsleutel ontbreekt."},
+                status=409,
+            )
+        try:
+            pending_key = decrypt_tag_key(
+                provisioning.encrypted_new_key,
+                uid=provisioning.claimed_uid,
+            )
+        except (InvalidTag, ValueError):
+            return JsonResponse(
+                {"ok": False, "error": "De tijdelijke tagsleutel kan niet worden gelezen."},
+                status=409,
+            )
+        expected = ntag_sdm_mac(
+            pending_key,
+            uid,
+            counter,
+        )
+        if not secrets.compare_digest(expected, supplied) or counter <= tag.last_counter:
+            return JsonResponse({"ok": False, "error": "SUN/SDM-validatie mislukt."}, status=403)
+        tag.uid = uid
+        tag.encrypted_key = provisioning.encrypted_new_key
+        tag.key_version = (tag.key_version + 1) % 256
+        tag.last_counter = counter
+        tag.configured_at = timezone.now()
+        tag.active = True
+        tag.revoked_at = None
+        tag.save(
+            update_fields=(
+                "uid",
+                "encrypted_key",
+                "key_version",
+                "last_counter",
+                "configured_at",
+                "active",
+                "revoked_at",
+                "updated_at",
+            )
+        )
+        record_event(
+            "nfc.test_tap_validated",
+            actor=provisioning.created_by,
+            target=tag,
+            details={"counter": counter},
+        )
+    return JsonResponse({"ok": True, "tag_id": str(tag.pk)})
+
+
+@admin_required
+def android_apk(request):
+    require_recent_passkey(request)
+    if not settings.ANDROID_APK_PATH:
+        raise Http404("Er is nog geen gesigneerde APK gepubliceerd.")
+    try:
+        apk_file = open(settings.ANDROID_APK_PATH, "rb")
+    except (FileNotFoundError, PermissionError) as exc:
+        raise Http404 from exc
+    record_event("android.apk_downloaded")
+    return FileResponse(
+        apk_file,
+        as_attachment=True,
+        filename="feestbouwers-nfc.apk",
+        content_type="application/vnd.android.package-archive",
+    )
