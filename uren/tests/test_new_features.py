@@ -392,7 +392,7 @@ class BreakTests(TestCase):
         mark_recent(client, key)
         self._entry(600, break_minutes=60)
         body = client.get(
-            f"{reverse('export_entries', args=['csv'])}?hours_cycle=all"
+            f"{reverse('export_selection')}?file_type=csv&hours_cycle=all"
         ).content.decode("utf-8-sig")
         self.assertIn("Bruto (minuten)", body)
         self.assertIn("Pauze (minuten)", body)
@@ -1387,3 +1387,33 @@ class BulkPushTests(TestCase):
             1,
             "vijf registraties van één persoon mogen één wekverzoek geven",
         )
+
+
+class KioskReachabilityTests(TestCase):
+    """Zonder link moest een beheerder de UUID van een QR-scherm met de hand
+    intypen om het na een browserherstart weer te openen."""
+
+    def setUp(self):
+        self.admin = user(username="kioskbeheer", is_admin=True)
+        self.key = passkey(self.admin)
+        self.client.force_login(self.admin)
+        mark_recent(self.client, self.key)
+        self.spot = location("Kioskplein")
+
+    def test_enrolled_kiosk_can_be_opened_from_the_overview(self):
+        kiosk = Kiosk.objects.create(
+            name="Tablet ingang",
+            location=self.spot,
+            clock_mode=ClockMode.TOGGLE,
+            credential_hash=hash_token("cred"),
+            enrolled_at=timezone.now(),
+        )
+        response = self.client.get(reverse("admin_devices"))
+        self.assertContains(response, reverse("kiosk_display", args=[kiosk.pk]))
+
+    def test_an_unenrolled_kiosk_offers_no_display_link(self):
+        kiosk = Kiosk.objects.create(
+            name="Nog koppelen", location=self.spot, clock_mode=ClockMode.TOGGLE
+        )
+        response = self.client.get(reverse("admin_devices"))
+        self.assertNotContains(response, reverse("kiosk_display", args=[kiosk.pk]))

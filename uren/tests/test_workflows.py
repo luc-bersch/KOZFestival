@@ -599,10 +599,10 @@ class ExportAndAuditTests(TestCase):
         mark_recent(self.client, self.key)
 
     def test_csv_and_excel_exports(self):
-        csv_response = self.client.get(reverse("export_entries", args=["csv"]))
+        csv_response = self.client.get(f"{reverse('export_selection')}?file_type=csv&hours_cycle=all")
         self.assertEqual(csv_response.status_code, 200)
         self.assertIn("Vera Vrijwilliger", csv_response.content.decode())
-        xlsx_response = self.client.get(reverse("export_entries", args=["xlsx"]))
+        xlsx_response = self.client.get(f"{reverse('export_selection')}?file_type=xlsx&hours_cycle=all")
         workbook = load_workbook(filename=__import__("io").BytesIO(xlsx_response.content))
         self.assertEqual(workbook.sheetnames, ["Detail", "Totalen"])
         self.assertEqual(workbook["Detail"]["A2"].value, "Vera Vrijwilliger")
@@ -617,7 +617,7 @@ class ExportAndAuditTests(TestCase):
             status=TimeEntry.Status.PENDING,
             risks=["handmatig_geklokt"],
         )
-        response = self.client.get(reverse("export_entries", args=["csv"]))
+        response = self.client.get(f"{reverse('export_selection')}?file_type=csv&hours_cycle=all")
         content = response.content.decode("utf-8-sig")
         self.assertIn("QR-scherm → handmatig", content)
         self.assertIn("handmatig in- of uitgeklokt", content)
@@ -686,7 +686,7 @@ class ExportAndAuditTests(TestCase):
             source=TimeEntry.Source.MANUAL,
             status=TimeEntry.Status.APPROVED,
         )
-        response = self.client.get(reverse("export_entries", args=["xlsx"]))
+        response = self.client.get(f"{reverse('export_selection')}?file_type=xlsx&hours_cycle=all")
         workbook = load_workbook(
             filename=__import__("io").BytesIO(response.content)
         )

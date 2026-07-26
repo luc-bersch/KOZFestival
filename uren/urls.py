@@ -172,7 +172,6 @@ urlpatterns = [
     path("beheer/uren/<int:entry_id>/afwijzen/", views.entry_reject, name="entry_reject"),
     path("beheer/uren/<int:entry_id>/corrigeren/", views.admin_entry_edit, name="admin_entry_edit"),
     path("beheer/exporteren/", views.export_selection, name="export_selection"),
-    path("beheer/export/<str:file_type>/", views.export_entries, name="export_entries"),
     path("kiosk/<uuid:kiosk_id>/", views.kiosk_display, name="kiosk_display"),
     path("kiosk/<uuid:kiosk_id>/enroll/<str:token>/", views.kiosk_enroll, name="kiosk_enroll"),
     path("api/kiosk/<uuid:kiosk_id>/qr/", views.kiosk_qr_api, name="kiosk_qr_api"),

@@ -30,12 +30,30 @@ hieronder voor de echte productieomgeving zijn afgevinkt.
       iOS-/Android-toestel getest: toestemming toestaan, weigeren en opnieuw
       verlenen, een echte kiosk-QR scannen, een QR-foto kiezen en controleren
       dat camera-indicator en camerastream direct stoppen na sluiten.
+- [ ] `PUBLIC_REGISTRATION` staat op `0`, tenzij bewust anders besloten voor
+      een afgeschermd netwerk.
+- [ ] `ANDROID_APP_FINGERPRINTS` is gevuld en `/.well-known/assetlinks.json`
+      is publiek bereikbaar, zodat de NFC-instellink een door Android
+      geverifieerde App Link is in plaats van het kaapbare custom scheme.
+- [ ] Web push is bewust aan of uit. Bij aan: de VAPID-sleutel staat als
+      secret gekoppeld, `VAPID_CONTACT` is ingevuld en op minstens één toestel
+      is een melding daadwerkelijk aangekomen. Bij uit: meldingen zijn alleen
+      in de app zichtbaar en dat is met beheer afgestemd.
+- [ ] De pauzeregels onder **Beheer → Pauzes** zijn bewust ingesteld. Staat de
+      hoofdschakelaar aan, dan is de automatische aftrek nagerekend op een
+      proefregistratie.
+- [ ] **Beheer → Signalen** is één keer doorlopen op de echte data; de
+      drempels `RISK_*` passen bij de omvang van dit evenement.
 - [ ] De volledige backend- en Playwright-suite, Android-unit-tests, loadtest en
       mobiele browsermatrix zijn groen op de definitieve release.
 
 ## Dagelijkse controle
 
-1. Controleer `/health/`: database en worker moeten beide `ok` zijn.
+1. Controleer `/health/`: database en worker moeten beide `ok` zijn. Vanaf de
+   server kan dat ook met
+   `docker compose exec web python manage.py healthcheck --target web`.
+1a. Open **Beheer → Signalen** en beoordeel wat er met hoge ernst tussen staat,
+   in het bijzonder meerdere accounts op hetzelfde QR-venster.
 2. Controleer het dashboard op automatisch afgesloten registraties, open
    aanwezigheidschecks, risico's, registraties zonder passkey en de
    beoordelingswachtrij.
@@ -155,6 +173,26 @@ Kiosks verbergen verlopen codes en halen na herstel automatisch een nieuwe op.
 Gebruik in de storing handmatig in-/uitklokken; deze registraties blijven
 bewust ter beoordeling staan. Noteer begin/einde van de storing voor de
 beoordelaar.
+
+### Meldingen komen niet aan
+
+Meldingen in de app werken los van web push; die zijn altijd zichtbaar zodra
+iemand de app opent. Komt een pushmelding niet aan, controleer dan in deze
+volgorde:
+
+1. `docker compose exec web python manage.py shell` en
+   `from uren.push import push_available; push_available()` — is er een
+   VAPID-sleutel én een `VAPID_CONTACT`?
+2. Staat de melding wél in de database (`Notification`)? Dan is het bezorgen
+   het probleem, niet het aanmaken.
+3. `docker compose logs web | grep -i push` toont geweigerde of onbereikbare
+   pushdiensten. Abonnementen die met 404 of 410 worden geweigerd, ruimt de
+   app zelf op.
+4. Heeft de vrijwilliger onder **Mijn account → Meldingen** op dít toestel
+   toestemming gegeven? Toestemming geldt per browser en per toestel.
+
+Push uitzetten kan zonder gevolgen: haal `VAPID_CONTACT` leeg en herstart
+`web`. De meldingen blijven dan in de app staan.
 
 ### Camera of QR-scanner werkt niet
 

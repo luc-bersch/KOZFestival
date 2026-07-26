@@ -3273,30 +3273,6 @@ def export_selection(request):
     return export_queryset(request, queryset, form.cleaned_data["file_type"])
 
 
-@admin_required
-def export_entries(request, file_type):
-    limited = enforce(request, EXPORT, user_identity(request))
-    if limited:
-        return limited
-    require_recent_passkey(request)
-    hours_cycle = request.GET.get("hours_cycle", "current")
-    if hours_cycle not in ("current", "previous", "all"):
-        raise Http404
-    queryset = _apply_export_filters(
-        TimeEntry.objects.all(),
-        {"hours_cycle": hours_cycle},
-    )
-    if request.GET.get("status"):
-        queryset = queryset.filter(status=request.GET["status"])
-    if request.GET.get("from"):
-        queryset = queryset.filter(started_at__date__gte=request.GET["from"])
-    if request.GET.get("through"):
-        queryset = queryset.filter(started_at__date__lte=request.GET["through"])
-    if file_type not in ("csv", "xlsx"):
-        raise Http404
-    return export_queryset(request, queryset, file_type)
-
-
 def _bearer(request):
     value = request.headers.get("Authorization", "")
     return value[7:] if value.startswith("Bearer ") else ""

@@ -121,7 +121,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   display: none;
   position: fixed;
   inset: 0;
-  z-index: 30;
+  /* Onder de plakkende koptekst (z-index 30). Lag de sluier op diezelfde
+     laag, dan won hij op DOM-volgorde en ving hij alle kliks op de
+     Menu-knop af, waardoor die knop het menu niet meer kon sluiten. */
+  z-index: 20;
   background: rgba(8, 19, 30, .10);
 }
 html.nav-is-open .nav-scrim { display: block; }

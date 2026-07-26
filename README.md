@@ -1,6 +1,6 @@
 # FeestBouwers
 
-Nederlandstalige Django 5.2-PWA voor fraudebestendige vrijwilligersuren met NTAG 424 DNA SUN/SDM, roterende kiosk-QR's, WebAuthn-passkeys, presentierondes, goedkeuringsflows, exports en een hash-gekoppeld auditlog.
+Nederlandstalige Django 5.2-PWA voor fraudebestendige vrijwilligersuren met NTAG 424 DNA SUN/SDM, roterende kiosk-QR's, WebAuthn-passkeys, een rooster, presentierondes, goedkeuringsflows, risicosignalering, meldingen, exports en een hash-gekoppeld auditlog.
 
 De responsive interface volgt automatisch de lichte of donkere
 systeeminstelling van de browser via `prefers-color-scheme`. Er is bewust geen
@@ -16,9 +16,14 @@ donkerblauwe scanmodus.
 - Handmatig klokken: een vrijwilliger kan zonder klokpunt in- of uitklokken. Zodra één van beide momenten handmatig is vastgelegd, blijft de volledige registratie herkenbaar en moet zij worden beoordeeld; QR/NFC en handmatig mogen worden gecombineerd.
 - Passkeys: WebAuthn vereist user verification. Nieuwe passkeys vragen een recente bestaande passkey; beheerders kunnen credentials intrekken. Het platformbeleid is standaard verplicht, kan uitsluitend voor de eigen uren van aangewezen vrijwilligers worden versoepeld en heeft een expliciete, gelogde noodstand.
 - Controle: ‘niet aangetroffen’ markeert risico zonder automatisch uitklokken. Expliciet uitklokken door een controleur gaat altijd naar beoordeling.
+- Signalering: patronen in de al vastgelegde gegevens worden zichtbaar gemaakt onder **Beheer → Signalen**, waaronder meerdere accounts op hetzelfde kiosktijdvenster. Een signaal verandert nooit zelf een registratie.
 - Audit: applicatiegebeurtenissen vormen een SHA-256-keten. PostgreSQL-triggers blokkeren wijzigingen en ongecontroleerde verwijderingen van auditregels, waarnemingen en revisies. Alleen de bewaartermijnopruiming mag in één afgeschermde transactie oude ketenprefixen verwijderen en verankert daarbij de laatste verwijderde hash.
 
-Een realtime doorgestuurde kiosk-QR binnen 20 seconden, het uitlenen van een ontgrendelde telefoon en afwezigheid tussen presentierondes blijven organisatorische restrisico's.
+Het uitlenen van een ontgrendelde telefoon en afwezigheid tussen presentierondes blijven organisatorische restrisico's. Een binnen 20 seconden doorgestuurde kiosk-QR blijft technisch mogelijk, maar wordt wel zichtbaar: zie **Beheer → Signalen** hieronder.
+
+## Openbare registratie
+
+`PUBLIC_REGISTRATION` staat standaard op `0`. De registratiepagina geeft dan 404 en het inlogscherm verwijst naar een uitnodiging. Op een installatie die vanaf internet bereikbaar is, is dat de aanbevolen stand: zonder die grendel kan iedereen ongelimiteerd wachtende accounts aanmaken die een beheerder handmatig moet opruimen. Zet hem op `1` als je bewust open aanmelding wilt, bijvoorbeeld op een afgeschermd LAN.
 
 ## Lokaal ontwikkelen
 
@@ -300,6 +305,114 @@ afgevangen. De precieze tekst van systeemknoppen verschilt per platform. De
 bestaande passkey blijft actief. De eigen koppellink is accountgebonden,
 eenmalig bruikbaar en verloopt na tien minuten.
 
+### Rooster
+
+Onder **Beheer → Rooster** plant een beheerder wie wanneer waar staat. Zonder
+rooster kent de app alleen wat er gebeurd is: een vrijwilliger die niet komt
+opdagen laat geen registratie achter en is daardoor onzichtbaar.
+
+Overlappende diensten voor dezelfde vrijwilliger worden geweigerd, met de
+botsende dienst in de foutmelding; aansluitende diensten mogen wel. Een dienst
+wordt nooit verwijderd maar geannuleerd, zodat het rooster achteraf te
+reconstrueren blijft. `SHIFT_MAX_HOURS` (standaard 16) vangt typefouten af.
+
+De vrijwilliger ziet op zijn dashboard de lopende of eerstvolgende dienst, met
+een waarschuwing wanneer de dienst loopt maar er nog niet is ingeklokt.
+
+### Pauzes
+
+Onder **Beheer → Pauzes** staat één hoofdschakelaar. Staat die uit — de
+standaard — dan is er geen pauzeveld bij het invoeren van uren en wordt er
+nooit iets afgetrokken.
+
+Staat hij aan, dan verschijnt bij **Uren toevoegen** een veld waarin een
+vrijwilliger zijn pauze invult; die tijd telt niet mee. Optioneel trekt de app
+daarnaast automatisch pauze af vanaf een ingestelde dienstlengte. Een zelf
+ingevulde pauze wordt daarbij nooit overschreven, en de aftrek maakt een
+registratie nooit leeg.
+
+De aftrek gebeurt eenmalig bij het afsluiten van een registratie en wordt daar
+als concrete waarde vastgelegd. Een latere wijziging van het beleid verandert
+dus niets aan uren die al zijn afgerond. Zet je pauzes helemaal uit, dan
+blijven eerder vastgelegde pauzes bij die oude registraties staan.
+
+Exports tonen **Bruto**, **Pauze** en **Duur** naast elkaar, zodat altijd na te
+rekenen is waarom een totaal afwijkt van de kloktijden.
+
+### Signalen
+
+**Beheer → Signalen** toont patronen in gegevens die de app toch al vastlegt.
+Een signaal is geen oordeel en verandert nooit zelf een registratie: dat zou
+goedgekeurde uren stilzwijgend heropenen en de auditketen laten groeien met
+gebeurtenissen die geen mens heeft veroorzaakt. De beheerder handelt via de
+gewone beoordelingsflow.
+
+| Signaal | Ernst | Wanneer |
+| --- | --- | --- |
+| Doorgestuurde QR | hoog | `RISK_SHARED_QR_ACCOUNTS` (3) of meer accounts op hetzelfde kioskvenster van 20 seconden |
+| Dagtotaal | hoog | meer dan `RISK_MAX_DAILY_HOURS` (16) uur op één kalenderdag |
+| Identieke duur | aandacht | `RISK_IDENTICAL_DURATION_COUNT` (4) keer exact dezelfde duur bij zelf ingevoerde uren |
+| Dienst zonder registratie | aandacht | een voorbije dienst zonder enige overlappende registratie |
+| Buiten het rooster | aandacht | vanaf `RISK_UNPLANNED_MIN_COUNT` (2) registraties zonder geplande dienst |
+
+De laatste twee zwijgen volledig zolang er geen rooster is. Het venster is
+`RISK_LOOKBACK_DAYS` (30) dagen.
+
+Het signaal *doorgestuurde QR* verdient toelichting. Een kioskcode leeft twintig
+seconden en `AttendanceProof` legt kiosk, tijdvenster en gebruiker vast; de
+unieke sleutel is (kiosk, gebruiker, venster). Eén persoon kan een venster dus
+niet hergebruiken, maar meerdere personen op hetzelfde venster is precies de
+handtekening van een doorgestuurde of gefotografeerde code.
+
+### Meldingen en pushberichten
+
+Vrijwilligers krijgen bericht wanneer hun uren zijn goedgekeurd of afgewezen —
+bij een afwijzing inclusief de reden — en een herinnering wanneer zij na
+`CLOCK_REMINDER_HOURS` (8) nog ingeklokt staan. Die herinnering komt eenmalig
+per registratie en is bedoeld om de automatische afsluiting te voorkomen.
+
+Meldingen staan altijd in de app, bovenaan het scherm. Web push is alleen de
+aanjager en volledig optioneel: zonder VAPID-sleutel blijft de functie uit en
+werken de meldingen in de app gewoon.
+
+De verstuurde pushberichten bevatten **geen inhoud**. Zij wekken alleen de
+service worker, die de tekst daarna zelf ophaalt via een gewoon ingelogd
+verzoek. Er passeert dus nooit een persoonsgegeven de pushdienst van Google of
+Mozilla. Maak een sleutel met:
+
+```bash
+docker compose exec web python manage.py generate_vapid_key \
+  --output /run/secrets/vapid_private_key
+```
+
+Koppel dat bestand als secret, vul `VAPID_CONTACT` met een contactadres en
+start `web` opnieuw. Onder **Mijn account → Meldingen** zet een vrijwilliger
+push per toestel aan. Abonnementen die de pushdienst als verlopen meldt worden
+automatisch opgeruimd; gelezen en verlopen meldingen na
+`NOTIFICATION_RETENTION_DAYS` (60).
+
+### Eigen uren downloaden
+
+Een vrijwilliger downloadt zijn eigen registraties als CSV of Excel via het
+dashboard of de privacypagina, inclusief eerdere urenperioden. De selectie is
+hard begrensd op het eigen account. Dit dekt het AVG-recht op inzage en
+dataportabiliteit.
+
+### Uren beoordelen
+
+Onder **Beheer → Te beoordelen** kan een beheerder alle registraties **zonder
+aandachtspunt** in één keer goedkeuren. Registraties mét een aandachtspunt —
+handmatig geklokt, niet aangetroffen, automatisch afgesloten of uitgeklokt door
+een controleur — blijven daar bewust buiten: juist die horen stuk voor stuk te
+worden bekeken. De bulkactie levert één auditregel op met de betrokken
+registraties.
+
+### Activiteiten doorzoeken
+
+**Beheer → Activiteiten** filtert het auditlog op uitvoerder, soort actie,
+periode en vrije tekst, met honderd regels per pagina. Zonder filters is een
+log met een bewaartermijn van jaren onbruikbaar zodra je iets concreets zoekt.
+
 ### Pagina Tegoeden
 
 Een beheerder kan de tekstpagina via **Beheer → Tegoeden** publiceren of
@@ -356,6 +469,25 @@ de huidige urenperiode mee.
 docker compose run --rm web python manage.py migrate
 docker compose run --rm web python manage.py showmigrations
 ```
+
+### Healthchecks
+
+De containers controleren zichzelf met een commando dat de applicatie echt
+uitoefent; een kale TCP-verbinding zou blijven slagen terwijl de database weg
+is of de worker stilstaat.
+
+```bash
+docker compose exec web python manage.py healthcheck --target web
+docker compose exec worker python manage.py healthcheck --target worker
+docker compose exec web python manage.py healthcheck --target database
+```
+
+`--target web` doet een echt HTTP-verzoek naar `/health/` en slaagt zolang de
+database bereikbaar is. Een achterlopende worker levert `degraded` op; dat is
+de zorg van de workercontrole. Zou de webcontrole daar ook op falen, dan zouden
+beide services bij een koude start op elkaar blijven wachten. `/health/` is
+daarom vrijgesteld van de HTTPS-redirect en hoort via de reverse proxy **niet**
+naar buiten te worden gepubliceerd.
 
 ### Bewaartermijnen
 
@@ -419,6 +551,7 @@ back-up en bestaande tags niet bruikbaar.
 
 1. Activeer accounts en ken additieve rechten toe onder **Beheer → Mensen & toegang**; of maak een eenmalige uitnodiging.
 2. Maak werkplekken onder **Beheer → Klokpunten**.
+2a. Plan desgewenst diensten onder **Beheer → Rooster**; dat maakt no-shows en klokken buiten het rooster zichtbaar.
 3. Maak NFC-stickers en QR-schermen onder **Beheer → Klokpunten**.
 4. Open een kiosk-enrollmentlink één keer op de tablet. De intrekbare credential blijft alleen in de lokale browseropslag.
 5. Open voor een tag de vijf minuten geldige deep link op een Android 10+-toestel met de beheerapp en tap de fysieke tag.
@@ -460,8 +593,9 @@ De Django-suite dekt cryptografie, replay/tellervolgorde, sessiebinding,
 intrekking, QR-deadlines, de aparte afrondtermijn bij een last-second scan,
 hergebruik per vrijwilliger, idempotentie, passkeybeleid en uitzonderingen,
 bevestigingsniveaus, handmatige revisies, presentierisico's, automatische
-afsluiting, exports, auditregistratie en de pagina-afhankelijke camera- en
-contentbeveiliging. De Playwright-suite controleert daarnaast de scanner op
+afsluiting, pauzeberekening, het rooster met overlapcontrole, de
+risicosignalering, meldingen en VAPID-ondertekening, exports, auditregistratie
+en de pagina-afhankelijke camera- en contentbeveiliging. De Playwright-suite controleert daarnaast de scanner op
 mobiel en desktop, weigering van externe QR-URL's, een geldig ondertekend
 kioskbewijs en de echte lokale decoder met QR-foto.
 

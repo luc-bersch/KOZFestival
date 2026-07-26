@@ -59,6 +59,7 @@
       <div class="device-row" data-progressive-item>
         <span><strong>{{ kiosk.name }}</strong><small>{{ kiosk.location.name }} · {{ kiosk.get_clock_mode_display }} · {% if kiosk.enrolled_at %}klaar voor gebruik{% else %}nog koppelen{% endif %}</small></span>
         <span class="button-group kiosk-actions">
+          {% if kiosk.enrolled_at and kiosk.active %}<a class="button small secondary" href="{% url 'kiosk_display' kiosk.pk %}" target="_blank" rel="noopener">Scherm openen</a>{% endif %}
           <a class="button small secondary" href="{% url 'kiosk_edit' kiosk.pk %}">Aanpassen</a>
           <form method="post" action="{% url 'kiosk_reenroll' kiosk.pk %}" data-requires-passkey{% if kiosk.enrolled_at %} data-confirm="Een nieuwe koppellink maken? De huidige koppeling van ‘{{ kiosk.name|escapejs }}’ stopt direct."{% endif %}>{% csrf_token %}<button class="button small secondary">Nieuwe koppellink</button><span class="inline-feedback" aria-live="polite"></span></form>
           {% if kiosk.active %}<form method="post" action="{% url 'kiosk_revoke' kiosk.pk %}" data-requires-passkey>{% csrf_token %}<button class="button small secondary">Uitschakelen</button><span class="inline-feedback" aria-live="polite"></span></form>{% endif %}

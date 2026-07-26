@@ -72,8 +72,11 @@ def test_passkey_policy_page_is_clear_and_responsive(
             "Noodstand: passkeyvereiste uit"
         ).bounding_box()
         assert radio_box
-        assert radio_box["width"] <= 20
-        assert radio_box["height"] <= 20
+        # WCAG 2.2 SC 2.5.8 vraagt minimaal 24x24 CSS-pixels voor een
+        # raakvlak; de bovengrens houdt het keuzerondje herkenbaar als
+        # keuzerondje in plaats van een knop.
+        assert 24 <= radio_box["width"] <= 32
+        assert 24 <= radio_box["height"] <= 32
         policy_select = (
             page.locator(".policy-account-row")
             .filter(has_text="Vera Vrijwilliger")
@@ -635,7 +638,9 @@ def test_volunteer_can_scan_a_qr_photo_with_the_local_decoder(
 
 @pytest.mark.e2e
 @pytest.mark.django_db(transaction=True)
+@override_settings(PUBLIC_REGISTRATION=True)
 def test_registration_reaches_pending_state(live_server, tmp_path):
+    """Openbare registratie staat standaard uit; deze test zet hem aan."""
     with sync_playwright() as playwright:
         browser = launch_audit_browser(playwright)
         page = browser.new_page(viewport={"width": 390, "height": 844})
@@ -1953,7 +1958,12 @@ def test_critical_text_and_account_actions_never_touch(
                 assert label.is_hidden()
         if viewport["width"] > 580:
             assert max(cell_centers) - min(cell_centers) < 1
-            assert max(value_heights) - min(value_heights) < 1
+            # De actielink in de laatste kolom is bewust 44px hoog voor een
+            # bruikbaar raakvlak; de overige celwaarden blijven onderling
+            # gelijk en alles blijft verticaal uitgelijnd.
+            text_heights = sorted(value_heights)[:-1]
+            assert max(text_heights) - min(text_heights) < 1
+            assert max(value_heights) <= 48
 
         page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
         page.evaluate("window.scrollBy(0, -180)")
@@ -2018,4 +2028,74 @@ def test_critical_text_and_account_actions_never_touch(
         assert not target_row.locator(".account-actions").evaluate(
             "node => node.open"
         )
+        browser.close()
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("scheme", ["light", "dark"], ids=("licht", "donker"))
+def test_mobile_menu_can_be_closed_in_every_way(live_server, scheme):
+    """Het mobiele menu moet met de knop, buiten klikken, Escape en een link
+    dicht kunnen.
+
+    De sluier achter het menu lag eerder op dezelfde stapellaag als de
+    plakkende koptekst en won op DOM-volgorde, waardoor hij alle kliks op de
+    Menu-knop opving.
+    """
+    User.objects.create_user(
+        username="menugebruiker",
+        password="Browser-test-wachtwoord-42",
+        full_name="Manon Menu",
+        status=User.Status.ACTIVE,
+        is_volunteer=True,
+    )
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(
+            viewport={"width": 390, "height": 844},
+            is_mobile=True,
+            has_touch=True,
+            color_scheme=scheme,
+        )
+        page.goto(f"{live_server.url}/inloggen/")
+        page.get_by_label("Gebruikersnaam").fill("menugebruiker")
+        page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
+        page.get_by_role("button", name="Inloggen").click()
+        page.wait_for_url(f"{live_server.url}/")
+
+        nav = page.locator(".main-nav")
+        toggle = page.locator(".nav-toggle")
+
+        def is_open():
+            return nav.evaluate("e => e.classList.contains('is-open')")
+
+        # De Menu-knop mag nooit door de sluier worden afgedekt.
+        toggle.click()
+        assert is_open()
+        covering = page.evaluate(
+            """() => {
+                const r = document.querySelector('.nav-toggle').getBoundingClientRect();
+                const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+                return el.className || el.tagName;
+            }"""
+        )
+        assert "nav-scrim" not in str(covering), covering
+
+        toggle.click()
+        assert not is_open(), "tweede klik op Menu moet sluiten"
+        assert toggle.get_attribute("aria-expanded") == "false"
+
+        toggle.click()
+        page.mouse.click(200, 700)
+        assert not is_open(), "buiten het menu klikken moet sluiten"
+
+        toggle.click()
+        page.keyboard.press("Escape")
+        assert not is_open(), "Escape moet sluiten"
+
+        toggle.click()
+        page.locator(".main-nav a").first.click()
+        page.wait_for_load_state("networkidle")
+        assert not nav.evaluate("e => e.classList.contains('is-open')")
+
         browser.close()
