@@ -179,6 +179,8 @@ NFC_MASTER_KEY_FILE = os.environ.get("NFC_MASTER_KEY_FILE", "/run/secrets/nfc_ma
 NFC_MASTER_KEY = os.environ.get("NFC_MASTER_KEY", "")
 AUTO_CLOSE_HOURS = int(os.environ.get("AUTO_CLOSE_HOURS", "16"))
 MANUAL_ENTRY_MAX_HOURS = float(os.environ.get("MANUAL_ENTRY_MAX_HOURS", "24"))
+# Bovengrens voor een geplande dienst; vangt typefouten in het rooster af.
+SHIFT_MAX_HOURS = int(os.environ.get("SHIFT_MAX_HOURS", "16"))
 MANUAL_ENTRY_FUTURE_TOLERANCE_MINUTES = int(
     os.environ.get("MANUAL_ENTRY_FUTURE_TOLERANCE_MINUTES", "5")
 )

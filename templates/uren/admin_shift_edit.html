@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Dienst aanpassen · {{ platform_name }}{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">Beheer</p>
+    <h1>Dienst aanpassen</h1>
+    <p>Wijzig wie, waar en wanneer. Overlappende diensten voor dezelfde vrijwilliger worden geweigerd.</p>
+  </div>
+  <a class="button secondary" href="{% url 'admin_shifts' %}">Terug naar rooster</a>
+</header>
+<div class="form-layout">
+  <form method="post" class="form-panel wide" data-requires-passkey>
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="form-grid shift-grid">
+      <div>{{ form.volunteer.label_tag }}{{ form.volunteer }}{{ form.volunteer.errors }}</div>
+      <div>{{ form.location.label_tag }}{{ form.location }}{{ form.location.errors }}</div>
+      <div>{{ form.starts_at.label_tag }}{{ form.starts_at }}{{ form.starts_at.errors }}</div>
+      <div>{{ form.ends_at.label_tag }}{{ form.ends_at }}{{ form.ends_at.errors }}</div>
+    </div>
+    {{ form.note.label_tag }}{{ form.note }}{{ form.note.errors }}
+    <button class="button primary" type="submit">Dienst opslaan</button>
+    <span class="inline-feedback" aria-live="polite"></span>
+  </form>
+  <aside class="context-note">
+    <strong>Huidige dienst</strong>
+    <p>{{ shift.volunteer.get_full_name }} · {{ shift.location.name }}<br>
+       {{ shift.starts_at|date:"d M Y H:i" }}–{{ shift.ends_at|date:"H:i" }} ({{ shift.duration_label }})</p>
+    <p>Status: {{ shift.state_label }}.</p>
+    <p>Een dienst wordt nooit verwijderd maar geannuleerd, zodat het rooster achteraf te reconstrueren blijft.</p>
+  </aside>
+</div>
+{% endblock %}

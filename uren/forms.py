@@ -13,6 +13,7 @@ from .models import (
     Location,
     NFCTag,
     PlatformSettings,
+    Shift,
     TimeEntry,
     User,
 )
@@ -346,6 +347,110 @@ class PasskeyUserPolicyForm(forms.ModelForm):
             cleaned["passkey_exemption_reason"] = ""
             cleaned["passkey_exempt_until"] = None
         return cleaned
+
+
+class ShiftForm(forms.ModelForm):
+    class Meta:
+        model = Shift
+        fields = ("volunteer", "location", "starts_at", "ends_at", "note")
+        labels = {
+            "volunteer": "Vrijwilliger",
+            "location": "Werkplek",
+            "starts_at": "Begint om",
+            "ends_at": "Eindigt om",
+            "note": "Toelichting",
+        }
+        widgets = {
+            "starts_at": forms.DateTimeInput(
+                format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}
+            ),
+            "ends_at": forms.DateTimeInput(
+                format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}
+            ),
+            "note": forms.TextInput(
+                attrs={"placeholder": "Bijvoorbeeld: bar links, samen met Sanne"}
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in ("starts_at", "ends_at"):
+            self.fields[name].input_formats = ("%Y-%m-%dT%H:%M",)
+        self.fields["volunteer"].queryset = (
+            User.objects.filter(is_volunteer=True)
+            .exclude(status=User.Status.DELETED)
+            .order_by("full_name", "username")
+        )
+        self.fields["location"].queryset = Location.objects.filter(
+            active=True
+        ).order_by("name")
+
+    def clean(self):
+        cleaned = super().clean()
+        starts_at = cleaned.get("starts_at")
+        ends_at = cleaned.get("ends_at")
+        volunteer = cleaned.get("volunteer")
+        if not starts_at or not ends_at:
+            return cleaned
+        if ends_at <= starts_at:
+            self.add_error("ends_at", "De eindtijd moet na de begintijd liggen.")
+            return cleaned
+        if ends_at - starts_at > timedelta(hours=settings.SHIFT_MAX_HOURS):
+            self.add_error(
+                "ends_at",
+                f"Een dienst mag maximaal {settings.SHIFT_MAX_HOURS} uur duren.",
+            )
+        if volunteer:
+            candidate = Shift(
+                volunteer=volunteer, starts_at=starts_at, ends_at=ends_at
+            )
+            if self.instance.pk:
+                candidate.pk = self.instance.pk
+            clash = candidate.overlaps_queryset().select_related("location").first()
+            if clash:
+                self.add_error(
+                    "starts_at",
+                    "Deze vrijwilliger staat op dat moment al ingepland bij "
+                    f"{clash.location.name} "
+                    f"({timezone.localtime(clash.starts_at):%d-%m %H:%M}"
+                    f"–{timezone.localtime(clash.ends_at):%H:%M}).",
+                )
+        return cleaned
+
+
+class ShiftFilterForm(forms.Form):
+    volunteer = forms.ModelChoiceField(
+        label="Vrijwilliger",
+        queryset=User.objects.none(),
+        required=False,
+        empty_label="Iedereen",
+    )
+    location = forms.ModelChoiceField(
+        label="Werkplek",
+        queryset=Location.objects.none(),
+        required=False,
+        empty_label="Alle werkplekken",
+    )
+    period = forms.ChoiceField(
+        label="Periode",
+        required=False,
+        choices=(
+            ("upcoming", "Vanaf nu"),
+            ("today", "Vandaag"),
+            ("past", "Geweest"),
+            ("all", "Alles"),
+        ),
+        initial="upcoming",
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["volunteer"].queryset = (
+            User.objects.filter(is_volunteer=True)
+            .exclude(status=User.Status.DELETED)
+            .order_by("full_name", "username")
+        )
+        self.fields["location"].queryset = Location.objects.order_by("name")
 
 
 class AuditFilterForm(forms.Form):

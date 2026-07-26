@@ -69,6 +69,8 @@ from .forms import (
     RegistrationForm,
     RejectionForm,
     RoundStartForm,
+    ShiftFilterForm,
+    ShiftForm,
 )
 from .models import (
     ActionIdempotency,
@@ -87,6 +89,7 @@ from .models import (
     PasskeyRecovery,
     PasswordResetGrant,
     PlatformSettings,
+    Shift,
     TagProvisioningToken,
     TimeEntry,
     TimeEntryRevision,
@@ -688,9 +691,31 @@ def dashboard(request):
                 TimeEntry.objects.filter(risks__isnull=False)
             ).exclude(risks=[]).count(),
         }
+    # Eigen diensten: de lopende of eerstvolgende, plus wat er verder vandaag
+    # en morgen nog staat.
+    now = timezone.now()
+    upcoming_shifts = list(
+        Shift.objects.filter(
+            volunteer=request.user,
+            cancelled_at__isnull=True,
+            ends_at__gte=now,
+        )
+        .select_related("location")
+        .order_by("starts_at")[:4]
+    )
+    current_shift = next(
+        (shift for shift in upcoming_shifts if shift.starts_at <= now), None
+    )
+    next_shift = next(
+        (shift for shift in upcoming_shifts if shift.starts_at > now), None
+    )
+
     context = {
         "open_entry": open_entry,
         "recent_entries": recent_entries,
+        "current_shift": current_shift,
+        "next_shift": next_shift,
+        "upcoming_shifts": upcoming_shifts,
         "admin_stats": admin_stats,
         "has_passkey": request.user.passkeys.filter(revoked_at__isnull=True).exists(),
         "hours_period": hours_period,
@@ -2427,6 +2452,119 @@ def invitation_revoke(request, invitation_id):
     record_event("account.invitation_revoked", target=invitation)
     messages.success(request, "De uitnodiging is ingetrokken.")
     return redirect("admin_accounts")
+
+
+def _shift_queryset(filters):
+    shifts = Shift.objects.select_related("volunteer", "location")
+    period = filters.get("period") or "upcoming"
+    now = timezone.now()
+    if period == "upcoming":
+        shifts = shifts.filter(ends_at__gte=now)
+    elif period == "past":
+        shifts = shifts.filter(ends_at__lt=now).order_by("-starts_at", "-id")
+    elif period == "today":
+        local_today = timezone.localdate()
+        day_start = timezone.make_aware(datetime.combine(local_today, time.min))
+        shifts = shifts.filter(
+            starts_at__lt=day_start + timedelta(days=1),
+            ends_at__gt=day_start,
+        )
+    if filters.get("volunteer"):
+        shifts = shifts.filter(volunteer=filters["volunteer"])
+    if filters.get("location"):
+        shifts = shifts.filter(location=filters["location"])
+    return shifts
+
+
+@admin_required
+def admin_shifts(request):
+    """Rooster beheren: plannen wat er moet gebeuren.
+
+    Zonder rooster kent de app alleen wat er gebeurd is. Een vrijwilliger die
+    niet komt opdagen laat geen registratie achter en is daardoor onzichtbaar.
+    """
+    form = ShiftForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        require_recent_passkey(request)
+        shift = form.save(commit=False)
+        shift.created_by = request.user
+        shift.save()
+        record_event(
+            "shift.created",
+            target=shift,
+            details={
+                "volunteer": shift.volunteer_id,
+                "location": shift.location.name,
+                "starts_at": shift.starts_at.isoformat(),
+                "ends_at": shift.ends_at.isoformat(),
+            },
+        )
+        messages.success(
+            request,
+            f"Dienst voor {shift.volunteer.get_full_name()} ingepland.",
+        )
+        return redirect(f"{reverse('admin_shifts')}?{request.GET.urlencode()}")
+
+    filter_form = ShiftFilterForm(request.GET or None)
+    filters = filter_form.cleaned_data if filter_form.is_valid() else {}
+    shifts = _shift_queryset(filters)
+    return render(
+        request,
+        "uren/admin_shifts.html",
+        {
+            "form": form,
+            "filter_form": filter_form,
+            "shifts": shifts[:200],
+            "total": shifts.count(),
+        },
+    )
+
+
+@admin_required
+def shift_edit(request, shift_id):
+    shift = get_object_or_404(Shift, pk=shift_id)
+    form = ShiftForm(request.POST or None, instance=shift)
+    if request.method == "POST" and form.is_valid():
+        require_recent_passkey(request)
+        old = {
+            "volunteer": shift.volunteer_id,
+            "location": shift.location.name,
+            "starts_at": shift.starts_at.isoformat(),
+            "ends_at": shift.ends_at.isoformat(),
+        }
+        shift = form.save()
+        record_event(
+            "shift.updated",
+            target=shift,
+            details={
+                "old": old,
+                "new": {
+                    "volunteer": shift.volunteer_id,
+                    "location": shift.location.name,
+                    "starts_at": shift.starts_at.isoformat(),
+                    "ends_at": shift.ends_at.isoformat(),
+                },
+            },
+        )
+        messages.success(request, "De dienst is bijgewerkt.")
+        return redirect("admin_shifts")
+    return render(request, "uren/admin_shift_edit.html", {"form": form, "shift": shift})
+
+
+@require_POST
+@admin_required
+def shift_cancel(request, shift_id):
+    require_recent_passkey(request)
+    shift = get_object_or_404(Shift, pk=shift_id, cancelled_at__isnull=True)
+    shift.cancelled_at = timezone.now()
+    shift.save(update_fields=("cancelled_at", "updated_at"))
+    record_event(
+        "shift.cancelled",
+        target=shift,
+        details={"volunteer": shift.volunteer_id},
+    )
+    messages.success(request, "De dienst is geannuleerd.")
+    return redirect("admin_shifts")
 
 
 @admin_required

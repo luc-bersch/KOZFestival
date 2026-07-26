@@ -1,5 +1,20 @@
 <div id="dashboard-live" class="live-region" data-live-url="{{ dashboard_live_url }}">
 {% if user.is_volunteer %}
+{% if current_shift or next_shift %}
+<section class="shift-banner{% if current_shift %} is-running{% endif %}">
+  <div>
+    <p class="eyebrow">{% if current_shift %}Je dienst nu{% else %}Je volgende dienst{% endif %}</p>
+    {% with shift=current_shift|default:next_shift %}
+      <strong>{{ shift.location.name }}</strong>
+      <span>{{ shift.starts_at|date:"l j F" }} · {{ shift.starts_at|date:"H:i" }}–{{ shift.ends_at|date:"H:i" }} ({{ shift.duration_label }})</span>
+      {% if shift.note %}<span class="shift-note">{{ shift.note }}</span>{% endif %}
+    {% endwith %}
+  </div>
+  {% if current_shift and not open_entry %}
+    <p class="shift-hint">Je dienst is bezig maar je bent nog niet ingeklokt.</p>
+  {% endif %}
+</section>
+{% endif %}
 <section class="clock-workspace">
   <div class="clock-status {% if open_entry %}is-running{% endif %}">
     <div class="clock-state-label"><span class="status-dot"></span><p>{% if open_entry %}Nu aan het werk{% else %}Klokstatus{% endif %}</p></div>

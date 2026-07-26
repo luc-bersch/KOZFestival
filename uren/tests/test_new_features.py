@@ -14,6 +14,7 @@ from uren.models import (
     Kiosk,
     PlatformSettings,
     RequestRateLimit,
+    Shift,
     TimeEntry,
 )
 from uren.security import hash_token, issue_qr_payload
@@ -406,3 +407,210 @@ class BreakTests(TestCase):
         )
         self.assertFalse(form.is_valid())
         self.assertIn("break_minutes", form.errors)
+
+
+class ShiftTests(TestCase):
+    """De app wist wel wat er gebeurde, maar niet wat gepland was."""
+
+    def setUp(self):
+        self.admin = user(username="roosterbeheer", full_name="Rita Rooster", is_admin=True)
+        self.key = passkey(self.admin)
+        self.client.force_login(self.admin)
+        mark_recent(self.client, self.key)
+        self.volunteer = user(username="dienstdoener", full_name="Daan Dienst")
+        self.spot = location("Podiumbar")
+
+    def _post_shift(self, start_offset_hours=2, hours=4, **overrides):
+        start = timezone.localtime(timezone.now() + timedelta(hours=start_offset_hours))
+        data = {
+            "volunteer": self.volunteer.pk,
+            "location": self.spot.pk,
+            "starts_at": start.strftime("%Y-%m-%dT%H:%M"),
+            "ends_at": (start + timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M"),
+            "note": "",
+        }
+        data.update(overrides)
+        return self.client.post(reverse("admin_shifts"), data)
+
+    def test_admin_can_plan_a_shift(self):
+        response = self._post_shift()
+        self.assertEqual(response.status_code, 302)
+        shift = Shift.objects.get()
+        self.assertEqual(shift.volunteer, self.volunteer)
+        self.assertEqual(shift.created_by, self.admin)
+        self.assertEqual(shift.state, "upcoming")
+        self.assertEqual(shift.duration_label, "4 u")
+
+    def test_planning_is_recorded_in_the_audit_log(self):
+        self._post_shift()
+        event = AuditEvent.objects.get(action="shift.created")
+        self.assertEqual(event.action_label, "Dienst ingepland")
+        self.assertEqual(event.target_label, "dienst")
+
+    def test_overlapping_shifts_for_one_volunteer_are_refused(self):
+        self._post_shift(start_offset_hours=2, hours=4)
+        response = self._post_shift(start_offset_hours=3, hours=4)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "staat op dat moment al ingepland")
+        self.assertEqual(Shift.objects.count(), 1)
+
+    def test_adjacent_shifts_are_allowed(self):
+        self._post_shift(start_offset_hours=2, hours=2)
+        response = self._post_shift(start_offset_hours=4, hours=2)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Shift.objects.count(), 2)
+
+    def test_another_volunteer_may_work_at_the_same_time(self):
+        self._post_shift()
+        other = user(username="tweede", full_name="Tess Tweede")
+        response = self._post_shift(volunteer=other.pk)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Shift.objects.count(), 2)
+
+    def test_end_before_start_is_refused(self):
+        start = timezone.localtime(timezone.now() + timedelta(hours=5))
+        response = self.client.post(
+            reverse("admin_shifts"),
+            {
+                "volunteer": self.volunteer.pk,
+                "location": self.spot.pk,
+                "starts_at": start.strftime("%Y-%m-%dT%H:%M"),
+                "ends_at": (start - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M"),
+                "note": "",
+            },
+        )
+        self.assertContains(response, "eindtijd moet na de begintijd")
+        self.assertFalse(Shift.objects.exists())
+
+    @override_settings(SHIFT_MAX_HOURS=8)
+    def test_absurdly_long_shift_is_refused(self):
+        response = self._post_shift(hours=20)
+        self.assertContains(response, "maximaal 8 uur")
+
+    def test_cancelling_keeps_the_shift_for_reconstruction(self):
+        self._post_shift()
+        shift = Shift.objects.get()
+        response = self.client.post(reverse("shift_cancel", args=[shift.pk]))
+        self.assertEqual(response.status_code, 302)
+        shift.refresh_from_db()
+        self.assertTrue(shift.cancelled)
+        self.assertEqual(shift.state_label, "Geannuleerd")
+        self.assertTrue(Shift.objects.filter(pk=shift.pk).exists())
+
+    def test_a_cancelled_shift_no_longer_blocks_a_new_one(self):
+        self._post_shift(start_offset_hours=2, hours=4)
+        self.client.post(reverse("shift_cancel", args=[Shift.objects.get().pk]))
+        response = self._post_shift(start_offset_hours=3, hours=4)
+        self.assertEqual(response.status_code, 302)
+
+    def test_editing_a_shift_does_not_clash_with_itself(self):
+        self._post_shift()
+        shift = Shift.objects.get()
+        start = timezone.localtime(shift.starts_at)
+        response = self.client.post(
+            reverse("shift_edit", args=[shift.pk]),
+            {
+                "volunteer": self.volunteer.pk,
+                "location": self.spot.pk,
+                "starts_at": start.strftime("%Y-%m-%dT%H:%M"),
+                "ends_at": (start + timedelta(hours=5)).strftime("%Y-%m-%dT%H:%M"),
+                "note": "Verlengd",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        shift.refresh_from_db()
+        self.assertEqual(shift.note, "Verlengd")
+        self.assertEqual(shift.duration_label, "5 u")
+
+    def test_planning_requires_a_passkey_confirmation(self):
+        session = self.client.session
+        session.pop("passkey_verified_at", None)
+        session.save()
+        self.assertEqual(self._post_shift().status_code, 403)
+        self.assertFalse(Shift.objects.exists())
+
+    def test_a_volunteer_cannot_reach_the_roster(self):
+        volunteer_client = Client()
+        volunteer_client.force_login(self.volunteer)
+        self.assertEqual(
+            volunteer_client.get(reverse("admin_shifts")).status_code, 403
+        )
+
+    def test_filters_narrow_the_list(self):
+        self._post_shift(start_offset_hours=2, hours=2)
+        other = user(username="derde", full_name="Ties Derde")
+        self._post_shift(start_offset_hours=2, hours=2, volunteer=other.pk)
+        response = self.client.get(
+            f"{reverse('admin_shifts')}?volunteer={other.pk}&period=upcoming"
+        )
+        self.assertEqual(response.context["total"], 1)
+
+    def test_past_shifts_are_hidden_by_default(self):
+        started = timezone.now() - timedelta(hours=8)
+        Shift.objects.create(
+            volunteer=self.volunteer,
+            location=self.spot,
+            starts_at=started,
+            ends_at=started + timedelta(hours=4),
+        )
+        self.assertEqual(self.client.get(reverse("admin_shifts")).context["total"], 0)
+        self.assertEqual(
+            self.client.get(f"{reverse('admin_shifts')}?period=past").context["total"],
+            1,
+        )
+
+
+class VolunteerShiftViewTests(TestCase):
+    """Een vrijwilliger moet op zijn dashboard zien wanneer hij verwacht wordt."""
+
+    def setUp(self):
+        self.volunteer = user(username="kijker", full_name="Kim Kijk")
+        self.spot = location("Kassa")
+        self.client.force_login(self.volunteer)
+
+    def _shift(self, start_offset_hours, hours=4, **extra):
+        start = timezone.now() + timedelta(hours=start_offset_hours)
+        return Shift.objects.create(
+            volunteer=extra.pop("volunteer", self.volunteer),
+            location=self.spot,
+            starts_at=start,
+            ends_at=start + timedelta(hours=hours),
+            **extra,
+        )
+
+    def test_next_shift_is_shown(self):
+        self._shift(3, note="Neem een jas mee")
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, "Je volgende dienst")
+        self.assertContains(response, "Kassa")
+        self.assertContains(response, "Neem een jas mee")
+
+    def test_running_shift_is_shown_as_current(self):
+        self._shift(-1, hours=4)
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, "Je dienst nu")
+        self.assertContains(response, "nog niet ingeklokt")
+
+    def test_running_shift_with_open_entry_shows_no_warning(self):
+        self._shift(-1, hours=4)
+        TimeEntry.objects.create(
+            volunteer=self.volunteer,
+            started_at=timezone.now() - timedelta(minutes=30),
+            source=TimeEntry.Source.NFC,
+            status=TimeEntry.Status.OPEN,
+        )
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, "Je dienst nu")
+        self.assertNotContains(response, "nog niet ingeklokt")
+
+    def test_past_and_cancelled_shifts_are_not_shown(self):
+        self._shift(-10, hours=2)
+        self._shift(5, cancelled_at=timezone.now())
+        response = self.client.get(reverse("dashboard"))
+        self.assertNotContains(response, "Je volgende dienst")
+        self.assertNotContains(response, "Je dienst nu")
+
+    def test_someone_elses_shift_is_not_shown(self):
+        other = user(username="niet-ik", full_name="Nina Niet")
+        self._shift(3, volunteer=other)
+        self.assertNotContains(self.client.get(reverse("dashboard")), "Je volgende dienst")

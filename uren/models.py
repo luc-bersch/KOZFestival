@@ -675,6 +675,105 @@ class TimeEntry(models.Model):
         return super().save(*args, **kwargs)
 
 
+class Shift(models.Model):
+    """Een geplande dienst.
+
+    De app wist tot nu toe wel wat er gebeurd is, maar niet wat er had moeten
+    gebeuren. Zonder rooster is een vrijwilliger die niet komt opdagen
+    onzichtbaar: die laat simpelweg geen registratie achter.
+    """
+
+    volunteer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="shifts",
+    )
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="shifts")
+    starts_at = models.DateTimeField("begint om")
+    ends_at = models.DateTimeField("eindigt om")
+    note = models.CharField("toelichting", max_length=200, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("starts_at", "id")
+        indexes = [
+            models.Index(fields=("volunteer", "starts_at"), name="shift_volunteer_start_idx"),
+            models.Index(fields=("starts_at",), name="shift_start_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(ends_at__gt=models.F("starts_at")),
+                name="shift_end_after_start",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.volunteer_id} @ {self.location_id} {self.starts_at:%d-%m %H:%M}"
+
+    @property
+    def cancelled(self):
+        return self.cancelled_at is not None
+
+    @property
+    def duration_minutes(self):
+        return TimeEntry.minutes_between(self.starts_at, self.ends_at)
+
+    @property
+    def duration_label(self):
+        hours, minutes = divmod(self.duration_minutes, 60)
+        if not hours:
+            return f"{minutes} min"
+        if not minutes:
+            return f"{hours} u"
+        return f"{hours} u {minutes:02d} min"
+
+    @property
+    def state(self):
+        now = timezone.now()
+        if self.cancelled_at:
+            return "cancelled"
+        if self.ends_at <= now:
+            return "past"
+        if self.starts_at <= now:
+            return "running"
+        return "upcoming"
+
+    @property
+    def state_label(self):
+        return {
+            "cancelled": "Geannuleerd",
+            "past": "Geweest",
+            "running": "Bezig",
+            "upcoming": "Gepland",
+        }[self.state]
+
+    def overlaps_queryset(self):
+        """Diensten van dezelfde vrijwilliger die deze dienst overlappen."""
+        queryset = Shift.objects.filter(
+            volunteer_id=self.volunteer_id,
+            cancelled_at__isnull=True,
+            starts_at__lt=self.ends_at,
+            ends_at__gt=self.starts_at,
+        )
+        if self.pk:
+            queryset = queryset.exclude(pk=self.pk)
+        return queryset
+
+    def clean(self):
+        super().clean()
+        if self.starts_at and self.ends_at and self.ends_at <= self.starts_at:
+            raise ValidationError("De eindtijd moet na de begintijd liggen.")
+
+
 class TimeEntryRevision(models.Model):
     entry = models.ForeignKey(TimeEntry, on_delete=models.PROTECT, related_name="revisions")
     changed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
@@ -850,6 +949,9 @@ class AuditEvent(models.Model):
             "credits.updated": "Pagina Tegoeden aangepast",
             "platform.updated": "Platformgegevens aangepast",
             "privacy.retention_enforced": "Bewaartermijn toegepast",
+            "shift.created": "Dienst ingepland",
+            "shift.updated": "Dienst aangepast",
+            "shift.cancelled": "Dienst geannuleerd",
         }
         return labels.get(self.action, self.action.replace(".", " · ").replace("_", " "))
 
@@ -871,6 +973,7 @@ class AuditEvent(models.Model):
             "uren.nfctag": "NFC-sticker",
             "uren.creditspage": "pagina Tegoeden",
             "uren.platformsettings": "platform",
+            "uren.shift": "dienst",
         }
         return labels.get(self.target_type, "")
 

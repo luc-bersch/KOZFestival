@@ -88,6 +88,17 @@ urlpatterns = [
     path("beheer/activiteiten/", views.admin_activity, name="admin_activity"),
     path("beheer/accounts/", views.admin_accounts, name="admin_accounts"),
     path("beheer/apparaten/", views.admin_devices, name="admin_devices"),
+    path("beheer/rooster/", views.admin_shifts, name="admin_shifts"),
+    path(
+        "beheer/rooster/<int:shift_id>/aanpassen/",
+        views.shift_edit,
+        name="shift_edit",
+    ),
+    path(
+        "beheer/rooster/<int:shift_id>/annuleren/",
+        views.shift_cancel,
+        name="shift_cancel",
+    ),
     path("beheer/locaties/nieuw/", views.location_create, name="location_create"),
     path(
         "beheer/locaties/<int:location_id>/aanpassen/",

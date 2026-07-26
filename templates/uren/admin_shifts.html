@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Rooster · {{ platform_name }}{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">Beheer</p>
+    <h1>Rooster</h1>
+    <p>Plan wie wanneer waar staat. Het rooster maakt zichtbaar wie niet is komen opdagen en wie buiten zijn dienst klokt.</p>
+  </div>
+  <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
+</header>
+
+<section class="data-section">
+  <div class="section-heading"><div><h2>Dienst inplannen</h2><p>Overlappende diensten voor dezelfde vrijwilliger worden geweigerd.</p></div></div>
+  <form method="post" class="form-panel" data-requires-passkey>
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="form-grid shift-grid">
+      <div>{{ form.volunteer.label_tag }}{{ form.volunteer }}{{ form.volunteer.errors }}</div>
+      <div>{{ form.location.label_tag }}{{ form.location }}{{ form.location.errors }}</div>
+      <div>{{ form.starts_at.label_tag }}{{ form.starts_at }}{{ form.starts_at.errors }}</div>
+      <div>{{ form.ends_at.label_tag }}{{ form.ends_at }}{{ form.ends_at.errors }}</div>
+    </div>
+    {{ form.note.label_tag }}{{ form.note }}{{ form.note.errors }}
+    <button class="button primary" type="submit">Dienst inplannen</button>
+    <span class="inline-feedback" aria-live="polite"></span>
+  </form>
+</section>
+
+<section class="data-section">
+  <div class="section-heading">
+    <div><h2>Ingeplande diensten</h2><p>{{ total }} dienst{{ total|pluralize:"en" }} in deze selectie.</p></div>
+  </div>
+  <form method="get" class="form-panel filter-panel">
+    <div class="form-grid filter-grid">
+      {% for field in filter_form %}
+        <div>{{ field.errors }}{{ field.label_tag }}{{ field }}</div>
+      {% endfor %}
+    </div>
+    <div class="export-actions">
+      <span class="button-group">
+        <button class="button primary" type="submit">Filteren</button>
+        <a class="button secondary" href="{% url 'admin_shifts' %}">Wissen</a>
+      </span>
+    </div>
+  </form>
+
+  <div class="table-wrap registrations-table">
+    <table>
+      <thead><tr><th>Wanneer</th><th>Vrijwilliger</th><th>Werkplek</th><th>Duur</th><th>Status</th><th></th></tr></thead>
+      <tbody data-progressive-list data-list-key="shifts">
+      {% for shift in shifts %}
+        <tr data-progressive-item{% if shift.cancelled %} class="is-cancelled"{% endif %}>
+          <td data-label="Wanneer"><span class="registration-label" aria-hidden="true">Wanneer</span><span class="registration-value">{{ shift.starts_at|date:"d M H:i" }}–{{ shift.ends_at|date:"H:i" }}</span></td>
+          <td data-label="Vrijwilliger"><span class="registration-label" aria-hidden="true">Vrijwilliger</span><span class="registration-value"><strong>{{ shift.volunteer.get_full_name }}</strong></span></td>
+          <td data-label="Werkplek"><span class="registration-label" aria-hidden="true">Werkplek</span><span class="registration-value">{{ shift.location.name }}</span></td>
+          <td data-label="Duur"><span class="registration-label" aria-hidden="true">Duur</span><span class="registration-value">{{ shift.duration_label }}</span></td>
+          <td data-label="Status"><span class="registration-label" aria-hidden="true">Status</span><span class="registration-value"><span class="status status-shift-{{ shift.state }}">{{ shift.state_label }}</span>{% if shift.note %}<span class="registration-reason">{{ shift.note }}</span>{% endif %}</span></td>
+          <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value">
+            {% if not shift.cancelled %}
+              <a href="{% url 'shift_edit' shift.pk %}">Aanpassen</a>
+              <form method="post" action="{% url 'shift_cancel' shift.pk %}" data-requires-passkey data-confirm="Deze dienst annuleren?">{% csrf_token %}<button class="link-danger" type="submit">Annuleren</button></form>
+            {% endif %}
+          </span></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="6" class="empty-row">Geen diensten in deze selectie.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
