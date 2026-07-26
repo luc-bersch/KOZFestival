@@ -14,18 +14,36 @@ from .models import RequestRateLimit
 
 @dataclass(frozen=True)
 class RateLimit:
+    """Een venster met een grens die pas bij gebruik uit de instellingen komt.
+
+    De grens werd eerder op importmoment ingevroren. Dat werkte in productie --
+    een gewijzigde ``.env`` gaat toch pas na een herstart in -- maar maakte de
+    limieten onbereikbaar voor ``override_settings`` en daarmee onbewijsbaar in
+    tests.
+    """
+
     scope: str
-    limit: int
+    setting: str
     window_seconds: int
 
+    @property
+    def limit(self):
+        return int(getattr(settings, self.setting))
 
-LOGIN_IP = RateLimit("login_ip", settings.RATE_LIMIT_LOGIN_IP, 300)
-LOGIN_ACCOUNT = RateLimit("login_account", settings.RATE_LIMIT_LOGIN_ACCOUNT, 900)
-PUBLIC_FORM = RateLimit("public_form", settings.RATE_LIMIT_PUBLIC_FORM, 3600)
-PROOF_SCAN = RateLimit("proof_scan", settings.RATE_LIMIT_PROOF_SCAN, 60)
-KIOSK_REFRESH = RateLimit("kiosk_refresh", settings.RATE_LIMIT_KIOSK_REFRESH, 60)
-PASSKEY_API = RateLimit("passkey_api", settings.RATE_LIMIT_PASSKEY_API, 300)
-EXPORT = RateLimit("export", settings.RATE_LIMIT_EXPORT, 60)
+
+LOGIN_IP = RateLimit("login_ip", "RATE_LIMIT_LOGIN_IP", 300)
+LOGIN_ACCOUNT = RateLimit("login_account", "RATE_LIMIT_LOGIN_ACCOUNT", 900)
+PUBLIC_FORM = RateLimit("public_form", "RATE_LIMIT_PUBLIC_FORM", 3600)
+PROOF_SCAN = RateLimit("proof_scan", "RATE_LIMIT_PROOF_SCAN", 60)
+# Op een festivalterrein zit iedereen achter hetzelfde gedeelde wifi-adres. De
+# ruime IP-grens hierboven moet daar plaats voor bieden, waardoor één account
+# dat blijft hameren erin verdwijnt. Deze tweede grens telt per account.
+PROOF_SCAN_ACCOUNT = RateLimit(
+    "proof_scan_account", "RATE_LIMIT_PROOF_SCAN_ACCOUNT", 60
+)
+KIOSK_REFRESH = RateLimit("kiosk_refresh", "RATE_LIMIT_KIOSK_REFRESH", 60)
+PASSKEY_API = RateLimit("passkey_api", "RATE_LIMIT_PASSKEY_API", 300)
+EXPORT = RateLimit("export", "RATE_LIMIT_EXPORT", 60)
 
 
 def _identity_hash(scope, identity):

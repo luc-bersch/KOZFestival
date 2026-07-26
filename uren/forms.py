@@ -7,6 +7,7 @@ from django.db.models import Q
 from django.utils import timezone
 from .models import (
     AttendanceObservation,
+    AuditEvent,
     CreditsPage,
     Kiosk,
     Location,
@@ -306,6 +307,85 @@ class PasskeyUserPolicyForm(forms.ModelForm):
         else:
             cleaned["passkey_exemption_reason"] = ""
             cleaned["passkey_exempt_until"] = None
+        return cleaned
+
+
+class AuditFilterForm(forms.Form):
+    """Filters voor het auditlog. Alle velden optioneel."""
+
+    actor = forms.ModelChoiceField(
+        label="Uitgevoerd door",
+        queryset=User.objects.none(),
+        required=False,
+        empty_label="Iedereen",
+    )
+    action = forms.ChoiceField(label="Soort actie", required=False, choices=())
+    date_from = forms.DateField(
+        label="Vanaf datum",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    date_through = forms.DateField(
+        label="Tot en met",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    search = forms.CharField(
+        label="Zoeken in actie of doel",
+        required=False,
+        max_length=80,
+        widget=forms.TextInput(attrs={"placeholder": "bijvoorbeeld: passkey"}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["actor"].queryset = (
+            User.objects.filter(auditevent__isnull=False)
+            .distinct()
+            .order_by("full_name", "username")
+        )
+        # De groepen komen uit de acties die daadwerkelijk zijn vastgelegd, dus
+        # de keuzelijst blijft vanzelf kloppen als er acties bijkomen.
+        prefixes = sorted(
+            {
+                action.split(".", 1)[0]
+                for action in AuditEvent.objects.values_list(
+                    "action", flat=True
+                ).distinct()
+                if action
+            }
+        )
+        labels = {
+            "account": "Accounts",
+            "attendance": "Aanwezigheidschecks",
+            "android": "Android-app",
+            "authentication": "In- en uitloggen",
+            "clock": "Klokken",
+            "credits": "Tegoeden",
+            "entry": "Urenbeoordeling",
+            "export": "Downloads",
+            "kiosk": "QR-schermen",
+            "location": "Werkplekken",
+            "manual": "Zelf ingevoerde uren",
+            "nfc": "NFC-stickers",
+            "passkey": "Toestellen",
+            "platform": "Platform",
+            "privacy": "Bewaartermijnen",
+            "qr": "QR-scans",
+            "security": "Beveiligingsbeleid",
+        }
+        self.fields["action"].choices = [("", "Alle acties")] + [
+            (prefix, labels.get(prefix, prefix)) for prefix in prefixes
+        ]
+
+    def clean(self):
+        cleaned = super().clean()
+        date_from = cleaned.get("date_from")
+        date_through = cleaned.get("date_through")
+        if date_from and date_through and date_through < date_from:
+            self.add_error(
+                "date_through", "De einddatum mag niet vóór de begindatum liggen."
+            )
         return cleaned
 
 

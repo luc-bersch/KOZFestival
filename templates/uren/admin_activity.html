@@ -9,23 +9,60 @@
   </div>
   <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
 </header>
+
+<section class="data-section">
+  <form method="get" class="form-panel filter-panel">
+    <div class="form-grid filter-grid">
+      {% for field in form %}
+        <div>
+          {{ field.errors }}{{ field.label_tag }}{{ field }}
+          {% if field.field.widget.input_type == "date" %}<small class="field-hint">Dag, maand, jaar</small>{% endif %}
+        </div>
+      {% endfor %}
+    </div>
+    <div class="export-actions">
+      <p class="form-help">{{ total }} gebeurtenis{{ total|pluralize:"sen" }} gevonden.</p>
+      <span class="button-group">
+        <button class="button primary" type="submit">Filteren</button>
+        <a class="button secondary" href="{% url 'admin_activity' %}">Wissen</a>
+      </span>
+    </div>
+  </form>
+</section>
+
 <section class="data-section">
   <div class="table-wrap">
     <table>
       <thead><tr><th>Moment</th><th>Activiteit</th><th>Door</th><th>Onderdeel</th></tr></thead>
-      <tbody data-progressive-list data-list-key="audit-events">
+      <tbody>
       {% for event in events %}
-        <tr data-progressive-item>
-          <td>{{ event.occurred_at|date:"d M Y H:i" }}</td>
-          <td><strong>{{ event.action_label }}</strong></td>
-          <td>{{ event.actor.get_full_name|default:"Systeem" }}</td>
-          <td>{{ event.target_label|default:"—" }}</td>
+        <tr>
+          <td data-label="Moment"><span class="registration-label" aria-hidden="true">Moment</span><span class="registration-value">{{ event.occurred_at|date:"d M Y H:i" }}</span></td>
+          <td data-label="Activiteit"><span class="registration-label" aria-hidden="true">Activiteit</span><span class="registration-value"><strong>{{ event.action_label }}</strong></span></td>
+          <td data-label="Door"><span class="registration-label" aria-hidden="true">Door</span><span class="registration-value">{{ event.actor.get_full_name|default:"Systeem" }}</span></td>
+          <td data-label="Onderdeel"><span class="registration-label" aria-hidden="true">Onderdeel</span><span class="registration-value">{{ event.target_label|default:"—" }}</span></td>
         </tr>
       {% empty %}
-        <tr><td colspan="4" class="empty-row">Er zijn nog geen activiteiten vastgelegd.</td></tr>
+        <tr><td colspan="4" class="empty-row">Geen activiteiten gevonden met deze filters.</td></tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
+
+  {% if page.paginator.num_pages > 1 %}
+    <nav class="pagination" aria-label="Paginering">
+      {% if page.has_previous %}
+        <a class="button secondary" href="?{% if querystring %}{{ querystring }}&amp;{% endif %}pagina={{ page.previous_page_number }}">Vorige</a>
+      {% else %}
+        <span class="button secondary" aria-disabled="true">Vorige</span>
+      {% endif %}
+      <span class="pagination-status">Pagina {{ page.number }} van {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}
+        <a class="button secondary" href="?{% if querystring %}{{ querystring }}&amp;{% endif %}pagina={{ page.next_page_number }}">Volgende</a>
+      {% else %}
+        <span class="button secondary" aria-disabled="true">Volgende</span>
+      {% endif %}
+    </nav>
+  {% endif %}
 </section>
 {% endblock %}

@@ -27,6 +27,11 @@ urlpatterns = [
         name="manual_clock_action",
     ),
     path("uren/handmatig/", views.manual_entry, name="manual_entry"),
+    path(
+        "uren/downloaden/<str:file_type>/",
+        views.own_hours_export,
+        name="own_hours_export",
+    ),
     path("uren/<int:entry_id>/wijzigen/", views.manual_entry, name="manual_entry_edit"),
     path("passkeys/", views.passkey_manage, name="passkey_manage"),
     path(
@@ -132,6 +137,11 @@ urlpatterns = [
         "beheer/uitnodigingen/<int:invitation_id>/intrekken/",
         views.invitation_revoke,
         name="invitation_revoke",
+    ),
+    path(
+        "beheer/uren/goedkeuren-zonder-aandachtspunt/",
+        views.entries_approve_clean,
+        name="entries_approve_clean",
     ),
     path("beheer/uren/<int:entry_id>/goedkeuren/", views.entry_approve, name="entry_approve"),
     path("beheer/uren/<int:entry_id>/afwijzen/", views.entry_reject, name="entry_reject"),

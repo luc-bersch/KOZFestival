@@ -25,6 +25,17 @@
     <h2>Beveiligingslogboek</h2>
     <p>Belangrijke handelingen worden maximaal {{ audit_retention_years }} jaar in een controleerbare hashketen vastgelegd. Na verwijdering van verlopen regels blijft de resterende keten cryptografisch controleerbaar.{% if audit_network_data %} Voor beveiligingsonderzoek worden daarbij ook het IP-adres en/of browsertype bewaard.{% else %} Standaard worden daarbij geen IP-adres of browsertype opgeslagen.{% endif %}</p>
   </section>
+  {% if user.is_authenticated and user.is_volunteer and user.is_active_operator %}
+  <section>
+    <h2>Je eigen gegevens inzien</h2>
+    <p>Je kunt al je urenregistraties op elk moment zelf downloaden, inclusief eerdere urenperioden. Het bestand bevat dezelfde gegevens als het beheeroverzicht, maar dan alleen die van jou.</p>
+    <p class="button-group">
+      <a class="button secondary" href="{% url 'own_hours_export' 'xlsx' %}">Download als Excel</a>
+      <a class="button secondary" href="{% url 'own_hours_export' 'csv' %}">Download als CSV</a>
+    </p>
+  </section>
+  {% endif %}
+
   <section>
     <h2>Vragen of een verzoek?</h2>
     {% if privacy_contact_name or privacy_contact_email %}

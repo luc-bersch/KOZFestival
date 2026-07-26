@@ -3,6 +3,21 @@
     <div><h2>Te controleren uren</h2><p>Zelf ingevoerd, aangepast of met een aandachtspunt.</p></div>
     <span>{{ pending_count }} open</span>
   </div>
+  {% if clean_pending_count %}
+    <form method="post" action="{% url 'entries_approve_clean' %}" class="bulk-approve"
+          data-requires-passkey
+          data-confirm="{{ clean_pending_count }} registratie(s) zonder aandachtspunt in één keer goedkeuren?">
+      {% csrf_token %}
+      <div>
+        <strong>{{ clean_pending_count }} zonder aandachtspunt</strong>
+        <span>Deze zijn via NFC of QR geklokt en hebben geen risicomarkering. Registraties mét een aandachtspunt blijven staan voor beoordeling.</span>
+      </div>
+      <span class="button-group">
+        <button class="button secondary" type="submit">Alle {{ clean_pending_count }} goedkeuren</button>
+        <span class="inline-feedback" aria-live="polite"></span>
+      </span>
+    </form>
+  {% endif %}
   <div class="review-list" data-progressive-list data-list-key="pending-hours">
   {% for entry in pending %}
     <article class="review-row" data-progressive-item>

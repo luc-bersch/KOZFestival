@@ -61,7 +61,15 @@
 </section>
 
 <section class="data-section">
-  <div class="section-heading"><div><h2>Mijn registraties</h2><p>Ook zelf ingevoerde uren staan hier direct tussen.</p></div><span class="live-label"><i></i> Actueel</span></div>
+  <div class="section-heading">
+    <div><h2>Mijn registraties</h2><p>Ook zelf ingevoerde uren staan hier direct tussen.</p></div>
+    <span class="live-label"><i></i> Actueel</span>
+  </div>
+  <p class="own-export">
+    Al je registraties downloaden, ook die uit eerdere urenperioden:
+    <a href="{% url 'own_hours_export' 'xlsx' %}">Excel</a> ·
+    <a href="{% url 'own_hours_export' 'csv' %}">CSV</a>
+  </p>
   <div class="table-wrap registrations-table">
     <table>
       <thead><tr><th>Datum</th><th>Tijd</th><th>Duur</th><th>Ingevoerd via</th><th>Status</th><th></th></tr></thead>

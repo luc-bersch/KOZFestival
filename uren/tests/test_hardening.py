@@ -1,5 +1,4 @@
 from datetime import timedelta
-from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
@@ -13,7 +12,6 @@ from uren.models import (
     Kiosk,
     TimeEntry,
 )
-from uren.rate_limits import RateLimit
 from uren.security import hash_token, issue_qr_payload
 from uren.services import submit_manual_entry
 
@@ -51,22 +49,23 @@ class RateLimitTests(TestCase):
         )
         self.assertEqual(successful.status_code, 302)
 
+    @override_settings(RATE_LIMIT_PASSKEY_API=1)
     def test_passkey_api_returns_json_429(self):
+        # De grens komt nu bij iedere aanroep uit de instellingen, dus de echte
+        # regel kan worden gebruikt in plaats van een nagebootste.
         key = passkey(self.account)
         self.client.force_login(self.account)
-        rule = RateLimit("test_passkey", 1, 300)
-        with patch("uren.views.PASSKEY_API", rule):
-            first = self.client.post(
-                reverse("passkey_authentication_options"),
-                data='{"purpose":"privileged"}',
-                content_type="application/json",
-            )
-            self.assertEqual(first.status_code, 200)
-            second = self.client.post(
-                reverse("passkey_authentication_options"),
-                data='{"purpose":"privileged"}',
-                content_type="application/json",
-            )
+        first = self.client.post(
+            reverse("passkey_authentication_options"),
+            data='{"purpose":"privileged"}',
+            content_type="application/json",
+        )
+        self.assertEqual(first.status_code, 200)
+        second = self.client.post(
+            reverse("passkey_authentication_options"),
+            data='{"purpose":"privileged"}',
+            content_type="application/json",
+        )
         self.assertEqual(second.status_code, 429)
         self.assertFalse(second.json()["ok"])
         self.assertEqual(key.user, self.account)
@@ -139,8 +138,7 @@ class OperationalHardeningTests(TestCase):
             credential_hash=hash_token("other-secret"),
             enrolled_at=timezone.now(),
         )
-        rule = RateLimit("test_kiosk", 1, 60)
-        with patch("uren.views.KIOSK_REFRESH", rule):
+        with override_settings(RATE_LIMIT_KIOSK_REFRESH=1):
             first = self.client.get(
                 reverse("kiosk_qr_api", args=[kiosk.pk]),
                 HTTP_AUTHORIZATION=f"Bearer {credential}",

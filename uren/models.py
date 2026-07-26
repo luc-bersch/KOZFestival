@@ -778,6 +778,7 @@ class AuditEvent(models.Model):
             "manual.submitted": "Uren toegevoegd",
             "manual.updated": "Uren aangepast",
             "entry.approved": "Uren goedgekeurd",
+            "entry.bulk_approved": "Uren in bulk goedgekeurd",
             "entry.rejected": "Uren afgewezen",
             "entry.admin_corrected": "Uren gecorrigeerd",
             "attendance.round_started": "Aanwezigheidscheck gestart",

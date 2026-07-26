@@ -20,6 +20,7 @@ from django.contrib.auth.forms import SetPasswordForm
 from django.contrib.sessions.models import Session
 from django.contrib.staticfiles.storage import staticfiles_storage
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
 from django.db import IntegrityError, connection, transaction
 from django.db.models import (
     Case,
@@ -53,6 +54,7 @@ from .decorators import (
 from .exports import export_queryset
 from .forms import (
     AccountEmailForm,
+    AuditFilterForm,
     CreditsPageForm,
     ExportFilterForm,
     LocationForm,
@@ -108,6 +110,7 @@ from .rate_limits import (
     KIOSK_REFRESH,
     PASSKEY_API,
     PROOF_SCAN,
+    PROOF_SCAN_ACCOUNT,
     PUBLIC_FORM,
     enforce,
     ip_identity,
@@ -713,8 +716,23 @@ def dashboard(request):
     return render(request, "uren/dashboard.html", context)
 
 
-def nfc_tap(request):
+def _enforce_scan_limits(request):
+    """Begrens scans per IP en, voor een ingelogd account, ook per account.
+
+    De IP-grens moet ruim zijn omdat een heel vrijwilligersteam achter één
+    gedeeld wifi-adres zit; zonder de tweede grens zou één account dat blijft
+    scannen daarin onopgemerkt blijven.
+    """
     limited = enforce(request, PROOF_SCAN, f"ip:{ip_identity(request)}")
+    if limited:
+        return limited
+    if request.user.is_authenticated:
+        return enforce(request, PROOF_SCAN_ACCOUNT, f"user:{request.user.pk}")
+    return None
+
+
+def nfc_tap(request):
+    limited = _enforce_scan_limits(request)
     if limited:
         return limited
     try:
@@ -745,7 +763,7 @@ def nfc_tap(request):
 
 
 def qr_scan(request):
-    limited = enforce(request, PROOF_SCAN, f"ip:{ip_identity(request)}")
+    limited = _enforce_scan_limits(request)
     if limited:
         return limited
     try:
@@ -1680,6 +1698,9 @@ def admin_dashboard(request):
 
     if panel == "beoordelen":
         context["pending"] = pending_queryset.select_related("volunteer")[:50]
+        context["clean_pending_count"] = pending_queryset.filter(
+            ended_at__isnull=False, risks=[]
+        ).count()
     elif panel == "uren":
         context["volunteer_overview"] = _volunteer_hours_overview()
     elif panel == "werk":
@@ -1708,18 +1729,105 @@ def _duration_label(minutes):
 
 @admin_required
 def admin_activity(request):
+    """Doorzoekbaar auditlog.
+
+    Een ongefilterde lijst van de laatste 200 regels is bij een bewaartermijn
+    van jaren onbruikbaar zodra je iets concreets wilt terugvinden.
+    """
+    form = AuditFilterForm(request.GET or None)
+    # ``sequence`` is de enige strikt monotone ketenpositie. Sorteren op
+    # ``occurred_at`` plus de willekeurig sorterende UUID-sleutel kan
+    # gebeurtenissen binnen dezelfde microseconde omdraaien.
+    events = AuditEvent.objects.select_related("actor").order_by("-sequence")
+    if form.is_valid():
+        filters = form.cleaned_data
+        if filters.get("actor"):
+            events = events.filter(actor=filters["actor"])
+        if filters.get("action"):
+            events = events.filter(action__startswith=filters["action"])
+        if filters.get("date_from"):
+            events = events.filter(occurred_at__date__gte=filters["date_from"])
+        if filters.get("date_through"):
+            events = events.filter(occurred_at__date__lte=filters["date_through"])
+        if filters.get("search"):
+            term = filters["search"]
+            events = events.filter(
+                Q(action__icontains=term)
+                | Q(target_type__icontains=term)
+                | Q(target_id__icontains=term)
+            )
+
+    paginator = Paginator(events, 100)
+    page = paginator.get_page(request.GET.get("pagina"))
+    query = request.GET.copy()
+    query.pop("pagina", None)
     return render(
         request,
         "uren/admin_activity.html",
         {
-            # ``sequence`` is de enige strikt monotone ketenpositie. Sorteren op
-            # ``occurred_at`` plus de willekeurig sorterende UUID-sleutel kan
-            # gebeurtenissen binnen dezelfde microseconde omdraaien.
-            "events": AuditEvent.objects.select_related("actor").order_by(
-                "-sequence"
-            )[:200]
+            "form": form,
+            "events": page.object_list,
+            "page": page,
+            "querystring": query.urlencode(),
+            "total": paginator.count,
         },
     )
+
+
+@require_POST
+@admin_required
+def entries_approve_clean(request):
+    """Keur in één keer alle registraties zonder aandachtspunt goed.
+
+    Registraties mét een aandachtspunt -- handmatig geklokt, niet aangetroffen,
+    automatisch afgesloten of uitgeklokt door een controleur -- blijven bewust
+    buiten deze actie. Juist die gevallen horen stuk voor stuk te worden
+    bekeken; dat is de kern van de beoordelingsflow.
+    """
+    require_recent_passkey(request)
+    now = timezone.now()
+    with transaction.atomic():
+        entries = list(
+            _current_hours_entries(
+                TimeEntry.objects.select_for_update().filter(
+                    status=TimeEntry.Status.PENDING,
+                    ended_at__isnull=False,
+                    risks=[],
+                )
+            ).select_related("volunteer")
+        )
+        if not entries:
+            messages.info(
+                request,
+                "Er zijn geen registraties zonder aandachtspunt om goed te keuren.",
+            )
+            return redirect(f"{reverse('admin_dashboard')}?deel=beoordelen")
+        for entry in entries:
+            entry.status = TimeEntry.Status.APPROVED
+            entry.approved_by = request.user
+            entry.approved_at = now
+            entry.rejection_reason = ""
+            # bulk_update slaat auto_now over, dus die zetten we zelf.
+            entry.updated_at = now
+        TimeEntry.objects.bulk_update(
+            entries,
+            ("status", "approved_by", "approved_at", "rejection_reason", "updated_at"),
+        )
+        record_event(
+            "entry.bulk_approved",
+            target=None,
+            details={
+                "count": len(entries),
+                "entries": sorted(entry.pk for entry in entries),
+                "volunteers": sorted({entry.volunteer_id for entry in entries}),
+            },
+        )
+    messages.success(
+        request,
+        f"{len(entries)} registratie{'s' if len(entries) != 1 else ''} zonder "
+        "aandachtspunt goedgekeurd. Registraties met een aandachtspunt staan er nog.",
+    )
+    return redirect(f"{reverse('admin_dashboard')}?deel=beoordelen")
 
 
 @require_POST
@@ -2823,6 +2931,23 @@ def _apply_export_filters(queryset, filters):
     elif filters.get("risk") == "without":
         queryset = queryset.filter(risks=[])
     return queryset
+
+
+@volunteer_required
+def own_hours_export(request, file_type):
+    """Eigen urenoverzicht downloaden.
+
+    De AVG geeft recht op inzage en dataportabiliteit. Tot nu toe kon alleen
+    beheer exporteren, waardoor een vrijwilliger zijn eigen registraties niet
+    kon opvragen. De selectie is hard begrensd op het eigen account.
+    """
+    if file_type not in ("csv", "xlsx"):
+        raise Http404
+    limited = enforce(request, EXPORT, user_identity(request))
+    if limited:
+        return limited
+    queryset = TimeEntry.objects.filter(volunteer=request.user)
+    return export_queryset(request, queryset, file_type)
 
 
 @admin_required
