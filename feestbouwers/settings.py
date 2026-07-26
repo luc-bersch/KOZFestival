@@ -193,6 +193,9 @@ RISK_MAX_DAILY_HOURS = int(os.environ.get("RISK_MAX_DAILY_HOURS", "16"))
 RISK_IDENTICAL_DURATION_COUNT = int(
     os.environ.get("RISK_IDENTICAL_DURATION_COUNT", "4")
 )
+# Vanaf hoeveel registraties buiten het rooster dat een signaal wordt. Eén
+# losse afwijking hoort bij ingesprongen diensten en is te zwak bewijs.
+RISK_UNPLANNED_MIN_COUNT = int(os.environ.get("RISK_UNPLANNED_MIN_COUNT", "2"))
 
 # Web push. Zonder VAPID-sleutel blijft de functie volledig uit; meldingen zijn
 # dan alleen in de app zichtbaar. Maak een sleutel met:

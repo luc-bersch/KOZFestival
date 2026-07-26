@@ -624,6 +624,7 @@ class VolunteerShiftViewTests(TestCase):
     RISK_SHARED_QR_ACCOUNTS=3,
     RISK_MAX_DAILY_HOURS=16,
     RISK_IDENTICAL_DURATION_COUNT=4,
+    RISK_UNPLANNED_MIN_COUNT=1,
     RISK_LOOKBACK_DAYS=30,
 )
 class RiskSignalTests(TestCase):
@@ -821,6 +822,57 @@ class RiskSignalTests(TestCase):
         signals = [s for s in detect_signals() if s.kind == "buiten_rooster"]
         self.assertEqual(len(signals), 1)
         self.assertIn("Bram Buiten", signals[0].detail)
+        self.assertIn("1 registratie buiten het rooster", signals[0].title)
+
+    @override_settings(RISK_UNPLANNED_MIN_COUNT=2)
+    def test_a_single_stray_entry_is_not_worth_a_signal(self):
+        """Eén afwijking hoort bij een ingesprongen dienst."""
+        from uren.risk import detect_signals
+
+        volunteer = user(username="eenmalig", full_name="Eva Eenmalig")
+        planned = timezone.now() - timedelta(days=6)
+        Shift.objects.create(
+            volunteer=volunteer,
+            location=self.spot,
+            starts_at=planned,
+            ends_at=planned + timedelta(hours=2),
+        )
+        stray = timezone.now() - timedelta(hours=5)
+        TimeEntry.objects.create(
+            volunteer=volunteer,
+            started_at=stray,
+            ended_at=stray + timedelta(hours=2),
+            source=TimeEntry.Source.QR,
+            status=TimeEntry.Status.APPROVED,
+        )
+        self.assertFalse([s for s in detect_signals() if s.kind == "buiten_rooster"])
+
+    def test_unplanned_entries_are_grouped_per_person(self):
+        """Eén regel per persoon; per registratie verdrongen tientallen regels
+        de zwaardere signalen."""
+        from uren.risk import detect_signals
+
+        volunteer = user(username="veelklokker", full_name="Vera Veel")
+        planned = timezone.now() - timedelta(days=6)
+        Shift.objects.create(
+            volunteer=volunteer,
+            location=self.spot,
+            starts_at=planned,
+            ends_at=planned + timedelta(hours=2),
+        )
+        for index in range(5):
+            start = timezone.now() - timedelta(days=index + 1, hours=3)
+            TimeEntry.objects.create(
+                volunteer=volunteer,
+                started_at=start,
+                ended_at=start + timedelta(hours=2),
+                source=TimeEntry.Source.QR,
+                status=TimeEntry.Status.APPROVED,
+            )
+        signals = [s for s in detect_signals() if s.kind == "buiten_rooster"]
+        self.assertEqual(len(signals), 1, "moet één regel per persoon zijn")
+        self.assertIn("5 registraties", signals[0].title)
+        self.assertIn("10 uur", signals[0].detail)
 
     def test_organisations_without_a_roster_get_no_roster_noise(self):
         from uren.risk import detect_signals

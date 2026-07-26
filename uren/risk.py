@@ -234,8 +234,11 @@ def clocked_outside_shift_signals(since):
         .select_related("volunteer")
         .order_by("-started_at")
     )
-    signals = []
-    for entry in entries[:200]:
+    # Eén signaal per persoon, niet per registratie. Per registratie leverde dat
+    # tientallen regels op die de zwaardere signalen wegdrukten.
+    per_person = defaultdict(list)
+    names = {}
+    for entry in entries[:500]:
         covered = Shift.objects.filter(
             volunteer_id=entry.volunteer_id,
             cancelled_at__isnull=True,
@@ -244,21 +247,38 @@ def clocked_outside_shift_signals(since):
         ).exists()
         if covered:
             continue
+        per_person[entry.volunteer_id].append(entry)
+        names[entry.volunteer_id] = entry.volunteer.get_full_name()
+
+    # Eén losse registratie buiten het rooster is te zwak bewijs; dat gebeurt
+    # bij elke ingesprongen dienst of vergeten roosterwijziging. Pas vanaf een
+    # patroon is het de aandacht van een beheerder waard.
+    minimum = settings.RISK_UNPLANNED_MIN_COUNT
+    signals = []
+    for volunteer_id, unplanned in per_person.items():
+        if len(unplanned) < minimum:
+            continue
+        latest = unplanned[0]
+        total = sum(entry.stored_duration_minutes for entry in unplanned)
+        count = len(unplanned)
         signals.append(
             Signal(
                 kind="buiten_rooster",
                 severity="aandacht",
-                title="Geklokt buiten het rooster",
-                detail=(
-                    f"{entry.volunteer.get_full_name()} klokte op "
-                    f"{timezone.localtime(entry.started_at):%d-%m %H:%M} "
-                    f"({entry.duration_label}) zonder dat daar een dienst voor "
-                    "gepland stond."
+                title=(
+                    f"{count} registratie{'s' if count != 1 else ''} buiten het rooster"
                 ),
-                when=entry.started_at,
-                people=[entry.volunteer.get_full_name()],
+                detail=(
+                    f"{names[volunteer_id]} klokte {count} keer zonder dat daar een "
+                    f"dienst voor gepland stond, samen {total // 60} uur en "
+                    f"{total % 60} minuten. Laatst op "
+                    f"{timezone.localtime(latest.started_at):%d-%m %H:%M}."
+                ),
+                when=latest.started_at,
+                people=[names[volunteer_id]],
             )
         )
+    signals.sort(key=lambda signal: signal.when or timezone.now(), reverse=True)
     return signals
 
 
