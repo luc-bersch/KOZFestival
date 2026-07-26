@@ -962,6 +962,7 @@ def manual_entry(request, entry_id=None):
                 note=form.cleaned_data["note"],
                 passkey=passkey,
                 entry=entry,
+                break_minutes=form.cleaned_data.get("break_minutes") or 0,
                 allow_conflict=bool(form.cleaned_data.get("allow_conflict")),
                 override_reason=form.cleaned_data.get("override_reason", ""),
             )

@@ -93,6 +93,14 @@ class ManualEntryForm(forms.Form):
         input_formats=("%Y-%m-%dT%H:%M",),
         widget=forms.DateTimeInput(attrs={"type": "datetime-local"}),
     )
+    break_minutes = forms.IntegerField(
+        label="Pauze in minuten",
+        required=False,
+        min_value=0,
+        max_value=24 * 60,
+        help_text="Tijd die niet meetelt. Laat leeg of vul 0 in als je geen pauze had.",
+        widget=forms.NumberInput(attrs={"inputmode": "numeric", "step": 5}),
+    )
     note = forms.CharField(
         label="Opmerking", required=False, widget=forms.Textarea(attrs={"rows": 3})
     )
@@ -151,6 +159,13 @@ class ManualEntryForm(forms.Form):
             if conflicts.exists():
                 issues.append("Deze tijd overlapt met een bestaande registratie.")
 
+        pause = cleaned.get("break_minutes") or 0
+        if pause >= int((ended_at - started_at).total_seconds() // 60):
+            self.add_error(
+                "break_minutes",
+                "De pauze mag niet even lang of langer zijn dan de registratie zelf.",
+            )
+
         override = bool(cleaned.get("allow_conflict")) if self.allow_override else False
         if issues and not override:
             self.add_error("ended_at", " ".join(issues))
@@ -194,11 +209,34 @@ class CreditsPageForm(forms.ModelForm):
 class PlatformSettingsForm(forms.ModelForm):
     class Meta:
         model = PlatformSettings
-        fields = ("name", "slogan")
+        fields = ("name", "slogan", "auto_break_after_hours", "auto_break_minutes")
         labels = {
             "name": "Platformnaam",
             "slogan": "Slogan",
+            "auto_break_after_hours": "Automatisch pauze aftrekken vanaf (uren)",
+            "auto_break_minutes": "Af te trekken pauze (minuten)",
         }
+
+    def clean(self):
+        cleaned = super().clean()
+        # Een leeg veld betekent hetzelfde als 0: geen automatische pauze.
+        after = cleaned["auto_break_after_hours"] = (
+            cleaned.get("auto_break_after_hours") or 0
+        )
+        minutes = cleaned["auto_break_minutes"] = (
+            cleaned.get("auto_break_minutes") or 0
+        )
+        if after and not minutes:
+            self.add_error(
+                "auto_break_minutes",
+                "Vul in hoeveel minuten er moeten worden afgetrokken, of zet de grens op 0.",
+            )
+        if minutes and not after:
+            self.add_error(
+                "auto_break_after_hours",
+                "Vul in vanaf hoeveel uren er pauze wordt afgetrokken, of zet de minuten op 0.",
+            )
+        return cleaned
 
 
 class PasskeyPolicyForm(forms.ModelForm):

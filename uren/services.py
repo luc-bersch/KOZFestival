@@ -35,6 +35,24 @@ class NFCValidationError(PermissionDenied):
         self.details = details or {}
 
 
+def apply_automatic_break(entry):
+    """Vul de automatische pauzeaftrek in bij het afsluiten.
+
+    Alleen wanneer er nog geen pauze is vastgelegd: een vrijwilliger of
+    beheerder die bewust 0 of een eigen waarde invulde, wordt niet overruled.
+    De concrete waarde wordt opgeslagen, zodat achteraf zichtbaar blijft wat er
+    is afgetrokken -- ook als het beleid later verandert.
+    """
+    if entry.break_minutes:
+        return entry.break_minutes
+    from .models import PlatformSettings
+
+    entry.break_minutes = PlatformSettings.current().automatic_break_for(
+        entry.gross_duration_minutes
+    )
+    return entry.break_minutes
+
+
 def _assurance_for(passkey):
     return (
         TimeEntry.Assurance.PASSKEY
@@ -280,6 +298,7 @@ def clock_with_proof(request, *, proof_id, passkey, idempotency_key):
             entry.ended_at = now
             entry.end_location = location
             entry.end_proof = proof
+            apply_automatic_break(entry)
             if passkey is None:
                 entry.assurance = TimeEntry.Assurance.SESSION
             direct_approval = bool(request.user.is_admin)
@@ -296,6 +315,7 @@ def clock_with_proof(request, *, proof_id, passkey, idempotency_key):
                     "ended_at",
                     "end_location",
                     "end_proof",
+                    "break_minutes",
                     "assurance",
                     "status",
                     "approved_by",
@@ -380,6 +400,7 @@ def clock_manually(
                 risks.append("handmatig_geklokt")
             entry.ended_at = now
             entry.risks = risks
+            apply_automatic_break(entry)
             entry.status = (
                 TimeEntry.Status.APPROVED
                 if direct_approval
@@ -395,6 +416,7 @@ def clock_manually(
                 update_fields=(
                     "ended_at",
                     "risks",
+                    "break_minutes",
                     "status",
                     "assurance",
                     "submitted_by_passkey",
@@ -460,6 +482,7 @@ def submit_manual_entry(
     entry=None,
     allow_conflict=False,
     override_reason="",
+    break_minutes=0,
 ):
     if allow_conflict and (not user.is_admin or not override_reason.strip()):
         raise PermissionDenied(
@@ -487,11 +510,13 @@ def submit_manual_entry(
             old = {
                 "started_at": entry.started_at.isoformat(),
                 "ended_at": entry.ended_at.isoformat() if entry.ended_at else None,
+                "break_minutes": entry.break_minutes,
                 "note": entry.note,
                 "status": entry.status,
             }
             entry.started_at = started_at
             entry.ended_at = ended_at
+            entry.break_minutes = break_minutes or 0
             entry.note = note
             entry.status = (
                 TimeEntry.Status.APPROVED
@@ -508,6 +533,7 @@ def submit_manual_entry(
             new = {
                 "started_at": started_at.isoformat(),
                 "ended_at": ended_at.isoformat(),
+                "break_minutes": entry.break_minutes,
                 "note": note,
                 "status": entry.status,
             }
@@ -524,6 +550,7 @@ def submit_manual_entry(
                 volunteer=locked_user,
                 started_at=started_at,
                 ended_at=ended_at,
+                break_minutes=break_minutes or 0,
                 source=TimeEntry.Source.MANUAL,
                 status=(
                     TimeEntry.Status.APPROVED
@@ -598,6 +625,7 @@ def record_observation(*, round_obj, volunteer, outcome, note, clock_out=False):
                 entry.save(update_fields=update_fields)
         if clock_out:
             entry.ended_at = now
+            apply_automatic_break(entry)
             direct_approval = bool(
                 locked_round.controller.is_admin
                 and outcome != AttendanceObservation.Outcome.NOT_FOUND
@@ -620,6 +648,7 @@ def record_observation(*, round_obj, volunteer, outcome, note, clock_out=False):
                     "ended_at",
                     "status",
                     "risks",
+                    "break_minutes",
                     "end_location",
                     "approved_by",
                     "approved_at",
@@ -656,6 +685,7 @@ def auto_close_stale_entries(now=None):
             if not entry:
                 continue
             entry.ended_at = entry.started_at + timedelta(hours=settings.AUTO_CLOSE_HOURS)
+            apply_automatic_break(entry)
             entry.status = TimeEntry.Status.PENDING
             entry.auto_closed = True
             risks = list(entry.risks)
@@ -663,7 +693,14 @@ def auto_close_stale_entries(now=None):
                 risks.append("automatisch_afgesloten")
             entry.risks = risks
             entry.save(
-                update_fields=("ended_at", "status", "auto_closed", "risks", "updated_at")
+                update_fields=(
+                    "ended_at",
+                    "break_minutes",
+                    "status",
+                    "auto_closed",
+                    "risks",
+                    "updated_at",
+                )
             )
             record_event("clock.auto_closed", target=entry, details={"cutoff": cutoff.isoformat()})
             count += 1

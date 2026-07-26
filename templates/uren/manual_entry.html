@@ -15,6 +15,10 @@
     <div class="form-grid">
       <div>{{ form.started_at.label_tag }}{{ form.started_at }}{{ form.started_at.errors }}</div>
       <div>{{ form.ended_at.label_tag }}{{ form.ended_at }}{{ form.ended_at.errors }}</div>
+      <div>
+        {{ form.break_minutes.label_tag }}{{ form.break_minutes }}{{ form.break_minutes.errors }}
+        <small class="field-hint">{{ form.break_minutes.help_text }}</small>
+      </div>
     </div>
     {{ form.note.label_tag }}{{ form.note }}{{ form.note.errors }}
     {% if form.allow_conflict %}

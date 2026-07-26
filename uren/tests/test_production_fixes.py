@@ -14,6 +14,7 @@ from django.db import OperationalError
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from freezegun import freeze_time
 
 from uren.models import (
     AttendanceProof,
@@ -128,10 +129,13 @@ class KioskCountdownTests(TestCase):
         kiosk.enrolled_at = timezone.now()
         kiosk.save(update_fields=("credential_hash", "enrolled_at"))
 
-        response = self.client.get(
-            reverse("kiosk_qr_api", args=[kiosk.pk]),
-            headers={"authorization": f"Bearer {credential}"},
-        )
+        # Bevroren midden in een venster: zonder dat kan de resterende tijd
+        # precies op de grens 0 zijn en wordt de test wisselvallig.
+        with freeze_time("2026-07-25 12:00:05 UTC"):
+            response = self.client.get(
+                reverse("kiosk_qr_api", args=[kiosk.pk]),
+                headers={"authorization": f"Bearer {credential}"},
+            )
         self.assertEqual(response.status_code, 200)
         payload = response.json()
         self.assertIn("ttl", payload)

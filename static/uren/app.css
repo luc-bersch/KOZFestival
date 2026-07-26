@@ -474,6 +474,9 @@ td:last-child, th:last-child { padding-right: 0; text-align: right; }
 .form-panel .button { margin-top: .5rem; }
 .form-help { margin: 1.2rem 0 0 !important; color: var(--ink-soft); font-size: .78rem; }
 .field-hint { display: block; margin-top: .3rem; color: var(--ink-soft); font-size: .72rem; }
+.settings-group { margin: 1.5rem 0 0; padding: 1.1rem 1.15rem; border: 1px solid var(--line); border-radius: 12px; }
+.settings-group legend { padding: 0 .4rem; font-size: .78rem; font-weight: 760; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-soft); }
+.settings-group .form-help { margin: 0 0 .9rem !important; }
 
 /* Bulkgoedkeuren: bewust een secundaire knop met uitleg ernaast, zodat het niet
    de standaardhandeling wordt. */

@@ -270,6 +270,19 @@ class PlatformSettings(models.Model):
         max_length=160,
         default="We gaan een feestje bouwen!",
     )
+    # Automatische pauzeaftrek. Standaard 0 = uit, zodat bestaande totalen niet
+    # verschuiven zolang een organisatie hier niets voor kiest.
+    auto_break_after_hours = models.PositiveSmallIntegerField(
+        "pauze aftrekken vanaf",
+        default=0,
+        blank=True,
+        help_text="Vanaf hoeveel aaneengesloten uren wordt automatisch pauze afgetrokken? 0 schakelt dit uit.",
+    )
+    auto_break_minutes = models.PositiveSmallIntegerField(
+        "af te trekken pauze in minuten",
+        default=0,
+        blank=True,
+    )
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -303,6 +316,18 @@ class PlatformSettings(models.Model):
             pk=1,
             name=settings.PASSKEY_RP_NAME,
         )
+
+    def automatic_break_for(self, gross_minutes):
+        """Hoeveel pauze wordt er automatisch afgetrokken bij deze brutoduur?
+
+        Nooit zoveel dat er een negatieve of nul-duur overblijft: een dienst
+        die precies de grens raakt houdt altijd tijd over.
+        """
+        if not self.auto_break_after_hours or not self.auto_break_minutes:
+            return 0
+        if gross_minutes < self.auto_break_after_hours * 60:
+            return 0
+        return min(self.auto_break_minutes, max(0, gross_minutes - 1))
 
 
 class RequestRateLimit(models.Model):
@@ -510,6 +535,13 @@ class TimeEntry(models.Model):
         default=0,
         editable=False,
     )
+    # Pauze die niet meetelt. 0 betekent geen pauze; de automatische aftrek uit
+    # PlatformSettings wordt bij het afsluiten als concrete waarde ingevuld,
+    # zodat achteraf zichtbaar blijft wat er precies is afgetrokken.
+    break_minutes = models.PositiveIntegerField(
+        "pauze in minuten",
+        default=0,
+    )
     assurance = models.CharField(
         "bevestigingsniveau",
         max_length=12,
@@ -541,10 +573,16 @@ class TimeEntry(models.Model):
         return max(0, int((ended_at - started_at).total_seconds() // 60))
 
     @property
-    def duration_minutes(self):
+    def gross_duration_minutes(self):
+        """Duur van begin tot eind, zonder pauze eraf."""
         if self.ended_at is None:
             return self.minutes_between(self.started_at, timezone.now())
         return self.minutes_between(self.started_at, self.ended_at)
+
+    @property
+    def duration_minutes(self):
+        """Duur die meetelt: bruto min de vastgelegde pauze."""
+        return max(0, self.gross_duration_minutes - (self.break_minutes or 0))
 
     @property
     def duration_label(self):
@@ -615,13 +653,13 @@ class TimeEntry(models.Model):
     def save(self, *args, **kwargs):
         # Houd de opgeslagen duur altijd synchroon met de tijden, ook wanneer
         # een aanroeper alleen ``ended_at`` in ``update_fields`` opneemt.
-        self.stored_duration_minutes = (
-            0
-            if self.ended_at is None
-            else self.minutes_between(self.started_at, self.ended_at)
-        )
+        self.stored_duration_minutes = 0 if self.ended_at is None else self.duration_minutes
         update_fields = kwargs.get("update_fields")
-        if update_fields is not None and {"started_at", "ended_at"} & set(update_fields):
+        if update_fields is not None and {
+            "started_at",
+            "ended_at",
+            "break_minutes",
+        } & set(update_fields):
             kwargs["update_fields"] = set(update_fields) | {"stored_duration_minutes"}
         if self._state.adding:
             # Het accountslot ordent een nieuwe registratie ten opzichte van

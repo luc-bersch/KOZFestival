@@ -12,6 +12,7 @@ from uren.models import (
     AuditEvent,
     ClockMode,
     Kiosk,
+    PlatformSettings,
     RequestRateLimit,
     TimeEntry,
 )
@@ -280,3 +281,128 @@ class BulkApprovalTests(TestCase):
         self.assertEqual(
             volunteer_client.post(reverse("entries_approve_clean")).status_code, 403
         )
+
+
+class BreakTests(TestCase):
+    """Een dienst van tien uur met een uur pauze telde volledig mee."""
+
+    def setUp(self):
+        self.volunteer = user(username="pauzenemer", full_name="Piet Pauze")
+        self.platform = PlatformSettings.objects.create(pk=1)
+
+    def _entry(self, gross_minutes, break_minutes=0):
+        started = timezone.now() - timedelta(minutes=gross_minutes + 5)
+        return TimeEntry.objects.create(
+            volunteer=self.volunteer,
+            started_at=started,
+            ended_at=started + timedelta(minutes=gross_minutes),
+            break_minutes=break_minutes,
+            source=TimeEntry.Source.MANUAL,
+            status=TimeEntry.Status.APPROVED,
+        )
+
+    def test_break_is_subtracted_from_the_counted_duration(self):
+        entry = self._entry(600, break_minutes=60)
+        self.assertEqual(entry.gross_duration_minutes, 600)
+        self.assertEqual(entry.duration_minutes, 540)
+        entry.refresh_from_db()
+        self.assertEqual(entry.stored_duration_minutes, 540)
+        self.assertEqual(entry.duration_label, "9 u")
+
+    def test_without_a_break_nothing_changes(self):
+        entry = self._entry(120)
+        entry.refresh_from_db()
+        self.assertEqual(entry.duration_minutes, 120)
+        self.assertEqual(entry.stored_duration_minutes, 120)
+
+    def test_changing_only_the_break_updates_the_stored_total(self):
+        entry = self._entry(180)
+        entry.break_minutes = 30
+        entry.save(update_fields=("break_minutes", "updated_at"))
+        entry.refresh_from_db()
+        self.assertEqual(entry.stored_duration_minutes, 150)
+
+    def test_automatic_break_is_off_by_default(self):
+        self.assertEqual(self.platform.automatic_break_for(600), 0)
+
+    def test_automatic_break_applies_above_the_threshold(self):
+        self.platform.auto_break_after_hours = 6
+        self.platform.auto_break_minutes = 30
+        self.platform.save()
+        self.assertEqual(self.platform.automatic_break_for(359), 0)
+        self.assertEqual(self.platform.automatic_break_for(360), 30)
+        self.assertEqual(self.platform.automatic_break_for(600), 30)
+
+    def test_automatic_break_never_empties_a_registration(self):
+        self.platform.auto_break_after_hours = 1
+        self.platform.auto_break_minutes = 600
+        self.platform.save()
+        self.assertEqual(self.platform.automatic_break_for(60), 59)
+
+    def test_clocking_out_applies_the_policy_once_and_records_it(self):
+        from uren.services import apply_automatic_break
+
+        self.platform.auto_break_after_hours = 4
+        self.platform.auto_break_minutes = 45
+        self.platform.save()
+        started = timezone.now() - timedelta(hours=8)
+        entry = TimeEntry.objects.create(
+            volunteer=self.volunteer,
+            started_at=started,
+            source=TimeEntry.Source.NFC,
+            status=TimeEntry.Status.OPEN,
+        )
+        entry.ended_at = started + timedelta(hours=8)
+        apply_automatic_break(entry)
+        entry.save()
+        entry.refresh_from_db()
+        self.assertEqual(entry.break_minutes, 45)
+        self.assertEqual(entry.stored_duration_minutes, 480 - 45)
+
+    def test_a_manually_entered_break_is_never_overwritten(self):
+        from uren.services import apply_automatic_break
+
+        self.platform.auto_break_after_hours = 4
+        self.platform.auto_break_minutes = 45
+        self.platform.save()
+        entry = self._entry(600, break_minutes=15)
+        self.assertEqual(apply_automatic_break(entry), 15)
+
+    def test_later_policy_change_does_not_alter_past_registrations(self):
+        entry = self._entry(600)
+        self.platform.auto_break_after_hours = 4
+        self.platform.auto_break_minutes = 45
+        self.platform.save()
+        entry.refresh_from_db()
+        self.assertEqual(entry.break_minutes, 0)
+        self.assertEqual(entry.stored_duration_minutes, 600)
+
+    def test_export_shows_gross_break_and_net(self):
+        admin = user(username="pauzebeheer", is_admin=True)
+        key = passkey(admin)
+        client = Client()
+        client.force_login(admin)
+        mark_recent(client, key)
+        self._entry(600, break_minutes=60)
+        body = client.get(
+            f"{reverse('export_entries', args=['csv'])}?hours_cycle=all"
+        ).content.decode("utf-8-sig")
+        self.assertIn("Bruto (minuten)", body)
+        self.assertIn("Pauze (minuten)", body)
+        self.assertIn("600;60;540", body)
+
+    def test_a_break_may_not_consume_the_whole_registration(self):
+        from uren.forms import ManualEntryForm
+
+        started = timezone.localtime(timezone.now() - timedelta(hours=3))
+        form = ManualEntryForm(
+            {
+                "started_at": started.strftime("%Y-%m-%dT%H:%M"),
+                "ended_at": (started + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M"),
+                "break_minutes": 120,
+                "note": "",
+            },
+            volunteer=self.volunteer,
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("break_minutes", form.errors)
