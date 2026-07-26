@@ -12,8 +12,13 @@ hieronder voor de echte productieomgeving zijn afgevinkt.
       opslaglocatie en met `scripts/verify_restore.sh` hersteld.
 - [ ] `PRIVACY_CONTACT_NAME`, `PRIVACY_CONTACT_EMAIL` en de organisatorisch
       vastgestelde bewaartermijn zijn ingevuld en de privacytekst is beoordeeld.
-- [ ] `/health/` wordt iedere minuut extern gecontroleerd; een HTTP 503 en een
-      worker-webhook leiden aantoonbaar tot een melding bij de beheerder.
+- [ ] `/health/` wordt iedere minuut gecontroleerd vanaf het interne netwerk of
+      de server zelf; een HTTP 503 en een worker-webhook leiden aantoonbaar tot
+      een melding bij de beheerder. Let op: de meegeleverde SWAG-configuratie
+      geeft dit pad vanaf internet bewust een 404, omdat het de status van de
+      achtergrondworker prijsgeeft. Richt de monitoring dus op
+      `http://SERVER-IP:WEB_PORT/health/` met de juiste `Host`-header, of op
+      `docker compose exec web python manage.py healthcheck --target web`.
 - [ ] De SWAG-configuratie is met `nginx -t` gevalideerd en de apppoort is vanaf
       internet niet rechtstreeks bereikbaar.
 - [ ] Minimaal twee actieve beheerders hebben ieder twee werkende passkeys op
@@ -92,7 +97,7 @@ docker compose run --rm web python manage.py check --deploy
 docker compose run --rm web python manage.py migrate --plan
 docker compose up -d
 docker compose ps
-curl --fail --show-error https://PRODUCTIEHOST/health/
+docker compose exec web python manage.py healthcheck --target web
 docker compose exec web python manage.py verify_audit
 ```
 
