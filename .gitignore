@@ -7,6 +7,9 @@ db.sqlite3
 staticfiles/
 .pytest_cache/
 .ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
 __pycache__/
 *.py[cod]
 playwright-report/

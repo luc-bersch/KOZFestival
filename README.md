@@ -391,6 +391,10 @@ Schrijf niet rechtstreeks naar `/run/secrets/`: dat is een alleen-lezen bind
 mount. Redirect de uitvoer ook niet zonder `--output`, want dan komt er een
 waarschuwing achteraan die het sleutelbestand onbruikbaar maakt.
 
+Maak het bestand aan vóórdat je `VAPID_KEY_PATH` erheen laat wijzen. Bestaat
+het pad nog niet bij het starten, dan maakt Docker er een lege map van; de
+service start dan zonder klacht maar zonder sleutel.
+
 Zet daarna `VAPID_KEY_PATH=./secrets/vapid_private_key`, vul `VAPID_CONTACT`
 met een contactadres en start **`web` én `worker`** opnieuw. De worker stuurt
 de herinnering bij een vergeten uitklok en heeft dezelfde sleutel nodig. Raak
