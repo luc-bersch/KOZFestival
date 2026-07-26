@@ -75,7 +75,9 @@
       <div><strong>{{ passkey.name }}</strong><span>Toegevoegd {{ passkey.created_at|date:"d M Y" }}{% if passkey.last_used_at %} · laatst gebruikt {{ passkey.last_used_at|date:"d M H:i" }}{% endif %}</span></div>
       <div class="key-actions">
         <span class="status {% if passkey.active %}status-approved{% else %}status-rejected{% endif %}">{% if passkey.active %}Actief{% else %}Ingetrokken{% endif %}</span>
-        {% if passkey.active %}
+        {% if passkey.active and active_passkey_count <= 1 %}
+          <p class="form-help">Dit is je enige actieve toestel. Koppel eerst een ander toestel voordat je dit loskoppelt.</p>
+        {% elif passkey.active %}
           <form method="post" action="{% url 'passkey_self_revoke' passkey.pk %}" data-requires-passkey data-passkey-purpose="passkey_management" data-confirm="‘{{ passkey.name|escapejs }}’ loskoppelen? Je kunt dit toestel daarna niet meer gebruiken om acties te bevestigen.">
             {% csrf_token %}
             <button class="link-button danger-link" type="submit">Loskoppelen</button>

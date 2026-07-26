@@ -108,8 +108,10 @@
             {{ row.form.passkey_exempt_until }}
             <p class="form-help">Leeg betekent: geen automatische einddatum.</p>
           </div>
-          <button class="button small primary" type="submit">Opslaan</button>
-          {% if row.account.is_admin or row.account.is_controller %}
+          <button class="button small primary" type="submit"{% if not row.form.effective_here %} disabled{% endif %}>Opslaan</button>
+          {% if not row.form.effective_here %}
+            <p class="form-help policy-role-note">Deze instelling telt alleen bij het beleid <strong>Uitzonderingen voor vrijwilligers toestaan</strong>. Zet dat hierboven om als je per vrijwilliger wilt kunnen afwijken.</p>
+          {% elif row.account.is_admin or row.account.is_controller %}
             <p class="form-help policy-role-note">Beheer- en controlerechten sluiten een uitzondering uit.</p>
           {% endif %}
           <span class="inline-feedback" aria-live="polite"></span>

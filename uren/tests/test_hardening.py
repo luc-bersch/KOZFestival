@@ -241,6 +241,14 @@ class FrozenAttendanceRosterTests(TestCase):
         page = self.client.get(reverse("round_detail", args=[round_obj.pk]))
         self.assertContains(page, "inmiddels uitgeklokt")
 
+        # De werkplek wordt niet meer aangeboden zolang er een check loopt;
+        # een toch ingestuurde keuze wordt met een verklarende melding
+        # geweigerd in plaats van pas bij het opslaan.
+        start_page = self.client.get(reverse("round_start"))
+        self.assertNotIn(
+            self.location,
+            list(start_page.context["form"].fields["location"].queryset),
+        )
         duplicate = self.client.post(
             reverse("round_start"),
             {"location": self.location.pk},

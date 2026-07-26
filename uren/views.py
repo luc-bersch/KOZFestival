@@ -499,6 +499,7 @@ def _passkey_policy_rows(platform):
                 "form": PasskeyUserPolicyForm(
                     instance=account,
                     prefix=f"account-{account.pk}",
+                    platform_policy=platform.passkey_policy,
                 ),
                 "effective": effective,
             }
@@ -562,10 +563,22 @@ def passkey_user_policy_update(request, user_id):
         User.objects.exclude(status=User.Status.DELETED),
         pk=user_id,
     )
+    platform = PlatformSettings.current()
+    if platform.passkey_policy != PlatformSettings.PasskeyPolicy.FLEXIBLE:
+        # Zonder deze grendel zou een POST buiten de interface om een
+        # instelling opslaan die vervolgens nergens wordt gelezen.
+        messages.error(
+            request,
+            "Zet het platformbeleid eerst op ‘Uitzonderingen voor vrijwilligers "
+            "toestaan’; anders heeft een instelling per account geen effect.",
+        )
+        return redirect(f"{reverse('passkey_policy_settings')}#account-{account.pk}")
+
     form = PasskeyUserPolicyForm(
         request.POST,
         instance=account,
         prefix=f"account-{account.pk}",
+        platform_policy=platform.passkey_policy,
     )
     if not form.is_valid():
         error = next(
@@ -590,6 +603,7 @@ def passkey_user_policy_update(request, user_id):
             request.POST,
             instance=locked,
             prefix=f"account-{locked.pk}",
+            platform_policy=platform.passkey_policy,
         )
         if not locked_form.is_valid():
             raise ValidationError("De passkey-instelling kon niet worden opgeslagen.")
@@ -1284,6 +1298,9 @@ def passkey_manage(request):
             "email_recovery_available": bool(settings.EMAIL_HOST),
             "passkeys": passkeys,
             "has_active_passkey": has_active_passkey,
+            # De server weigert het loskoppelen van het laatste toestel; zonder
+            # dit aantal zou de knop toch verschijnen en altijd falen.
+            "active_passkey_count": passkeys.filter(revoked_at__isnull=True).count(),
             "account_email_passkey_required": passkey_required(
                 request.user,
                 purpose="account_email",
@@ -1556,7 +1573,20 @@ def passkey_revoke(request, passkey_id):
 
 @controller_required
 def round_start(request):
-    form = RoundStartForm(request.POST or None)
+    open_rounds = (
+        AttendanceRound.objects.filter(
+            controller=request.user,
+            completed_at__isnull=True,
+        )
+        .select_related("location")
+        .order_by("-started_at")
+    )
+    # Een werkplek waar deze controleur al een lopende check heeft, zou de
+    # server toch weigeren. Die hoort dus niet in de keuzelijst te staan.
+    form = RoundStartForm(
+        request.POST or None,
+        busy_location_ids=[round_obj.location_id for round_obj in open_rounds],
+    )
     if request.method == "POST" and form.is_valid():
         require_recent_passkey(request)
         try:
@@ -1590,14 +1620,6 @@ def round_start(request):
             return redirect("round_start")
         record_event("attendance.round_started", target=round_obj)
         return redirect("round_detail", round_id=round_obj.pk)
-    open_rounds = (
-        AttendanceRound.objects.filter(
-            controller=request.user,
-            completed_at__isnull=True,
-        )
-        .select_related("location")
-        .order_by("-started_at")
-    )
     return render(
         request,
         "uren/round_start.html",

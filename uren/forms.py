@@ -332,8 +332,18 @@ class PasskeyUserPolicyForm(forms.ModelForm):
             "passkey_exemption_reason": forms.Textarea(attrs={"rows": 2}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, platform_policy=None, **kwargs):
         super().__init__(*args, **kwargs)
+        # Bij elk ander platformbeleid dan "flexibel" wordt deze instelling
+        # door passkey_required() genegeerd. Een bedienbaar veld dat niets
+        # doet is misleidend, dus zetten we het uit.
+        self.effective_here = (
+            platform_policy is None
+            or platform_policy == PlatformSettings.PasskeyPolicy.FLEXIBLE
+        )
+        if not self.effective_here:
+            for field in self.fields.values():
+                field.disabled = True
         if self.instance.is_admin or self.instance.is_controller:
             self.fields["passkey_requirement"].choices = (
                 (
@@ -561,8 +571,24 @@ class AuditFilterForm(forms.Form):
 
 class RoundStartForm(forms.Form):
     location = forms.ModelChoiceField(
-        label="Locatie", queryset=Location.objects.filter(active=True)
+        label="Locatie",
+        queryset=Location.objects.none(),
+        empty_label="Kies een werkplek",
     )
+
+    def __init__(self, *args, busy_location_ids=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["location"].queryset = (
+            Location.objects.filter(active=True)
+            .exclude(pk__in=list(busy_location_ids))
+            .order_by("name")
+        )
+        # De standaardmelding "Deze keuze is niet beschikbaar" verklaart niets.
+        # Deze zegt wat er aan de hand is en wat je kunt doen.
+        self.fields["location"].error_messages["invalid_choice"] = (
+            "Deze werkplek is niet beschikbaar. Mogelijk heb je er al een "
+            "lopende check; hervat die dan hierboven."
+        )
 
 
 class ObservationForm(forms.Form):

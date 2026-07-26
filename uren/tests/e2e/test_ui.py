@@ -53,6 +53,13 @@ def test_passkey_policy_page_is_clear_and_responsive(
         status=User.Status.ACTIVE,
         is_volunteer=True,
     )
+    # De instelling per account telt alleen bij het flexibele beleid en is
+    # anders bewust uitgeschakeld; deze test gaat over de vormgeving ervan.
+    PlatformSettings.objects.update_or_create(
+        pk=1,
+        defaults={"passkey_policy": PlatformSettings.PasskeyPolicy.FLEXIBLE,
+                  "passkey_policy_reason": "Browsertest van de beleidspagina."},
+    )
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         page = browser.new_page(viewport=viewport)

@@ -11,15 +11,19 @@ from freezegun import freeze_time
 
 from uren.models import (
     AttendanceProof,
+    AttendanceRound,
     AuditEvent,
     ClockMode,
     Kiosk,
+    Location,
     Notification,
+    Passkey,
     PlatformSettings,
     PushSubscription,
     RequestRateLimit,
     Shift,
     TimeEntry,
+    User,
 )
 from uren.security import hash_token, issue_qr_payload
 
@@ -1417,3 +1421,143 @@ class KioskReachabilityTests(TestCase):
         )
         response = self.client.get(reverse("admin_devices"))
         self.assertNotContains(response, reverse("kiosk_display", args=[kiosk.pk]))
+
+
+class PasskeyPolicyClarityTests(TestCase):
+    """Bij elk ander platformbeleid dan 'flexibel' negeert passkey_required()
+    de instelling per account. Een bedienbaar veld dat niets doet is
+    misleidend."""
+
+    def setUp(self):
+        self.admin = user(username="beleidbeheer", full_name="Bo Beleid", is_admin=True)
+        self.key = passkey(self.admin)
+        self.client.force_login(self.admin)
+        # Deze view vraagt een actiegebonden bevestiging voor beveiligingsbeleid.
+        mark_recent(self.client, self.key, purpose="security_policy")
+        self.volunteer = user(username="beleidvrijwilliger", full_name="Vic Beleid")
+        self.platform = PlatformSettings.objects.create(pk=1)
+
+    def _set_policy(self, policy):
+        PlatformSettings.objects.filter(pk=1).update(passkey_policy=policy)
+
+    def _post_exception(self):
+        prefix = f"account-{self.volunteer.pk}"
+        return self.client.post(
+            reverse("passkey_user_policy_update", args=[self.volunteer.pk]),
+            {
+                f"{prefix}-passkey_requirement": "exempt",
+                f"{prefix}-passkey_exemption_reason": "Werkt zonder smartphone.",
+                f"{prefix}-passkey_exempt_until": "",
+            },
+        )
+
+    def test_fields_are_disabled_under_the_strict_policy(self):
+        self._set_policy(PlatformSettings.PasskeyPolicy.REQUIRED)
+        response = self.client.get(reverse("passkey_policy_settings"))
+        row = next(
+            r for r in response.context["policy_rows"]
+            if r["account"].pk == self.volunteer.pk
+        )
+        self.assertFalse(row["form"].effective_here)
+        self.assertTrue(row["form"].fields["passkey_requirement"].disabled)
+        self.assertContains(response, "telt alleen bij het beleid")
+
+    def test_fields_are_editable_under_the_flexible_policy(self):
+        self._set_policy(PlatformSettings.PasskeyPolicy.FLEXIBLE)
+        response = self.client.get(reverse("passkey_policy_settings"))
+        row = next(
+            r for r in response.context["policy_rows"]
+            if r["account"].pk == self.volunteer.pk
+        )
+        self.assertTrue(row["form"].effective_here)
+        self.assertFalse(row["form"].fields["passkey_requirement"].disabled)
+
+    def test_saving_is_refused_under_the_strict_policy(self):
+        """Ook buiten de interface om: anders staat er een instelling in de
+        database die nergens wordt gelezen."""
+        self._set_policy(PlatformSettings.PasskeyPolicy.REQUIRED)
+        response = self._post_exception()
+        self.assertEqual(response.status_code, 302)
+        self.volunteer.refresh_from_db()
+        self.assertEqual(
+            self.volunteer.passkey_requirement, User.PasskeyRequirement.INHERIT
+        )
+
+    def test_saving_works_under_the_flexible_policy(self):
+        self._set_policy(PlatformSettings.PasskeyPolicy.FLEXIBLE)
+        self._post_exception()
+        self.volunteer.refresh_from_db()
+        self.assertEqual(
+            self.volunteer.passkey_requirement, User.PasskeyRequirement.EXEMPT
+        )
+
+    def test_saving_is_refused_in_emergency_mode_too(self):
+        self._set_policy(PlatformSettings.PasskeyPolicy.DISABLED)
+        self._post_exception()
+        self.volunteer.refresh_from_db()
+        self.assertEqual(
+            self.volunteer.passkey_requirement, User.PasskeyRequirement.INHERIT
+        )
+
+
+class UiPromiseTests(TestCase):
+    """Geen bedienbaar element dat de server hoe dan ook weigert."""
+
+    def test_last_passkey_offers_no_disconnect_button(self):
+        volunteer = user(username="eentoestel")
+        only_key = passkey(volunteer)
+        client = Client()
+        client.force_login(volunteer)
+        response = client.get(reverse("passkey_manage"))
+        self.assertEqual(response.context["active_passkey_count"], 1)
+        self.assertNotContains(
+            response, reverse("passkey_self_revoke", args=[only_key.pk])
+        )
+        self.assertContains(response, "enige actieve toestel")
+
+    def test_a_second_passkey_unlocks_disconnecting(self):
+        volunteer = user(username="tweetoestellen")
+        first = passkey(volunteer)
+        Passkey.objects.create(
+            user=volunteer,
+            name="Tweede toestel",
+            credential_id=b"tweede-credential",
+            public_key=b"y" * 32,
+        )
+        client = Client()
+        client.force_login(volunteer)
+        response = client.get(reverse("passkey_manage"))
+        self.assertEqual(response.context["active_passkey_count"], 2)
+        self.assertContains(
+            response, reverse("passkey_self_revoke", args=[first.pk])
+        )
+
+    def test_a_location_with_an_open_round_is_not_offered_again(self):
+        controller = user(username="rondecontroleur", is_controller=True)
+        key = passkey(controller)
+        busy = location("Bezet plein")
+        free = location("Vrij plein")
+        AttendanceRound.objects.create(controller=controller, location=busy)
+        client = Client()
+        client.force_login(controller)
+        mark_recent(client, key)
+        response = client.get(reverse("round_start"))
+        choices = list(response.context["form"].fields["location"].queryset)
+        self.assertIn(free, choices)
+        self.assertNotIn(busy, choices, "de server zou deze keuze toch weigeren")
+
+    def test_an_inactive_location_is_never_offered(self):
+        controller = user(username="controle2", is_controller=True)
+        key = passkey(controller)
+        location("Actief plein")
+        Location.objects.create(name="Dicht plein", active=False)
+        client = Client()
+        client.force_login(controller)
+        mark_recent(client, key)
+        names = [
+            spot.name
+            for spot in client.get(reverse("round_start")).context["form"]
+            .fields["location"].queryset
+        ]
+        self.assertIn("Actief plein", names)
+        self.assertNotIn("Dicht plein", names)
