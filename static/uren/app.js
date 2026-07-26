@@ -635,5 +635,88 @@
     target.classList.add("error");
   });
 
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/service-worker.js");
+  document.querySelector("[data-notifications-read]")?.addEventListener("click", async event => {
+    const strip = event.target.closest("[data-notification-strip]");
+    try {
+      await fetch("/api/meldingen/gelezen/", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {"X-CSRFToken": csrf()}
+      });
+      strip?.remove();
+    } catch (_) {
+      // Blijft staan; bij de volgende paginalading probeert hij het opnieuw.
+    }
+  });
+
+  // Web push. De server stuurt berichten zonder inhoud; de service worker
+  // haalt de tekst daarna zelf op. Zonder toestemming blijven meldingen
+  // gewoon in de app zichtbaar.
+  const initPush = async registration => {
+    const toggle = document.querySelector("[data-push-toggle]");
+    if (!toggle) return;
+    if (!("PushManager" in window) || !("Notification" in window)) {
+      toggle.closest("[data-push-section]")?.setAttribute("hidden", "hidden");
+      return;
+    }
+    let key;
+    try {
+      const response = await fetch("/api/push/sleutel/", {credentials: "same-origin"});
+      key = await response.json();
+    } catch (_) {
+      return;
+    }
+    if (!key.available) {
+      toggle.closest("[data-push-section]")?.setAttribute("hidden", "hidden");
+      return;
+    }
+
+    const feedbackTarget = toggle.closest("[data-push-section]")?.querySelector(".inline-feedback");
+    const say = text => { if (feedbackTarget) feedbackTarget.textContent = text; };
+    const existing = await registration.pushManager.getSubscription();
+    const render = subscribed => {
+      toggle.textContent = subscribed ? "Meldingen uitzetten" : "Meldingen aanzetten";
+      toggle.dataset.subscribed = subscribed ? "true" : "false";
+    };
+    render(Boolean(existing));
+
+    toggle.addEventListener("click", async () => {
+      toggle.disabled = true;
+      try {
+        const current = await registration.pushManager.getSubscription();
+        if (current) {
+          await fetch("/api/push/afmelden/", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: {"X-CSRFToken": csrf(), "Content-Type": "application/json"},
+            body: JSON.stringify({endpoint: current.endpoint})
+          });
+          await current.unsubscribe();
+          render(false);
+          say("Je krijgt geen meldingen meer op dit toestel.");
+          return;
+        }
+        const permission = await Notification.requestPermission();
+        if (permission !== "granted") {
+          say("Meldingen zijn geblokkeerd. Sta ze toe in je browserinstellingen.");
+          return;
+        }
+        const subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: fromB64(key.public_key)
+        });
+        await post("/api/push/aanmelden/", {endpoint: subscription.endpoint});
+        render(true);
+        say("Dit toestel krijgt voortaan meldingen.");
+      } catch (error) {
+        say(error.message || "Aanmelden voor meldingen is niet gelukt.");
+      } finally {
+        toggle.disabled = false;
+      }
+    });
+  };
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/service-worker.js").then(initPush).catch(() => {});
+  }
 })();

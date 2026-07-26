@@ -44,6 +44,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 from .audit import record_event
 from .credits import render_credits_content
+from .push import notify, public_key_b64, push_available
 from .rich_text import sanitize_credits_html
 from .risk import detect_signals
 from .decorators import (
@@ -89,7 +90,9 @@ from .models import (
     PasskeyPairing,
     PasskeyRecovery,
     PasswordResetGrant,
+    Notification,
     PlatformSettings,
+    PushSubscription,
     Shift,
     TagProvisioningToken,
     TimeEntry,
@@ -223,6 +226,82 @@ def _service_worker_shell():
     urls.append(reverse("manifest"))
     version = hashlib.sha256("|".join(urls).encode()).hexdigest()[:16]
     return urls, version
+
+
+@require_GET
+@active_operator_required
+def notifications_api(request):
+    """Meldingen voor de service worker en de app zelf."""
+    pending = list(
+        request.user.notifications.filter(read_at__isnull=True)[:20]
+    )
+    return JsonResponse(
+        {
+            "count": len(pending),
+            "notifications": [
+                {
+                    "id": item.pk,
+                    "title": item.title,
+                    "body": item.body,
+                    "url": item.url or reverse("dashboard"),
+                }
+                for item in pending
+            ],
+        }
+    )
+
+
+@require_POST
+@active_operator_required
+def notifications_mark_read(request):
+    request.user.notifications.filter(read_at__isnull=True).update(
+        read_at=timezone.now()
+    )
+    return JsonResponse({"ok": True})
+
+
+@require_GET
+@active_operator_required
+def push_public_key(request):
+    return JsonResponse(
+        {"available": push_available(), "public_key": public_key_b64()}
+    )
+
+
+@require_POST
+@active_operator_required
+def push_subscribe(request):
+    limited = enforce(request, PASSKEY_API, user_identity(request))
+    if limited:
+        return limited
+    try:
+        endpoint = str(json.loads(request.body)["endpoint"])
+    except (KeyError, ValueError, TypeError):
+        return JsonResponse({"ok": False, "error": "Ongeldige aanvraag."}, status=400)
+    if not endpoint.startswith("https://") or len(endpoint) > 500:
+        return JsonResponse({"ok": False, "error": "Ongeldig endpoint."}, status=400)
+    PushSubscription.objects.update_or_create(
+        endpoint=endpoint,
+        defaults={
+            "user": request.user,
+            "user_agent": request.META.get("HTTP_USER_AGENT", "")[:200],
+        },
+    )
+    return JsonResponse({"ok": True})
+
+
+@require_POST
+@active_operator_required
+def push_unsubscribe(request):
+    try:
+        endpoint = str(json.loads(request.body).get("endpoint", ""))
+    except (ValueError, TypeError):
+        endpoint = ""
+    queryset = request.user.push_subscriptions.all()
+    if endpoint:
+        queryset = queryset.filter(endpoint=endpoint)
+    queryset.delete()
+    return JsonResponse({"ok": True})
 
 
 @require_GET
@@ -1855,6 +1934,16 @@ def entries_approve_clean(request):
                 "volunteers": sorted({entry.volunteer_id for entry in entries}),
             },
         )
+    for entry in entries:
+        notify(
+            entry.volunteer,
+            kind=Notification.Kind.ENTRY_APPROVED,
+            title="Je uren zijn goedgekeurd",
+            body=(
+                f"{entry.duration_label} op "
+                f"{timezone.localtime(entry.started_at):%d-%m} is goedgekeurd."
+            ),
+        )
     messages.success(
         request,
         f"{len(entries)} registratie{'s' if len(entries) != 1 else ''} zonder "
@@ -1880,6 +1969,15 @@ def entry_approve(request, entry_id):
         entry.rejection_reason = ""
         entry.save(update_fields=("status", "approved_by", "approved_at", "rejection_reason", "updated_at"))
         record_event("entry.approved", target=entry)
+        notify(
+            entry.volunteer,
+            kind=Notification.Kind.ENTRY_APPROVED,
+            title="Je uren zijn goedgekeurd",
+            body=(
+                f"{entry.duration_label} op "
+                f"{timezone.localtime(entry.started_at):%d-%m} is goedgekeurd."
+            ),
+        )
     if request.headers.get("HX-Request") == "true":
         return HttpResponse("")
     return redirect("admin_dashboard")
@@ -1906,6 +2004,16 @@ def entry_reject(request, entry_id):
         entry.approved_at = None
         entry.save(update_fields=("status", "rejection_reason", "approved_by", "approved_at", "updated_at"))
         record_event("entry.rejected", target=entry, details={"reason": form.cleaned_data["reason"]})
+        notify(
+            entry.volunteer,
+            kind=Notification.Kind.ENTRY_REJECTED,
+            title="Je uren zijn afgewezen",
+            body=(
+                f"{entry.duration_label} op "
+                f"{timezone.localtime(entry.started_at):%d-%m}: "
+                f"{form.cleaned_data['reason'][:160]}"
+            ),
+        )
     return redirect("admin_dashboard")
 
 

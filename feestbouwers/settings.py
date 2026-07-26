@@ -193,6 +193,21 @@ RISK_MAX_DAILY_HOURS = int(os.environ.get("RISK_MAX_DAILY_HOURS", "16"))
 RISK_IDENTICAL_DURATION_COUNT = int(
     os.environ.get("RISK_IDENTICAL_DURATION_COUNT", "4")
 )
+
+# Web push. Zonder VAPID-sleutel blijft de functie volledig uit; meldingen zijn
+# dan alleen in de app zichtbaar. Maak een sleutel met:
+#   python manage.py generate_vapid_key
+VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")
+VAPID_PRIVATE_KEY_FILE = os.environ.get(
+    "VAPID_PRIVATE_KEY_FILE", "/run/secrets/vapid_private_key"
+)
+# Verplicht door de pushdiensten: een contactadres bij problemen.
+VAPID_CONTACT = os.environ.get("VAPID_CONTACT", "")
+PUSH_TTL_SECONDS = int(os.environ.get("PUSH_TTL_SECONDS", "3600"))
+# Na hoeveel uur een nog lopende registratie een herinnering krijgt. De
+# automatische afsluiting staat op AUTO_CLOSE_HOURS; deze herinnering is
+# bedoeld om die te voorkomen. 0 schakelt de herinnering uit.
+CLOCK_REMINDER_HOURS = int(os.environ.get("CLOCK_REMINDER_HOURS", "8"))
 MANUAL_ENTRY_FUTURE_TOLERANCE_MINUTES = int(
     os.environ.get("MANUAL_ENTRY_FUTURE_TOLERANCE_MINUTES", "5")
 )

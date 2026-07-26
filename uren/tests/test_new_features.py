@@ -1,6 +1,8 @@
 """Tests bij de functionele uitbreidingen na de productie-gereedheidsronde."""
 
+import json
 from datetime import timedelta
+from unittest import mock
 
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
@@ -12,7 +14,9 @@ from uren.models import (
     AuditEvent,
     ClockMode,
     Kiosk,
+    Notification,
     PlatformSettings,
+    PushSubscription,
     RequestRateLimit,
     Shift,
     TimeEntry,
@@ -891,3 +895,258 @@ class RiskSignalTests(TestCase):
         mark_recent(client, key)
         response = client.get(f"{reverse('admin_dashboard')}?deel=signalen")
         self.assertNotContains(response, "data-live-url")
+
+
+class PushAndNotificationTests(TestCase):
+    """Meldingen staan altijd in de app; push is alleen de aanjager."""
+
+    def setUp(self):
+        self.volunteer = user(username="melder", full_name="Mees Melding")
+        self.admin = user(username="meldbeheer", full_name="Marit Beheer", is_admin=True)
+        self.key = passkey(self.admin)
+        self.client.force_login(self.admin)
+        mark_recent(self.client, self.key)
+
+    def _pending_entry(self):
+        return closed_entry(self.volunteer, minutes=90)
+
+    def test_approval_creates_a_notification(self):
+        entry = self._pending_entry()
+        self.client.post(reverse("entry_approve", args=[entry.pk]))
+        note = Notification.objects.get(user=self.volunteer)
+        self.assertEqual(note.kind, Notification.Kind.ENTRY_APPROVED)
+        self.assertIn("goedgekeurd", note.title)
+
+    def test_rejection_notification_contains_the_reason(self):
+        entry = self._pending_entry()
+        self.client.post(
+            reverse("entry_reject", args=[entry.pk]),
+            {"reason": "Deze uren staan niet in het rooster."},
+        )
+        note = Notification.objects.get(user=self.volunteer)
+        self.assertEqual(note.kind, Notification.Kind.ENTRY_REJECTED)
+        self.assertIn("niet in het rooster", note.body)
+
+    def test_bulk_approval_notifies_everyone(self):
+        other = user(username="tweedemelder")
+        self._pending_entry()
+        closed_entry(other, minutes=60)
+        self.client.post(reverse("entries_approve_clean"))
+        self.assertEqual(Notification.objects.count(), 2)
+
+    def test_unread_notifications_appear_in_the_app(self):
+        Notification.objects.create(
+            user=self.volunteer,
+            kind=Notification.Kind.ENTRY_APPROVED,
+            title="Je uren zijn goedgekeurd",
+            body="2 u op 24-07 is goedgekeurd.",
+        )
+        volunteer_client = Client()
+        volunteer_client.force_login(self.volunteer)
+        response = volunteer_client.get(reverse("dashboard"))
+        self.assertContains(response, "Je uren zijn goedgekeurd")
+
+    def test_marking_as_read_hides_them(self):
+        Notification.objects.create(
+            user=self.volunteer,
+            kind=Notification.Kind.ENTRY_APPROVED,
+            title="Gelezen worden",
+            body="x",
+        )
+        volunteer_client = Client()
+        volunteer_client.force_login(self.volunteer)
+        volunteer_client.post(reverse("notifications_mark_read"))
+        self.assertNotContains(
+            volunteer_client.get(reverse("dashboard")), "Gelezen worden"
+        )
+
+    def test_notifications_api_only_returns_your_own(self):
+        Notification.objects.create(
+            user=self.volunteer, kind=Notification.Kind.ENTRY_APPROVED,
+            title="Van mij", body="x",
+        )
+        Notification.objects.create(
+            user=self.admin, kind=Notification.Kind.ENTRY_APPROVED,
+            title="Van iemand anders", body="x",
+        )
+        volunteer_client = Client()
+        volunteer_client.force_login(self.volunteer)
+        payload = volunteer_client.get(reverse("notifications_api")).json()
+        titles = [item["title"] for item in payload["notifications"]]
+        self.assertEqual(titles, ["Van mij"])
+
+    def test_push_is_disabled_without_a_vapid_key(self):
+        from uren.push import push_available
+
+        self.assertFalse(push_available())
+        payload = self.client.get(reverse("push_public_key")).json()
+        self.assertFalse(payload["available"])
+        self.assertEqual(payload["public_key"], "")
+
+    def test_generated_key_enables_push_and_yields_a_usable_public_key(self):
+        from uren.push import generate_private_key_pem, public_key_bytes, push_available
+
+        pem = generate_private_key_pem()
+        with override_settings(
+            VAPID_PRIVATE_KEY=pem,
+            VAPID_PRIVATE_KEY_FILE="",
+            VAPID_CONTACT="mailto:beheer@example.nl",
+        ):
+            self.assertTrue(push_available())
+            raw = public_key_bytes()
+            # Ongecomprimeerd EC-punt: 0x04 plus twee coördinaten van 32 bytes.
+            self.assertEqual(len(raw), 65)
+            self.assertEqual(raw[0], 0x04)
+
+    def test_vapid_header_is_a_correctly_signed_es256_jwt(self):
+        import base64 as b64
+        import json as jsonlib
+
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+
+        from uren.push import _vapid_headers, generate_private_key_pem
+
+        pem = generate_private_key_pem()
+        with override_settings(
+            VAPID_PRIVATE_KEY=pem,
+            VAPID_PRIVATE_KEY_FILE="",
+            VAPID_CONTACT="mailto:beheer@example.nl",
+        ):
+            headers = _vapid_headers("https://fcm.googleapis.com/fcm/send/abc")
+
+        token = headers["Authorization"].split("t=")[1].split(",")[0]
+        header_b64, payload_b64, signature_b64 = token.split(".")
+
+        def unpad(value):
+            return b64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
+        payload = jsonlib.loads(unpad(payload_b64))
+        self.assertEqual(payload["aud"], "https://fcm.googleapis.com")
+        self.assertEqual(payload["sub"], "mailto:beheer@example.nl")
+
+        raw = unpad(signature_b64)
+        self.assertEqual(len(raw), 64, "JWS verlangt kale r||s, geen DER")
+        public_key = serialization.load_pem_private_key(
+            pem.encode(), password=None
+        ).public_key()
+        public_key.verify(
+            encode_dss_signature(
+                int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big")
+            ),
+            f"{header_b64}.{payload_b64}".encode(),
+            ec.ECDSA(hashes.SHA256()),
+        )
+
+    def test_subscription_endpoint_must_be_https(self):
+        volunteer_client = Client()
+        volunteer_client.force_login(self.volunteer)
+        response = volunteer_client.post(
+            reverse("push_subscribe"),
+            data=json.dumps({"endpoint": "http://onveilig.example/x"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(PushSubscription.objects.exists())
+
+    def test_subscribe_and_unsubscribe(self):
+        volunteer_client = Client()
+        volunteer_client.force_login(self.volunteer)
+        endpoint = "https://fcm.googleapis.com/fcm/send/token-abc"
+        volunteer_client.post(
+            reverse("push_subscribe"),
+            data=json.dumps({"endpoint": endpoint}),
+            content_type="application/json",
+        )
+        self.assertEqual(PushSubscription.objects.filter(user=self.volunteer).count(), 1)
+        volunteer_client.post(
+            reverse("push_unsubscribe"),
+            data=json.dumps({"endpoint": endpoint}),
+            content_type="application/json",
+        )
+        self.assertFalse(PushSubscription.objects.exists())
+
+    def test_a_gone_subscription_is_cleaned_up(self):
+        import urllib.error
+
+        from uren.push import wake
+
+        PushSubscription.objects.create(
+            user=self.volunteer, endpoint="https://push.example/verlopen"
+        )
+        pem = None
+        from uren.push import generate_private_key_pem
+
+        pem = generate_private_key_pem()
+        error = urllib.error.HTTPError(
+            url="https://push.example/verlopen", code=410, msg="Gone", hdrs=None, fp=None
+        )
+        with override_settings(
+            VAPID_PRIVATE_KEY=pem,
+            VAPID_PRIVATE_KEY_FILE="",
+            VAPID_CONTACT="mailto:beheer@example.nl",
+        ):
+            with mock.patch("urllib.request.urlopen", side_effect=error):
+                wake(self.volunteer)
+        self.assertFalse(PushSubscription.objects.exists())
+
+    def test_a_failing_push_never_breaks_the_notification(self):
+        from uren.push import notify
+
+        pem_settings = {
+            "VAPID_PRIVATE_KEY": "",
+            "VAPID_PRIVATE_KEY_FILE": "",
+            "VAPID_CONTACT": "",
+        }
+        with override_settings(**pem_settings):
+            note = notify(
+                self.volunteer,
+                kind=Notification.Kind.ENTRY_APPROVED,
+                title="Zonder push",
+                body="Blijft in de app staan.",
+            )
+        self.assertTrue(Notification.objects.filter(pk=note.pk).exists())
+
+    def test_reminder_for_a_long_running_entry(self):
+        from uren.services import remind_long_running_entries
+
+        TimeEntry.objects.create(
+            volunteer=self.volunteer,
+            started_at=timezone.now() - timedelta(hours=10),
+            source=TimeEntry.Source.NFC,
+            status=TimeEntry.Status.OPEN,
+        )
+        with override_settings(CLOCK_REMINDER_HOURS=8):
+            self.assertEqual(remind_long_running_entries(), 1)
+            # Tweede ronde stuurt niets nogmaals.
+            self.assertEqual(remind_long_running_entries(), 0)
+        note = Notification.objects.get(kind=Notification.Kind.STILL_CLOCKED_IN)
+        self.assertIn("nog aan het werk", note.title)
+
+    def test_reminder_can_be_switched_off(self):
+        from uren.services import remind_long_running_entries
+
+        TimeEntry.objects.create(
+            volunteer=self.volunteer,
+            started_at=timezone.now() - timedelta(hours=20),
+            source=TimeEntry.Source.NFC,
+            status=TimeEntry.Status.OPEN,
+        )
+        with override_settings(CLOCK_REMINDER_HOURS=0):
+            self.assertEqual(remind_long_running_entries(), 0)
+        self.assertFalse(Notification.objects.exists())
+
+    def test_generate_vapid_key_command_writes_a_protected_file(self):
+        import os
+        import tempfile
+
+        from django.core.management import call_command
+
+        with tempfile.TemporaryDirectory() as folder:
+            target = os.path.join(folder, "vapid.pem")
+            call_command("generate_vapid_key", "--output", target)
+            self.assertTrue(os.path.exists(target))
+            self.assertEqual(oct(os.stat(target).st_mode)[-3:], "600")
+            with open(target) as handle:
+                self.assertIn("PRIVATE KEY", handle.read())

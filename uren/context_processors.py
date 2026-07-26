@@ -83,6 +83,11 @@ def navigation(request):
             + settings.PASSKEY_RECENT_SECONDS
         )
 
+    def unread_notifications():
+        if not authenticated:
+            return []
+        return list(user.notifications.filter(read_at__isnull=True)[:5])
+
     def has_active_passkey():
         return bool(
             authenticated
@@ -97,6 +102,7 @@ def navigation(request):
         "nav_is_admin": bool(authenticated and user.is_admin),
         "nav_credits_visible": SimpleLazyObject(credits_visible),
         "nav_active": _active_section(resolver_match),
+        "unread_notifications": SimpleLazyObject(unread_notifications),
         "privileged_action_page": bool(
             resolver_match and resolver_match.url_name in PRIVILEGED_PAGE_NAMES
         ),

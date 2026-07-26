@@ -475,6 +475,34 @@ td:last-child, th:last-child { padding-right: 0; text-align: right; }
 .form-help { margin: 1.2rem 0 0 !important; color: var(--ink-soft); font-size: .78rem; }
 .field-hint { display: block; margin-top: .3rem; color: var(--ink-soft); font-size: .72rem; }
 
+/* Meldingen. De strook staat boven de inhoud maar onder de navigatie, zodat
+   hij opvalt zonder de pagina te blokkeren. */
+.notification-strip {
+  margin: 0 auto 1.25rem;
+  padding: .9rem 1.1rem;
+  max-width: var(--shell-width, 1180px);
+  width: calc(100% - 2.5rem);
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem 1.25rem;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.notification-strip ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: .4rem; }
+.notification-strip li { display: flex; flex-direction: column; gap: .1rem; }
+.notification-strip strong { font-size: .9rem; }
+.notification-strip span { color: var(--ink-soft); font-size: .8rem; line-height: 1.45; }
+.push-panel { padding: 1.1rem 0 0; display: flex; flex-direction: column; gap: .9rem; }
+.push-panel p { margin: 0; max-width: 68ch; color: var(--ink-soft); font-size: .84rem; line-height: 1.55; }
+@media (max-width: 720px) {
+  .notification-strip { flex-direction: column; align-items: stretch; }
+  .notification-strip .button { width: 100%; justify-content: center; }
+}
+
 /* Risicosignalen. Ernst wordt niet alleen met kleur aangeduid maar ook met een
    tekstlabel en een dikkere rand, zodat het ook zonder kleurwaarneming werkt. */
 .signal-intro { margin-bottom: 1.25rem; }

@@ -67,6 +67,17 @@
     {% endif %}
   {% endif %}
 
+  {% if unread_notifications %}
+    <div class="notification-strip" role="status" data-notification-strip>
+      <ul>
+        {% for item in unread_notifications %}
+          <li><strong>{{ item.title }}</strong><span>{{ item.body }}</span></li>
+        {% endfor %}
+      </ul>
+      <button class="button small secondary" type="button" data-notifications-read>Gelezen</button>
+    </div>
+  {% endif %}
+
   <main id="inhoud" class="page-shell">
     {% block content %}{% endblock %}
   </main>

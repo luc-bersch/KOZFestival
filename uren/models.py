@@ -675,6 +675,61 @@ class TimeEntry(models.Model):
         return super().save(*args, **kwargs)
 
 
+class Notification(models.Model):
+    """Bericht aan één gebruiker.
+
+    Staat los van web push: de melding is altijd in de app te lezen, ook
+    wanneer iemand geen pushtoestemming heeft gegeven of de push niet aankomt.
+    """
+
+    class Kind(models.TextChoices):
+        ENTRY_APPROVED = "entry_approved", "Uren goedgekeurd"
+        ENTRY_REJECTED = "entry_rejected", "Uren afgewezen"
+        STILL_CLOCKED_IN = "still_clocked_in", "Nog ingeklokt"
+        SHIFT_REMINDER = "shift_reminder", "Dienst begint binnenkort"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+    kind = models.CharField(max_length=32, choices=Kind.choices)
+    title = models.CharField(max_length=120)
+    body = models.CharField(max_length=300)
+    url = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        indexes = [
+            models.Index(fields=("user", "read_at"), name="notification_user_read_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.kind} -> {self.user_id}"
+
+
+class PushSubscription(models.Model):
+    """Een pushabonnement van één browser.
+
+    Alleen het endpoint wordt gebruikt: de berichten die wij versturen bevatten
+    geen inhoud, dus er is geen sleutelmateriaal nodig om te versleutelen.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="push_subscriptions",
+    )
+    endpoint = models.URLField(max_length=500, unique=True)
+    user_agent = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.endpoint[:60]
+
+
 class Shift(models.Model):
     """Een geplande dienst.
 

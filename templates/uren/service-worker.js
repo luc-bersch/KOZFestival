@@ -55,3 +55,40 @@ self.addEventListener("fetch", event => {
     })
   );
 });
+
+// Web push. De berichten die de server stuurt bevatten bewust geen inhoud: zij
+// wekken alleen deze worker, die de tekst daarna zelf ophaalt via een gewoon
+// ingelogd verzoek. Zo passeert er geen persoonsgegeven de pushdienst.
+self.addEventListener("push", event => {
+  event.waitUntil(
+    fetch("/api/meldingen/", {credentials: "include", cache: "no-store"})
+      .then(response => (response.ok ? response.json() : null))
+      .then(data => {
+        if (!data || !data.notifications || !data.notifications.length) return;
+        const [first] = data.notifications;
+        const more = data.notifications.length - 1;
+        return self.registration.showNotification(first.title, {
+          body: more > 0 ? `${first.body} (+${more} meer)` : first.body,
+          icon: "/static/uren/icon-192.png",
+          badge: "/static/uren/icon-192.png",
+          tag: "feestbouwers-melding",
+          renotify: true,
+          data: {url: first.url},
+        });
+      })
+      .catch(() => {})
+  );
+});
+
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || "/";
+  event.waitUntil(
+    self.clients.matchAll({type: "window", includeUncontrolled: true}).then(clients => {
+      for (const client of clients) {
+        if (client.url.includes(target) && "focus" in client) return client.focus();
+      }
+      return self.clients.openWindow(target);
+    })
+  );
+});

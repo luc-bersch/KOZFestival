@@ -11,7 +11,11 @@ from django.utils import timezone
 
 from uren.models import RequestRateLimit, WorkerHeartbeat
 from uren.retention import enforce_retention
-from uren.services import auto_close_stale_entries, cleanup_expired_action_keys
+from uren.services import (
+    auto_close_stale_entries,
+    cleanup_expired_action_keys,
+    remind_long_running_entries,
+)
 
 
 def cleanup_expired_runtime_state():
@@ -61,6 +65,7 @@ class Command(BaseCommand):
             failure_was_already_reported = bool(heartbeat.last_error)
             try:
                 count = auto_close_stale_entries()
+                remind_long_running_entries()
                 cleanup_expired_action_keys()
                 cleanup_expired_runtime_state()
                 update_values = {

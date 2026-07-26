@@ -707,6 +707,48 @@ def auto_close_stale_entries(now=None):
     return count
 
 
+def remind_long_running_entries(now=None):
+    """Waarschuw wie al lang ingeklokt staat.
+
+    De automatische afsluiting na AUTO_CLOSE_HOURS stuurt een registratie
+    altijd naar beoordeling. Deze herinnering is bedoeld om dat te voorkomen:
+    hij komt eerder en vraagt of iemand nog aan het werk is.
+    """
+    from .models import Notification
+    from .push import notify
+
+    hours = settings.CLOCK_REMINDER_HOURS
+    if not hours:
+        return 0
+    now = now or timezone.now()
+    cutoff = now - timedelta(hours=hours)
+    reminded = 0
+    for entry in TimeEntry.objects.filter(
+        ended_at__isnull=True, started_at__lte=cutoff
+    ).select_related("volunteer"):
+        # Eén herinnering per registratie: opnieuw sturen zou iemand die zijn
+        # telefoon in de zak heeft de hele avond blijven porren.
+        already = Notification.objects.filter(
+            user_id=entry.volunteer_id,
+            kind=Notification.Kind.STILL_CLOCKED_IN,
+            created_at__gte=entry.started_at,
+        ).exists()
+        if already:
+            continue
+        notify(
+            entry.volunteer,
+            kind=Notification.Kind.STILL_CLOCKED_IN,
+            title="Ben je nog aan het werk?",
+            body=(
+                f"Je staat al {entry.duration_label} ingeklokt. Vergeet niet uit "
+                "te klokken, anders wordt de registratie automatisch afgesloten "
+                "en beoordeeld."
+            ),
+        )
+        reminded += 1
+    return reminded
+
+
 def cleanup_expired_action_keys(now=None):
     """Remove short-lived retry keys without touching the resulting entries."""
     now = now or timezone.now()
