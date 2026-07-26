@@ -94,14 +94,6 @@ class ManualEntryForm(forms.Form):
         input_formats=("%Y-%m-%dT%H:%M",),
         widget=forms.DateTimeInput(attrs={"type": "datetime-local"}),
     )
-    break_minutes = forms.IntegerField(
-        label="Pauze in minuten",
-        required=False,
-        min_value=0,
-        max_value=24 * 60,
-        help_text="Tijd die niet meetelt. Laat leeg of vul 0 in als je geen pauze had.",
-        widget=forms.NumberInput(attrs={"inputmode": "numeric", "step": 5}),
-    )
     note = forms.CharField(
         label="Opmerking", required=False, widget=forms.Textarea(attrs={"rows": 3})
     )
@@ -119,6 +111,20 @@ class ManualEntryForm(forms.Form):
         self.entry = entry
         self.allow_override = allow_override
         self.max_hours = settings.MANUAL_ENTRY_MAX_HOURS
+        # Het pauzeveld bestaat alleen wanneer de organisatie pauzes gebruikt.
+        self.breaks_enabled = PlatformSettings.current().breaks_enabled
+        if self.breaks_enabled:
+            self.fields["break_minutes"] = forms.IntegerField(
+                label="Pauze in minuten",
+                required=False,
+                min_value=0,
+                max_value=24 * 60,
+                help_text=(
+                    "Tijd die niet meetelt. Laat leeg of vul 0 in als je geen "
+                    "pauze had."
+                ),
+                widget=forms.NumberInput(attrs={"inputmode": "numeric", "step": 5}),
+            )
         if allow_override:
             self.fields["allow_conflict"] = forms.BooleanField(
                 label="Toch opslaan als een tijdcontrole blokkeert",
@@ -161,7 +167,7 @@ class ManualEntryForm(forms.Form):
                 issues.append("Deze tijd overlapt met een bestaande registratie.")
 
         pause = cleaned.get("break_minutes") or 0
-        if pause >= int((ended_at - started_at).total_seconds() // 60):
+        if pause and pause >= int((ended_at - started_at).total_seconds() // 60):
             self.add_error(
                 "break_minutes",
                 "De pauze mag niet even lang of langer zijn dan de registratie zelf.",
@@ -210,23 +216,41 @@ class CreditsPageForm(forms.ModelForm):
 class PlatformSettingsForm(forms.ModelForm):
     class Meta:
         model = PlatformSettings
-        fields = ("name", "slogan", "auto_break_after_hours", "auto_break_minutes")
+        fields = ("name", "slogan")
         labels = {
             "name": "Platformnaam",
             "slogan": "Slogan",
+        }
+
+
+class BreakSettingsForm(forms.ModelForm):
+    """Pauzeregels. Staat de hoofdschakelaar uit, dan verdwijnt het
+    pauzeveld ook uit het urenformulier."""
+
+    class Meta:
+        model = PlatformSettings
+        fields = ("breaks_enabled", "auto_break_after_hours", "auto_break_minutes")
+        labels = {
+            "breaks_enabled": "Pauzes gebruiken",
             "auto_break_after_hours": "Automatisch pauze aftrekken vanaf (uren)",
             "auto_break_minutes": "Af te trekken pauze (minuten)",
         }
 
     def clean(self):
         cleaned = super().clean()
-        # Een leeg veld betekent hetzelfde als 0: geen automatische pauze.
+        # Een leeg veld betekent hetzelfde als 0: geen automatische aftrek.
         after = cleaned["auto_break_after_hours"] = (
             cleaned.get("auto_break_after_hours") or 0
         )
         minutes = cleaned["auto_break_minutes"] = (
             cleaned.get("auto_break_minutes") or 0
         )
+        if not cleaned.get("breaks_enabled"):
+            # Uit is uit: de automatische aftrek gaat mee uit, zodat er geen
+            # verborgen instelling achterblijft die later onverwacht aanslaat.
+            cleaned["auto_break_after_hours"] = 0
+            cleaned["auto_break_minutes"] = 0
+            return cleaned
         if after and not minutes:
             self.add_error(
                 "auto_break_minutes",
@@ -381,9 +405,12 @@ class ShiftForm(forms.ModelForm):
             .exclude(status=User.Status.DELETED)
             .order_by("full_name", "username")
         )
+        # Zonder dit toont Django "---------" als lege keuze.
+        self.fields["volunteer"].empty_label = "Kies een vrijwilliger"
         self.fields["location"].queryset = Location.objects.filter(
             active=True
         ).order_by("name")
+        self.fields["location"].empty_label = "Kies een werkplek"
 
     def clean(self):
         cleaned = super().clean()

@@ -18,8 +18,8 @@
     <div class="form-grid shift-grid">
       <div>{{ form.volunteer.label_tag }}{{ form.volunteer }}{{ form.volunteer.errors }}</div>
       <div>{{ form.location.label_tag }}{{ form.location }}{{ form.location.errors }}</div>
-      <div>{{ form.starts_at.label_tag }}{{ form.starts_at }}{{ form.starts_at.errors }}</div>
-      <div>{{ form.ends_at.label_tag }}{{ form.ends_at }}{{ form.ends_at.errors }}</div>
+      <div>{{ form.starts_at.label_tag }}{{ form.starts_at }}{{ form.starts_at.errors }}<small class="field-hint">Dag, maand, jaar en tijd</small></div>
+      <div>{{ form.ends_at.label_tag }}{{ form.ends_at }}{{ form.ends_at.errors }}<small class="field-hint">Dag, maand, jaar en tijd</small></div>
     </div>
     {{ form.note.label_tag }}{{ form.note }}{{ form.note.errors }}
     <button class="button primary" type="submit">Dienst inplannen</button>
@@ -58,8 +58,10 @@
           <td data-label="Status"><span class="registration-label" aria-hidden="true">Status</span><span class="registration-value"><span class="status status-shift-{{ shift.state }}">{{ shift.state_label }}</span>{% if shift.note %}<span class="registration-reason">{{ shift.note }}</span>{% endif %}</span></td>
           <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value">
             {% if not shift.cancelled %}
-              <a href="{% url 'shift_edit' shift.pk %}">Aanpassen</a>
-              <form method="post" action="{% url 'shift_cancel' shift.pk %}" data-requires-passkey data-confirm="Deze dienst annuleren?">{% csrf_token %}<button class="link-danger" type="submit">Annuleren</button></form>
+              <span class="row-actions">
+                <a class="button small secondary" href="{% url 'shift_edit' shift.pk %}">Aanpassen</a>
+                <form method="post" action="{% url 'shift_cancel' shift.pk %}" data-requires-passkey data-confirm="De dienst van {{ shift.volunteer.get_full_name|escapejs }} op {{ shift.starts_at|date:'d M H:i' }} annuleren?">{% csrf_token %}<button class="link-danger" type="submit">Annuleren</button></form>
+              </span>
             {% endif %}
           </span></td>
         </tr>

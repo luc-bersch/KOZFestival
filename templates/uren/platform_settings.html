@@ -16,18 +16,6 @@
     {{ form.name.label_tag }}{{ form.name }}{{ form.name.errors }}
     {{ form.slogan.label_tag }}{{ form.slogan }}{{ form.slogan.errors }}
 
-    <fieldset class="settings-group">
-      <legend>Automatische pauze</legend>
-      <p class="form-help">Staat standaard uit. Zet beide velden op 0 om geen pauze af te trekken.</p>
-      <div class="form-grid">
-        <div>
-          {{ form.auto_break_after_hours.label_tag }}{{ form.auto_break_after_hours }}{{ form.auto_break_after_hours.errors }}
-        </div>
-        <div>
-          {{ form.auto_break_minutes.label_tag }}{{ form.auto_break_minutes }}{{ form.auto_break_minutes.errors }}
-        </div>
-      </div>
-    </fieldset>
 
     <button class="button primary" type="submit">Platform opslaan</button>
     <p class="inline-feedback" aria-live="polite"></p>
@@ -36,9 +24,8 @@
     <strong>Waar wordt dit aangepast?</strong>
     <p>De naam en slogan verschijnen in de kop, voettekst, paginatitels, het PWA-manifest en bij het aanmaken van nieuwe passkeys.</p>
     <p>Het pictogram en reeds aangemaakte passkeys blijven ongewijzigd.</p>
-    <strong>Automatische pauze</strong>
-    <p>De aftrek gebeurt één keer, op het moment dat een registratie wordt afgesloten. De afgetrokken minuten worden bij die registratie vastgelegd, zodat een latere beleidswijziging bestaande uren niet met terugwerkende kracht verandert.</p>
-    <p>Vult een vrijwilliger zelf een pauze in, dan blijft die staan; de automatische aftrek overschrijft dat nooit.</p>
+    <strong>Pauzes</strong>
+    <p>Die staan op een eigen pagina: <a href="{% url 'break_settings_edit' %}">Beheer → Pauzes</a>.</p>
   </aside>
 </div>
 {% endblock %}

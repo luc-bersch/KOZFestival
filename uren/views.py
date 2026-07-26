@@ -57,6 +57,7 @@ from .exports import export_queryset
 from .forms import (
     AccountEmailForm,
     AuditFilterForm,
+    BreakSettingsForm,
     CreditsPageForm,
     ExportFilterForm,
     LocationForm,
@@ -391,6 +392,49 @@ def credits_edit(request):
             "credits_page": page,
             "credits_editor_html": sanitize_credits_html(form["content"].value()),
         },
+    )
+
+
+@admin_required
+def break_settings_edit(request):
+    """Pauzeregels op een eigen, vindbare plek onder Beheer.
+
+    Stond eerder verstopt onderaan de platformpagina, die over naam en slogan
+    gaat. De hoofdschakelaar bepaalt of er überhaupt een pauzeveld verschijnt
+    bij het invoeren van uren.
+    """
+    platform, _ = PlatformSettings.objects.get_or_create(
+        pk=1,
+        defaults={"name": settings.PASSKEY_RP_NAME},
+    )
+    was_enabled = platform.breaks_enabled
+    form = BreakSettingsForm(request.POST or None, instance=platform)
+    if request.method == "POST" and form.is_valid():
+        require_recent_passkey(request)
+        platform = form.save(commit=False)
+        platform.updated_by = request.user
+        platform.save()
+        record_event(
+            "platform.breaks_updated",
+            target=platform,
+            details={
+                "was_enabled": was_enabled,
+                "enabled": platform.breaks_enabled,
+                "after_hours": platform.auto_break_after_hours,
+                "minutes": platform.auto_break_minutes,
+            },
+        )
+        messages.success(
+            request,
+            "De pauzeregels zijn opgeslagen."
+            if platform.breaks_enabled
+            else "Pauzes staan uit. Het pauzeveld is verdwenen uit het urenformulier.",
+        )
+        return redirect("break_settings_edit")
+    return render(
+        request,
+        "uren/break_settings.html",
+        {"form": form, "platform": platform},
     )
 
 

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Pauzes · {{ platform_name }}{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">Beheer</p>
+    <h1>Pauzes</h1>
+    <p>Bepaal of pauzes worden bijgehouden en of ze automatisch van lange diensten worden afgetrokken.</p>
+  </div>
+  <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
+</header>
+<div class="form-layout">
+  <form method="post" class="form-panel wide" data-requires-passkey>
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+
+    <div class="toggle-field">
+      {{ form.breaks_enabled }}
+      {{ form.breaks_enabled.label_tag }}
+    </div>
+    <p class="form-help">Staat dit uit, dan is er geen pauzeveld bij het invoeren van uren en wordt er nooit iets afgetrokken.</p>
+    {{ form.breaks_enabled.errors }}
+
+    <fieldset class="settings-group" data-break-fields{% if not platform.breaks_enabled %} hidden{% endif %}>
+      <legend>Automatisch aftrekken</legend>
+      <p class="form-help">Optioneel. Zet beide velden op 0 als je alleen handmatig ingevoerde pauzes wilt.</p>
+      <div class="form-grid">
+        <div>
+          {{ form.auto_break_after_hours.label_tag }}{{ form.auto_break_after_hours }}{{ form.auto_break_after_hours.errors }}
+        </div>
+        <div>
+          {{ form.auto_break_minutes.label_tag }}{{ form.auto_break_minutes }}{{ form.auto_break_minutes.errors }}
+        </div>
+      </div>
+    </fieldset>
+
+    <button class="button primary" type="submit">Pauzeregels opslaan</button>
+    <p class="inline-feedback" aria-live="polite"></p>
+  </form>
+  <aside class="context-note">
+    <strong>Hoe het werkt</strong>
+    <p>Met pauzes aan verschijnt er bij <strong>Uren toevoegen</strong> een veld waarin een vrijwilliger zijn pauze invult. Die tijd telt niet mee.</p>
+    <p>Zet je daarnaast de automatische aftrek aan, dan krijgt elke dienst vanaf de ingestelde lengte die pauze er automatisch af. Een zelf ingevulde pauze wordt daarbij nooit overschreven.</p>
+    <strong>Bestaande uren</strong>
+    <p>De aftrek gebeurt eenmalig bij het afsluiten van een registratie en wordt daar vastgelegd. Een latere wijziging van deze regels verandert dus niets aan uren die al zijn afgerond.</p>
+    <p>Zet je pauzes helemaal uit, dan blijven eerder vastgelegde pauzes bij die oude registraties staan; alleen nieuwe registraties krijgen er geen meer.</p>
+  </aside>
+</div>
+{% endblock %}

@@ -16,8 +16,8 @@
     <div class="form-grid shift-grid">
       <div>{{ form.volunteer.label_tag }}{{ form.volunteer }}{{ form.volunteer.errors }}</div>
       <div>{{ form.location.label_tag }}{{ form.location }}{{ form.location.errors }}</div>
-      <div>{{ form.starts_at.label_tag }}{{ form.starts_at }}{{ form.starts_at.errors }}</div>
-      <div>{{ form.ends_at.label_tag }}{{ form.ends_at }}{{ form.ends_at.errors }}</div>
+      <div>{{ form.starts_at.label_tag }}{{ form.starts_at }}{{ form.starts_at.errors }}<small class="field-hint">Dag, maand, jaar en tijd</small></div>
+      <div>{{ form.ends_at.label_tag }}{{ form.ends_at }}{{ form.ends_at.errors }}<small class="field-hint">Dag, maand, jaar en tijd</small></div>
     </div>
     {{ form.note.label_tag }}{{ form.note }}{{ form.note.errors }}
     <button class="button primary" type="submit">Dienst opslaan</button>

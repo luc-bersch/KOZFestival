@@ -474,6 +474,10 @@ td:last-child, th:last-child { padding-right: 0; text-align: right; }
 .form-panel .button { margin-top: .5rem; }
 .form-help { margin: 1.2rem 0 0 !important; color: var(--ink-soft); font-size: .78rem; }
 .field-hint { display: block; margin-top: .3rem; color: var(--ink-soft); font-size: .72rem; }
+/* Bewerken en annuleren in één cel: ruim uit elkaar en verschillend van vorm,
+   zodat de destructieve actie geen mistap wordt. */
+.row-actions { display: inline-flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; justify-content: flex-end; }
+.row-actions form { margin: 0; }
 
 /* Meldingen. De strook staat boven de inhoud maar onder de navigatie, zodat
    hij opvalt zonder de pagina te blokkeren. */
@@ -1349,7 +1353,10 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
     position: fixed;
     inset: 0;
     z-index: -1;
-    background: rgba(8, 19, 30, .45);
+    /* Licht genoeg om de pagina herkenbaar te houden, sterk genoeg om te
+       laten zien dat het menu voorrang heeft. */
+    background: rgba(8, 19, 30, .18);
+    backdrop-filter: blur(2px);
   }
   html.nav-is-open, html.nav-is-open body { overflow: hidden; }
   /* Alle menu-items krijgen dezelfde box, zodat "Afmelden" (een button in een

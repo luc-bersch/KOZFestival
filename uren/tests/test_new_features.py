@@ -293,7 +293,9 @@ class BreakTests(TestCase):
 
     def setUp(self):
         self.volunteer = user(username="pauzenemer", full_name="Piet Pauze")
-        self.platform = PlatformSettings.objects.create(pk=1)
+        # Deze tests gaan over het gedrag mét pauzes; de hoofdschakelaar staat
+        # standaard uit en wordt hier bewust aangezet.
+        self.platform = PlatformSettings.objects.create(pk=1, breaks_enabled=True)
 
     def _entry(self, gross_minutes, break_minutes=0):
         started = timezone.now() - timedelta(minutes=gross_minutes + 5)
@@ -327,7 +329,7 @@ class BreakTests(TestCase):
         entry.refresh_from_db()
         self.assertEqual(entry.stored_duration_minutes, 150)
 
-    def test_automatic_break_is_off_by_default(self):
+    def test_automatic_break_is_off_until_a_rule_is_set(self):
         self.assertEqual(self.platform.automatic_break_for(600), 0)
 
     def test_automatic_break_applies_above_the_threshold(self):
@@ -399,6 +401,7 @@ class BreakTests(TestCase):
     def test_a_break_may_not_consume_the_whole_registration(self):
         from uren.forms import ManualEntryForm
 
+        PlatformSettings.objects.filter(pk=1).update(breaks_enabled=True)
         started = timezone.localtime(timezone.now() - timedelta(hours=3))
         form = ManualEntryForm(
             {
@@ -1202,3 +1205,118 @@ class PushAndNotificationTests(TestCase):
             self.assertEqual(oct(os.stat(target).st_mode)[-3:], "600")
             with open(target) as handle:
                 self.assertIn("PRIVATE KEY", handle.read())
+
+
+class BreakMasterSwitchTests(TestCase):
+    """De pauzefunctie moet als geheel aan en uit kunnen, inclusief het
+    invoerveld."""
+
+    def setUp(self):
+        self.admin = user(username="pauzeschakelaar", full_name="Puck Pauze", is_admin=True)
+        self.key = passkey(self.admin)
+        self.client.force_login(self.admin)
+        mark_recent(self.client, self.key)
+        self.platform = PlatformSettings.objects.create(pk=1)
+
+    def test_breaks_are_off_by_default(self):
+        self.assertFalse(self.platform.breaks_enabled)
+        self.assertEqual(self.platform.automatic_break_for(600), 0)
+
+    def test_break_field_is_hidden_when_the_feature_is_off(self):
+        volunteer = user(username="zonderpauze")
+        volunteer_client = Client()
+        volunteer_client.force_login(volunteer)
+        response = volunteer_client.get(reverse("manual_entry"))
+        self.assertNotContains(response, "Pauze in minuten")
+        self.assertNotIn("break_minutes", response.context["form"].fields)
+
+    def test_break_field_appears_when_the_feature_is_on(self):
+        PlatformSettings.objects.filter(pk=1).update(breaks_enabled=True)
+        volunteer = user(username="metpauze")
+        volunteer_client = Client()
+        volunteer_client.force_login(volunteer)
+        response = volunteer_client.get(reverse("manual_entry"))
+        self.assertContains(response, "Pauze in minuten")
+        self.assertIn("break_minutes", response.context["form"].fields)
+
+    def test_automatic_deduction_never_runs_while_switched_off(self):
+        PlatformSettings.objects.filter(pk=1).update(
+            breaks_enabled=False, auto_break_after_hours=4, auto_break_minutes=45
+        )
+        self.assertEqual(PlatformSettings.current().automatic_break_for(600), 0)
+
+    def test_switching_off_also_clears_the_automatic_rule(self):
+        """Anders blijft er een verborgen instelling achter die later
+        onverwacht weer aanslaat."""
+        PlatformSettings.objects.filter(pk=1).update(
+            breaks_enabled=True, auto_break_after_hours=6, auto_break_minutes=30
+        )
+        response = self.client.post(
+            reverse("break_settings_edit"),
+            {"auto_break_after_hours": 6, "auto_break_minutes": 30},
+        )
+        self.assertEqual(response.status_code, 302)
+        platform = PlatformSettings.current()
+        self.assertFalse(platform.breaks_enabled)
+        self.assertEqual(platform.auto_break_after_hours, 0)
+        self.assertEqual(platform.auto_break_minutes, 0)
+
+    def test_enabling_with_a_rule_is_recorded(self):
+        response = self.client.post(
+            reverse("break_settings_edit"),
+            {
+                "breaks_enabled": "on",
+                "auto_break_after_hours": 6,
+                "auto_break_minutes": 30,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        platform = PlatformSettings.current()
+        self.assertTrue(platform.breaks_enabled)
+        self.assertEqual(platform.automatic_break_for(400), 30)
+        event = AuditEvent.objects.get(action="platform.breaks_updated")
+        self.assertEqual(event.action_label, "Pauzeregels aangepast")
+        self.assertTrue(event.details["enabled"])
+
+    def test_a_rule_without_minutes_is_refused(self):
+        response = self.client.post(
+            reverse("break_settings_edit"),
+            {"breaks_enabled": "on", "auto_break_after_hours": 6, "auto_break_minutes": 0},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Vul in hoeveel minuten")
+
+    def test_settings_live_under_beheer_and_not_on_the_platform_page(self):
+        platform_page = self.client.get(reverse("platform_settings_edit"))
+        self.assertNotContains(platform_page, "Automatisch pauze aftrekken")
+        self.assertContains(platform_page, reverse("break_settings_edit"))
+        self.assertContains(
+            self.client.get(reverse("admin_dashboard")),
+            reverse("break_settings_edit"),
+        )
+
+    def test_existing_breaks_survive_switching_off(self):
+        """Al vastgelegde pauzes horen bij afgeronde uren en veranderen niet."""
+        PlatformSettings.objects.filter(pk=1).update(breaks_enabled=True)
+        volunteer = user(username="oudepauze")
+        started = timezone.now() - timedelta(hours=5)
+        entry = TimeEntry.objects.create(
+            volunteer=volunteer,
+            started_at=started,
+            ended_at=started + timedelta(hours=4),
+            break_minutes=30,
+            source=TimeEntry.Source.MANUAL,
+            status=TimeEntry.Status.APPROVED,
+        )
+        PlatformSettings.objects.filter(pk=1).update(breaks_enabled=False)
+        entry.refresh_from_db()
+        self.assertEqual(entry.break_minutes, 30)
+        self.assertEqual(entry.stored_duration_minutes, 210)
+
+    def test_a_volunteer_cannot_change_the_break_rules(self):
+        volunteer = user(username="geenbeheer")
+        volunteer_client = Client()
+        volunteer_client.force_login(volunteer)
+        self.assertEqual(
+            volunteer_client.get(reverse("break_settings_edit")).status_code, 403
+        )

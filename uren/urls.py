@@ -85,6 +85,11 @@ urlpatterns = [
         name="platform_settings_edit",
     ),
     path(
+        "beheer/pauzes/",
+        views.break_settings_edit,
+        name="break_settings_edit",
+    ),
+    path(
         "beheer/beveiliging/",
         views.passkey_policy_settings,
         name="passkey_policy_settings",

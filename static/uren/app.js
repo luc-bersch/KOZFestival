@@ -160,6 +160,16 @@
     syncExemptionFields();
   });
 
+  const breakToggle = document.querySelector("#id_breaks_enabled");
+  if (breakToggle) {
+    const fields = document.querySelector("[data-break-fields]");
+    const syncBreakFields = () => {
+      if (fields) fields.hidden = !breakToggle.checked;
+    };
+    breakToggle.addEventListener("change", syncBreakFields);
+    syncBreakFields();
+  }
+
   const syncRichEditor = form => {
     const editor = form?.querySelector("[data-rich-editor]");
     const source = form?.querySelector(".rich-editor-source");

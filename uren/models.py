@@ -270,6 +270,12 @@ class PlatformSettings(models.Model):
         max_length=160,
         default="We gaan een feestje bouwen!",
     )
+    # Hoofdschakelaar voor de hele pauzefunctie. Staat die uit, dan is er geen
+    # pauzeveld bij het invoeren van uren en wordt er nooit iets afgetrokken.
+    breaks_enabled = models.BooleanField(
+        "pauzes gebruiken",
+        default=False,
+    )
     # Automatische pauzeaftrek. Standaard 0 = uit, zodat bestaande totalen niet
     # verschuiven zolang een organisatie hier niets voor kiest.
     auto_break_after_hours = models.PositiveSmallIntegerField(
@@ -323,6 +329,8 @@ class PlatformSettings(models.Model):
         Nooit zoveel dat er een negatieve of nul-duur overblijft: een dienst
         die precies de grens raakt houdt altijd tijd over.
         """
+        if not self.breaks_enabled:
+            return 0
         if not self.auto_break_after_hours or not self.auto_break_minutes:
             return 0
         if gross_minutes < self.auto_break_after_hours * 60:
@@ -1003,6 +1011,7 @@ class AuditEvent(models.Model):
             "qr.scan_bound": "QR-scan geaccepteerd",
             "credits.updated": "Pagina Tegoeden aangepast",
             "platform.updated": "Platformgegevens aangepast",
+            "platform.breaks_updated": "Pauzeregels aangepast",
             "privacy.retention_enforced": "Bewaartermijn toegepast",
             "shift.created": "Dienst ingepland",
             "shift.updated": "Dienst aangepast",
