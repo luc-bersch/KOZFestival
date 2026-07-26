@@ -1,3 +1,7 @@
+// Binnen het android-blok verwijst `java` naar de Gradle-extensie, niet naar
+// het pakket; java.net.URI is daar dus onbereikbaar. Vandaar deze import.
+import java.net.URI
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -11,15 +15,18 @@ android {
         applicationId = "nl.feestbouwers.nfc"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        // Android weigert een update met een gelijke versionCode. Ophogen is
+        // dus verplicht bij iedere APK die over een bestaande installatie
+        // heen gaat. 2 = eerste versie met de App Link-intentfilter.
+        versionCode = 2
+        versionName = "1.1.0"
 
         val provisionOrigin = System.getenv("FEESTBOUWERS_PROVISION_ORIGIN")
             ?: "https://feestbouwers.steeghs.cc"
         buildConfigField("String", "PROVISION_ORIGIN", "\"${provisionOrigin.replace("\"", "\\\"")}\"")
         // De App Link-intentfilter in het manifest heeft de kale hostnaam nodig.
         manifestPlaceholders["provisionHost"] =
-            java.net.URI(provisionOrigin).host
+            URI(provisionOrigin).host
                 ?: error("FEESTBOUWERS_PROVISION_ORIGIN mist een hostnaam.")
     }
 
