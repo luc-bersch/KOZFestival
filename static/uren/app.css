@@ -114,6 +114,17 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   background: none;
   cursor: pointer;
 }
+/* Losse sluier achter het geopende menu. Bewust een eigen element en geen
+   pseudo-element van .main-nav: een klik op een pseudo-element telt als een
+   klik op het menu zelf, waardoor wegklikken niet meer werkte. */
+.nav-scrim {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(8, 19, 30, .10);
+}
+html.nav-is-open .nav-scrim { display: block; }
 .nav-toggle { min-height: 44px; display: none; border: 1px solid var(--line); border-radius: 8px; padding: .45rem .8rem; background: transparent; color: var(--ink); font-weight: 700; }
 
 .page-shell {
@@ -1317,6 +1328,9 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
     --line: rgba(226, 235, 244, .16);
     --control-hover: rgba(226, 235, 244, .38);
     --shadow: 0 16px 38px rgba(0, 0, 0, .3);
+    /* Lichter dan --paper, zodat het menu boven de pagina lijkt te zweven. */
+    --menu-surface: #22364a;
+    --menu-line: rgba(226, 235, 244, .28);
     color-scheme: dark;
   }
 
@@ -1344,20 +1358,26 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
 @media (max-width: 880px) {
   .site-header { min-height: 68px; }
   .nav-toggle { display: block; }
-  .main-nav { display: none; width: calc(100% - 2.5rem); padding: 1rem; position: fixed; left: 1.25rem; top: 76px; flex-direction: column; align-items: stretch; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
-  .main-nav.is-open { display: flex; z-index: 40; }
-  /* Verduistering achter het menu plus een scrollslot, zodat duidelijk is dat
-     het menu de pagina overneemt. */
-  .main-nav.is-open::before {
-    content: "";
+  .main-nav {
+    display: none;
+    width: calc(100% - 2.5rem);
+    padding: 1rem;
     position: fixed;
-    inset: 0;
-    z-index: -1;
-    /* Licht genoeg om de pagina herkenbaar te houden, sterk genoeg om te
-       laten zien dat het menu voorrang heeft. */
-    background: rgba(8, 19, 30, .18);
-    backdrop-filter: blur(2px);
+    left: 1.25rem;
+    top: 76px;
+    flex-direction: column;
+    align-items: stretch;
+    /* Een eigen, opgetild oppervlak. In donkere modus lag het paneel eerder
+       vrijwel op dezelfde kleur als de pagina erachter, waardoor het menu
+       nauwelijks van de achtergrond te onderscheiden was. */
+    background: var(--menu-surface, var(--surface));
+    border: 1px solid var(--menu-line, var(--line));
+    border-radius: 14px;
+    box-shadow: var(--shadow);
   }
+  /* Menu-items op volle tekstkleur: als navigatie zijn het geen bijzaken. */
+  .main-nav a, .main-nav .link-button { color: var(--ink); }
+  .main-nav.is-open { display: flex; z-index: 40; box-shadow: var(--shadow-strong, 0 24px 48px rgba(8, 19, 30, .28)); }
   html.nav-is-open, html.nav-is-open body { overflow: hidden; }
   /* Alle menu-items krijgen dezelfde box, zodat "Afmelden" (een button in een
      form) niet ingesprongen staat ten opzichte van de links ernaast. */
@@ -1370,10 +1390,16 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
     text-align: left;
   }
   .main-nav form { width: 100%; padding: 0; }
+  /* Een gevuld donkerblauw blok maakte het hele menu donker. Een lichte
+     accenttint met een streep links is even duidelijk en veel rustiger, en
+     leunt niet alleen op kleur. */
   .main-nav a[aria-current="page"] {
-    background: var(--strong-surface);
-    color: var(--on-strong);
-    border-radius: 10px;
+    background: rgba(232, 103, 61, .14);
+    border-left: 3px solid var(--accent);
+    border-radius: 0 10px 10px 0;
+    padding-left: calc(.55rem - 3px);
+    color: var(--ink);
+    font-weight: 780;
     text-decoration: none;
   }
   .page-shell { padding-top: 1.8rem; }

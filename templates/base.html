@@ -29,6 +29,7 @@
     </a>
     {% if user.is_authenticated %}
       <button class="nav-toggle" type="button" aria-controls="hoofdnavigatie" aria-expanded="false">Menu</button>
+      <div class="nav-scrim" data-nav-scrim hidden></div>
       <nav id="hoofdnavigatie" class="main-nav" aria-label="Hoofdnavigatie">
         <a href="{% url 'dashboard' %}"{% if nav_active == 'dashboard' %} aria-current="page"{% endif %}>Overzicht</a>
         {% if nav_is_volunteer %}<a href="{% url 'manual_entry' %}"{% if nav_active == 'manual_entry' %} aria-current="page"{% endif %}>Uren toevoegen</a>{% endif %}
