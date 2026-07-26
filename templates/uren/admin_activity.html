@@ -15,7 +15,7 @@
     <div class="form-grid filter-grid">
       {% for field in form %}
         <div>
-          {{ field.errors }}{{ field.label_tag }}{{ field }}
+          {{ field.label_tag }}{{ field }}{{ field.errors }}
           {% if field.field.widget.input_type == "date" %}<small class="field-hint">Dag, maand, jaar</small>{% endif %}
         </div>
       {% endfor %}
@@ -31,7 +31,7 @@
 </section>
 
 <section class="data-section">
-  <div class="table-wrap">
+  <div class="table-wrap registrations-table">
     <table>
       <thead><tr><th>Moment</th><th>Activiteit</th><th>Door</th><th>Onderdeel</th></tr></thead>
       <tbody>

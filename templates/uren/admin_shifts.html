@@ -34,7 +34,7 @@
   <form method="get" class="form-panel filter-panel">
     <div class="form-grid filter-grid">
       {% for field in filter_form %}
-        <div>{{ field.errors }}{{ field.label_tag }}{{ field }}</div>
+        <div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
       {% endfor %}
     </div>
     <div class="export-actions">

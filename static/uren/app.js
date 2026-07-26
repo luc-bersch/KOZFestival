@@ -670,8 +670,18 @@
   const initPush = async registration => {
     const toggle = document.querySelector("[data-push-toggle]");
     if (!toggle) return;
+    const section = toggle.closest("[data-push-section]");
+    const unavailable = section?.querySelector("[data-push-unavailable]");
+    const extra = section?.querySelector("[data-push-extra]");
+    // De sectie zelf blijft altijd staan: meldingen in de app werken ook
+    // zonder push, en dit is de enige plek waar dat wordt uitgelegd.
+    const explainUnsupported = text => {
+      if (unavailable) unavailable.textContent = text;
+    };
     if (!("PushManager" in window) || !("Notification" in window)) {
-      toggle.closest("[data-push-section]")?.setAttribute("hidden", "hidden");
+      explainUnsupported(
+        "Deze browser kan geen meldingen buiten de app tonen. In de app zelf zie je ze wel."
+      );
       return;
     }
     let key;
@@ -681,10 +691,10 @@
     } catch (_) {
       return;
     }
-    if (!key.available) {
-      toggle.closest("[data-push-section]")?.setAttribute("hidden", "hidden");
-      return;
-    }
+    if (!key.available) return;
+    unavailable?.setAttribute("hidden", "hidden");
+    extra?.removeAttribute("hidden");
+    toggle.removeAttribute("hidden");
 
     const feedbackTarget = toggle.closest("[data-push-section]")?.querySelector(".inline-feedback");
     const say = text => { if (feedbackTarget) feedbackTarget.textContent = text; };
