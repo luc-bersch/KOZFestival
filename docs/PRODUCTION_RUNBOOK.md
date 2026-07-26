@@ -35,10 +35,11 @@ hieronder voor de echte productieomgeving zijn afgevinkt.
 - [ ] `ANDROID_APP_FINGERPRINTS` is gevuld en `/.well-known/assetlinks.json`
       is publiek bereikbaar. `ANDROID_APP_LINK_ENABLED` staat pas op `1` als
       elk beheertoestel de nieuwe app heeft; zie *App Links uitrollen*.
-- [ ] Web push is bewust aan of uit. Bij aan: de VAPID-sleutel staat als
-      secret gekoppeld, `VAPID_CONTACT` is ingevuld en op minstens één toestel
-      is een melding daadwerkelijk aangekomen. Bij uit: meldingen zijn alleen
-      in de app zichtbaar en dat is met beheer afgestemd.
+- [ ] Web push is bewust aan of uit. Bij aan: `VAPID_KEY_PATH` wijst naar het
+      sleutelbestand, `VAPID_CONTACT` is ingevuld, `push_available()` geeft
+      `True` in **zowel `web` als `worker`**, en op minstens één toestel is een
+      melding daadwerkelijk aangekomen. Bij uit: meldingen zijn alleen in de
+      app zichtbaar en dat is met beheer afgestemd.
 - [ ] De pauzeregels onder **Beheer → Pauzes** zijn bewust ingesteld. Staat de
       hoofdschakelaar aan, dan is de automatische aftrek nagerekend op een
       proefregistratie.
@@ -234,9 +235,19 @@ volgorde:
    app zelf op.
 4. Heeft de vrijwilliger onder **Mijn account → Meldingen** op dít toestel
    toestemming gegeven? Toestemming geldt per browser en per toestel.
+5. Komen goedkeuringsmeldingen wél aan maar de herinnering bij een vergeten
+   uitklok niet, kijk dan naar de **worker**: die verstuurt hem en heeft
+   dezelfde VAPID-sleutel nodig. Controleer met
+   `docker compose exec worker python -c "import django; django.setup();
+   from uren.push import push_available; print(push_available())"`.
 
 Push uitzetten kan zonder gevolgen: haal `VAPID_CONTACT` leeg en herstart
-`web`. De meldingen blijven dan in de app staan.
+`web` en `worker`. De meldingen blijven dan in de app staan.
+
+De sleutel is niet te herstellen. Raakt hij kwijt, dan weigeren de pushdiensten
+de bestaande abonnementen en moet ieder toestel onder **Mijn account →
+Meldingen** opnieuw toestemming geven. Neem `secrets/vapid_private_key` dus mee
+in dezelfde beveiligde back-up als de andere secrets.
 
 ### Camera of QR-scanner werkt niet
 

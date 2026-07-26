@@ -381,12 +381,23 @@ verzoek. Er passeert dus nooit een persoonsgegeven de pushdienst van Google of
 Mozilla. Maak een sleutel met:
 
 ```bash
-docker compose exec web python manage.py generate_vapid_key \
-  --output /run/secrets/vapid_private_key
+docker compose exec web python manage.py generate_vapid_key --output /tmp/vapid.pem
+docker compose cp web:/tmp/vapid.pem ./secrets/vapid_private_key
+chmod 600 ./secrets/vapid_private_key
+docker compose exec web rm -f /tmp/vapid.pem
 ```
 
-Koppel dat bestand als secret, vul `VAPID_CONTACT` met een contactadres en
-start `web` opnieuw. Onder **Mijn account → Meldingen** zet een vrijwilliger
+Schrijf niet rechtstreeks naar `/run/secrets/`: dat is een alleen-lezen bind
+mount. Redirect de uitvoer ook niet zonder `--output`, want dan komt er een
+waarschuwing achteraan die het sleutelbestand onbruikbaar maakt.
+
+Zet daarna `VAPID_KEY_PATH=./secrets/vapid_private_key`, vul `VAPID_CONTACT`
+met een contactadres en start **`web` én `worker`** opnieuw. De worker stuurt
+de herinnering bij een vergeten uitklok en heeft dezelfde sleutel nodig. Raak
+je de sleutel kwijt, dan moet ieder toestel zich opnieuw aanmelden voor
+meldingen; bewaar hem bij de andere secrets.
+
+Onder **Mijn account → Meldingen** zet een vrijwilliger
 push per toestel aan. Abonnementen die de pushdienst als verlopen meldt worden
 automatisch opgeruimd; gelezen en verlopen meldingen na
 `NOTIFICATION_RETENTION_DAYS` (60).
