@@ -475,6 +475,39 @@ td:last-child, th:last-child { padding-right: 0; text-align: right; }
 .form-help { margin: 1.2rem 0 0 !important; color: var(--ink-soft); font-size: .78rem; }
 .field-hint { display: block; margin-top: .3rem; color: var(--ink-soft); font-size: .72rem; }
 
+/* Risicosignalen. Ernst wordt niet alleen met kleur aangeduid maar ook met een
+   tekstlabel en een dikkere rand, zodat het ook zonder kleurwaarneming werkt. */
+.signal-intro { margin-bottom: 1.25rem; }
+.signal-intro p { margin: 0; }
+.signal-list { border-top: 1px solid var(--ink); }
+.signal-row {
+  padding: 1.1rem 0 1.1rem 1rem;
+  display: flex;
+  gap: 1.5rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid var(--line);
+}
+.signal-row.is-high { border-left-color: var(--danger-text); background: rgba(163, 60, 57, .04); }
+.signal-body { display: flex; flex-direction: column; gap: .25rem; max-width: 70ch; }
+.signal-kind {
+  margin: 0;
+  font-size: .68rem;
+  font-weight: 780;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.signal-row.is-high .signal-kind { color: var(--danger-text); }
+.signal-body strong { font-size: 1rem; }
+.signal-body span { color: var(--ink-soft); font-size: .82rem; line-height: 1.5; }
+.signal-people { font-style: italic; }
+.signal-row time { flex: 0 0 auto; color: var(--ink-soft); font-size: .78rem; }
+@media (max-width: 720px) {
+  .signal-row { flex-direction: column; gap: .5rem; }
+}
+
 /* Eigen dienst boven aan het vrijwilligersdashboard. */
 .shift-banner {
   margin-bottom: 1.5rem;

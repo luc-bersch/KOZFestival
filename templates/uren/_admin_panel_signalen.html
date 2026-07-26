@@ -1,0 +1,31 @@
+<section class="data-section">
+  <div class="section-heading">
+    <div>
+      <h2>Signalen</h2>
+      <p>Patronen in de gegevens van de afgelopen {{ lookback_days }} dagen die het bekijken waard zijn.</p>
+    </div>
+    <span>{{ signals|length }} signa{{ signals|length|pluralize:"al,len" }}</span>
+  </div>
+
+  <aside class="context-note signal-intro">
+    <p>Een signaal is geen oordeel en verandert nooit zelf een registratie. Beoordeel het geval en gebruik daarna de gewone knoppen bij <strong>Te beoordelen</strong>.</p>
+  </aside>
+
+  <div class="signal-list">
+    {% for signal in signals %}
+      <article class="signal-row {% if signal.is_high %}is-high{% endif %}" data-progressive-item>
+        <div class="signal-body">
+          <p class="signal-kind">{{ signal.severity|capfirst }}</p>
+          <strong>{{ signal.title }}</strong>
+          <span>{{ signal.detail }}</span>
+          {% if signal.people|length > 1 %}
+            <span class="signal-people">Betrokken: {{ signal.people|join:", " }}</span>
+          {% endif %}
+        </div>
+        {% if signal.when %}<time datetime="{{ signal.when|date:'c' }}">{{ signal.when|date:"d M H:i" }}</time>{% endif %}
+      </article>
+    {% empty %}
+      <p class="empty-row">Geen signalen in de afgelopen {{ lookback_days }} dagen.</p>
+    {% endfor %}
+  </div>
+</section>

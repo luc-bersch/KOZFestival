@@ -181,6 +181,18 @@ AUTO_CLOSE_HOURS = int(os.environ.get("AUTO_CLOSE_HOURS", "16"))
 MANUAL_ENTRY_MAX_HOURS = float(os.environ.get("MANUAL_ENTRY_MAX_HOURS", "24"))
 # Bovengrens voor een geplande dienst; vangt typefouten in het rooster af.
 SHIFT_MAX_HOURS = int(os.environ.get("SHIFT_MAX_HOURS", "16"))
+
+# Risicosignalering. Deze drempels bepalen alleen wat een beheerder te zien
+# krijgt; er wordt nooit automatisch een registratie op grond hiervan
+# aangepast.
+RISK_LOOKBACK_DAYS = int(os.environ.get("RISK_LOOKBACK_DAYS", "30"))
+# Vanaf hoeveel verschillende accounts op hetzelfde QR-venster van twintig
+# seconden dat als aanwijzing voor een doorgestuurde code geldt.
+RISK_SHARED_QR_ACCOUNTS = int(os.environ.get("RISK_SHARED_QR_ACCOUNTS", "3"))
+RISK_MAX_DAILY_HOURS = int(os.environ.get("RISK_MAX_DAILY_HOURS", "16"))
+RISK_IDENTICAL_DURATION_COUNT = int(
+    os.environ.get("RISK_IDENTICAL_DURATION_COUNT", "4")
+)
 MANUAL_ENTRY_FUTURE_TOLERANCE_MINUTES = int(
     os.environ.get("MANUAL_ENTRY_FUTURE_TOLERANCE_MINUTES", "5")
 )

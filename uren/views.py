@@ -45,6 +45,7 @@ from django.views.decorators.http import require_GET, require_POST
 from .audit import record_event
 from .credits import render_credits_content
 from .rich_text import sanitize_credits_html
+from .risk import detect_signals
 from .decorators import (
     active_operator_required,
     admin_required,
@@ -1629,6 +1630,7 @@ def round_cancel(request, round_id):
 # geopende paneel berekend en ververst.
 ADMIN_PANELS = (
     ("beoordelen", "Te beoordelen"),
+    ("signalen", "Signalen"),
     ("uren", "Uren per vrijwilliger"),
     ("werk", "Nu aan het werk"),
     ("rondes", "Aanwezigheidschecks"),
@@ -1638,6 +1640,8 @@ ADMIN_PANEL_NAMES = {name for name, _ in ADMIN_PANELS}
 # Het downloadpaneel bevat een formulier dat de gebruiker aan het invullen kan
 # zijn; dat mag nooit onder zijn handen worden vervangen.
 LIVE_ADMIN_PANELS = {"beoordelen", "uren", "werk", "rondes"}
+# Signalen worden bij het openen berekend; live verversen zou die
+# berekening elke vijf seconden herhalen zonder dat er iets verandert.
 
 
 def _volunteer_hours_overview():
@@ -1722,7 +1726,10 @@ def admin_dashboard(request):
         "live_url": f"{reverse('admin_dashboard')}?deel={panel}",
     }
 
-    if panel == "beoordelen":
+    if panel == "signalen":
+        context["signals"] = detect_signals()
+        context["lookback_days"] = settings.RISK_LOOKBACK_DAYS
+    elif panel == "beoordelen":
         context["pending"] = pending_queryset.select_related("volunteer")[:50]
         context["clean_pending_count"] = pending_queryset.filter(
             ended_at__isnull=False, risks=[]

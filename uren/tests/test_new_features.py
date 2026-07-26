@@ -614,3 +614,280 @@ class VolunteerShiftViewTests(TestCase):
         other = user(username="niet-ik", full_name="Nina Niet")
         self._shift(3, volunteer=other)
         self.assertNotContains(self.client.get(reverse("dashboard")), "Je volgende dienst")
+
+
+@override_settings(
+    RISK_SHARED_QR_ACCOUNTS=3,
+    RISK_MAX_DAILY_HOURS=16,
+    RISK_IDENTICAL_DURATION_COUNT=4,
+    RISK_LOOKBACK_DAYS=30,
+)
+class RiskSignalTests(TestCase):
+    """Signalen zijn read-only: ze veranderen nooit zelf een registratie."""
+
+    def setUp(self):
+        self.spot = location("Signaalplein")
+        self.kiosk = Kiosk.objects.create(
+            name="Tablet ingang",
+            location=self.spot,
+            clock_mode=ClockMode.TOGGLE,
+        )
+
+    def _proof(self, volunteer, window, created=None):
+        proof = AttendanceProof.objects.create(
+            source=AttendanceProof.Source.QR,
+            session_key_hash="x" * 64,
+            location=self.spot,
+            clock_mode=ClockMode.TOGGLE,
+            kiosk=self.kiosk,
+            window=window,
+            user=volunteer,
+            expires_at=timezone.now() + timedelta(minutes=2),
+        )
+        if created:
+            AttendanceProof.objects.filter(pk=proof.pk).update(created_at=created)
+        return proof
+
+    def test_forwarded_qr_is_detected(self):
+        """Het gedocumenteerde restrisico: één kioskcode, meerdere accounts."""
+        from uren.risk import detect_signals
+
+        for index in range(3):
+            self._proof(user(username=f"deler{index}", full_name=f"Deler {index}"), 900)
+        signals = [s for s in detect_signals() if s.kind == "doorgestuurde_qr"]
+        self.assertEqual(len(signals), 1)
+        self.assertTrue(signals[0].is_high)
+        self.assertIn("3 verschillende", signals[0].detail)
+        self.assertEqual(len(signals[0].people), 3)
+
+    def test_two_people_in_one_window_is_not_flagged(self):
+        from uren.risk import detect_signals
+
+        for index in range(2):
+            self._proof(user(username=f"paar{index}"), 901)
+        self.assertFalse([s for s in detect_signals() if s.kind == "doorgestuurde_qr"])
+
+    def test_separate_windows_are_not_flagged(self):
+        from uren.risk import detect_signals
+
+        for index in range(4):
+            self._proof(user(username=f"los{index}"), 1000 + index)
+        self.assertFalse([s for s in detect_signals() if s.kind == "doorgestuurde_qr"])
+
+    def test_excessive_daily_total_is_detected(self):
+        from uren.risk import detect_signals
+
+        volunteer = user(username="marathon", full_name="Mo Marathon")
+        day_start = timezone.now().replace(hour=1, minute=0, second=0, microsecond=0)
+        for offset in (0, 7, 14):
+            TimeEntry.objects.create(
+                volunteer=volunteer,
+                started_at=day_start + timedelta(hours=offset),
+                ended_at=day_start + timedelta(hours=offset + 6),
+                source=TimeEntry.Source.MANUAL,
+                status=TimeEntry.Status.PENDING,
+            )
+        signals = [s for s in detect_signals() if s.kind == "dagtotaal"]
+        self.assertEqual(len(signals), 1)
+        self.assertTrue(signals[0].is_high)
+
+    def test_rejected_entries_do_not_count_towards_the_daily_total(self):
+        from uren.risk import detect_signals
+
+        volunteer = user(username="afgekeurd")
+        day_start = timezone.now().replace(hour=1, minute=0, second=0, microsecond=0)
+        for offset in (0, 7, 14):
+            TimeEntry.objects.create(
+                volunteer=volunteer,
+                started_at=day_start + timedelta(hours=offset),
+                ended_at=day_start + timedelta(hours=offset + 6),
+                source=TimeEntry.Source.MANUAL,
+                status=TimeEntry.Status.REJECTED,
+            )
+        self.assertFalse([s for s in detect_signals() if s.kind == "dagtotaal"])
+
+    def test_repeated_identical_manual_durations_are_flagged(self):
+        from uren.risk import detect_signals
+
+        volunteer = user(username="patroon", full_name="Pia Patroon")
+        for index in range(4):
+            start = timezone.now() - timedelta(days=index + 1)
+            TimeEntry.objects.create(
+                volunteer=volunteer,
+                started_at=start,
+                ended_at=start + timedelta(minutes=240),
+                source=TimeEntry.Source.MANUAL,
+                status=TimeEntry.Status.APPROVED,
+            )
+        signals = [s for s in detect_signals() if s.kind == "identieke_duur"]
+        self.assertEqual(len(signals), 1)
+        self.assertFalse(signals[0].is_high)
+        self.assertIn("240 minuten", signals[0].detail)
+
+    def test_qr_entries_with_identical_duration_are_not_flagged(self):
+        from uren.risk import detect_signals
+
+        volunteer = user(username="scanner")
+        for index in range(5):
+            start = timezone.now() - timedelta(days=index + 1)
+            TimeEntry.objects.create(
+                volunteer=volunteer,
+                started_at=start,
+                ended_at=start + timedelta(minutes=240),
+                source=TimeEntry.Source.QR,
+                status=TimeEntry.Status.APPROVED,
+            )
+        self.assertFalse([s for s in detect_signals() if s.kind == "identieke_duur"])
+
+    def test_no_show_is_detected(self):
+        from uren.risk import detect_signals
+
+        volunteer = user(username="afwezig", full_name="Nina Niet")
+        start = timezone.now() - timedelta(hours=6)
+        Shift.objects.create(
+            volunteer=volunteer,
+            location=self.spot,
+            starts_at=start,
+            ends_at=start + timedelta(hours=4),
+        )
+        signals = [s for s in detect_signals() if s.kind == "niet_gewerkt"]
+        self.assertEqual(len(signals), 1)
+        self.assertIn("Nina Niet", signals[0].detail)
+
+    def test_a_worked_shift_is_not_a_no_show(self):
+        from uren.risk import detect_signals
+
+        volunteer = user(username="aanwezig")
+        start = timezone.now() - timedelta(hours=6)
+        Shift.objects.create(
+            volunteer=volunteer,
+            location=self.spot,
+            starts_at=start,
+            ends_at=start + timedelta(hours=4),
+        )
+        TimeEntry.objects.create(
+            volunteer=volunteer,
+            started_at=start + timedelta(minutes=5),
+            ended_at=start + timedelta(hours=3),
+            source=TimeEntry.Source.QR,
+            status=TimeEntry.Status.APPROVED,
+        )
+        self.assertFalse([s for s in detect_signals() if s.kind == "niet_gewerkt"])
+
+    def test_a_cancelled_shift_is_never_a_no_show(self):
+        from uren.risk import detect_signals
+
+        volunteer = user(username="geannuleerd")
+        start = timezone.now() - timedelta(hours=6)
+        Shift.objects.create(
+            volunteer=volunteer,
+            location=self.spot,
+            starts_at=start,
+            ends_at=start + timedelta(hours=4),
+            cancelled_at=timezone.now(),
+        )
+        self.assertFalse([s for s in detect_signals() if s.kind == "niet_gewerkt"])
+
+    def test_clocking_outside_the_roster_is_flagged(self):
+        from uren.risk import detect_signals
+
+        volunteer = user(username="buitenrooster", full_name="Bram Buiten")
+        planned = timezone.now() - timedelta(days=3)
+        Shift.objects.create(
+            volunteer=volunteer,
+            location=self.spot,
+            starts_at=planned,
+            ends_at=planned + timedelta(hours=2),
+        )
+        TimeEntry.objects.create(
+            volunteer=volunteer,
+            started_at=planned + timedelta(hours=1),
+            ended_at=planned + timedelta(hours=2),
+            source=TimeEntry.Source.QR,
+            status=TimeEntry.Status.APPROVED,
+        )
+        stray = timezone.now() - timedelta(hours=5)
+        TimeEntry.objects.create(
+            volunteer=volunteer,
+            started_at=stray,
+            ended_at=stray + timedelta(hours=2),
+            source=TimeEntry.Source.QR,
+            status=TimeEntry.Status.APPROVED,
+        )
+        signals = [s for s in detect_signals() if s.kind == "buiten_rooster"]
+        self.assertEqual(len(signals), 1)
+        self.assertIn("Bram Buiten", signals[0].detail)
+
+    def test_organisations_without_a_roster_get_no_roster_noise(self):
+        from uren.risk import detect_signals
+
+        volunteer = user(username="zonderrooster")
+        start = timezone.now() - timedelta(hours=4)
+        TimeEntry.objects.create(
+            volunteer=volunteer,
+            started_at=start,
+            ended_at=start + timedelta(hours=2),
+            source=TimeEntry.Source.QR,
+            status=TimeEntry.Status.APPROVED,
+        )
+        kinds = {s.kind for s in detect_signals()}
+        self.assertNotIn("buiten_rooster", kinds)
+        self.assertNotIn("niet_gewerkt", kinds)
+
+    def test_signals_never_change_a_registration(self):
+        from uren.risk import detect_signals
+
+        volunteer = user(username="onaangeroerd")
+        start = timezone.now() - timedelta(hours=4)
+        entry = TimeEntry.objects.create(
+            volunteer=volunteer,
+            started_at=start,
+            ended_at=start + timedelta(hours=2),
+            source=TimeEntry.Source.QR,
+            status=TimeEntry.Status.APPROVED,
+        )
+        before = (entry.status, list(entry.risks), entry.updated_at)
+        detect_signals()
+        entry.refresh_from_db()
+        self.assertEqual((entry.status, list(entry.risks), entry.updated_at), before)
+
+    def test_high_severity_signals_are_listed_first(self):
+        from uren.risk import detect_signals
+
+        for index in range(3):
+            self._proof(user(username=f"hoog{index}"), 1500)
+        volunteer = user(username="laag", full_name="Lia Laag")
+        for index in range(4):
+            start = timezone.now() - timedelta(days=index + 1)
+            TimeEntry.objects.create(
+                volunteer=volunteer,
+                started_at=start,
+                ended_at=start + timedelta(minutes=120),
+                source=TimeEntry.Source.MANUAL,
+                status=TimeEntry.Status.APPROVED,
+            )
+        signals = detect_signals()
+        self.assertTrue(signals[0].is_high)
+        self.assertFalse(signals[-1].is_high)
+
+    def test_admin_panel_renders_the_signals(self):
+        admin = user(username="signaalbeheer", is_admin=True)
+        key = passkey(admin)
+        client = Client()
+        client.force_login(admin)
+        mark_recent(client, key)
+        for index in range(3):
+            self._proof(user(username=f"paneel{index}"), 1600)
+        response = client.get(f"{reverse('admin_dashboard')}?deel=signalen")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "accounts op één QR-venster")
+        self.assertContains(response, "verandert nooit zelf een registratie")
+
+    def test_signal_panel_is_not_live_polled(self):
+        admin = user(username="pollbeheer", is_admin=True)
+        key = passkey(admin)
+        client = Client()
+        client.force_login(admin)
+        mark_recent(client, key)
+        response = client.get(f"{reverse('admin_dashboard')}?deel=signalen")
+        self.assertNotContains(response, "data-live-url")
