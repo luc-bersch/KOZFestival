@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 from django.conf import settings
-from django.db.models import Count, Q
+from django.db.models import Count
 from django.utils import timezone
 
 from .models import AttendanceProof, Shift, TimeEntry
@@ -171,27 +171,55 @@ def repeated_identical_duration_signals(since):
     return signals
 
 
+def _entries_by_volunteer(volunteer_ids, since):
+    """Alle relevante registraties in één query, gegroepeerd per vrijwilliger.
+
+    Eerder deed elke dienst en elke registratie zijn eigen overlapquery; dat
+    liep bij een normaal festivalweekend in de honderden query's per
+    paginaweergave.
+    """
+    grouped = defaultdict(list)
+    if not volunteer_ids:
+        return grouped
+    for entry in TimeEntry.objects.filter(
+        volunteer_id__in=volunteer_ids, started_at__gte=since
+    ).only("volunteer_id", "started_at", "ended_at"):
+        grouped[entry.volunteer_id].append((entry.started_at, entry.ended_at))
+    return grouped
+
+
+def _overlaps(spans, start, end):
+    for span_start, span_end in spans:
+        if span_start < end and (span_end is None or span_end > start):
+            return True
+    return False
+
+
 def no_show_signals(since):
     """Diensten die voorbij zijn zonder enige overlappende registratie."""
     now = timezone.now()
-    shifts = (
+    shifts = list(
         Shift.objects.filter(
             cancelled_at__isnull=True,
             ends_at__lt=now,
             ends_at__gte=since,
         )
         .select_related("volunteer", "location")
-        .order_by("-starts_at")
+        .order_by("-starts_at")[:200]
+    )
+    # Registraties kunnen vóór het venster begonnen zijn en er doorheen lopen,
+    # dus kijk ruim terug.
+    worked_by_volunteer = _entries_by_volunteer(
+        {shift.volunteer_id for shift in shifts},
+        min([shift.starts_at for shift in shifts], default=since),
     )
     signals = []
-    for shift in shifts[:200]:
-        # Overlapt er een registratie met deze dienst? Een nog lopende
-        # registratie telt ook mee.
-        worked = TimeEntry.objects.filter(
-            volunteer_id=shift.volunteer_id,
-            started_at__lt=shift.ends_at,
-        ).filter(Q(ended_at__isnull=True) | Q(ended_at__gt=shift.starts_at))
-        if worked.exists():
+    for shift in shifts:
+        if _overlaps(
+            worked_by_volunteer.get(shift.volunteer_id, ()),
+            shift.starts_at,
+            shift.ends_at,
+        ):
             continue
         signals.append(
             Signal(
@@ -236,16 +264,23 @@ def clocked_outside_shift_signals(since):
     )
     # Eén signaal per persoon, niet per registratie. Per registratie leverde dat
     # tientallen regels op die de zwaardere signalen wegdrukten.
+    entries = list(entries[:500])
+    # Alle diensten van de betrokken vrijwilligers in één query.
+    shifts_by_volunteer = defaultdict(list)
+    for shift_start, shift_end, shift_volunteer in Shift.objects.filter(
+        volunteer_id__in={entry.volunteer_id for entry in entries},
+        cancelled_at__isnull=True,
+    ).values_list("starts_at", "ends_at", "volunteer_id"):
+        shifts_by_volunteer[shift_volunteer].append((shift_start, shift_end))
+
     per_person = defaultdict(list)
     names = {}
-    for entry in entries[:500]:
-        covered = Shift.objects.filter(
-            volunteer_id=entry.volunteer_id,
-            cancelled_at__isnull=True,
-            starts_at__lt=entry.ended_at,
-            ends_at__gt=entry.started_at,
-        ).exists()
-        if covered:
+    for entry in entries:
+        if _overlaps(
+            shifts_by_volunteer.get(entry.volunteer_id, ()),
+            entry.started_at,
+            entry.ended_at,
+        ):
             continue
         per_person[entry.volunteer_id].append(entry)
         names[entry.volunteer_id] = entry.volunteer.get_full_name()

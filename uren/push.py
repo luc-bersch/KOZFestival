@@ -109,7 +109,7 @@ def _vapid_headers(endpoint):
     }
 
 
-def send_wakeup(subscription, *, timeout=10):
+def send_wakeup(subscription, *, timeout=5):
     """Wek de service worker van één abonnement.
 
     Geeft (geslaagd, verwijderen) terug. ``verwijderen`` is True wanneer de
@@ -139,7 +139,7 @@ def send_wakeup(subscription, *, timeout=10):
         return False, False
 
 
-def notify(user, *, kind, title, body, url=""):
+def notify(user, *, kind, title, body, url="", push=True):
     """Leg een melding vast en probeer het toestel te wekken.
 
     De melding staat altijd in de app, ook wanneer iemand geen pushtoestemming
@@ -151,7 +151,10 @@ def notify(user, *, kind, title, body, url=""):
     notification = Notification.objects.create(
         user=user, kind=kind, title=title, body=body, url=url
     )
-    if push_available():
+    # Bij een bulkactie wordt push uitgezet en daarna per toestel één keer
+    # gewekt; anders zou één verzoek tientallen HTTPS-aanroepen naar de
+    # pushdienst doen en de servertimeout kunnen overschrijden.
+    if push and push_available():
         wake(user)
     return notification
 

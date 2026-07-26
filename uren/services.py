@@ -749,6 +749,30 @@ def remind_long_running_entries(now=None):
     return reminded
 
 
+def cleanup_read_notifications(now=None):
+    """Ruim gelezen meldingen op.
+
+    Meldingen zijn een hulpmiddel, geen administratie: de urenregistratie en
+    het auditlog zijn de bron. Zonder opruiming zou deze tabel oneindig
+    groeien, want het bewaarbeleid dekt haar niet.
+    """
+    days = settings.NOTIFICATION_RETENTION_DAYS
+    if not days:
+        return 0
+    from .models import Notification
+
+    cutoff = (now or timezone.now()) - timedelta(days=days)
+    deleted, _ = Notification.objects.filter(
+        read_at__isnull=False, read_at__lt=cutoff
+    ).delete()
+    # Ook nooit gelezen meldingen verlopen; anders blijft een verlaten account
+    # ze eeuwig meedragen.
+    stale, _ = Notification.objects.filter(
+        read_at__isnull=True, created_at__lt=cutoff
+    ).delete()
+    return deleted + stale
+
+
 def cleanup_expired_action_keys(now=None):
     """Remove short-lived retry keys without touching the resulting entries."""
     now = now or timezone.now()

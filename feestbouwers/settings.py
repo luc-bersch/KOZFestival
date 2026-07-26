@@ -211,6 +211,11 @@ PUSH_TTL_SECONDS = int(os.environ.get("PUSH_TTL_SECONDS", "3600"))
 # automatische afsluiting staat op AUTO_CLOSE_HOURS; deze herinnering is
 # bedoeld om die te voorkomen. 0 schakelt de herinnering uit.
 CLOCK_REMINDER_HOURS = int(os.environ.get("CLOCK_REMINDER_HOURS", "8"))
+# Meldingen zijn een hulpmiddel, geen administratie; zonder opruiming groeit
+# die tabel oneindig. 0 schakelt het opruimen uit.
+NOTIFICATION_RETENTION_DAYS = int(
+    os.environ.get("NOTIFICATION_RETENTION_DAYS", "60")
+)
 MANUAL_ENTRY_FUTURE_TOLERANCE_MINUTES = int(
     os.environ.get("MANUAL_ENTRY_FUTURE_TOLERANCE_MINUTES", "5")
 )

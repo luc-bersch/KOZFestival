@@ -44,7 +44,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 from .audit import record_event
 from .credits import render_credits_content
-from .push import notify, public_key_b64, push_available
+from .push import notify, public_key_b64, push_available, wake
 from .rich_text import sanitize_credits_html
 from .risk import detect_signals
 from .decorators import (
@@ -1987,7 +1987,11 @@ def entries_approve_clean(request):
                 f"{entry.duration_label} op "
                 f"{timezone.localtime(entry.started_at):%d-%m} is goedgekeurd."
             ),
+            push=False,
         )
+    # Eén keer wekken per persoon in plaats van per registratie.
+    for volunteer in {entry.volunteer for entry in entries}:
+        wake(volunteer)
     messages.success(
         request,
         f"{len(entries)} registratie{'s' if len(entries) != 1 else ''} zonder "

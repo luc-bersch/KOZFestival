@@ -14,6 +14,7 @@ from uren.retention import enforce_retention
 from uren.services import (
     auto_close_stale_entries,
     cleanup_expired_action_keys,
+    cleanup_read_notifications,
     remind_long_running_entries,
 )
 
@@ -66,6 +67,7 @@ class Command(BaseCommand):
             try:
                 count = auto_close_stale_entries()
                 remind_long_running_entries()
+                cleanup_read_notifications()
                 cleanup_expired_action_keys()
                 cleanup_expired_runtime_state()
                 update_values = {

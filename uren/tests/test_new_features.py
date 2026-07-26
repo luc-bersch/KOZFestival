@@ -1320,3 +1320,70 @@ class BreakMasterSwitchTests(TestCase):
         self.assertEqual(
             volunteer_client.get(reverse("break_settings_edit")).status_code, 403
         )
+
+
+class NotificationRetentionTests(TestCase):
+    """Meldingen zijn een hulpmiddel, geen administratie; zonder opruiming
+    groeit die tabel oneindig."""
+
+    def setUp(self):
+        self.volunteer = user(username="opruimen")
+
+    def _note(self, *, age_days, read):
+        note = Notification.objects.create(
+            user=self.volunteer,
+            kind=Notification.Kind.ENTRY_APPROVED,
+            title="x",
+            body="y",
+            read_at=timezone.now() - timedelta(days=age_days) if read else None,
+        )
+        Notification.objects.filter(pk=note.pk).update(
+            created_at=timezone.now() - timedelta(days=age_days)
+        )
+        return note
+
+    @override_settings(NOTIFICATION_RETENTION_DAYS=60)
+    def test_old_read_and_unread_notifications_are_removed(self):
+        from uren.services import cleanup_read_notifications
+
+        old_read = self._note(age_days=90, read=True)
+        old_unread = self._note(age_days=90, read=False)
+        recent = self._note(age_days=5, read=True)
+        self.assertEqual(cleanup_read_notifications(), 2)
+        remaining = set(Notification.objects.values_list("pk", flat=True))
+        self.assertEqual(remaining, {recent.pk})
+        self.assertNotIn(old_read.pk, remaining)
+        self.assertNotIn(old_unread.pk, remaining)
+
+    @override_settings(NOTIFICATION_RETENTION_DAYS=0)
+    def test_cleanup_can_be_switched_off(self):
+        from uren.services import cleanup_read_notifications
+
+        self._note(age_days=400, read=True)
+        self.assertEqual(cleanup_read_notifications(), 0)
+        self.assertEqual(Notification.objects.count(), 1)
+
+
+class BulkPushTests(TestCase):
+    """Bulkgoedkeuren mag niet één HTTPS-aanroep per registratie doen; dat kan
+    de servertimeout overschrijden."""
+
+    def test_each_device_is_woken_once_per_bulk_action(self):
+        admin = user(username="bulkpush", is_admin=True)
+        key = passkey(admin)
+        client = Client()
+        client.force_login(admin)
+        mark_recent(client, key)
+        volunteer = user(username="veelmeldingen")
+        for _ in range(5):
+            closed_entry(volunteer, minutes=60)
+
+        with mock.patch("uren.views.wake") as wake_mock:
+            with mock.patch("uren.push.push_available", return_value=True):
+                client.post(reverse("entries_approve_clean"))
+        self.assertEqual(Notification.objects.count(), 5)
+        self.assertEqual(
+            wake_mock.call_count,
+            1,
+            "vijf registraties van één persoon mogen één wekverzoek geven",
+        )
