@@ -45,9 +45,15 @@
 <p class="browser-support-note" data-passkey-unsupported hidden>
   Deze browser ondersteunt geen passkeys. Open deze pagina in een recente versie van Safari, Chrome of Edge en controleer of je toestel een pincode, patroon of biometrische schermvergrendeling heeft.
 </p>
-<p class="browser-support-note" data-platform-authenticator-unavailable hidden>
-  Deze browsersessie meldt geen ingebouwde passkey. In incognito- of privémodus kan de browser die verbergen. Probeer een normaal browservenster, of kies in het browservenster een telefoon of beveiligingssleutel met eigen pincode.
-</p>
+{% if not has_active_passkey %}
+  {% comment %}
+    Alleen tonen zolang er nog geen toestel gekoppeld is. Wie er al een heeft,
+    kan het kennelijk aanmaken; dan is deze tekst onterecht alarmerend.
+  {% endcomment %}
+  <p class="browser-support-note" data-platform-authenticator-unavailable hidden>
+    Dit toestel heeft geen ingebouwde schermvergrendeling die als passkey kan dienen, en de browser kan er ook geen telefoon bij pakken. Koppel een beveiligingssleutel met eigen pincode, of open deze pagina op een telefoon of laptop met pincode, patroon of biometrie.
+  </p>
+{% endif %}
 <section class="data-section" data-push-section>
   <div class="section-heading"><div><h2>Meldingen</h2><p>Krijg bericht wanneer je uren zijn beoordeeld of wanneer je vergeet uit te klokken.</p></div></div>
   <div class="push-panel">

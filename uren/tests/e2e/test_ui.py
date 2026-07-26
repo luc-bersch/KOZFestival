@@ -459,8 +459,6 @@ def test_volunteer_scans_only_a_local_signed_qr_code(
     )
     location = Location.objects.create(name="Feestterrein")
     kiosk = Kiosk.objects.create(name="Ingang", location=location)
-    token, _ = issue_qr_payload(kiosk)
-    scan_url = f"{live_server.url}/bewijs/qr/?code={token}"
     fake_scanner = """
         window.QrScanner = class {
           static NO_QR_CODE_FOUND = "No QR code found";
@@ -573,9 +571,13 @@ def test_volunteer_scans_only_a_local_signed_qr_code(
         assert scanner_dialog.is_visible()
         assert page.url == f"{live_server.url}/"
 
+        # Pas hier een echte code maken. Een kioskcode leeft twintig seconden;
+        # inloggen en de schermcontroles hierboven duren op een trage
+        # testmachine langer dan dat.
+        token, _ = issue_qr_payload(kiosk)
         page.evaluate(
             "(scanUrl) => window.qrScannerDecode({data: scanUrl})",
-            scan_url,
+            f"{live_server.url}/bewijs/qr/?code={token}",
         )
         page.wait_for_url("**/klokken/bevestigen/")
         page.get_by_role("heading", name="Inklokken", exact=True).wait_for()
@@ -599,10 +601,7 @@ def test_volunteer_can_scan_a_qr_photo_with_the_local_decoder(
     )
     location = Location.objects.create(name="Fototest")
     kiosk = Kiosk.objects.create(name="Fotokiosk", location=location)
-    token, _ = issue_qr_payload(kiosk)
-    scan_url = f"{live_server.url}/bewijs/qr/?code={token}"
     qr_photo = tmp_path / "geldige-kiosk-qr.png"
-    qrcode.make(scan_url).save(qr_photo)
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
@@ -628,6 +627,10 @@ def test_volunteer_can_scan_a_qr_photo_with_the_local_decoder(
         page.wait_for_url(f"{live_server.url}/")
         page.get_by_role("button", name="QR-code scannen").click()
         page.locator("#qr-scanner-dialog").wait_for(state="visible")
+        # Pas nu de foto maken: een kioskcode leeft twintig seconden en het
+        # opstarten van de browser plus inloggen kan langer duren.
+        token, _ = issue_qr_payload(kiosk)
+        qrcode.make(f"{live_server.url}/bewijs/qr/?code={token}").save(qr_photo)
         page.locator("[data-qr-photo]").set_input_files(qr_photo)
         page.wait_for_timeout(2500)
         assert page.url.endswith("/klokken/bevestigen/"), {
@@ -1613,6 +1616,11 @@ def test_passkey_page_explains_unavailable_platform_authenticator(live_server):
             """
             PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable =
               () => Promise.resolve(false);
+            PublicKeyCredential.getClientCapabilities = () => Promise.resolve({
+              userVerifyingPlatformAuthenticator: false,
+              passkeyPlatformAuthenticator: false,
+              hybridTransport: false,
+            });
             """
         )
         page.goto(f"{live_server.url}/inloggen/")
@@ -1621,13 +1629,91 @@ def test_passkey_page_explains_unavailable_platform_authenticator(live_server):
         page.get_by_role("button", name="Inloggen").click()
         page.goto(f"{live_server.url}/passkeys/")
         page.get_by_text(
-            "Deze browsersessie meldt geen ingebouwde passkey",
+            "geen ingebouwde schermvergrendeling",
             exact=False,
         ).wait_for()
-        page.get_by_text(
-            "incognito- of privémodus",
-            exact=False,
-        ).wait_for()
+        browser.close()
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_passkey_page_stays_quiet_when_a_phone_can_be_used(live_server):
+    """Geen ingebouwde passkey, maar wel een telefoon erbij: geen waarschuwing.
+
+    Dit is een desktop zonder Windows Hello of Touch ID. Passkeys werken daar
+    prima via de hybride koppeling, dus de waarschuwing hoort weg te blijven.
+    """
+    account = User.objects.create_user(
+        username="hybridegebruiker",
+        password="Browser-test-wachtwoord-42",
+        full_name="Hidde Hybride",
+        status=User.Status.ACTIVE,
+        is_volunteer=True,
+    )
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        page.add_init_script(
+            """
+            PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable =
+              () => Promise.resolve(false);
+            PublicKeyCredential.getClientCapabilities = () => Promise.resolve({
+              userVerifyingPlatformAuthenticator: false,
+              passkeyPlatformAuthenticator: true,
+              hybridTransport: true,
+            });
+            """
+        )
+        page.goto(f"{live_server.url}/inloggen/")
+        page.get_by_label("Gebruikersnaam").fill(account.username)
+        page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
+        page.get_by_role("button", name="Inloggen").click()
+        page.goto(f"{live_server.url}/passkeys/")
+        page.get_by_role("heading", name="Mijn toestellen").wait_for()
+        page.wait_for_timeout(250)
+        assert page.locator("[data-platform-authenticator-unavailable]").count() == 1
+        assert page.locator("[data-platform-authenticator-unavailable]").is_hidden()
+        browser.close()
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_passkey_page_hides_the_note_once_a_device_is_linked(live_server):
+    account = User.objects.create_user(
+        username="heefttoestel",
+        password="Browser-test-wachtwoord-42",
+        full_name="Tara Toestel",
+        status=User.Status.ACTIVE,
+        is_volunteer=True,
+    )
+    Passkey.objects.create(
+        user=account,
+        name="Telefoon",
+        credential_id=b"linked-device",
+        public_key=b"browser-public-key",
+    )
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page.add_init_script(
+            """
+            PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable =
+              () => Promise.resolve(false);
+            PublicKeyCredential.getClientCapabilities = () => Promise.resolve({
+              userVerifyingPlatformAuthenticator: false,
+              passkeyPlatformAuthenticator: false,
+              hybridTransport: false,
+            });
+            """
+        )
+        page.goto(f"{live_server.url}/inloggen/")
+        page.get_by_label("Gebruikersnaam").fill(account.username)
+        page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
+        page.get_by_role("button", name="Inloggen").click()
+        page.goto(f"{live_server.url}/passkeys/")
+        page.get_by_role("heading", name="Mijn toestellen").wait_for()
+        page.wait_for_timeout(250)
+        assert page.locator("[data-platform-authenticator-unavailable]").count() == 0
         browser.close()
 
 

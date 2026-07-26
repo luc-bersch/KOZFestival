@@ -398,6 +398,7 @@ class AndroidAppLinkTests(TestCase):
             clock_mode=ClockMode.TOGGLE,
         )
 
+    @override_settings(ANDROID_APP_FINGERPRINTS=[])
     def test_assetlinks_is_absent_without_configured_fingerprints(self):
         self.assertEqual(self.client.get("/.well-known/assetlinks.json").status_code, 404)
 
@@ -414,6 +415,7 @@ class AndroidAppLinkTests(TestCase):
             payload[0]["relation"],
         )
 
+    @override_settings(ANDROID_APP_FINGERPRINTS=[])
     def test_link_falls_back_to_the_custom_scheme_without_fingerprints(self):
         response = self.client.post(
             reverse("tag_provision_link", args=[self.tag.pk])
@@ -423,6 +425,33 @@ class AndroidAppLinkTests(TestCase):
         self.assertTrue(payload["deep_link"].startswith("feestbouwers://provision"))
 
     @override_settings(ANDROID_APP_FINGERPRINTS=["AA:BB:CC"])
+    def test_fingerprints_alone_publish_assetlinks_but_keep_the_old_link(self):
+        """Stap 1 van de uitrol: het domein claimt de app, de link blijft gelijk.
+
+        Zou de link meteen omschakelen, dan krijgt elk toestel met de oude app
+        een https-adres dat die app niet kan openen en valt het instellen van
+        stickers stil.
+        """
+        self.assertEqual(
+            self.client.get("/.well-known/assetlinks.json").status_code, 200
+        )
+        payload = self.client.post(
+            reverse("tag_provision_link", args=[self.tag.pk])
+        ).json()
+        self.assertEqual(payload["link_type"], "custom_scheme")
+
+    @override_settings(ANDROID_APP_LINK_ENABLED=True, ANDROID_APP_FINGERPRINTS=[])
+    def test_the_switch_does_nothing_without_fingerprints(self):
+        """Zonder assetlinks.json verifieert Android de link nooit; dan zou de
+        https-link in een browser landen in plaats van in de app."""
+        payload = self.client.post(
+            reverse("tag_provision_link", args=[self.tag.pk])
+        ).json()
+        self.assertEqual(payload["link_type"], "custom_scheme")
+
+    @override_settings(
+        ANDROID_APP_LINK_ENABLED=True, ANDROID_APP_FINGERPRINTS=["AA:BB:CC"]
+    )
     def test_link_becomes_a_verified_app_link_when_configured(self):
         response = self.client.post(
             reverse("tag_provision_link", args=[self.tag.pk])

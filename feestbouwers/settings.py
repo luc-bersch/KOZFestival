@@ -239,6 +239,12 @@ ANDROID_APP_FINGERPRINTS = [
     for value in os.environ.get("ANDROID_APP_FINGERPRINTS", "").split(",")
     if value.strip()
 ]
+# App Links kennen een verplichte uitrolvolgorde: eerst assetlinks.json
+# publiceren, dan een app uitrollen die de intentfilter declareert, en pas
+# daarna de server https-links laten sturen. Zou de server meteen omschakelen,
+# dan krijgt elk toestel met de oude app een link die het niet kan openen.
+# Vandaar twee schakelaars in plaats van één.
+ANDROID_APP_LINK_ENABLED = os.environ.get("ANDROID_APP_LINK_ENABLED", "0") == "1"
 
 RATE_LIMIT_ENABLED = os.environ.get("RATE_LIMIT_ENABLED", "1") == "1"
 RATE_LIMIT_LOGIN_IP = int(os.environ.get("RATE_LIMIT_LOGIN_IP", "300"))

@@ -3477,10 +3477,11 @@ def tag_provision_link(request, tag_id):
         created_by=request.user,
         expires_at=timezone.now() + timedelta(minutes=5),
     )
-    if settings.ANDROID_APP_FINGERPRINTS:
+    if settings.ANDROID_APP_LINK_ENABLED and settings.ANDROID_APP_FINGERPRINTS:
         # Geverifieerde App Link: Android levert hem uitsluitend af bij de app
         # waarvan de handtekening in assetlinks.json staat. De app leidt het
-        # serveradres af uit de geverifieerde origin van de link zelf.
+        # serveradres af uit de geverifieerde origin van de link zelf. Zet deze
+        # schakelaar pas om wanneer elk beheertoestel de nieuwe app heeft.
         deep_link = request.build_absolute_uri(
             reverse("tag_provision_applink", args=[raw])
         )

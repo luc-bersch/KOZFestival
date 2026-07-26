@@ -557,6 +557,23 @@ back-up en bestaande tags niet bruikbaar.
 5. Open voor een tag de vijf minuten geldige deep link op een Android 10+-toestel met de beheerapp en tap de fysieke tag.
 6. Publiceer uitsluitend een extern gesigneerde release-APK via de read-only mount uit `ANDROID_APK_PATH`. De signing-keystore hoort nooit in Git of het image.
 
+De instellink uit stap 5 draagt kortlevend sleutelmateriaal. Standaard gebruikt
+hij het custom scheme `feestbouwers://`, dat een andere app op hetzelfde
+toestel kan registreren en zo kan onderscheppen. Met een geverifieerde App Link
+is dat uitgesloten. Die omschakeling kent twee schakelaars, omdat een toestel
+met een oudere app een https-instellink niet kan openen:
+
+| Instelling | Effect |
+| --- | --- |
+| `ANDROID_APP_FINGERPRINTS` | Publiceert `/.well-known/assetlinks.json`; de link blijft ongewijzigd. |
+| `ANDROID_APP_LINK_ENABLED=1` | Maakt van de instellink een geverifieerde https-App Link. |
+
+Zet de tweede pas om nadat elk beheertoestel een APK heeft die de intentfilter
+voor `/nfc/instellen/` declareert. De volledige volgorde, met de
+`adb`-controles en het terugrolpad, staat in
+[docs/PRODUCTION_RUNBOOK.md](docs/PRODUCTION_RUNBOOK.md) onder *App Links
+uitrollen*.
+
 Locatie en klokmodus worden bij iedere nieuwe scan server-side gelezen en vereisen geen nieuwe NFC-personalisatie. Sleutelrotatie vereist een nieuwe fysieke tap.
 
 Onder **Beheer → Downloaden** kan de beheerder registraties selecteren op

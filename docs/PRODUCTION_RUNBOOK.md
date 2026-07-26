@@ -33,8 +33,8 @@ hieronder voor de echte productieomgeving zijn afgevinkt.
 - [ ] `PUBLIC_REGISTRATION` staat op `0`, tenzij bewust anders besloten voor
       een afgeschermd netwerk.
 - [ ] `ANDROID_APP_FINGERPRINTS` is gevuld en `/.well-known/assetlinks.json`
-      is publiek bereikbaar, zodat de NFC-instellink een door Android
-      geverifieerde App Link is in plaats van het kaapbare custom scheme.
+      is publiek bereikbaar. `ANDROID_APP_LINK_ENABLED` staat pas op `1` als
+      elk beheertoestel de nieuwe app heeft; zie *App Links uitrollen*.
 - [ ] Web push is bewust aan of uit. Bij aan: de VAPID-sleutel staat als
       secret gekoppeld, `VAPID_CONTACT` is ingevuld en op minstens één toestel
       is een melding daadwerkelijk aangekomen. Bij uit: meldingen zijn alleen
@@ -101,6 +101,50 @@ beheerder bij een nieuwe installatie. Controleer na een release ook in
 **Beheer → Beveiliging** dat de bedoelde stand nog actief is; migratie `0022`
 maakt bestaande uren standaard herkenbaar als **Met passkey bevestigd** en
 start met **Verplicht voor iedereen**.
+
+## App Links uitrollen
+
+De NFC-instellink draagt kortlevend sleutelmateriaal voor een tag. Het custom
+scheme `feestbouwers://` is daarvoor zwak: elke andere app op het toestel mag
+datzelfde scheme registreren en de link dan opvangen. Een App Link is dat niet,
+want Android levert die uitsluitend af bij de app waarvan de handtekening in
+`assetlinks.json` van dit domein staat.
+
+De omschakeling moet in deze volgorde, met twee losse schakelaars, omdat een
+toestel met een oudere app een https-instellink niet kan openen. Zou de server
+meteen overschakelen, dan valt het instellen van stickers op die toestellen
+stil.
+
+1. **Domein claimt de app.** Zet `ANDROID_APP_FINGERPRINTS` op de SHA-256 van
+   het ondertekeningscertificaat en herstart `web`. Controleer daarna:
+
+   ```bash
+   curl -s https://<domein>/.well-known/assetlinks.json
+   ```
+
+   Dit verandert de instellink nog niet; die blijft het custom scheme.
+2. **App uitrollen.** Bouw en onderteken een APK die de intentfilter voor
+   `https://<domein>/nfc/instellen/` declareert, en installeer die op ieder
+   beheertoestel. Verifiëren op het toestel:
+
+   ```bash
+   adb shell pm get-app-links nl.feestbouwers.nfc
+   ```
+
+   Verwacht `verified` bij het domein. Bij `none` heeft het toestel de
+   assetlinks nog niet opgehaald; forceren met
+   `adb shell pm verify-app-links --re-verify nl.feestbouwers.nfc`.
+3. **Server omschakelen.** Zet `ANDROID_APP_LINK_ENABLED=1` en herstart `web`.
+   Zet daarna één tag in om te bevestigen dat de link direct in de app opent en
+   niet in een browser.
+
+Terugrollen is één regel: `ANDROID_APP_LINK_ENABLED=0` en herstarten. De
+instellink valt dan meteen terug op het custom scheme, dat elke geïnstalleerde
+versie aankan. De vingerafdrukken mogen daarbij blijven staan.
+
+Bij een nieuwe signing key hoort stap 1 vóór de uitrol te gebeuren, met beide
+vingerafdrukken tegelijk in de lijst, zodat oude en nieuwe app naast elkaar
+werken.
 
 ## Terugrollen
 

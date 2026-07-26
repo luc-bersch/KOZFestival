@@ -118,19 +118,45 @@
     "click",
     () => document.getElementById("provision-dialog")?.close()
   );
+  // Kan er op dit toestel überhaupt een passkey worden aangemaakt? Een
+  // ingebouwde schermvergrendeling is daarvoor niet de enige weg: met de
+  // hybride koppeling pakt de browser een telefoon erbij, en een
+  // beveiligingssleutel werkt ook. Alleen als geen van drieën kan, heeft een
+  // waarschuwing zin.
+  const passkeyEntryAvailable = async () => {
+    if (PublicKeyCredential.getClientCapabilities) {
+      try {
+        const caps = await PublicKeyCredential.getClientCapabilities();
+        if (caps) {
+          // Onbekende sleutels zijn undefined; dat telt niet als "kan niet".
+          const known = ["passkeyPlatformAuthenticator", "hybridTransport",
+                         "userVerifyingPlatformAuthenticator"]
+            .map(name => caps[name])
+            .filter(value => typeof value === "boolean");
+          if (known.length) return known.some(Boolean);
+        }
+      } catch (error) {
+        // Oudere browsers kennen de aanroep wel maar geven een fout terug.
+      }
+    }
+    if (!PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) return true;
+    try {
+      return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+    } catch (error) {
+      return true;
+    }
+  };
   if (!passkeysSupported()) {
     document.querySelectorAll("[data-passkey-unsupported]").forEach(note => {
       note.hidden = false;
     });
-  } else if (PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) {
-    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()
-      .then(available => {
-        if (available) return;
-        document.querySelectorAll("[data-platform-authenticator-unavailable]").forEach(note => {
-          note.hidden = false;
-        });
-      })
-      .catch(() => {});
+  } else if (document.querySelector("[data-platform-authenticator-unavailable]")) {
+    passkeyEntryAvailable().then(available => {
+      if (available) return;
+      document.querySelectorAll("[data-platform-authenticator-unavailable]").forEach(note => {
+        note.hidden = false;
+      });
+    });
   }
 
   const policySelect = document.querySelector(
