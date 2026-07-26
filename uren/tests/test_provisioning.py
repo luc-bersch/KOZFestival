@@ -17,6 +17,20 @@ from uren.security import decrypt_tag_key, encrypt_tag_key, ntag_sdm_mac
 from .factories import location, mark_recent, passkey, user
 
 
+def provisioning_token(deep_link):
+    """Het instelToken uit een deep link, ongeacht de vorm.
+
+    Bij het custom scheme staat het token in de query, bij een geverifieerde
+    App Link in het pad. Deze tests gaan over de instelvolgorde en horen niet
+    om te vallen wanneer ANDROID_APP_LINK_ENABLED wisselt.
+    """
+    parsed = urlparse(deep_link)
+    query = parse_qs(parsed.query)
+    if "token" in query:
+        return query["token"][0]
+    return parsed.path.rstrip("/").rsplit("/", 1)[-1]
+
+
 @override_settings(NFC_MASTER_KEY="22" * 32)
 class DeviceProvisioningTests(TestCase):
     def setUp(self):
@@ -103,7 +117,7 @@ class DeviceProvisioningTests(TestCase):
         tag = NFCTag.objects.create(name="Nieuwe tag", location=self.location)
         link_response = self.client.post(reverse("tag_provision_link", args=[tag.pk]))
         deep_link = link_response.json()["deep_link"]
-        token = parse_qs(urlparse(deep_link).query)["token"][0]
+        token = provisioning_token(deep_link)
         uid = "0490A1B2C3D480"
         claim = self.client.post(
             reverse("tag_provision_api"),
@@ -148,7 +162,7 @@ class DeviceProvisioningTests(TestCase):
             last_counter=20,
         )
         link_response = self.client.post(reverse("tag_provision_link", args=[tag.pk]))
-        token = parse_qs(urlparse(link_response.json()["deep_link"]).query)["token"][0]
+        token = provisioning_token(link_response.json()["deep_link"])
         claim = self.client.post(
             reverse("tag_provision_api"),
             data=json.dumps({"token": token, "uid": uid}),

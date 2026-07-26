@@ -65,6 +65,10 @@ services:
         target: /run/secrets/smtp_password
         read_only: true
       - type: bind
+        source: ${VAPID_KEY_PATH:-./deploy/secrets/empty}
+        target: /run/secrets/vapid_private_key
+        read_only: true
+      - type: bind
         source: ${PRIVATE_DATA_PATH:-./private}
         target: /app/private
         read_only: true
@@ -115,6 +119,12 @@ services:
       - type: bind
         source: ${SECRETS_PATH:-./secrets}/django_secret_key
         target: /run/secrets/django_secret_key
+        read_only: true
+      # De worker stuurt de herinneringen bij een vergeten uitklok en heeft
+      # dus dezelfde VAPID-sleutel nodig als web.
+      - type: bind
+        source: ${VAPID_KEY_PATH:-./deploy/secrets/empty}
+        target: /run/secrets/vapid_private_key
         read_only: true
     depends_on:
       db:

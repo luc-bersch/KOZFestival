@@ -424,7 +424,9 @@ class AndroidAppLinkTests(TestCase):
         self.assertEqual(payload["link_type"], "custom_scheme")
         self.assertTrue(payload["deep_link"].startswith("feestbouwers://provision"))
 
-    @override_settings(ANDROID_APP_FINGERPRINTS=["AA:BB:CC"])
+    @override_settings(
+        ANDROID_APP_LINK_ENABLED=False, ANDROID_APP_FINGERPRINTS=["AA:BB:CC"]
+    )
     def test_fingerprints_alone_publish_assetlinks_but_keep_the_old_link(self):
         """Stap 1 van de uitrol: het domein claimt de app, de link blijft gelijk.
 
