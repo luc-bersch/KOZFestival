@@ -1876,8 +1876,8 @@ def admin_dashboard(request):
         context["lookback_days"] = settings.RISK_LOOKBACK_DAYS
     elif panel == "beoordelen":
         context["pending"] = pending_queryset.select_related("volunteer")[:50]
-        context["clean_pending_count"] = pending_queryset.filter(
-            ended_at__isnull=False, risks=[]
+        context["clean_pending_count"] = _clean_pending_entries(
+            pending_queryset
         ).count()
     elif panel == "uren":
         context["volunteer_overview"] = _volunteer_hours_overview()
@@ -1952,26 +1952,40 @@ def admin_activity(request):
     )
 
 
+# Alleen een registratie die achter een klokpunt vandaan komt én daarna door
+# niemand is bijgesteld, telt als "zonder aandachtspunt". De bron hoort
+# uitdrukkelijk bij die definitie: zelf ingevoerde uren hebben geen enkel bewijs
+# achter zich en zijn juist de reden dat er wordt beoordeeld. Alleen op een lege
+# ``risks`` filteren liet ze meeliften met de bulkgoedkeuring.
+CLEAN_APPROVAL_SOURCES = (TimeEntry.Source.NFC, TimeEntry.Source.QR)
+
+
+def _clean_pending_entries(queryset):
+    return queryset.filter(
+        status=TimeEntry.Status.PENDING,
+        ended_at__isnull=False,
+        risks=[],
+        source__in=CLEAN_APPROVAL_SOURCES,
+    )
+
+
 @require_POST
 @admin_required
 def entries_approve_clean(request):
     """Keur in één keer alle registraties zonder aandachtspunt goed.
 
-    Registraties mét een aandachtspunt -- handmatig geklokt, niet aangetroffen,
-    automatisch afgesloten of uitgeklokt door een controleur -- blijven bewust
-    buiten deze actie. Juist die gevallen horen stuk voor stuk te worden
-    bekeken; dat is de kern van de beoordelingsflow.
+    Registraties mét een aandachtspunt -- handmatig geklokt, achteraf aangepast,
+    niet aangetroffen, automatisch afgesloten of uitgeklokt door een controleur
+    -- blijven bewust buiten deze actie, net als alle zelf ingevoerde uren.
+    Juist die gevallen horen stuk voor stuk te worden bekeken; dat is de kern
+    van de beoordelingsflow.
     """
     require_recent_passkey(request)
     now = timezone.now()
     with transaction.atomic():
         entries = list(
-            _current_hours_entries(
-                TimeEntry.objects.select_for_update().filter(
-                    status=TimeEntry.Status.PENDING,
-                    ended_at__isnull=False,
-                    risks=[],
-                )
+            _clean_pending_entries(
+                _current_hours_entries(TimeEntry.objects.select_for_update())
             ).select_related("volunteer")
         )
         if not entries:
@@ -2094,6 +2108,7 @@ def admin_entry_edit(request, entry_id):
         "started_at": timezone.localtime(entry.started_at).strftime("%Y-%m-%dT%H:%M"),
         "ended_at": timezone.localtime(entry.ended_at).strftime("%Y-%m-%dT%H:%M") if entry.ended_at else "",
         "note": entry.note,
+        "break_minutes": entry.break_minutes,
     }
     form = ManualEntryForm(
         request.POST or None,
@@ -2104,61 +2119,77 @@ def admin_entry_edit(request, entry_id):
     )
     if request.method == "POST" and form.is_valid():
         require_recent_passkey(request)
-        with transaction.atomic():
-            locked = TimeEntry.objects.select_for_update().get(pk=entry.pk)
-            locked_volunteer = User.objects.select_for_update().get(
-                pk=locked.volunteer_id
-            )
-            validate_manual_interval(
-                user=locked_volunteer,
-                started_at=form.cleaned_data["started_at"],
-                ended_at=form.cleaned_data["ended_at"],
-                entry=locked,
-                allow_conflict=bool(form.cleaned_data.get("allow_conflict")),
-            )
-            old = {
-                "started_at": locked.started_at.isoformat(),
-                "ended_at": locked.ended_at.isoformat() if locked.ended_at else None,
-                "note": locked.note,
-                "status": locked.status,
-            }
-            locked.started_at = form.cleaned_data["started_at"]
-            locked.ended_at = form.cleaned_data["ended_at"]
-            locked.note = form.cleaned_data["note"]
-            locked.status = TimeEntry.Status.APPROVED
-            locked.approved_by = request.user
-            locked.approved_at = timezone.now()
-            locked.rejection_reason = ""
-            locked.save()
-            new = {
-                "started_at": locked.started_at.isoformat(),
-                "ended_at": locked.ended_at.isoformat(),
-                "note": locked.note,
-                "status": locked.status,
-            }
-            TimeEntryRevision.objects.create(
-                entry=locked,
-                changed_by=request.user,
-                old_values=old,
-                new_values=new,
-                reason=(
-                    form.cleaned_data.get("override_reason", "").strip()
-                    or "Correctie door beheerder"
-                ),
-            )
-            record_event(
-                "entry.admin_corrected",
-                target=locked,
-                details={
-                    "old": old,
-                    "new": new,
-                    "override_reason": form.cleaned_data.get(
-                        "override_reason", ""
-                    ).strip(),
-                },
-            )
-        messages.success(request, "De correctie is opgeslagen en direct goedgekeurd.")
-        return redirect("admin_dashboard")
+        try:
+            with transaction.atomic():
+                locked = TimeEntry.objects.select_for_update().get(pk=entry.pk)
+                locked_volunteer = User.objects.select_for_update().get(
+                    pk=locked.volunteer_id
+                )
+                # Onder de lock kan de situatie zijn verschoven sinds het
+                # formulier werd nagekeken -- bijvoorbeeld door een gelijktijdige
+                # urenreset. Dat is een normale afloop en hoort als veldfout
+                # terug te komen, niet als serverfout.
+                validate_manual_interval(
+                    user=locked_volunteer,
+                    started_at=form.cleaned_data["started_at"],
+                    ended_at=form.cleaned_data["ended_at"],
+                    entry=locked,
+                    allow_conflict=bool(form.cleaned_data.get("allow_conflict")),
+                )
+                old = {
+                    "started_at": locked.started_at.isoformat(),
+                    "ended_at": locked.ended_at.isoformat() if locked.ended_at else None,
+                    "break_minutes": locked.break_minutes,
+                    "note": locked.note,
+                    "status": locked.status,
+                }
+                locked.started_at = form.cleaned_data["started_at"]
+                locked.ended_at = form.cleaned_data["ended_at"]
+                # Het pauzeveld bestaat alleen wanneer de organisatie pauzes
+                # gebruikt. Zonder deze regel bleef de oude pauze staan terwijl
+                # het formulier suggereerde dat zij was aangepast.
+                if "break_minutes" in form.fields:
+                    locked.break_minutes = form.cleaned_data.get("break_minutes") or 0
+                locked.note = form.cleaned_data["note"]
+                locked.status = TimeEntry.Status.APPROVED
+                locked.approved_by = request.user
+                locked.approved_at = timezone.now()
+                locked.rejection_reason = ""
+                locked.save()
+                new = {
+                    "started_at": locked.started_at.isoformat(),
+                    "ended_at": locked.ended_at.isoformat(),
+                    "break_minutes": locked.break_minutes,
+                    "note": locked.note,
+                    "status": locked.status,
+                }
+                TimeEntryRevision.objects.create(
+                    entry=locked,
+                    changed_by=request.user,
+                    old_values=old,
+                    new_values=new,
+                    reason=(
+                        form.cleaned_data.get("override_reason", "").strip()
+                        or "Correctie door beheerder"
+                    ),
+                )
+                record_event(
+                    "entry.admin_corrected",
+                    target=locked,
+                    details={
+                        "old": old,
+                        "new": new,
+                        "override_reason": form.cleaned_data.get(
+                            "override_reason", ""
+                        ).strip(),
+                    },
+                )
+        except (PermissionDenied, ValidationError) as exc:
+            message = "; ".join(exc.messages) if hasattr(exc, "messages") else str(exc)
+            form.add_error(None, message)
+        else:
+            messages.success(request, "De correctie is opgeslagen en direct goedgekeurd.")
+            return redirect("admin_dashboard")
     return render(
         request,
         "uren/admin_entry_edit.html",

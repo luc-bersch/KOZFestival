@@ -513,11 +513,21 @@ def submit_manual_entry(
                 "break_minutes": entry.break_minutes,
                 "note": entry.note,
                 "status": entry.status,
+                "risks": list(entry.risks),
             }
             entry.started_at = started_at
             entry.ended_at = ended_at
             entry.break_minutes = break_minutes or 0
             entry.note = note
+            # Een door de vrijwilliger bijgestelde tijd is geen geklokte tijd
+            # meer. Zonder deze markering hield een via NFC of QR geregistreerde
+            # registratie na het aanpassen haar schone uiterlijk -- inclusief het
+            # bronlabel "QR-scherm" -- en werd zij door de bulkgoedkeuring
+            # zonder aandachtspunt alsnog blind goedgekeurd.
+            risks = list(entry.risks)
+            if "handmatig_aangepast" not in risks:
+                risks.append("handmatig_aangepast")
+            entry.risks = risks
             entry.status = (
                 TimeEntry.Status.APPROVED
                 if direct_approval
@@ -536,6 +546,7 @@ def submit_manual_entry(
                 "break_minutes": entry.break_minutes,
                 "note": note,
                 "status": entry.status,
+                "risks": list(entry.risks),
             }
             TimeEntryRevision.objects.create(
                 entry=entry,

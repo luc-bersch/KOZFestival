@@ -1,5 +1,5 @@
 import signal
-import time
+import threading
 import json
 from datetime import timedelta
 from urllib import request as urllib_request
@@ -49,15 +49,18 @@ class Command(BaseCommand):
         parser.add_argument("--once", action="store_true")
 
     def handle(self, *args, **options):
-        running = True
+        # Een gewone ``time.sleep`` liep na SIGTERM gewoon uit. Met een interval
+        # van 60 seconden duurde het afsluiten daardoor tot een minuut, terwijl
+        # Docker na tien seconden SIGKILL stuurt. Dit event wordt door de
+        # signaalhandler gezet en breekt het wachten meteen af.
+        stopping = threading.Event()
 
         def stop(*_):
-            nonlocal running
-            running = False
+            stopping.set()
 
         signal.signal(signal.SIGTERM, stop)
         signal.signal(signal.SIGINT, stop)
-        while running:
+        while not stopping.is_set():
             now = timezone.now()
             heartbeat, _ = WorkerHeartbeat.objects.update_or_create(
                 name="periodic",
@@ -110,4 +113,4 @@ class Command(BaseCommand):
                         )
             if options["once"]:
                 break
-            time.sleep(max(5, options["interval"]))
+            stopping.wait(max(5, options["interval"]))

@@ -648,6 +648,7 @@ class TimeEntry(models.Model):
     def risk_labels(self):
         labels = {
             "handmatig_geklokt": "handmatig in- of uitgeklokt",
+            "handmatig_aangepast": "tijden achteraf zelf aangepast",
             "niet_aangetroffen": "niet gevonden bij aanwezigheidscheck",
             "uitgeklokt_door_controleur": "uitgeklokt tijdens aanwezigheidscheck",
             "automatisch_afgesloten": "automatisch afgesloten",

@@ -13,7 +13,7 @@ donkerblauwe scanmodus.
 - QR: iedere apparaatgekoppelde kiosk ontvangt per servervenster van 20 seconden een ondertekende code. Alleen het scanverzoek moet vóór de deadline aankomen. Een geaccepteerde scan krijgt vervolgens 120 seconden om in dezelfde browsersessie te worden afgerond; het centrale passkeybeleid bepaalt of daarbij een passkey nodig is.
 - Sessie: NFC- en QR-bewijzen zijn gekoppeld aan een stabiel, willekeurig sessiegeheim. Een login die de Django-sessie-ID roteert verbreekt die binding niet.
 - Klokken: database-locks, een gedeeltelijke unieke index en idempotentiesleutels voorkomen dubbele of gelijktijdige klokacties.
-- Handmatig klokken: een vrijwilliger kan zonder klokpunt in- of uitklokken. Zodra één van beide momenten handmatig is vastgelegd, blijft de volledige registratie herkenbaar en moet zij worden beoordeeld; QR/NFC en handmatig mogen worden gecombineerd.
+- Handmatig klokken: een vrijwilliger kan zonder klokpunt in- of uitklokken. Zodra één van beide momenten handmatig is vastgelegd, blijft de volledige registratie herkenbaar en moet zij worden beoordeeld; QR/NFC en handmatig mogen worden gecombineerd. Hetzelfde geldt wanneer een reeds geklokte registratie achteraf wordt bijgesteld: die krijgt het aandachtspunt **tijden achteraf zelf aangepast** en valt daarmee buiten elke bulkgoedkeuring.
 - Passkeys: WebAuthn vereist user verification. Nieuwe passkeys vragen een recente bestaande passkey; beheerders kunnen credentials intrekken. Het platformbeleid is standaard verplicht, kan uitsluitend voor de eigen uren van aangewezen vrijwilligers worden versoepeld en heeft een expliciete, gelogde noodstand.
 - Controle: ‘niet aangetroffen’ markeert risico zonder automatisch uitklokken. Expliciet uitklokken door een controleur gaat altijd naar beoordeling.
 - Signalering: patronen in de al vastgelegde gegevens worden zichtbaar gemaakt onder **Beheer → Signalen**, waaronder meerdere accounts op hetzelfde kiosktijdvenster. Een signaal verandert nooit zelf een registratie.
@@ -416,11 +416,19 @@ dataportabiliteit.
 ### Uren beoordelen
 
 Onder **Beheer → Te beoordelen** kan een beheerder alle registraties **zonder
-aandachtspunt** in één keer goedkeuren. Registraties mét een aandachtspunt —
-handmatig geklokt, niet aangetroffen, automatisch afgesloten of uitgeklokt door
-een controleur — blijven daar bewust buiten: juist die horen stuk voor stuk te
-worden bekeken. De bulkactie levert één auditregel op met de betrokken
-registraties.
+aandachtspunt** in één keer goedkeuren. Die bulkactie geldt uitsluitend voor
+registraties die via NFC of QR zijn geklokt en daarna door niemand zijn
+bijgesteld. Zelf ingevoerde uren vallen er altijd buiten: daar zit geen
+aanwezigheidsbewijs achter, en dat is precies de reden dat ze worden beoordeeld.
+Registraties mét een aandachtspunt — handmatig geklokt, achteraf zelf aangepast,
+niet aangetroffen, automatisch afgesloten of uitgeklokt door een controleur —
+blijven er eveneens buiten: juist die horen stuk voor stuk te worden bekeken.
+De bulkactie levert één auditregel op met de betrokken registraties.
+
+Past een vrijwilliger een reeds geklokte registratie achteraf aan, dan krijgt
+zij het aandachtspunt **tijden achteraf zelf aangepast**. Zonder die markering
+hield een via QR of NFC vastgelegde registratie na het bijstellen haar schone
+uiterlijk en kon zij alsnog met de bulkactie meeliften.
 
 ### Activiteiten doorzoeken
 
@@ -626,10 +634,16 @@ intrekking, QR-deadlines, de aparte afrondtermijn bij een last-second scan,
 hergebruik per vrijwilliger, idempotentie, passkeybeleid en uitzonderingen,
 bevestigingsniveaus, handmatige revisies, presentierisico's, automatische
 afsluiting, pauzeberekening, het rooster met overlapcontrole, de
-risicosignalering, meldingen en VAPID-ondertekening, exports, auditregistratie
+risicosignalering, de reikwijdte van de bulkgoedkeuring, meldingen en
+VAPID-ondertekening, exports, auditregistratie
 en de pagina-afhankelijke camera- en contentbeveiliging. De Playwright-suite controleert daarnaast de scanner op
 mobiel en desktop, weigering van externe QR-URL's, een geldig ondertekend
 kioskbewijs en de echte lokale decoder met QR-foto.
+
+De foutpagina's worden met `DEBUG=False` getest en lopen dan door
+`ManifestStaticFilesStorage`. De suite verzamelt daarom eenmalig zelf de
+statische bestanden wanneer `staticfiles/staticfiles.json` nog ontbreekt; een
+losse `collectstatic` vooraf is niet nodig.
 
 Voor browserflows:
 

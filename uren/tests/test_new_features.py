@@ -1,9 +1,13 @@
 """Tests bij de functionele uitbreidingen na de productie-gereedheidsronde."""
 
 import json
+import signal
+import time
 from datetime import timedelta
 from unittest import mock
 
+from django.core.exceptions import ValidationError
+from django.core.management import call_command
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -24,6 +28,7 @@ from uren.models import (
     Shift,
     TimeEntry,
     User,
+    WorkerHeartbeat,
 )
 from uren.security import hash_token, issue_qr_payload
 
@@ -1561,3 +1566,237 @@ class UiPromiseTests(TestCase):
         ]
         self.assertIn("Actief plein", names)
         self.assertNotIn("Dicht plein", names)
+
+
+class BulkApprovalScopeTests(TestCase):
+    """De bulkgoedkeuring mag alleen doen wat haar eigen knop belooft.
+
+    Het paneel zegt letterlijk: "Deze zijn via NFC of QR geklokt en hebben geen
+    risicomarkering." De filter keek alleen naar een lege ``risks``-lijst.
+    Daardoor liftten twee categorieën mee die juist stuk voor stuk beoordeeld
+    horen te worden: zelf ingevoerde uren, en via een klokpunt geregistreerde
+    uren die de vrijwilliger daarna zelf had bijgesteld.
+    """
+
+    def setUp(self):
+        self.admin = user(username="bulkbeheer", full_name="Bea Beheer", is_admin=True)
+        self.admin_key = passkey(self.admin)
+        self.volunteer = user(username="bulkvrijwilliger")
+        self.volunteer_key = passkey(self.volunteer)
+        self.spot = location("Bulkplein")
+
+    def _edit_as_volunteer(self, entry, *, hours_back):
+        """De vrijwilliger past zijn eigen registratie aan, zoals in de app.
+
+        De bevestiging is aan deze ene registratie gebonden; dat is precies wat
+        de view via ``manual:<pk>`` verlangt.
+        """
+        client = Client()
+        client.force_login(self.volunteer)
+        mark_recent(client, self.volunteer_key, purpose=f"manual:{entry.pk}")
+        started = timezone.localtime(timezone.now() - timedelta(hours=hours_back))
+        ended = timezone.localtime(timezone.now() - timedelta(minutes=5))
+        response = client.post(
+            reverse("manual_entry_edit", args=[entry.pk]),
+            {
+                "started_at": started.strftime("%Y-%m-%dT%H:%M"),
+                "ended_at": ended.strftime("%Y-%m-%dT%H:%M"),
+                "note": "",
+            },
+        )
+        self.assertRedirects(response, reverse("dashboard"))
+        return response
+
+    def _clocked_entry(self, **overrides):
+        started = timezone.now() - timedelta(hours=3)
+        defaults = {
+            "volunteer": self.volunteer,
+            "started_at": started,
+            "ended_at": started + timedelta(hours=1),
+            "source": TimeEntry.Source.QR,
+            "status": TimeEntry.Status.PENDING,
+            "start_location": self.spot,
+        }
+        defaults.update(overrides)
+        return TimeEntry.objects.create(**defaults)
+
+    def _bulk_approve(self):
+        client = Client()
+        client.force_login(self.admin)
+        mark_recent(client, self.admin_key)
+        return client.post(reverse("entries_approve_clean"))
+
+    def test_a_clocked_entry_without_risks_is_still_approved(self):
+        entry = self._clocked_entry()
+        self._bulk_approve()
+        entry.refresh_from_db()
+        self.assertEqual(entry.status, TimeEntry.Status.APPROVED)
+
+    def test_self_entered_hours_are_never_bulk_approved(self):
+        entry = self._clocked_entry(source=TimeEntry.Source.MANUAL)
+        self._bulk_approve()
+        entry.refresh_from_db()
+        self.assertEqual(
+            entry.status,
+            TimeEntry.Status.PENDING,
+            "zelf ingevoerde uren hebben geen bewijs en horen los te worden bekeken",
+        )
+
+    def test_self_entered_hours_are_not_counted_as_clean(self):
+        self._clocked_entry(source=TimeEntry.Source.MANUAL)
+        client = Client()
+        client.force_login(self.admin)
+        response = client.get(f"{reverse('admin_dashboard')}?deel=beoordelen")
+        self.assertEqual(response.context["clean_pending_count"], 0)
+
+    def test_editing_a_clocked_entry_marks_it_and_blocks_bulk_approval(self):
+        entry = self._clocked_entry(status=TimeEntry.Status.APPROVED)
+        self._edit_as_volunteer(entry, hours_back=9)
+        entry.refresh_from_db()
+        self.assertEqual(entry.status, TimeEntry.Status.PENDING)
+        self.assertIn("handmatig_aangepast", entry.risks)
+        self.assertIn("tijden achteraf zelf aangepast", entry.risk_labels)
+
+        self._bulk_approve()
+        entry.refresh_from_db()
+        self.assertEqual(
+            entry.status,
+            TimeEntry.Status.PENDING,
+            "een zelf opgerekte registratie mag niet blind worden goedgekeurd",
+        )
+
+    def test_the_adjustment_is_visible_in_the_review_panel(self):
+        entry = self._clocked_entry()
+        self._edit_as_volunteer(entry, hours_back=4)
+        client = Client()
+        client.force_login(self.admin)
+        response = client.get(f"{reverse('admin_dashboard')}?deel=beoordelen")
+        self.assertContains(response, "tijden achteraf zelf aangepast")
+
+    def test_the_revision_records_the_added_marker(self):
+        entry = self._clocked_entry()
+        self._edit_as_volunteer(entry, hours_back=4)
+        revision = entry.revisions.get()
+        self.assertEqual(revision.old_values["risks"], [])
+        self.assertEqual(revision.new_values["risks"], ["handmatig_aangepast"])
+
+
+class AdminCorrectionTests(TestCase):
+    """De beheercorrectie moet doen wat het formulier toont."""
+
+    def setUp(self):
+        self.admin = user(username="correctiebeheer", is_admin=True)
+        self.key = passkey(self.admin)
+        self.volunteer = user(username="correctievrijwilliger")
+        self.client = Client()
+        self.client.force_login(self.admin)
+        mark_recent(self.client, self.key)
+
+    def _entry(self, break_minutes=0):
+        started = timezone.now() - timedelta(hours=5)
+        return TimeEntry.objects.create(
+            volunteer=self.volunteer,
+            started_at=started,
+            ended_at=started + timedelta(hours=4),
+            break_minutes=break_minutes,
+            source=TimeEntry.Source.MANUAL,
+            status=TimeEntry.Status.PENDING,
+        )
+
+    def test_the_pause_field_is_shown_and_applied_when_breaks_are_enabled(self):
+        PlatformSettings.objects.update_or_create(
+            pk=1, defaults={"breaks_enabled": True}
+        )
+        entry = self._entry(break_minutes=45)
+        page = self.client.get(reverse("admin_entry_edit", args=[entry.pk]))
+        self.assertContains(page, "break_minutes")
+
+        started = timezone.localtime(entry.started_at)
+        ended = timezone.localtime(entry.ended_at)
+        self.client.post(
+            reverse("admin_entry_edit", args=[entry.pk]),
+            {
+                "started_at": started.strftime("%Y-%m-%dT%H:%M"),
+                "ended_at": ended.strftime("%Y-%m-%dT%H:%M"),
+                "note": "",
+                "break_minutes": 15,
+            },
+        )
+        entry.refresh_from_db()
+        self.assertEqual(entry.break_minutes, 15)
+        self.assertEqual(entry.stored_duration_minutes, 4 * 60 - 15)
+
+    def test_the_pause_is_left_alone_when_breaks_are_disabled(self):
+        PlatformSettings.objects.update_or_create(
+            pk=1, defaults={"breaks_enabled": False}
+        )
+        entry = self._entry(break_minutes=30)
+        started = timezone.localtime(entry.started_at)
+        ended = timezone.localtime(entry.ended_at)
+        self.client.post(
+            reverse("admin_entry_edit", args=[entry.pk]),
+            {
+                "started_at": started.strftime("%Y-%m-%dT%H:%M"),
+                "ended_at": ended.strftime("%Y-%m-%dT%H:%M"),
+                "note": "",
+            },
+        )
+        entry.refresh_from_db()
+        self.assertEqual(entry.break_minutes, 30)
+
+    def test_a_late_conflict_becomes_a_form_error_instead_of_a_server_error(self):
+        entry = self._entry()
+        started = timezone.localtime(entry.started_at)
+        ended = timezone.localtime(entry.ended_at)
+        with mock.patch(
+            "uren.views.validate_manual_interval",
+            side_effect=ValidationError("Deze tijd overlapt met een bestaande registratie."),
+        ):
+            response = self.client.post(
+                reverse("admin_entry_edit", args=[entry.pk]),
+                {
+                    "started_at": started.strftime("%Y-%m-%dT%H:%M"),
+                    "ended_at": ended.strftime("%Y-%m-%dT%H:%M"),
+                    "note": "",
+                },
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "overlapt met een bestaande registratie")
+
+
+class WorkerShutdownTests(TestCase):
+    """Een stopsignaal moet het wachten meteen afbreken.
+
+    Met een gewone ``time.sleep`` liep het interval na SIGTERM gewoon uit: bij
+    de ingestelde zestig seconden duurde afsluiten tot een minuut, terwijl
+    Docker na tien seconden SIGKILL stuurt.
+    """
+
+    def test_a_stop_signal_ends_the_wait_immediately(self):
+        captured = {}
+
+        def capture(signum, handler):
+            captured[signum] = handler
+
+        started = time.monotonic()
+        with mock.patch("uren.management.commands.runworker.signal.signal", capture):
+            with mock.patch(
+                "uren.management.commands.runworker.threading.Event"
+            ) as event_class:
+                event = event_class.return_value
+                # Eerste ronde draait, daarna is het stopsignaal binnen.
+                event.is_set.side_effect = [False, True]
+                call_command("runworker", "--interval", "600")
+        self.assertLess(time.monotonic() - started, 30)
+        event.wait.assert_called_once_with(600)
+
+        # De geregistreerde handler zet het event; hij slaapt niet zelf.
+        self.assertIn(signal.SIGTERM, captured)
+        captured[signal.SIGTERM](signal.SIGTERM, None)
+        event.set.assert_called_once_with()
+
+    def test_one_cycle_records_a_successful_heartbeat(self):
+        call_command("runworker", "--once")
+        heartbeat = WorkerHeartbeat.objects.get(name="periodic")
+        self.assertIsNotNone(heartbeat.last_success_at)
+        self.assertEqual(heartbeat.last_error, "")

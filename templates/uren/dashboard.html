@@ -10,7 +10,7 @@
 {% block content %}
 <header class="page-heading">
   <div>
-    <p class="eyebrow">{{ now|date:"l j F" }}</p>
+    <p class="eyebrow">{% now "l j F" %}</p>
     <h1>Welkom, {{ user.get_full_name }}.</h1>
   </div>
   <span class="account-role">

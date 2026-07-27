@@ -108,6 +108,14 @@ beheerder bij een nieuwe installatie. Controleer na een release ook in
 maakt bestaande uren standaard herkenbaar als **Met passkey bevestigd** en
 start met **Verplicht voor iedereen**.
 
+Verwacht na de release een **lager aantal bij "zonder aandachtspunt"** onder
+**Beheer → Te beoordelen**. Die knop dekte eerder ook zelf ingevoerde uren en
+achteraf bijgestelde klokregistraties; beide vallen er nu buiten en moeten stuk
+voor stuk worden beoordeeld. Dat is de bedoeling, geen storing. Registraties
+die vóór deze release met de bulkactie zijn goedgekeurd, zijn niet met
+terugwerkende kracht gemarkeerd: controleer bij twijfel het auditlog op
+`entry.bulk_approved` en `manual.updated`.
+
 ## App Links uitrollen
 
 De NFC-instellink draagt kortlevend sleutelmateriaal voor een tag. Het custom
