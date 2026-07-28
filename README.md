@@ -7,6 +7,19 @@ systeeminstelling van de browser via `prefers-color-scheme`. Er is bewust geen
 aparte schakelaar in de app; de kioskweergave behoudt altijd haar contrastrijke
 donkerblauwe scanmodus.
 
+Voor de weergave op een telefoon gelden drie afspraken, alle drie afgedekt door
+de Playwright-suite:
+
+- geen enkele pagina scrollt zijwaarts, ook niet wanneer een popover openstaat;
+- ieder bedienbaar element haalt minimaal 44×44 CSS-pixels;
+- een formulierpaneel sluit af met een knop over de volle panelbreedte
+  (`.form-panel > .button.primary`). Knoppen die genest in een groep staan,
+  zoals *Filteren* en *Wissen*, houden hun eigen breedte.
+
+Het beheeroverzicht heeft meer tabbladen dan er op een telefoon passen. De strip
+scrollt daarom horizontaal en zet bij het laden de actieve tab in beeld; op
+desktop past alles en scrollt er niets.
+
 ## Belangrijkste beveiligingseigenschappen
 
 - NFC: alleen NTAG 424 DNA; AES-CMAC, UID en oplopende 24-bits teller worden server-side gecontroleerd. De tagsleutel staat versleuteld met een apart Docker-secret.
@@ -638,7 +651,11 @@ risicosignalering, de reikwijdte van de bulkgoedkeuring, meldingen en
 VAPID-ondertekening, exports, auditregistratie
 en de pagina-afhankelijke camera- en contentbeveiliging. De Playwright-suite controleert daarnaast de scanner op
 mobiel en desktop, weigering van externe QR-URL's, een geldig ondertekend
-kioskbewijs en de echte lokale decoder met QR-foto.
+kioskbewijs, de echte lokale decoder met QR-foto, en de drie layoutafspraken
+hierboven: de actieve beheertab blijft op een telefoon in beeld, de popover met
+accountacties past binnen het scherm — ook op de ingesprongen rij van een
+account dat op activatie wacht — en de knop van een formulierpaneel spant de
+volle panelbreedte.
 
 De foutpagina's worden met `DEBUG=False` getest en lopen dan door
 `ManifestStaticFilesStorage`. De suite verzamelt daarom eenmalig zelf de

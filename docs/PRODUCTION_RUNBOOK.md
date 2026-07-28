@@ -51,7 +51,12 @@ hieronder voor de echte productieomgeving zijn afgevinkt.
 - [ ] **Beheer → Signalen** is één keer doorlopen op de echte data; de
       drempels `RISK_*` passen bij de omvang van dit evenement.
 - [ ] De volledige backend- en Playwright-suite, Android-unit-tests, loadtest en
-      mobiele browsermatrix zijn groen op de definitieve release.
+      mobiele browsermatrix zijn groen op de definitieve release. De
+      Playwright-suite bewaakt de layoutafspraken op 390×844 en 1440×1000
+      (geen zijwaartse scroll, raakvlakken van 44×44, volledige panelbreedte
+      voor formulierknoppen). Handmatig blijft alleen wat een headless browser
+      niet kan beoordelen: leesbaarheid buiten in fel zonlicht en de bediening
+      met handschoenen of natte vingers.
 
 ## Dagelijkse controle
 

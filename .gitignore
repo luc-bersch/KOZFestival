@@ -20,7 +20,11 @@ data/
 private/
 certs/*.crt
 certs/*.key
-secrets/
+# Alleen de echte secretsmap in de wortel. Ongeankerd matchte dit ook
+# deploy/secrets/, waardoor de map met de mountinstructies en het bestand
+# ./deploy/secrets/empty -- door compose als standaardbron gebruikt -- buiten
+# de repo bleven.
+/secrets/
 android/.gradle/
 android/**/build/
 android/keystore.properties
