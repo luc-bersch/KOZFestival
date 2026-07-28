@@ -1441,9 +1441,14 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
   }
   .export-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .round-person { grid-template-columns: 1fr; }
-  .account-row { grid-template-columns: 1fr; align-items: start; }
-  .account-actions { justify-self: start; }
-  .account-action-panel { right: auto; left: 0; }
+  .account-row { grid-template-columns: 1fr; align-items: start; position: relative; }
+  /* De popover hing aan de samenvatting, maar kreeg een breedte alsof hij aan
+     de schermrand begon: min(360px, 100vw - 2rem) startte in werkelijkheid pas
+     na de kaartpadding, waardoor hij rechts buiten beeld stak en de pagina
+     zijwaarts liet scrollen. Op smalle schermen spant hij nu de rij zelf, wat
+     per definitie past en netjes uitlijnt met de rest van de kaart. */
+  .account-actions { justify-self: start; position: static; }
+  .account-action-panel { right: 0; left: 0; width: auto; }
   .pairing-page { grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); gap: 2rem; }
   .kiosk-screen main { grid-template-columns: 1fr 320px; }
   .qr-stage { width: min(43vw, 400px); }
@@ -1565,6 +1570,13 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
   .role-form { align-items: flex-start; flex-wrap: wrap; }
   .hours-reset-bar { align-items: stretch; flex-direction: column; gap: .8rem; }
   .hours-reset-bar .button { width: 100%; }
+  /* De afsluitende knop van een formulierpaneel spant op een telefoon de volle
+     panelbreedte. Dat was per component los geregeld, waardoor acht panelen een
+     smalle knop hielden naast buren met een brede -- op de beveiligingspagina
+     zelfs binnen één scherm. Alleen de directe knop van het paneel: knoppen die
+     genest in een groep zitten, zoals Filteren en Wissen, houden hun eigen
+     breedte. */
+  .form-panel > .button.primary { width: 100%; }
   .key-row { grid-template-columns: 42px 1fr; }
   .key-row > .key-actions { grid-column: 2; align-items: flex-start; }
   .key-actions form { text-align: left; }

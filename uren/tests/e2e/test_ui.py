@@ -2192,3 +2192,174 @@ def test_mobile_menu_can_be_closed_in_every_way(live_server, scheme):
         assert not nav.evaluate("e => e.classList.contains('is-open')")
 
         browser.close()
+
+
+MOBILE_VIEWPORT = {"width": 390, "height": 844}
+DESKTOP_VIEWPORT = {"width": 1440, "height": 1000}
+AUDIT_PASSWORD = "Browser-test-wachtwoord-42"
+
+
+def _sign_in(page, live_server, username):
+    page.goto(f"{live_server.url}/inloggen/")
+    page.get_by_label("Gebruikersnaam").fill(username)
+    page.get_by_label("Wachtwoord").fill(AUDIT_PASSWORD)
+    page.get_by_role("button", name="Inloggen").click()
+    page.wait_for_url(f"{live_server.url}/")
+
+
+def _audit_admin():
+    return User.objects.create_user(
+        username="layoutbeheer",
+        password=AUDIT_PASSWORD,
+        full_name="Bea Beheerder",
+        status=User.Status.ACTIVE,
+        is_volunteer=True,
+        is_controller=True,
+        is_admin=True,
+    )
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_active_admin_tab_stays_in_view_on_a_phone(live_server):
+    """De tabstrip scrollt horizontaal; de actieve tab moet meescrollen.
+
+    Bij een strip van ruim 900 pixels in een venster van 350 viel de actieve tab
+    van vier van de zes onderdelen volledig buiten beeld. De gebruiker zag dan
+    nergens in welk onderdeel hij zat.
+    """
+    admin = _audit_admin()
+    panels = ["beoordelen", "signalen", "uren", "werk", "rondes", "downloaden"]
+    with sync_playwright() as playwright:
+        browser = launch_audit_browser(playwright)
+        page = browser.new_context(viewport=MOBILE_VIEWPORT).new_page()
+        _sign_in(page, live_server, admin.username)
+        for panel in panels:
+            page.goto(f"{live_server.url}/beheer/?deel={panel}")
+            page.wait_for_load_state("networkidle")
+            visible = page.evaluate(
+                """() => {
+                  const active = document.querySelector('.panel-tab.is-active');
+                  if (!active) return null;
+                  const strip = active.parentElement;
+                  const s = strip.getBoundingClientRect();
+                  const a = active.getBoundingClientRect();
+                  return a.left >= s.left - 1 && a.right <= s.right + 1;
+                }"""
+            )
+            assert visible, f"actieve tab van '{panel}' valt buiten de strip"
+        browser.close()
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_account_action_panel_fits_the_phone_screen(live_server):
+    """De popover met accountacties mag niet buiten het scherm steken.
+
+    Hij kreeg een breedte alsof hij aan de schermrand begon, terwijl hij pas na
+    de kaartpadding start. Daardoor stak hij rechts uit en ging de hele pagina
+    zijwaarts scrollen.
+
+    De rij van een account dat op activatie wacht krijgt extra inspringing
+    (``needs-action``: padding plus een accentrand) en staat bovendien bovenaan.
+    Juist daar liep de popover over de rand, dus die rij is de maatgevende test.
+    """
+    admin = _audit_admin()
+    User.objects.create_user(
+        username="layoutwachtend",
+        password=AUDIT_PASSWORD,
+        full_name="Wies Wachtend",
+        status=User.Status.PENDING,
+        is_volunteer=True,
+    )
+    with sync_playwright() as playwright:
+        browser = launch_audit_browser(playwright)
+        page = browser.new_context(viewport=MOBILE_VIEWPORT).new_page()
+        _sign_in(page, live_server, admin.username)
+        page.goto(f"{live_server.url}/beheer/accounts/")
+        page.wait_for_load_state("networkidle")
+        row = page.locator(".account-row.needs-action").first
+        row.locator("details.account-actions summary").click()
+        box = row.locator(".account-action-panel").bounding_box()
+        assert box
+        assert box["x"] >= -1, box
+        assert box["x"] + box["width"] <= MOBILE_VIEWPORT["width"] + 1, box
+        assert page.evaluate(
+            "document.documentElement.scrollWidth <= window.innerWidth + 1"
+        ), "een geopend paneel mag de pagina niet zijwaarts laten scrollen"
+        browser.close()
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_form_panel_submit_spans_the_panel_on_a_phone(live_server):
+    """Elk formulierpaneel sluit op een telefoon af met een knop over de volle
+    panelbreedte.
+
+    Dit was per component los geregeld, waardoor acht panelen een smalle knop
+    hielden naast buren met een brede -- op de beveiligingspagina zelfs binnen
+    één scherm.
+    """
+    admin = _audit_admin()
+    paths = [
+        "/uren/handmatig/",
+        "/beheer/platform/",
+        "/beheer/pauzes/",
+        "/beheer/tegoeden/",
+        "/beheer/rooster/",
+        "/beheer/beveiliging/",
+    ]
+    with sync_playwright() as playwright:
+        browser = launch_audit_browser(playwright)
+        page = browser.new_context(viewport=MOBILE_VIEWPORT).new_page()
+        _sign_in(page, live_server, admin.username)
+        for path in paths:
+            page.goto(f"{live_server.url}{path}")
+            page.wait_for_load_state("networkidle")
+            gaps = page.evaluate(
+                """() => {
+                  const out = [];
+                  document.querySelectorAll('.form-panel > .button.primary')
+                    .forEach(button => {
+                      const panel = button.parentElement;
+                      const style = getComputedStyle(panel);
+                      // Randbreedte telt mee in getBoundingClientRect; zonder
+                      // die aftrek lijkt er altijd twee pixel over te blijven.
+                      const inner = panel.getBoundingClientRect().width
+                        - parseFloat(style.paddingLeft)
+                        - parseFloat(style.paddingRight)
+                        - parseFloat(style.borderLeftWidth)
+                        - parseFloat(style.borderRightWidth);
+                      out.push({
+                        text: button.textContent.trim(),
+                        gap: inner - button.getBoundingClientRect().width,
+                      });
+                    });
+                  return out;
+                }"""
+            )
+            assert gaps, f"geen paneelknop gevonden op {path}"
+            for item in gaps:
+                assert abs(item["gap"]) <= 1, (path, item)
+        browser.close()
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_admin_tabs_are_untouched_on_desktop(live_server):
+    """Op desktop past de hele strip; daar hoort niets te scrollen."""
+    admin = _audit_admin()
+    with sync_playwright() as playwright:
+        browser = launch_audit_browser(playwright)
+        page = browser.new_context(viewport=DESKTOP_VIEWPORT).new_page()
+        _sign_in(page, live_server, admin.username)
+        page.goto(f"{live_server.url}/beheer/?deel=downloaden")
+        page.wait_for_load_state("networkidle")
+        assert page.evaluate(
+            """() => {
+              const strip = document.querySelector('.panel-tabs');
+              return strip.scrollLeft === 0
+                && strip.scrollWidth <= strip.clientWidth + 1;
+            }"""
+        )
+        browser.close()

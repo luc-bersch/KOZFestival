@@ -494,6 +494,23 @@
     }
   });
 
+  // De tabstrip van het beheeroverzicht scrollt op een telefoon horizontaal.
+  // Na een paginalading staat hij weer op nul, waardoor de actieve tab van vier
+  // van de zes onderdelen volledig buiten beeld viel: de gebruiker zag dan
+  // nergens in welk onderdeel hij zat. Zet hem daarom bij het laden midden in
+  // het zicht. Alleen wanneer de strip echt scrollt, zodat de desktopweergave
+  // ongemoeid blijft.
+  const activeTab = document.querySelector(".panel-tab.is-active");
+  if (activeTab) {
+    const strip = activeTab.parentElement;
+    if (strip && strip.scrollWidth > strip.clientWidth) {
+      const stripBox = strip.getBoundingClientRect();
+      const tabBox = activeTab.getBoundingClientRect();
+      strip.scrollLeft += (tabBox.left - stripBox.left)
+        - (stripBox.width - tabBox.width) / 2;
+    }
+  }
+
   const toggle = document.querySelector(".nav-toggle");
   const navigation = document.querySelector(".main-nav");
   // Het geopende menu legt zich over de pagina heen. Zonder deze klasse bleef
