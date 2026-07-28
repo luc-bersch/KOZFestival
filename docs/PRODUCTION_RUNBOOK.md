@@ -12,12 +12,13 @@ hieronder voor de echte productieomgeving zijn afgevinkt.
       opslaglocatie en met `scripts/verify_restore.sh` hersteld.
 - [ ] `PRIVACY_CONTACT_NAME`, `PRIVACY_CONTACT_EMAIL` en de organisatorisch
       vastgestelde bewaartermijn zijn ingevuld en de privacytekst is beoordeeld.
-- [ ] `/health/` wordt iedere minuut gecontroleerd vanaf het interne netwerk of
+- [ ] `/healthz` wordt iedere minuut gecontroleerd vanaf het interne netwerk of
       de server zelf; een HTTP 503 en een worker-webhook leiden aantoonbaar tot
       een melding bij de beheerder. Let op: de meegeleverde SWAG-configuratie
       geeft dit pad vanaf internet bewust een 404, omdat het de status van de
       achtergrondworker prijsgeeft. Richt de monitoring dus op
-      `http://SERVER-IP:WEB_PORT/health/` met de juiste `Host`-header, of op
+      vanaf een container op hetzelfde Docker-netwerk
+      (`http://feestbouwers:8000/healthz`) — er is geen hostpoort meer — of op
       `docker compose exec web python manage.py healthcheck --target web`.
 - [ ] De SWAG-configuratie is met `nginx -t` gevalideerd en de apppoort is vanaf
       internet niet rechtstreeks bereikbaar.
@@ -60,7 +61,7 @@ hieronder voor de echte productieomgeving zijn afgevinkt.
 
 ## Dagelijkse controle
 
-1. Controleer `/health/`: database en worker moeten beide `ok` zijn. Vanaf de
+1. Controleer `/healthz`: database en worker moeten beide `ok` zijn. Vanaf de
    server kan dat ook met
    `docker compose exec web python manage.py healthcheck --target web`.
 1a. Open **Beheer → Signalen** en beoordeel wat er met hoge ernst tussen staat,
@@ -174,7 +175,7 @@ migraties achterwaarts compatibel zijn. Bij een gegevensherstel:
 2. maak ook van de foutieve toestand een forensische back-up;
 3. herstel uitsluitend een gecontroleerde back-up met `scripts/restore.sh`;
 4. voer migraties en `verify_audit` uit;
-5. start web en worker en controleer `/health/`.
+5. start web en worker en controleer `/healthz`.
 
 Oefen deze procedure met `scripts/verify_restore.sh`; herstel nooit als eerste
 oefening rechtstreeks over productie.
@@ -226,7 +227,7 @@ van sleutels is niet toegestaan.
 
 ### Database- of workerstoring
 
-Laat de app niet ongemerkt zonder worker doordraaien: `/health/` geeft dan 503.
+Laat de app niet ongemerkt zonder worker doordraaien: `/healthz` geeft dan 503.
 Herstel databaseconnectiviteit, voer `runworker --once` uit en beoordeel daarna
 automatisch afgesloten registraties.
 

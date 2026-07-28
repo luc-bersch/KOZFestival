@@ -55,11 +55,80 @@ alleen bij de eerste inrichting te worden uitgevoerd.
 
 WebAuthn werkt alleen op `localhost` of HTTPS. De lokale defaults gebruiken `rp_id=localhost` en `origin=http://localhost:8000`.
 
+### De poort vóór een push
+
+`.github/workflows/quality.yml` draait nergens: deze repo heeft geen remote.
+`scripts/gate.sh` draait de snelle helft daarvan lokaal in Docker — ruff,
+`manage.py check` en `check --deploy`, de migratiecontrole, en de pytest-suite
+tegen een wegwerp-Postgres. Eenmalig aanhaken:
+
+```bash
+bash scripts/install-hooks.sh   # zet de pre-push hook
+bash scripts/gate.sh            # of handmatig draaien
+```
+
+De Playwright- en Android-jobs zitten er bewust niet in: die duren minuten en
+horen bij een bewuste release, niet bij elke push. Overslaan kan met
+`git push --no-verify`.
+
+
+## Bediening
+
+Alle vier de projecten op deze host delen dezelfde commando's. `make help` geeft
+het overzicht.
+
+| Commando | Doet |
+|---|---|
+| `make up` | back-up, bouwen, starten en verifiëren via `scripts/deploy.sh` |
+| `make down` | stack stoppen |
+| `make ps` / `make logs` | status en logs |
+| `make gate` | de poort die vóór een push moet slagen |
+| `make hooks` | de pre-push hook installeren (eenmalig per kloon) |
+| `make backup` | nu een back-up maken |
+| `make restore` | toont het herstelcommando met de juiste argumenten |
+| `make swag` | proxy-conf naar SWAG kopiëren en herladen |
+| `make deploy` | hetzelfde als `make up` |
+
+### Hoe SWAG deze site serveert
+
+De proxy-conf in [`deploy/swag/`](deploy/swag/) is **leidend**. Het label
+`swag=disable` in `compose.yaml` staat er bewust: met `swag=enable` zou
+swag-auto-proxy een eigen conf genereren in `/etc/nginx/http.d/`, en nginx laadt
+die **vóór** `/config/nginx/proxy-confs/`. Bij een dubbele `server_name` wint de
+eerste, dus de handgeschreven conf zou stil genegeerd worden — nginx meldt dan
+alleen `conflicting server name ... ignored`.
+
+De overige `swag_*`-labels blijven staan omdat ze documenteren waar de app hangt,
+maar ze doen niets meer.
+
+Installeren of bijwerken na een wijziging:
+
+```bash
+make swag     # kopieert de conf + het TLS-profiel, draait nginx -t, herlaadt
+```
+
+Dat draait eerst `nginx -t` en herlaadt pas als die slaagt, zodat een fout in de
+conf de proxy nooit onderuithaalt. **Let op:** dit schrijft buiten deze repo
+(standaard `/data/AppData/SWAG`, aan te passen met `SWAG_DIR`).
+
+Wat de conf toevoegt bovenop een kale proxy:
+
+- een **404 op `/healthz`**, zodat de status van de achtergrondworker niet vanaf internet te bevragen is;
+- **IP-rate-limits** op nginx-niveau, strenger op de inlog- en registratiepaden;
+- een uitzondering voor **`/.well-known/assetlinks.json`**, dat Android zonder redirect en zonder security-headers moet kunnen ophalen om de App Link van de NFC-app te verifiëren.
+
+Er is een **eigen TLS-profiel** (`feestbouwers.ssl.conf`) in plaats van SWAGs algemene
+`ssl.conf`. Dat moet: het algemene profiel voegt `Referrer-Policy`,
+`X-Frame-Options` en `X-Content-Type-Options` toe terwijl de applicatie die
+óók stuurt. De browser krijgt ze dan dubbel en gebruikt de laatste — die van
+SWAG. Het eigen profiel houdt bovendien `X-Frame-Options` op `DENY`, strenger dan
+SWAGs algemene `SAMEORIGIN`.
+
 ## Productiestart met Docker
 
 ```bash
 cp .env.example .env
-# pas tijdzone, hostnaam, directe hostpoort, bind-mountpaden, RP en SMTP aan
+# pas tijdzone, hostnaam, bind-mountpaden, RP en SMTP aan
 # maak de bind-mountmappen en bestanden zoals beschreven in deploy/secrets/README.md
 docker compose build
 docker compose up -d
@@ -97,7 +166,7 @@ docker compose exec web python manage.py createsuperuser
 
 `createsuperuser` hoeft maar één keer te worden uitgevoerd en maakt direct een actief account met de applicatierol admin. De services zijn:
 
-- `web`: migraties, Gunicorn, directe publicatie op `WEB_BIND_IP:WEB_PORT` en een protocolonafhankelijke healthcheck;
+- `web`: migraties, Gunicorn op poort 8000 binnen het netwerk (geen publicatie naar de host) en een protocolonafhankelijke healthcheck;
 - `worker`: automatische afsluiting na standaard 16 uur en periodieke uitvoering van de ingestelde privacybewaartermijnen;
 - `backup`: geïsoleerde dagelijkse AES-256-GCM-back-up naar een host-bind-mount;
 - `db`: PostgreSQL 17 met een configureerbare host-bind-mount en `pg_isready`-healthcheck.
@@ -112,13 +181,35 @@ Alle mutabele gegevens en private configuratie staan in bind mounts:
 - `BACKUP_DATA_PATH` → versleutelde databaseback-ups en checksums;
 - `BACKUP_REMOTE_PATH` → gecontroleerde tweede kopie op een ander opslagapparaat.
 
-Er worden geen named Docker-volumes of externe Docker-netwerken gebruikt. SWAG
-kan optioneel via het gepubliceerde server-IP en de hostpoort verbinden; daarvoor
-hoeft SWAG dus niet op hetzelfde Docker-netwerk te staan.
+Er worden geen named Docker-volumes gebruikt; alle data staat in bind mounts.
 
-### Directe poort en passkeys
+### Hoe de app bereikbaar wordt
 
-`WEB_PORT` is de poort op de server; intern blijft Gunicorn op poort 8000 luisteren. Met `WEB_BIND_IP` kan publicatie worden beperkt tot bijvoorbeeld `192.168.1.20` in plaats van alle interfaces.
+De app **publiceert geen hostpoort**. De `web`-service hangt aan het gedeelde
+Docker-netwerk `data_default`, waar ook SWAG staat, en meldt zich daar aan met
+labels in `compose.yaml`:
+
+SWAG termineert HTTPS en spreekt de container aan op hostnaam
+`feestbouwers:8000`. Welke site naar welke container gaat, staat in de proxy-conf
+in [`deploy/swag/`](deploy/swag/) — zie *Hoe SWAG deze site serveert* hierboven.
+Dezelfde opzet als Stemspel en LiveTrack op deze host.
+
+**`db`, `worker`, `backup` en `init` zitten níét op `data_default`.** Zij
+draaien op een eigen, niet-gedeeld netwerk. Zou de hele stack aan `data_default`
+hangen, dan was PostgreSQL bereikbaar voor elke willekeurige buurcontainer op
+die bridge — en daar draaien tientallen andere diensten.
+
+Voor diagnose is er geen hostpoort meer om te curlen; gebruik:
+
+```bash
+docker compose exec web python manage.py healthcheck --target web
+docker compose logs -f web
+```
+
+### Capaciteit en passkeys
+
+`WEB_BIND_IP` en `WEB_PORT` worden niet meer gebruikt: er wordt niets naar de
+host gepubliceerd. Intern luistert Gunicorn altijd op poort 8000.
 `WEB_WORKERS` en `WEB_THREADS` bepalen hoeveel verzoeken gelijktijdig kunnen
 worden verwerkt. De standaard `3 × 2` is geschikt voor een kleine installatie;
 controleer CPU-, geheugen- en databasegebruik met een representatieve piektest
@@ -128,30 +219,42 @@ De meegeleverde `scripts/load_test_clocking.py` maakt uitsluitend testdata aan
 wanneer de databasenaam eindigt op `_loadtest`. Gebruik nooit de
 productiedatabase voor een belastingtest.
 
-Een kale URL zoals `http://192.168.1.20:8000` kan de site tonen, maar WebAuthn/passkeys werken daar niet: zij vereisen een veilige HTTPS-origin en een domeinnaam als RP-ID. Maak daarom bijvoorbeeld een lokale DNS-record `uren.feestbouwers.lan → 192.168.1.20`, plaats een door de toestellen vertrouwd certificaat met die naam als `certs/tls.crt` en `certs/tls.key`, en gebruik:
+Passkeys vereisen een veilige HTTPS-origin en een domeinnaam als RP-ID. Achter
+SWAG is dat vanzelf in orde: SWAG levert het certificaat voor
+`feestbouwers.<domein>` en de app ziet via `X-Forwarded-Proto` dat het verzoek
+over HTTPS binnenkwam. De bijbehorende `.env`:
 
 ```dotenv
-WEB_BIND_IP=192.168.1.20
-WEB_PORT=8443
-WEB_TLS_ENABLED=1
-TRUST_PROXY_HEADERS=0
+WEB_TLS_ENABLED=0
+TRUST_PROXY_HEADERS=1
+TRUSTED_PROXY_IPS=172.10.1.10
 TIME_ZONE=Europe/Amsterdam
-ALLOWED_HOSTS=uren.feestbouwers.lan
-CSRF_TRUSTED_ORIGINS=https://uren.feestbouwers.lan:8443
-PASSKEY_RP_ID=uren.feestbouwers.lan
-PASSKEY_ORIGIN=https://uren.feestbouwers.lan:8443
+ALLOWED_HOSTS=feestbouwers.steeghs.cc
+CSRF_TRUSTED_ORIGINS=https://feestbouwers.steeghs.cc
+PASSKEY_RP_ID=feestbouwers.steeghs.cc
+PASSKEY_ORIGIN=https://feestbouwers.steeghs.cc
 ```
 
-Met `WEB_TLS_ENABLED=0` kan Gunicorn voor lokale diagnose rechtstreeks HTTP aanbieden, maar dan zijn verplichte passkeyacties buiten `localhost` niet bruikbaar.
+`TRUSTED_PROXY_IPS` is het adres van SWAG op `data_default` (172.10.1.10), niet
+de gateway van de eigen bridge: sinds de app op dat gedeelde netwerk zit komt het
+verkeer rechtstreeks van SWAG en niet meer via een NAT-hop. Staat hier een
+verkeerd adres, dan telt Django het proxy-IP als client-IP en valt iedereen in
+dezelfde rate-limit-bucket.
 
-### Optionele SWAG-proxy via server-IP
+**Zonder SWAG** kan Gunicorn nog steeds zelf TLS doen: zet `WEB_TLS_ENABLED=1`,
+leg certificaat en sleutel in `certs/tls.crt` en `certs/tls.key`, zet
+`TRUST_PROXY_HEADERS=0`, en voeg in `compose.yaml` weer een `ports:`-regel toe.
+Dat pad blijft ondersteund maar is niet de standaard.
 
-Het voorbeeld
-[`deploy/swag/feestbouwers.subdomain.conf.example`](deploy/swag/feestbouwers.subdomain.conf.example)
-laat SWAG HTTPS afhandelen en via het LAN-IP en de gepubliceerde `WEB_PORT` met
-FeestBouwers verbinden. Pas in het bestand het upstream-IP, de upstream-poort en
-eventueel `server_name` aan en kopieer het daarna naar de `nginx/proxy-confs`-map
-van SWAG zonder de extensie `.example`. Kopieer ook
+### Optionele handgeschreven SWAG-conf
+
+De labels zijn genoeg om de site te serveren. Wil je er nginx-rate-limits en een
+afgeschermde healthcheck bovenop, gebruik dan het voorbeeld
+[`deploy/swag/feestbouwers.subdomain.conf.example`](deploy/swag/feestbouwers.subdomain.conf.example).
+Het spreekt de container op hostnaam `feestbouwers:8000` aan — geen LAN-IP meer.
+Kopieer het naar de `nginx/proxy-confs`-map van SWAG zonder de extensie
+`.example`. Handiger is `make swag`, dat de conf én het TLS-profiel plaatst,
+`nginx -t` draait en pas daarna herlaadt. Kopieer ook
 `deploy/swag/feestbouwers.ssl.conf` naar `/config/nginx/feestbouwers.ssl.conf`;
 dit per-siteprofiel voorkomt dubbele headers en houdt framing op `DENY`.
 
@@ -161,27 +264,16 @@ en een bodylimiet van 1 MB. De upstreamtimeouts komen uit SWAGs
 eerst `nginx -t` en herlaad pas daarna SWAG. De fijnmazige limieten per account,
 passkeysessie en kiosk blijven in de applicatie actief.
 
-Gebruik voor deze opstelling in de FeestBouwers `.env` bijvoorbeeld:
+`SECURE_SSL_REDIRECT=1` en `SECURE_COOKIES=1` kunnen ingeschakeld blijven. De
+healthcheck ontsnapt aan de HTTPS-redirect via `SECURE_REDIRECT_EXEMPT`, anders
+zou de container zichzelf een 301 sturen en nooit de echte database- en
+workercontrole bereiken.
 
-```dotenv
-WEB_BIND_IP=192.168.1.20
-WEB_PORT=8000
-WEB_TLS_ENABLED=0
-TRUST_PROXY_HEADERS=1
-TRUSTED_PROXY_IPS=172.18.0.1
-ALLOWED_HOSTS=uren.example.nl
-CSRF_TRUSTED_ORIGINS=https://uren.example.nl
-PASSKEY_RP_ID=uren.example.nl
-PASSKEY_ORIGIN=https://uren.example.nl
-```
-
-`SECURE_SSL_REDIRECT=1` en `SECURE_COOKIES=1` kunnen ingeschakeld blijven.
 Met `TRUST_PROXY_HEADERS=1` vertrouwt Django het door SWAG ingestelde
 `X-Forwarded-Proto`, maar uitsluitend wanneer het verzoek afkomstig is van een
-adres uit `TRUSTED_PROXY_IPS`. Neem hier het bronadres op dat in het
-FeestBouwers-accesslog voor SWAG-verzoeken staat. Gebruik geen brede
-internetnetwerken en beperk `WEB_BIND_IP` bij voorkeur tot het LAN-adres dat
-SWAG kan bereiken.
+adres uit `TRUSTED_PROXY_IPS`. Neem daar precies het adres van SWAG op en geen
+breder bereik; klopt het niet, dan is dat te zien doordat het accesslog voor elk
+verzoek hetzelfde bron-IP toont.
 
 Een passkeybevestiging voor beheer- en controleacties blijft standaard 15 minuten
 geldig. Pas dit venster zo nodig aan met `PASSKEY_RECENT_SECONDS` (in seconden);
@@ -518,10 +610,10 @@ docker compose exec worker python manage.py healthcheck --target worker
 docker compose exec web python manage.py healthcheck --target database
 ```
 
-`--target web` doet een echt HTTP-verzoek naar `/health/` en slaagt zolang de
+`--target web` doet een echt HTTP-verzoek naar `/healthz` en slaagt zolang de
 database bereikbaar is. Een achterlopende worker levert `degraded` op; dat is
 de zorg van de workercontrole. Zou de webcontrole daar ook op falen, dan zouden
-beide services bij een koude start op elkaar blijven wachten. `/health/` is
+beide services bij een koude start op elkaar blijven wachten. `/healthz` is
 daarom vrijgesteld van de HTTPS-redirect en hoort via de reverse proxy **niet**
 naar buiten te worden gepubliceerd.
 

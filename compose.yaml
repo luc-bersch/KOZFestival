@@ -1,3 +1,15 @@
+# Netwerken. `data_default` is het GEDEELDE netwerk van de hoofdstack waarop
+# SWAG staat; elke andere container daar kan alles bereiken wat eraan hangt.
+# Daarom hangt uitsluitend `web` eraan. De database, de worker en de back-up
+# praten over een eigen, niet-gedeeld netwerk. Zou de hele stack op
+# `data_default` staan, dan was PostgreSQL bereikbaar voor iedere willekeurige
+# buurcontainer op die bridge.
+networks:
+  intern:
+  swag:
+    name: data_default
+    external: true
+
 services:
   db:
     security_opt:
@@ -8,6 +20,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-feestbouwers}
       POSTGRES_USER: ${POSTGRES_USER:-feestbouwers}
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    networks:
+      - intern
     volumes:
       - type: bind
         source: ${POSTGRES_DATA_PATH:-./data/postgres}
@@ -33,6 +47,9 @@ services:
     cap_drop:
       - ALL
     build: .
+    # Vaste naam: SWAG spreekt de container op deze hostnaam aan (swag_address).
+    container_name: feestbouwers
+    hostname: feestbouwers
     restart: unless-stopped
     env_file: ${ENV_FILE:-.env}
     environment:
@@ -41,8 +58,26 @@ services:
       DJANGO_SECRET_KEY_FILE: /run/secrets/django_secret_key
       NFC_MASTER_KEY_FILE: /run/secrets/nfc_master_key
       INITIAL_ADMIN_PASSWORD_FILE: /run/secrets/initial_admin_password
-    ports:
-      - "${WEB_BIND_IP:-0.0.0.0}:${WEB_PORT:-8000}:8000"
+    # `intern` voor de database, `swag` (= data_default) zodat SWAG deze
+    # container op hostnaam `feestbouwers` bereikt. Er wordt bewust geen poort
+    # meer naar de host gepubliceerd: SWAG termineert TLS en is het enige pad
+    # naar binnen. Voor lokale diagnose:
+    #   docker compose exec web python manage.py healthcheck --target web
+    networks:
+      - intern
+      - swag
+    labels:
+      # `disable`, niet `enable`: swag-auto-proxy zou anders een eigen conf
+      # genereren in /etc/nginx/http.d/, en die wordt door nginx VOOR
+      # /config/nginx/proxy-confs/ geladen. Bij een dubbele server_name wint de
+      # eerste, dus de handgeschreven conf uit deploy/swag/ zou stil genegeerd
+      # worden (nginx meldt alleen "conflicting server name ... ignored").
+      # De conf in deploy/swag/ is dus leidend; de labels hieronder blijven
+      # staan omdat ze documenteren waar de app hangt.
+      - swag=disable
+      - swag_address=feestbouwers
+      - swag_port=8000
+      - swag_url=feestbouwers.*
     volumes:
       - type: bind
         source: ${SECRETS_PATH:-./secrets}/postgres_password
@@ -90,7 +125,7 @@ services:
              exec gunicorn feestbouwers.wsgi:application --bind 0.0.0.0:8000 --workers \"$${WEB_WORKERS:-3}\" --threads \"$${WEB_THREADS:-2}\" --timeout 30 --access-logfile - --error-logfile - $$tls_args"
     healthcheck:
       # Een kale TCP-connect blijft slagen terwijl de database weg is of de
-      # worker stilstaat. Deze check doet een echt HTTP-verzoek naar /health/,
+      # worker stilstaat. Deze check doet een echt HTTP-verzoek naar /healthz,
       # dat de database aanspreekt en de workerhartslag beoordeelt.
       test: ["CMD", "python", "manage.py", "healthcheck", "--target", "web"]
       interval: 20s
@@ -107,6 +142,8 @@ services:
     build: .
     restart: unless-stopped
     env_file: ${ENV_FILE:-.env}
+    networks:
+      - intern
     environment:
       POSTGRES_HOST: db
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
@@ -150,6 +187,8 @@ services:
       dockerfile: Dockerfile.backup
     restart: unless-stopped
     env_file: ${ENV_FILE:-.env}
+    networks:
+      - intern
     environment:
       POSTGRES_HOST: db
       BACKUP_DATA_PATH: /backups
@@ -194,6 +233,8 @@ services:
     build: .
     restart: "no"
     env_file: ${ENV_FILE:-.env}
+    networks:
+      - intern
     environment:
       POSTGRES_HOST: db
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password

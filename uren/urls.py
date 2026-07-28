@@ -3,7 +3,10 @@ from . import views
 
 
 urlpatterns = [
-    path("health/", views.health, name="health"),
+    # `healthz` zonder slash: alle vier de apps op deze host delen dit pad,
+    # zodat één SWAG-regel de probes overal afschermt en één monitorconfiguratie
+    # op elke stack past.
+    path("healthz", views.health, name="health"),
     path("manifest.webmanifest", views.manifest, name="manifest"),
     path("service-worker.js", views.service_worker, name="service_worker"),
     path("api/meldingen/", views.notifications_api, name="notifications_api"),

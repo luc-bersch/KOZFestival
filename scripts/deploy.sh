@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# scripts/deploy.sh — de veilige productie-redeploy voor FeestBouwers.
+#
+# Zelfde vorm als in de andere repo's op deze host, zodat een deploy overal
+# hetzelfde voelt. Stappen:
+#
+#   1. preflight   repo-root, .env, het gedeelde SWAG-netwerk
+#   2. backup      een verse back-up VÓÓR de migratie
+#   3. deploy      compose up -d --build --remove-orphans
+#   4. health      wachten tot /healthz 200 geeft, gemeten IN de container
+#   5. verify      alle services 'healthy'
+#
+# Er wordt geen poort naar de host gepubliceerd: al het verkeer loopt via SWAG.
+# Daarom meet dit script health met `docker exec` en niet met een curl vanaf de
+# host — die zou altijd falen.
+#
+# Opties:
+#   --no-backup   sla stap 2 over (bv. je maakte er net zelf een)
+#   --yes         niet interactief bevestigen
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+NO_BACKUP=""; ASSUME_YES=""
+for a in "$@"; do
+  case "$a" in
+    --no-backup) NO_BACKUP=1 ;;
+    --yes|-y)    ASSUME_YES=1 ;;
+    *) echo "onbekende optie: $a"; exit 2 ;;
+  esac
+done
+
+red() { printf '\033[31m%s\033[0m\n' "$*"; }
+grn() { printf '\033[32m%s\033[0m\n' "$*"; }
+say() { echo; echo "==> $*"; }
+die() { red "FOUT: $*"; exit 1; }
+
+EDGE_CONTAINER="feestbouwers"
+
+# --- 1. preflight ----------------------------------------------------------
+say "1/5 preflight"
+[ -f compose.yaml ] || die "compose.yaml niet gevonden — draai vanaf de repo-root"
+[ -f .env ] || die ".env ontbreekt in de repo-root"
+command -v docker >/dev/null || die "docker niet gevonden"
+docker compose version >/dev/null 2>&1 || die "docker compose (v2) niet beschikbaar"
+# Zonder het gedeelde netwerk komt de stack niet op en is de app onbereikbaar,
+# terwijl de containers zelf 'healthy' melden.
+docker network inspect data_default >/dev/null 2>&1 \
+  || die "het externe netwerk 'data_default' bestaat niet — draait de SWAG-hoofdstack?"
+# De proxy-conf in deploy/swag/ is leidend (het swag-label staat op `disable`).
+# Ontbreekt hij aan de SWAG-kant, dan serveert de proxy deze site niet.
+if [ -d "${SWAG_DIR:-/data/AppData/SWAG}/nginx/proxy-confs" ] \
+   && [ ! -f "${SWAG_DIR:-/data/AppData/SWAG}/nginx/proxy-confs/feestbouwers.subdomain.conf" ]; then
+  red "    LET OP: feestbouwers.subdomain.conf staat niet in SWAG — draai 'make swag'."
+fi
+
+if [ -z "$ASSUME_YES" ]; then
+  echo
+  read -r -p "Productie-redeploy van FeestBouwers starten? [y/N] " ans
+  [ "$ans" = "y" ] || [ "$ans" = "Y" ] || { echo "afgebroken."; exit 0; }
+fi
+
+# --- 2. backup -------------------------------------------------------------
+if [ -z "$NO_BACKUP" ]; then
+  say "2/5 back-up vóór de migratie"
+  docker compose exec -T backup /app/scripts/container_backup.sh || die "back-up mislukt — deploy afgebroken (een migratie is zonder back-up niet terug te draaien)"
+else
+  say "2/5 back-up overgeslagen (--no-backup)"
+fi
+
+# --- 3. deploy -------------------------------------------------------------
+say "3/5 deploy"
+docker compose up -d --build --remove-orphans || die "docker compose up mislukt"
+
+# --- 4. health -------------------------------------------------------------
+say "4/5 wachten op /healthz (in ${EDGE_CONTAINER})"
+healthy=""
+for _ in $(seq 1 60); do
+  if docker exec "$EDGE_CONTAINER" python manage.py healthcheck --target web >/dev/null 2>&1; then healthy=1; break; fi
+  sleep 2
+done
+[ -n "$healthy" ] || die "/healthz werd niet 200 binnen ~120s — bekijk: docker compose logs"
+grn "    /healthz = 200"
+
+# --- 5. verify -------------------------------------------------------------
+say "5/5 verificatie"
+# Wachten tot de healthcheck een oordeel heeft: /healthz kan al 200 geven
+# terwijl Docker nog "starting" meldt (start_period). Die status één keer
+# uitlezen zou de deploy op een race rood maken terwijl de app gewoon draait.
+for c in $(docker compose ps --format '{{.Name}}'); do
+  st=""
+  for _ in $(seq 1 60); do
+    st="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}nohc{{end}}' "$c" 2>/dev/null || echo '?')"
+    case "$st" in healthy|nohc|unhealthy) break ;; esac
+    sleep 2
+  done
+  case "$st" in
+    healthy|nohc) printf '    %-28s %s\n' "$c" "$st" ;;
+    *) die "$c is niet healthy (status: ${st})" ;;
+  esac
+done
+
+echo
+grn "================ DEPLOY GROEN ================"
+grn "  FeestBouwers draait, health 200."
+echo  "  Controleer of SWAG de site serveert: https://feestbouwers.<domein>"
+grn "=============================================="

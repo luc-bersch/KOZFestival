@@ -156,7 +156,7 @@ SECURE_SSL_REDIRECT = os.environ.get("SECURE_SSL_REDIRECT", "0") == "1"
 # De containerhealthcheck praat rechtstreeks HTTP met Gunicorn. Zonder deze
 # uitzondering zou zij altijd een 301 krijgen en dus nooit de echte
 # database- en workercontrole bereiken.
-SECURE_REDIRECT_EXEMPT = [r"^health/$"]
+SECURE_REDIRECT_EXEMPT = [r"^healthz$"]
 SESSION_COOKIE_SECURE = os.environ.get("SECURE_COOKIES", "0") == "1"
 CSRF_COOKIE_SECURE = os.environ.get("SECURE_COOKIES", "0") == "1"
 SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "0"))

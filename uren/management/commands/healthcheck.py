@@ -81,7 +81,7 @@ class Command(BaseCommand):
         self.stdout.write("worker ok")
 
     def _check_web(self, port, timeout, *, require_worker=False):
-        url = f"http://127.0.0.1:{port}/health/"
+        url = f"http://127.0.0.1:{port}/healthz"
         request = urllib.request.Request(
             url,
             headers={

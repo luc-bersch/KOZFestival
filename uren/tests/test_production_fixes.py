@@ -331,7 +331,7 @@ class HealthcheckCommandTests(TestCase):
         import urllib.error
 
         error = urllib.error.HTTPError(
-            url="http://127.0.0.1:8000/health/",
+            url="http://127.0.0.1:8000/healthz",
             code=503,
             msg="Service Unavailable",
             hdrs=None,
@@ -347,7 +347,7 @@ class HealthcheckCommandTests(TestCase):
         import urllib.error
 
         error = urllib.error.HTTPError(
-            url="http://127.0.0.1:8000/health/",
+            url="http://127.0.0.1:8000/healthz",
             code=503,
             msg="Service Unavailable",
             hdrs=None,
@@ -371,7 +371,7 @@ class HealthcheckCommandTests(TestCase):
 
 @override_settings(SECURE_SSL_REDIRECT=True)
 class HealthEndpointRedirectTests(TestCase):
-    """P3: /health/ werd door de HTTPS-redirect afgevangen voordat de echte
+    """P3: /healthz werd door de HTTPS-redirect afgevangen voordat de echte
     controle kon draaien."""
 
     def test_health_is_exempt_from_the_https_redirect(self):
