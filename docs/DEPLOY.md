@@ -1,4 +1,249 @@
-# Productiedraaiboek FeestBouwers
+# Productie
+
+De stack draaien, bereikbaar maken, back-uppen en bewaken.
+Voor bediening: [GEBRUIK.md](GEBRUIK.md). Voor het waarom: [DESIGN.md](DESIGN.md).
+
+## Productiestart met Docker
+
+```bash
+cp .env.example .env
+# pas tijdzone, hostnaam, bind-mountpaden, RP en SMTP aan
+# maak de bind-mountmappen en bestanden zoals beschreven in deploy/secrets/README.md
+docker compose build
+docker compose up -d
+```
+
+De `web`-service draait bij elke start eerst `migrate` en daarna
+`ensure_initial_admin`. De bootstrap maakt de beheerder alleen aan wanneer er
+nog geen enkel actief adminaccount bestaat; de waarden komen uit
+`INITIAL_ADMIN_*` in `.env` en het wachtwoord uit
+`secrets/initial_admin_password`. Zodra er één actieve beheerder is, slaat de
+bootstrap zichzelf voorgoed over. Omdat de laatste actieve beheerder niet kan
+worden verwijderd, geblokkeerd of gedegradeerd, is "geen actieve beheerder"
+alleen bereikbaar bij een verse installatie: een bewust verwijderd account
+wordt dus nooit opnieuw aangemaakt, ook al draait de bootstrap bij elke
+herstart.
+
+Een aparte, expliciete bootstrap blijft mogelijk en gebruikt precies dezelfde
+idempotente controle:
+
+```bash
+docker compose --profile bootstrap run --rm init
+```
+
+Let op: als `INITIAL_ADMIN_USERNAME` is ingesteld maar het wachtwoordsecret
+ontbreekt of te kort is, stopt `ensure_initial_admin` met een fout en start
+`web` bij een verse installatie niet. Zorg dat `secrets/initial_admin_password`
+klopt vóór de eerste `docker compose up -d`. Zonder `INITIAL_ADMIN_USERNAME`
+wordt de bootstrap overgeslagen en maak je de beheerder handmatig aan.
+
+Handmatig blijft ook mogelijk:
+
+```bash
+docker compose exec web python manage.py createsuperuser
+```
+
+`createsuperuser` hoeft maar één keer te worden uitgevoerd en maakt direct een actief account met de applicatierol admin. De services zijn:
+
+- `web`: migraties, Gunicorn op poort 8000 binnen het netwerk (geen publicatie naar de host) en een protocolonafhankelijke healthcheck;
+- `worker`: automatische afsluiting na standaard 16 uur en periodieke uitvoering van de ingestelde privacybewaartermijnen;
+- `backup`: geïsoleerde dagelijkse AES-256-GCM-back-up naar een host-bind-mount;
+- `db`: PostgreSQL 17 met een configureerbare host-bind-mount en `pg_isready`-healthcheck.
+
+Alle mutabele gegevens en private configuratie staan in bind mounts:
+
+- `POSTGRES_DATA_PATH` → PostgreSQL-data;
+- `SECRETS_PATH` → losse database-, Django-, NFC- en bootstrapsecrets; iedere
+  service krijgt uitsluitend de bestanden die zij nodig heeft;
+- `PRIVATE_DATA_PATH` → de afgeschermde gesigneerde APK;
+- `TLS_CERTS_PATH` → rechtstreeks door Gunicorn gebruikte TLS-certificaten.
+- `BACKUP_DATA_PATH` → versleutelde databaseback-ups en checksums;
+- `BACKUP_REMOTE_PATH` → gecontroleerde tweede kopie op een ander opslagapparaat.
+
+Er worden geen named Docker-volumes gebruikt; alle data staat in bind mounts.
+
+### Hoe de app bereikbaar wordt
+
+De app **publiceert geen hostpoort**. De `web`-service hangt aan het gedeelde
+Docker-netwerk `data_default`, waar ook SWAG staat, en meldt zich daar aan met
+labels in `compose.yaml`:
+
+SWAG termineert HTTPS en spreekt de container aan op hostnaam
+`feestbouwers:8000`. Welke site naar welke container gaat, staat in de proxy-conf
+in [`deploy/swag/`](deploy/swag/) — zie *Hoe SWAG deze site serveert* hierboven.
+Dezelfde opzet als Stemspel en LiveTrack op deze host.
+
+**`db`, `worker`, `backup` en `init` zitten níét op `data_default`.** Zij
+draaien op een eigen, niet-gedeeld netwerk. Zou de hele stack aan `data_default`
+hangen, dan was PostgreSQL bereikbaar voor elke willekeurige buurcontainer op
+die bridge — en daar draaien tientallen andere diensten.
+
+Voor diagnose is er geen hostpoort meer om te curlen; gebruik:
+
+```bash
+docker compose exec web python manage.py healthcheck --target web
+docker compose logs -f web
+```
+
+### Capaciteit en passkeys
+
+`WEB_BIND_IP` en `WEB_PORT` worden niet meer gebruikt: er wordt niets naar de
+host gepubliceerd. Intern luistert Gunicorn altijd op poort 8000.
+`WEB_WORKERS` en `WEB_THREADS` bepalen hoeveel verzoeken gelijktijdig kunnen
+worden verwerkt. De standaard `3 × 2` is geschikt voor een kleine installatie;
+controleer CPU-, geheugen- en databasegebruik met een representatieve piektest
+voordat je deze waarden verhoogt.
+
+De meegeleverde `scripts/load_test_clocking.py` maakt uitsluitend testdata aan
+wanneer de databasenaam eindigt op `_loadtest`. Gebruik nooit de
+productiedatabase voor een belastingtest.
+
+Passkeys vereisen een veilige HTTPS-origin en een domeinnaam als RP-ID. Achter
+SWAG is dat vanzelf in orde: SWAG levert het certificaat voor
+`feestbouwers.<domein>` en de app ziet via `X-Forwarded-Proto` dat het verzoek
+over HTTPS binnenkwam. De bijbehorende `.env`:
+
+```dotenv
+WEB_TLS_ENABLED=0
+TRUST_PROXY_HEADERS=1
+TRUSTED_PROXY_IPS=172.10.1.10
+TIME_ZONE=Europe/Amsterdam
+ALLOWED_HOSTS=feestbouwers.steeghs.cc
+CSRF_TRUSTED_ORIGINS=https://feestbouwers.steeghs.cc
+PASSKEY_RP_ID=feestbouwers.steeghs.cc
+PASSKEY_ORIGIN=https://feestbouwers.steeghs.cc
+```
+
+`TRUSTED_PROXY_IPS` is het adres van SWAG op `data_default` (172.10.1.10), niet
+de gateway van de eigen bridge: sinds de app op dat gedeelde netwerk zit komt het
+verkeer rechtstreeks van SWAG en niet meer via een NAT-hop. Staat hier een
+verkeerd adres, dan telt Django het proxy-IP als client-IP en valt iedereen in
+dezelfde rate-limit-bucket.
+
+**Zonder SWAG** kan Gunicorn nog steeds zelf TLS doen: zet `WEB_TLS_ENABLED=1`,
+leg certificaat en sleutel in `certs/tls.crt` en `certs/tls.key`, zet
+`TRUST_PROXY_HEADERS=0`, en voeg in `compose.yaml` weer een `ports:`-regel toe.
+Dat pad blijft ondersteund maar is niet de standaard.
+
+### Optionele handgeschreven SWAG-conf
+
+De labels zijn genoeg om de site te serveren. Wil je er nginx-rate-limits en een
+afgeschermde healthcheck bovenop, gebruik dan het voorbeeld
+[`deploy/swag/feestbouwers.subdomain.conf.example`](deploy/swag/feestbouwers.subdomain.conf.example).
+Het spreekt de container op hostnaam `feestbouwers:8000` aan — geen LAN-IP meer.
+Kopieer het naar de `nginx/proxy-confs`-map van SWAG zonder de extensie
+`.example`. Handiger is `make swag`, dat de conf én het TLS-profiel plaatst,
+`nginx -t` draait en pas daarna herlaadt. Kopieer ook
+`deploy/swag/feestbouwers.ssl.conf` naar `/config/nginx/feestbouwers.ssl.conf`;
+dit per-siteprofiel voorkomt dubbele headers en houdt framing op `DENY`.
+
+Het voorbeeld bevat ruime IP-limieten voor een team op één gedeeld wifi-adres,
+en een bodylimiet van 1 MB. De upstreamtimeouts komen uit SWAGs
+`proxy.conf`. Controleer na kopiëren altijd
+eerst `nginx -t` en herlaad pas daarna SWAG. De fijnmazige limieten per account,
+passkeysessie en kiosk blijven in de applicatie actief.
+
+`SECURE_SSL_REDIRECT=1` en `SECURE_COOKIES=1` kunnen ingeschakeld blijven. De
+healthcheck ontsnapt aan de HTTPS-redirect via `SECURE_REDIRECT_EXEMPT`, anders
+zou de container zichzelf een 301 sturen en nooit de echte database- en
+workercontrole bereiken.
+
+Met `TRUST_PROXY_HEADERS=1` vertrouwt Django het door SWAG ingestelde
+`X-Forwarded-Proto`, maar uitsluitend wanneer het verzoek afkomstig is van een
+adres uit `TRUSTED_PROXY_IPS`. Neem daar precies het adres van SWAG op en geen
+breder bereik; klopt het niet, dan is dat te zien doordat het accesslog voor elk
+verzoek hetzelfde bron-IP toont.
+
+Een passkeybevestiging voor beheer- en controleacties blijft standaard 15 minuten
+geldig. Pas dit venster zo nodig aan met `PASSKEY_RECENT_SECONDS` (in seconden);
+iedere wijziging binnen hetzelfde venster vereist geen nieuwe bevestiging.
+
+### Migraties
+
+```bash
+docker compose run --rm web python manage.py migrate
+docker compose run --rm web python manage.py showmigrations
+```
+
+### Healthchecks
+
+De containers controleren zichzelf met een commando dat de applicatie echt
+uitoefent; een kale TCP-verbinding zou blijven slagen terwijl de database weg
+is of de worker stilstaat.
+
+```bash
+docker compose exec web python manage.py healthcheck --target web
+docker compose exec worker python manage.py healthcheck --target worker
+docker compose exec web python manage.py healthcheck --target database
+```
+
+`--target web` doet een echt HTTP-verzoek naar `/healthz` en slaagt zolang de
+database bereikbaar is. Een achterlopende worker levert `degraded` op; dat is
+de zorg van de workercontrole. Zou de webcontrole daar ook op falen, dan zouden
+beide services bij een koude start op elkaar blijven wachten. `/healthz` is
+daarom vrijgesteld van de HTTPS-redirect en hoort via de reverse proxy **niet**
+naar buiten te worden gepubliceerd.
+
+### Bewaartermijnen
+
+De worker past de ingestelde bewaargrenzen periodiek toe op afgeronde uren,
+revisies, presentiewaarnemingen, bewijzen en auditgebeurtenissen. Vooraf
+controleren zonder gegevens te wijzigen:
+
+```bash
+docker compose exec web python manage.py enforce_retention --dry-run
+```
+
+De echte uitvoering is bewust onomkeerbaar:
+
+```bash
+docker compose exec web python manage.py enforce_retention
+docker compose exec web python manage.py verify_audit
+```
+
+Bij het verwijderen van een oud auditprefix blijft de laatste verwijderde hash
+als ketenanker bewaard, zodat de resterende keten verifieerbaar blijft. Stel
+`PRIVACY_HOURS_RETENTION_YEARS` en `PRIVACY_AUDIT_RETENTION_YEARS` uitsluitend
+volgens het vastgestelde organisatiebeleid in.
+
+### Back-up en herstel
+
+```bash
+./scripts/backup.sh /beveiligde/backups
+./scripts/verify_restore.sh /beveiligde/backups/feestbouwers-DATUM.sql.gz.enc
+./scripts/restore.sh /beveiligde/backups/feestbouwers-DATUM.sql.gz.enc \
+  feestbouwers --confirm
+```
+
+`BACKUP_ENCRYPTION_KEY_FILE` is verplicht en versleutelt iedere back-up
+streaming met AES-256-GCM; een onversleutelde fallback bestaat niet. Met
+`BACKUP_REMOTE_ENABLED=1` kopieert
+`BACKUP_REMOTE_PATH` het gecontroleerde bestand en de SHA-256-checksum naar een
+tweede, reeds gekoppelde opslaglocatie. De scripts weigeren een pad op hetzelfde
+opslagapparaat als de lokale back-upmap.
+De standaard Compose-service `backup` maakt bij het starten direct een
+versleutelde back-up en herhaalt dit iedere 24 uur; interval en healthgrens zijn
+via `.env` instelbaar. `BACKUP_RETENTION_COUNT=30` bewaart standaard de dertig
+nieuwste databaseback-ups en bijbehorende checksums. Dezelfde limiet geldt voor
+een ingeschakelde tweede opslaglocatie. Gebruik `0` om automatisch verwijderen
+uit te schakelen. Opschoning start pas nadat de nieuwe back-up en eventuele
+tweede kopie succesvol zijn gecontroleerd. Zet `BACKUP_REMOTE_ENABLED=1` pas
+aan wanneer `BACKUP_REMOTE_PATH` naar een schrijfbare, aangekoppelde tweede
+opslag wijst.
+Een tweede schijf in dezelfde server beschermt tegen een defecte systeemschijf,
+maar is geen offsite-back-up tegen diefstal, brand of een defect van de hele
+server. De systemd-voorbeelden onder `deploy/systemd/` zijn alleen
+een alternatief voor installaties die de Compose-service bewust uitschakelen.
+Test herstel periodiek met `verify_restore.sh`; dit gebruikt een tijdelijke
+database, controleert de inhoud en verwijdert die na de controle. Als de
+afgeschermde `0600`-bestanden alleen vanuit Docker leesbaar zijn, gebruik dan
+`scripts/container_verify_restore.sh` zoals beschreven in het
+productiedraaiboek. Bewaar de back-upsleutel
+en het NFC-master-key afzonderlijk: zonder die sleutels zijn respectievelijk de
+back-up en bestaande tags niet bruikbaar.
+
+---
+
 
 Dit document is de operationele go-livecheck voor een installatie met circa
 80 vrijwilligers. Een release is pas gereed wanneer alle blokkerende vakken
