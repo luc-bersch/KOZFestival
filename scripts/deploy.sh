@@ -54,8 +54,16 @@ if [ -d "${SWAG_DIR:-/data/AppData/SWAG}/nginx/proxy-confs" ] \
 fi
 
 if [ -z "$ASSUME_YES" ]; then
+  # Zonder terminal valt er niets te bevestigen. Dit expliciet zeggen, want
+  # onder `set -e` gaf `read` bij EOF een kale exit 1 terug: het script stierf
+  # zwijgend halverwege de preflight, en dat leest als een mislukte controle
+  # terwijl er niets mis is met de opstelling. Zo overkwam het een aanroep
+  # vanuit een pipe, een cronjob en een niet-interactieve shell.
+  if [ ! -t 0 ]; then
+    die "geen terminal om te bevestigen — draai dit in een shell, of geef --yes mee"
+  fi
   echo
-  read -r -p "Productie-redeploy van FeestBouwers starten? [y/N] " ans
+  read -r -p "Productie-redeploy van FeestBouwers starten? [y/N] " ans || ans=""
   [ "$ans" = "y" ] || [ "$ans" = "Y" ] || { echo "afgebroken."; exit 0; }
 fi
 
