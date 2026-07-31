@@ -482,8 +482,15 @@ def submit_manual_entry(
     entry=None,
     allow_conflict=False,
     override_reason="",
-    break_minutes=0,
+    break_minutes=None,
 ):
+    """Sla zelf ingevoerde uren op, of werk een bestaande registratie bij.
+
+    ``break_minutes=None`` betekent uitdrukkelijk "laat de vastgelegde pauze
+    staan". Dat is niet hetzelfde als 0: een aanroeper die het pauzeveld niet
+    heeft (omdat de organisatie geen pauzes gebruikt) mag een eerder
+    vastgelegde pauze niet stilzwijgend wegpoetsen.
+    """
     if allow_conflict and (not user.is_admin or not override_reason.strip()):
         raise PermissionDenied(
             "Alleen een beheerder kan met een vastgelegde reden een afwijking toestaan."
@@ -517,7 +524,8 @@ def submit_manual_entry(
             }
             entry.started_at = started_at
             entry.ended_at = ended_at
-            entry.break_minutes = break_minutes or 0
+            if break_minutes is not None:
+                entry.break_minutes = break_minutes
             entry.note = note
             # Een door de vrijwilliger bijgestelde tijd is geen geklokte tijd
             # meer. Zonder deze markering hield een via NFC of QR geregistreerde

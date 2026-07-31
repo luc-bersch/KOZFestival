@@ -1,0 +1,26 @@
+{% comment %}
+Rendert een willekeurig formulier met dezelfde opbouw als de handmatig
+uitgeschreven panelen elders in de app. Vervangt {{ form.as_p }}, dat een eigen
+label- en veldspatiëring meebracht en op de uitnodigingspagina bovendien de
+opmaak van de helptekst liet vervallen.
+
+De uitleg houdt bewust Django's eigen klasse en id. ``BoundField`` zet bij het
+renderen van het veld automatisch ``aria-describedby="<auto_id>_helptext"``;
+zonder dit exacte id wijst dat attribuut naar een element dat niet bestaat en
+leest een schermlezer de uitleg niet voor. ``|safe`` hoort er ook bij: de
+wachtwoordregels van ``UserCreationForm`` zijn een opsomming in HTML.
+
+Aanroepen met {% templatetag openblock %} include "uren/partials/form_fields.html" {% templatetag closeblock %};
+het formulier komt uit de contextvariabele `form`.
+{% endcomment %}
+{{ form.non_field_errors }}
+{% for field in form %}
+  {% if field.field.widget.input_type == "checkbox" %}
+    <div class="toggle-field">{{ field }}{{ field.label_tag }}</div>
+    {{ field.errors }}
+    {% if field.help_text %}<span class="helptext"{% if field.auto_id %} id="{{ field.auto_id }}_helptext"{% endif %}>{{ field.help_text|safe }}</span>{% endif %}
+  {% else %}
+    {{ field.label_tag }}{{ field }}{{ field.errors }}
+    {% if field.help_text %}<span class="helptext"{% if field.auto_id %} id="{{ field.auto_id }}_helptext"{% endif %}>{{ field.help_text|safe }}</span>{% endif %}
+  {% endif %}
+{% endfor %}

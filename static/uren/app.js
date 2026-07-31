@@ -646,6 +646,12 @@
   document.querySelectorAll("[data-live-url][id]").forEach(initialRegion => {
     const regionId = initialRegion.id;
     let refreshing = false;
+    // De vorige serverrespons, om onveranderde verversingen over te slaan.
+    // Vergelijken met de innerHTML van de staande regio kon niet: die is na
+    // initProgressiveLists aangevuld met hidden-attributen en een
+    // "Meer tonen"-knop die in het verse fragment ontbreken, waardoor elke
+    // lijst van meer dan tien rijen zichzelf om de vijf seconden verving.
+    let lastResponseHtml = null;
     const refresh = async () => {
       const region = document.getElementById(regionId);
       if (
@@ -664,14 +670,16 @@
           headers: {"X-Live-Region": "true"}
         });
         if (!response.ok) return;
-        const documentFragment = new DOMParser().parseFromString(await response.text(), "text/html");
+        const html = await response.text();
+        if (html === lastResponseHtml) return;
+        const documentFragment = new DOMParser().parseFromString(html, "text/html");
         const updated = documentFragment.getElementById(regionId);
         if (
           !updated ||
           !document.body.contains(region) ||
           passkeyActionIsPending()
         ) return;
-        if (updated.innerHTML === region.innerHTML) return;
+        lastResponseHtml = html;
         region.replaceWith(updated);
         if (window.htmx) window.htmx.process(updated);
         updateLiveDurations();

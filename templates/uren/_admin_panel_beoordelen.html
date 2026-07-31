@@ -3,14 +3,18 @@
     <div><h2>Te controleren uren</h2><p>Zelf ingevoerd, aangepast of met een aandachtspunt.</p></div>
     <span>{{ pending_count }} open</span>
   </div>
+  {% if pending_truncated %}
+    {% comment %}Zonder deze regel stond er "80 open" boven vijftig rijen, met eronder de mededeling dat alles werd getoond.{% endcomment %}
+    <p class="empty-row list-truncation" role="status">De {{ pending_limit }} oudste van {{ pending_count }} registraties staan hieronder. Beoordeel deze eerst; de volgende schuiven daarna vanzelf in beeld.</p>
+  {% endif %}
   {% if clean_pending_count %}
     <form method="post" action="{% url 'entries_approve_clean' %}" class="bulk-approve"
           data-requires-passkey
-          data-confirm="{{ clean_pending_count }} registratie(s) zonder aandachtspunt in één keer goedkeuren?">
+          data-confirm="{{ clean_pending_count }} bewezen registratie(s) in één keer goedkeuren?">
       {% csrf_token %}
       <div>
-        <strong>{{ clean_pending_count }} zonder aandachtspunt</strong>
-        <span>Deze zijn via NFC of QR geklokt en hebben geen risicomarkering. Registraties mét een aandachtspunt blijven staan voor beoordeling.</span>
+        <strong>{{ clean_pending_count }} bewezen</strong>
+        <span>Gestart bij een klokpunt en door een controleur ter plekke uitgeklokt. Handmatig geklokt of aangepast, niet aangetroffen en automatisch afgesloten blijven staan voor beoordeling.</span>
       </div>
       <span class="button-group">
         <button class="button secondary" type="submit">Alle {{ clean_pending_count }} goedkeuren</button>

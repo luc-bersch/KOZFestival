@@ -14,7 +14,7 @@
       <p class="empty-row">Maak eerst een werkplek aan voordat je een NFC-sticker of QR-scherm toevoegt.</p>
     {% endfor %}
   </div>
-  <details class="creation-panel"><summary>Werkplek toevoegen</summary><form method="post" action="{% url 'location_create' %}" class="form-panel" data-requires-passkey>{% csrf_token %}{{ location_form.as_p }}<button class="button primary">Werkplek toevoegen</button><span class="inline-feedback" aria-live="polite"></span></form></details>
+  <details class="creation-panel"><summary>Werkplek toevoegen</summary><form method="post" action="{% url 'location_create' %}" class="form-panel" data-requires-passkey>{% csrf_token %}{% with form=location_form %}{% include "uren/partials/form_fields.html" %}{% endwith %}<button class="button primary">Werkplek toevoegen</button><span class="inline-feedback" aria-live="polite"></span></form></details>
 </section>
 <section class="device-columns">
   <div>
@@ -50,7 +50,7 @@
       </div>
       {% empty %}<p class="empty-row">Nog geen NFC-stickers.</p>{% endfor %}
     </div>
-    <details class="creation-panel"><summary>NFC-sticker toevoegen</summary><form method="post" action="{% url 'tag_create' %}" class="form-panel" data-requires-passkey>{% csrf_token %}{{ tag_form.as_p }}<button class="button primary">Sticker toevoegen</button><span class="inline-feedback" aria-live="polite"></span></form></details>
+    <details class="creation-panel"><summary>NFC-sticker toevoegen</summary><form method="post" action="{% url 'tag_create' %}" class="form-panel" data-requires-passkey>{% csrf_token %}{% with form=tag_form %}{% include "uren/partials/form_fields.html" %}{% endwith %}<button class="button primary">Sticker toevoegen</button><span class="inline-feedback" aria-live="polite"></span></form></details>
   </div>
   <div>
     <div class="section-heading"><div><h2>QR-schermen</h2><p>Een tablet toont steeds een nieuwe, kort geldige QR-code.</p></div></div>
@@ -69,7 +69,7 @@
       </div>
       {% empty %}<p class="empty-row">Nog geen QR-schermen.</p>{% endfor %}
     </div>
-    <details class="creation-panel"><summary>QR-scherm toevoegen</summary><form method="post" action="{% url 'kiosk_create' %}" class="form-panel" data-requires-passkey>{% csrf_token %}{{ kiosk_form.as_p }}<button class="button primary">Scherm toevoegen</button><span class="inline-feedback" aria-live="polite"></span></form></details>
+    <details class="creation-panel"><summary>QR-scherm toevoegen</summary><form method="post" action="{% url 'kiosk_create' %}" class="form-panel" data-requires-passkey>{% csrf_token %}{% with form=kiosk_form %}{% include "uren/partials/form_fields.html" %}{% endwith %}<button class="button primary">Scherm toevoegen</button><span class="inline-feedback" aria-live="polite"></span></form></details>
   </div>
 </section>
 <dialog id="provision-dialog"><button class="dialog-close" aria-label="Sluiten">×</button><p class="eyebrow">5 minuten geldig</p><h2>Open de app voor NFC-instelling</h2><p>Open de link op de Android-telefoon en houd die daarna bij de fysieke sticker.</p><a class="button primary" href="#">Sticker instellen</a></dialog>

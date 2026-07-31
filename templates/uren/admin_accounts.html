@@ -146,7 +146,6 @@
               {% else %}
                 <form method="post" action="{% url 'passkey_revoke' passkey.pk %}" data-requires-passkey>
                   {% csrf_token %}
-                  <input type="hidden" name="next" value="{% url 'admin_accounts' %}">
                   <button class="button small danger" type="submit">{{ passkey.name }} loskoppelen</button>
                   <span class="inline-feedback" aria-live="polite"></span>
                 </form>

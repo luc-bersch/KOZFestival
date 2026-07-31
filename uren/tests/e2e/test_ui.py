@@ -1994,9 +1994,11 @@ def test_critical_text_and_account_actions_never_touch(
         title_box = registrations.get_by_role(
             "heading", name="Mijn registraties", exact=True
         ).bounding_box()
+        # Niet op de hele zin vastpinnen: de regel begint sinds het
+        # periodefilter ook voor deze tabel geldt met de gekozen periode. Deze
+        # test gaat over de spatiëring, niet over de tekst.
         description_box = registrations.get_by_text(
-            "Ook zelf ingevoerde uren staan hier direct tussen.",
-            exact=True,
+            "ook zelf ingevoerde uren staan hier direct tussen.",
         ).bounding_box()
         assert title_box and description_box
         assert abs(title_box["x"] - description_box["x"]) < 1

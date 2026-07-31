@@ -324,6 +324,11 @@ def service_worker(request):
     return response
 
 
+# Hoeveel eigen registraties het dashboard meestuurt. De lijst vouwt zichzelf
+# in met "Meer tonen"; deze grens houdt de live-verversing klein.
+RECENT_ENTRY_LIMIT = 40
+
+
 def _current_hours_entries(queryset):
     return queryset.filter(hours_cycle=F("volunteer__current_hours_cycle"))
 
@@ -768,7 +773,6 @@ def dashboard(request):
         TimeEntry.objects.filter(volunteer=request.user)
     )
     open_entry = user_entries.filter(ended_at__isnull=True).first()
-    recent_entries = user_entries[:8]
     hours_period = request.GET.get("periode", "month")
     if hours_period not in ("month", "year", "all"):
         hours_period = "month"
@@ -777,20 +781,31 @@ def dashboard(request):
         status__in=(TimeEntry.Status.APPROVED, TimeEntry.Status.PENDING),
     )
     local_today = timezone.localdate()
+    # Het periodefilter gold eerder alleen voor de samenvatting. De lijst
+    # eronder toonde altijd de laatste registraties, zodat "Deze maand" de
+    # totalen wel veranderde en de tabel niet -- twee getallen die elkaar op
+    # hetzelfde scherm tegenspraken.
+    period_entries = user_entries
     if hours_period == "month":
         period_start = timezone.make_aware(
             datetime.combine(local_today.replace(day=1), time.min)
         )
         total_entries = total_entries.filter(started_at__gte=period_start)
+        period_entries = period_entries.filter(started_at__gte=period_start)
         hours_period_label = "Deze maand"
     elif hours_period == "year":
         period_start = timezone.make_aware(
             datetime.combine(local_today.replace(month=1, day=1), time.min)
         )
         total_entries = total_entries.filter(started_at__gte=period_start)
+        period_entries = period_entries.filter(started_at__gte=period_start)
         hours_period_label = "Dit jaar"
     else:
         hours_period_label = "Alles"
+    # Ruim genoeg dat "Meer tonen" het overneemt; de lijst begon met acht en
+    # kwam daarmee nooit aan dat vouwpunt toe, waardoor registratie negen en
+    # verder nergens in de app te zien was.
+    recent_entries = period_entries[:RECENT_ENTRY_LIMIT]
     period_totals = total_entries.aggregate(
         approved=Coalesce(
             Sum(
@@ -825,9 +840,6 @@ def dashboard(request):
                     status=TimeEntry.Status.PENDING,
                 )
             ).count(),
-            "risks": _current_hours_entries(
-                TimeEntry.objects.filter(risks__isnull=False)
-            ).exclude(risks=[]).count(),
         }
     # Eigen diensten: de lopende of eerstvolgende, plus wat er verder vandaag
     # en morgen nog staat.
@@ -1104,6 +1116,11 @@ def manual_entry(request, entry_id=None):
             "started_at": timezone.localtime(entry.started_at).strftime("%Y-%m-%dT%H:%M"),
             "ended_at": timezone.localtime(entry.ended_at).strftime("%Y-%m-%dT%H:%M") if entry.ended_at else "",
             "note": entry.note,
+            # Zonder de vastgelegde pauze toonde het formulier een leeg
+            # pauzeveld, en zette het opslaan de pauze op nul. Wie alleen een
+            # opmerking bijwerkte, zag zijn duur daardoor per keer met de hele
+            # pauze groeien.
+            "break_minutes": entry.break_minutes,
         }
     form = ManualEntryForm(
         request.POST or None,
@@ -1125,7 +1142,14 @@ def manual_entry(request, entry_id=None):
                 note=form.cleaned_data["note"],
                 passkey=passkey,
                 entry=entry,
-                break_minutes=form.cleaned_data.get("break_minutes") or 0,
+                # Staat het pauzeveld niet in het formulier, dan geeft dit
+                # formulier geen uitspraak over de pauze en blijft de
+                # vastgelegde waarde staan.
+                break_minutes=(
+                    form.cleaned_data.get("break_minutes") or 0
+                    if "break_minutes" in form.fields
+                    else None
+                ),
                 allow_conflict=bool(form.cleaned_data.get("allow_conflict")),
                 override_reason=form.cleaned_data.get("override_reason", ""),
             )
@@ -1788,6 +1812,12 @@ LIVE_ADMIN_PANELS = {"beoordelen", "uren", "werk", "rondes"}
 # Signalen worden bij het openen berekend; live verversen zou die
 # berekening elke vijf seconden herhalen zonder dat er iets verandert.
 
+# Hoeveel rijen het beoordeelpaneel en het rooster hoogstens tonen. De lijst
+# wordt afgekapt om de pagina hanteerbaar te houden; dat de lijst is afgekapt
+# hoort er dan wel bij te staan.
+PENDING_PANEL_LIMIT = 50
+SHIFT_LIST_LIMIT = 200
+
 
 def _volunteer_hours_overview():
     """Totalen per vrijwilliger, in de database opgeteld."""
@@ -1875,7 +1905,17 @@ def admin_dashboard(request):
         context["signals"] = detect_signals()
         context["lookback_days"] = settings.RISK_LOOKBACK_DAYS
     elif panel == "beoordelen":
-        context["pending"] = pending_queryset.select_related("volunteer")[:50]
+        # De kop toont het volledige aantal; zonder deze twee waarden zag een
+        # beheerder "80 open" boven vijftig rijen, met eronder de mededeling
+        # dat alles werd getoond.
+        # Oudste eerst. Met de standaardvolgorde (nieuwste eerst) viel juist de
+        # langst wachtende registratie buiten de afkapping en werd die dus
+        # nooit beoordeeld; nu loopt de wachtrij leeg.
+        context["pending"] = pending_queryset.select_related("volunteer").order_by(
+            "started_at", "id"
+        )[:PENDING_PANEL_LIMIT]
+        context["pending_limit"] = PENDING_PANEL_LIMIT
+        context["pending_truncated"] = context["pending_count"] > PENDING_PANEL_LIMIT
         context["clean_pending_count"] = _clean_pending_entries(
             pending_queryset
         ).count()
@@ -1952,19 +1992,41 @@ def admin_activity(request):
     )
 
 
-# Alleen een registratie die achter een klokpunt vandaan komt én daarna door
-# niemand is bijgesteld, telt als "zonder aandachtspunt". De bron hoort
+# Alleen een registratie die achter een klokpunt vandaan komt én waarvan de
+# tijden door niemand zijn verzonnen, telt als "bewezen". De bron hoort
 # uitdrukkelijk bij die definitie: zelf ingevoerde uren hebben geen enkel bewijs
-# achter zich en zijn juist de reden dat er wordt beoordeeld. Alleen op een lege
-# ``risks`` filteren liet ze meeliften met de bulkgoedkeuring.
+# achter zich en zijn juist de reden dat er wordt beoordeeld.
 CLEAN_APPROVAL_SOURCES = (TimeEntry.Source.NFC, TimeEntry.Source.QR)
+# Het enige aandachtspunt dat de tijden niet aantast. Een controleur heeft de
+# vrijwilliger dan fysiek aangetroffen en op dat moment uitgeklokt; begintijd
+# komt van een klokpunt en de eindtijd van een waarneming ter plekke.
+#
+# Bewust NIET in deze verzameling:
+#   handmatig_geklokt            - een van beide tijden is niet geklokt;
+#   handmatig_aangepast          - de vrijwilliger heeft zelf bijgesteld;
+#   niet_aangetroffen            - juist het geval om te bekijken;
+#   automatisch_afgesloten       - eindtijd = begintijd + AUTO_CLOSE_HOURS en
+#                                  is dus door niemand waargenomen.
+BULK_APPROVABLE_RISKS = ("uitgeklokt_door_controleur",)
 
 
 def _clean_pending_entries(queryset):
+    """Registraties die in bulk mogen worden goedgekeurd.
+
+    Blijft bewust een queryset: de bulkactie draait hem onder
+    ``select_for_update`` en de tellers gebruiken ``.count()``. Een filter in
+    Python zou die vergrendeling stukmaken.
+
+    De vergelijking op hele lijsten kan omdat ``risks`` uitsluitend groeit via
+    ``risks.append(...)`` in een vaste volgorde; er bestaat dus maar één
+    schrijfwijze per verzameling. ``risks=[]`` staat er voor het geval een
+    toekomstige flow een bewezen registratie zonder enig aandachtspunt naar
+    beoordeling stuurt.
+    """
     return queryset.filter(
+        Q(risks=[]) | Q(risks=list(BULK_APPROVABLE_RISKS)),
         status=TimeEntry.Status.PENDING,
         ended_at__isnull=False,
-        risks=[],
         source__in=CLEAN_APPROVAL_SOURCES,
     )
 
@@ -1972,13 +2034,17 @@ def _clean_pending_entries(queryset):
 @require_POST
 @admin_required
 def entries_approve_clean(request):
-    """Keur in één keer alle registraties zonder aandachtspunt goed.
+    """Keur in één keer alle bewezen registraties goed.
 
-    Registraties mét een aandachtspunt -- handmatig geklokt, achteraf aangepast,
-    niet aangetroffen, automatisch afgesloten of uitgeklokt door een controleur
-    -- blijven bewust buiten deze actie, net als alle zelf ingevoerde uren.
-    Juist die gevallen horen stuk voor stuk te worden bekeken; dat is de kern
-    van de beoordelingsflow.
+    Bewezen betekent: gestart bij een klokpunt (NFC of QR) en met tijden die
+    niemand heeft verzonnen. In de praktijk is dat de vrijwilliger die door een
+    controleur is aangetroffen en ter plekke uitgeklokt -- op een festivaldag
+    tientallen per ronde.
+
+    Handmatig geklokt of aangepast, niet aangetroffen, automatisch afgesloten
+    en alle zelf ingevoerde uren blijven bewust buiten deze actie. Juist die
+    gevallen horen stuk voor stuk te worden bekeken; dat is de kern van de
+    beoordelingsflow.
     """
     require_recent_passkey(request)
     now = timezone.now()
@@ -1991,7 +2057,7 @@ def entries_approve_clean(request):
         if not entries:
             messages.info(
                 request,
-                "Er zijn geen registraties zonder aandachtspunt om goed te keuren.",
+                "Er zijn geen bewezen registraties om in bulk goed te keuren.",
             )
             return redirect(f"{reverse('admin_dashboard')}?deel=beoordelen")
         for entry in entries:
@@ -2030,8 +2096,9 @@ def entries_approve_clean(request):
         wake(volunteer)
     messages.success(
         request,
-        f"{len(entries)} registratie{'s' if len(entries) != 1 else ''} zonder "
-        "aandachtspunt goedgekeurd. Registraties met een aandachtspunt staan er nog.",
+        f"{len(entries)} bewezen registratie{'s' if len(entries) != 1 else ''} "
+        "goedgekeurd. Registraties die stuk voor stuk beoordeeld moeten worden "
+        "staan er nog.",
     )
     return redirect(f"{reverse('admin_dashboard')}?deel=beoordelen")
 
@@ -2053,15 +2120,18 @@ def entry_approve(request, entry_id):
         entry.rejection_reason = ""
         entry.save(update_fields=("status", "approved_by", "approved_at", "rejection_reason", "updated_at"))
         record_event("entry.approved", target=entry)
-        notify(
-            entry.volunteer,
-            kind=Notification.Kind.ENTRY_APPROVED,
-            title="Je uren zijn goedgekeurd",
-            body=(
-                f"{entry.duration_label} op "
-                f"{timezone.localtime(entry.started_at):%d-%m} is goedgekeurd."
-            ),
-        )
+    # Buiten de transactie: ``notify`` doet per pushabonnement een synchrone
+    # HTTPS-aanroep met timeout. Binnen de transactie hield dat de vergrendeling
+    # op deze registratie seconden vast per toestel van de vrijwilliger.
+    notify(
+        entry.volunteer,
+        kind=Notification.Kind.ENTRY_APPROVED,
+        title="Je uren zijn goedgekeurd",
+        body=(
+            f"{entry.duration_label} op "
+            f"{timezone.localtime(entry.started_at):%d-%m} is goedgekeurd."
+        ),
+    )
     if request.headers.get("HX-Request") == "true":
         return HttpResponse("")
     return redirect("admin_dashboard")
@@ -2088,16 +2158,17 @@ def entry_reject(request, entry_id):
         entry.approved_at = None
         entry.save(update_fields=("status", "rejection_reason", "approved_by", "approved_at", "updated_at"))
         record_event("entry.rejected", target=entry, details={"reason": form.cleaned_data["reason"]})
-        notify(
-            entry.volunteer,
-            kind=Notification.Kind.ENTRY_REJECTED,
-            title="Je uren zijn afgewezen",
-            body=(
-                f"{entry.duration_label} op "
-                f"{timezone.localtime(entry.started_at):%d-%m}: "
-                f"{form.cleaned_data['reason'][:160]}"
-            ),
-        )
+    # Zie entry_approve: pushen hoort niet binnen een vergrendelde transactie.
+    notify(
+        entry.volunteer,
+        kind=Notification.Kind.ENTRY_REJECTED,
+        title="Je uren zijn afgewezen",
+        body=(
+            f"{entry.duration_label} op "
+            f"{timezone.localtime(entry.started_at):%d-%m}: "
+            f"{form.cleaned_data['reason'][:160]}"
+        ),
+    )
     return redirect("admin_dashboard")
 
 
@@ -2724,14 +2795,17 @@ def admin_shifts(request):
     filter_form = ShiftFilterForm(request.GET or None)
     filters = filter_form.cleaned_data if filter_form.is_valid() else {}
     shifts = _shift_queryset(filters)
+    total = shifts.count()
     return render(
         request,
         "uren/admin_shifts.html",
         {
             "form": form,
             "filter_form": filter_form,
-            "shifts": shifts[:200],
-            "total": shifts.count(),
+            "shifts": shifts[:SHIFT_LIST_LIMIT],
+            "total": total,
+            "shift_limit": SHIFT_LIST_LIMIT,
+            "shifts_truncated": total > SHIFT_LIST_LIMIT,
         },
     )
 

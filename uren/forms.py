@@ -517,45 +517,48 @@ class AuditFilterForm(forms.Form):
         widget=forms.TextInput(attrs={"placeholder": "bijvoorbeeld: passkey"}),
     )
 
+    # De groepen zijn vast. Ze werden eerder per paginaweergave uit de tabel
+    # gedestilleerd met een DISTINCT over alle vastgelegde acties -- bij een
+    # bewaartermijn van jaren een volledige indexscan over de grootste tabel,
+    # voor een lijst die nooit verandert. ``AuditEvent.action_label`` bevat
+    # dezelfde voorvoegsels en is de bron voor de weergave.
+    ACTION_GROUPS = (
+        ("account", "Accounts"),
+        ("android", "Android-app"),
+        ("attendance", "Aanwezigheidschecks"),
+        ("authentication", "In- en uitloggen"),
+        ("clock", "Klokken"),
+        ("credits", "Tegoeden"),
+        ("entry", "Urenbeoordeling"),
+        ("export", "Downloads"),
+        ("kiosk", "QR-schermen"),
+        ("location", "Werkplekken"),
+        ("manual", "Zelf ingevoerde uren"),
+        ("nfc", "NFC-stickers"),
+        ("passkey", "Toestellen"),
+        ("platform", "Platform"),
+        ("privacy", "Bewaartermijnen"),
+        ("qr", "QR-scans"),
+        ("security", "Beveiligingsbeleid"),
+        ("shift", "Rooster"),
+    )
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        # Een JOIN met DISTINCT over alle gebruikerskolommen werd een sortering
+        # van de hele audittabel. Deze subquery leest alleen de geïndexeerde
+        # actorkolom.
         self.fields["actor"].queryset = (
-            User.objects.filter(auditevent__isnull=False)
-            .distinct()
+            User.objects.filter(
+                pk__in=AuditEvent.objects.exclude(actor__isnull=True)
+                .values("actor_id")
+                .distinct()
+            )
             .order_by("full_name", "username")
         )
-        # De groepen komen uit de acties die daadwerkelijk zijn vastgelegd, dus
-        # de keuzelijst blijft vanzelf kloppen als er acties bijkomen.
-        prefixes = sorted(
-            {
-                action.split(".", 1)[0]
-                for action in AuditEvent.objects.values_list(
-                    "action", flat=True
-                ).distinct()
-                if action
-            }
-        )
-        labels = {
-            "account": "Accounts",
-            "attendance": "Aanwezigheidschecks",
-            "android": "Android-app",
-            "authentication": "In- en uitloggen",
-            "clock": "Klokken",
-            "credits": "Tegoeden",
-            "entry": "Urenbeoordeling",
-            "export": "Downloads",
-            "kiosk": "QR-schermen",
-            "location": "Werkplekken",
-            "manual": "Zelf ingevoerde uren",
-            "nfc": "NFC-stickers",
-            "passkey": "Toestellen",
-            "platform": "Platform",
-            "privacy": "Bewaartermijnen",
-            "qr": "QR-scans",
-            "security": "Beveiligingsbeleid",
-        }
-        self.fields["action"].choices = [("", "Alle acties")] + [
-            (prefix, labels.get(prefix, prefix)) for prefix in prefixes
+        self.fields["action"].choices = [
+            ("", "Alle acties"),
+            *self.ACTION_GROUPS,
         ]
 
     def clean(self):

@@ -343,6 +343,20 @@ h2 { letter-spacing: -.025em; }
   .panel-tab { flex: 0 0 auto; }
 }
 
+/* Navigatie naar de overige beheerpagina's. Bewust kleine, secundaire knoppen
+   met een kop erboven: het zijn links, geen acties die om aandacht vragen. */
+.admin-sections { margin: 0 0 1.75rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--line); }
+.admin-sections .eyebrow { margin-bottom: .55rem; }
+.admin-section-links { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.admin-section-divider { width: 1px; height: 22px; margin: 0 .35rem; background: var(--line); }
+@media (max-width: 580px) {
+  /* Op een telefoon voegt een verticale streep tussen omgevouwen knoppen
+     niets toe; hij zou midden in een regel gaan zweven. */
+  .admin-section-divider { display: none; }
+}
+
+.list-truncation { margin: 0 0 1rem; padding: .85rem 1rem; border-left: 3px solid var(--accent); background: rgba(232, 103, 61, .07); color: var(--ink-soft); font-size: .8rem; line-height: 1.45; text-align: left; }
+
 .metrics-line { margin-bottom: 2.75rem; display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .metrics-line a, .metrics-line > span { padding: 1.25rem 1rem; display: flex; flex-direction: column; text-decoration: none; border-right: 1px solid var(--line); }
 .metrics-line a:last-child, .metrics-line > span:last-child { border-right: 0; }
@@ -492,15 +506,20 @@ td:last-child, th:last-child { padding-right: 0; text-align: right; }
 .form-panel textarea { min-height: 100px; resize: vertical; }
 .form-panel .button { margin-top: .5rem; }
 .form-help { margin: 1.2rem 0 0 !important; color: var(--ink-soft); font-size: .78rem; }
-.field-hint { display: block; margin: .35rem 0 0; color: var(--ink-soft); font-size: .72rem; line-height: 1.45; }
+/* ``.helptext`` is de klasse die Django zelf aan een help_text geeft; de
+   gedeelde formulierpartial houdt hem aan zodat aria-describedby blijft
+   kloppen. Beide zien er hetzelfde uit. */
+.field-hint, .form-panel .helptext { display: block; margin: .35rem 0 0; color: var(--ink-soft); font-size: .72rem; line-height: 1.45; }
+.form-panel .helptext ul { margin: .2rem 0 0; padding-left: 1rem; }
+.form-panel .helptext li + li { margin-top: .12rem; }
 /* Uitleg hoort visueel bij het veld erboven, niet halverwege tussen twee
    velden. Het veld staat zijn ondermarge af zodra er uitleg op volgt, zodat
    de afstand naar boven duidelijk kleiner is dan die naar het volgende label.
    Browsers zonder :has negeren deze regel en houden de oude, ruimere
    spatiëring; er gaat dan niets stuk. */
-.form-panel input:not([type=checkbox]):not([type=radio]):has(+ .field-hint),
-.form-panel textarea:has(+ .field-hint),
-.form-panel select:has(+ .field-hint) { margin-bottom: 0; }
+.form-panel input:not([type=checkbox]):not([type=radio]):has(+ .field-hint, + .helptext),
+.form-panel textarea:has(+ .field-hint, + .helptext),
+.form-panel select:has(+ .field-hint, + .helptext) { margin-bottom: 0; }
 /* Bewerken en annuleren in één cel: ruim uit elkaar en verschillend van vorm,
    zodat de destructieve actie geen mistap wordt. */
 .row-actions { display: inline-flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; justify-content: flex-end; }
@@ -949,6 +968,10 @@ tr.is-cancelled { opacity: .6; }
 .check-choice.is-present { background: var(--strong-surface); color: var(--on-strong); border-color: var(--strong-surface); }
 .check-choice.is-present:hover { background: var(--success-surface); border-color: var(--success-surface); }
 .check-choice.is-missing { color: var(--danger-text); border-color: rgba(163, 60, 57, .32); }
+/* "Niet gecontroleerd" is de neutrale uitweg en hoort ook zichtbaar anders te
+   zijn dan de twee uitkomsten ernaast. */
+.check-choice.is-skipped { color: var(--ink-soft); border-style: dashed; }
+.check-choice.is-skipped:hover { color: var(--ink); border-color: var(--control-hover); }
 .check-options { position: static; }
 /* Achter dit vouwpunt zit "direct uitklokken". Een controleur bedient dat
    staand, met één hand, dus het raakvlak moet ruim zijn. */
@@ -1096,7 +1119,10 @@ summary::-webkit-details-marker { display: none; }
 .hours-reset-bar > div span { color: var(--ink-soft); font-size: .78rem; line-height: 1.45; }
 .hours-reset-bar form { margin: 0; flex: 0 0 auto; }
 .device-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1.5rem, 3vw, 3rem); }
-.device-row { align-items: center; flex-direction: row !important; }
+/* Geen !important: dat overrulede ook de kolomstapeling die iedere andere
+   .plain-list-rij onder 580px krijgt, waardoor naam en vijf knoppen op een
+   telefoon naast elkaar bleven staan. */
+.device-row { align-items: center; flex-direction: row; }
 .device-row > span:first-child { display: flex; flex-direction: column; }
 .device-row small { margin-top: .25rem; color: var(--ink-soft); font-size: .72rem; }
 .device-row form { margin: 0; }
@@ -1418,6 +1444,12 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
     font-weight: 780;
     text-decoration: none;
   }
+  /* Het geopende menu begint op 76px en de meldingen op 92px, allebei op
+     bijna de volle schermbreedte. De meldingen lagen daardoor over de
+     bovenste menu-items heen -- een foutmelding twaalf seconden lang. Zolang
+     het menu openstaat verhuizen ze naar de onderkant, zodat allebei
+     zichtbaar blijven. */
+  html.nav-is-open .messages { top: auto; bottom: 1rem; }
   .page-shell { padding-top: 1.8rem; }
   .auth-layout, .confirm-layout { min-height: auto; grid-template-columns: 1fr; gap: 1.5rem; }
   .auth-intro h1, .confirm-layout h1, .confirm-layout h2 { font-size: clamp(2.4rem, 10vw, 3.8rem); }
@@ -1530,8 +1562,13 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
   .data-section { margin-bottom: 1.75rem; }
   .proof-facts div { flex-direction: column; gap: .25rem; }
   .observation-form { grid-template-columns: 1fr; }
-  .check-choices { gap: .35rem; }
-  .check-choice { min-height: 56px; padding: .55rem .3rem; font-size: .7rem; }
+  /* Drie kolommen lieten op 360px zo'n 105px per knop over: bij .7rem werden
+     "Niet aangetroffen" en "Niet gecontroleerd" drie regels hoog. Twee naast
+     elkaar, de derde over de volle breedte, houdt de tekst leesbaar en het
+     raakvlak ruim voor een controleur die dit staand met één hand bedient. */
+  .check-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+  .check-choices > :last-child { grid-column: 1 / -1; }
+  .check-choice { min-height: 52px; padding: .55rem .6rem; font-size: .78rem; }
   .check-options > div { grid-template-columns: 1fr; }
   .round-person-complete { grid-template-columns: 1fr; }
   .round-person { padding: 1.1rem 0; gap: 1rem; }
@@ -1619,7 +1656,20 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
     line-height: 1.35;
   }
   .registrations-table td.empty-row { padding: 1.5rem 0; display: block; text-align: left; }
-  .hours-header { display: none; }
+  /* De kolomkoppen verdwijnen visueel -- elke cel krijgt hieronder zijn eigen
+     label -- maar blijven in de toegankelijkheidsboom staan. Met display:none
+     verloor een schermlezer bij deze role="table" de koppen volledig, en
+     gegenereerde ::before-tekst wordt niet betrouwbaar voorgelezen. */
+  .hours-header {
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .hours-row { padding: 1rem 0; grid-template-columns: repeat(2, 1fr); gap: .8rem; }
   .hours-row > span:first-child { grid-column: 1 / -1; }
   .hours-row > span:nth-child(2)::before { content: "Goedgekeurd"; color: var(--ink-soft); font-size: .65rem; font-weight: 760; text-transform: uppercase; }

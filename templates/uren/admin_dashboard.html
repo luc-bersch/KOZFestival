@@ -7,17 +7,27 @@
     <h1>Beheer</h1>
     <p>Alles wat aandacht nodig heeft, op één plek.</p>
   </div>
-  <div class="button-group">
-    <a class="button secondary" href="{% url 'admin_accounts' %}">Mensen &amp; toegang</a>
-    <a class="button secondary" href="{% url 'admin_devices' %}">Klokpunten</a>
-    <a class="button secondary" href="{% url 'admin_shifts' %}">Rooster</a>
-    <a class="button secondary" href="{% url 'admin_activity' %}">Activiteiten</a>
-    <a class="button secondary" href="{% url 'credits_edit' %}">Tegoeden</a>
-    <a class="button secondary" href="{% url 'platform_settings_edit' %}">Platform</a>
-    <a class="button secondary" href="{% url 'break_settings_edit' %}">Pauzes</a>
-    <a class="button secondary" href="{% url 'passkey_policy_settings' %}">Beveiliging</a>
-  </div>
 </header>
+
+{% comment %}
+Acht gelijkvormige knoppen in de koptekst lazen als acht concurrerende acties.
+Het zijn links naar andere beheerpagina's; ze staan nu apart, met een kop en
+gescheiden in dagelijks werk versus instellingen.
+{% endcomment %}
+<nav class="admin-sections" aria-label="Beheerpagina's">
+  <p class="eyebrow">Beheerpagina's</p>
+  <div class="admin-section-links">
+    <a class="button small secondary" href="{% url 'admin_accounts' %}">Mensen &amp; toegang</a>
+    <a class="button small secondary" href="{% url 'admin_devices' %}">Klokpunten</a>
+    <a class="button small secondary" href="{% url 'admin_shifts' %}">Rooster</a>
+    <a class="button small secondary" href="{% url 'admin_activity' %}">Activiteiten</a>
+    <span class="admin-section-divider" aria-hidden="true"></span>
+    <a class="button small secondary" href="{% url 'credits_edit' %}">Tegoeden</a>
+    <a class="button small secondary" href="{% url 'break_settings_edit' %}">Pauzes</a>
+    <a class="button small secondary" href="{% url 'platform_settings_edit' %}">Platform</a>
+    <a class="button small secondary" href="{% url 'passkey_policy_settings' %}">Beveiliging</a>
+  </div>
+</nav>
 
 <nav class="panel-tabs" aria-label="Onderdelen van het beheeroverzicht">
   {% for name, label in panels %}

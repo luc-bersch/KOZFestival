@@ -5,6 +5,7 @@
         <h2 id="nog-controleren">Nog controleren</h2>
         <p>Tik direct op de juiste uitkomst. Een opmerking of uitklokken is alleen nodig als er iets bijzonders is.</p>
       </div>
+      <span id="round-progress" class="account-role">{% if round.cancelled_at %}Geannuleerd · {% elif round.completed_at %}Afgerond · {% endif %}{{ active_entries|length }} te gaan · {{ observations|length }} vastgelegd</span>
     </div>
     <div class="round-list" data-progressive-list data-list-key="round-{{ round.pk }}-open">
     {% for entry in active_entries %}

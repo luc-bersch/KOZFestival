@@ -3,7 +3,11 @@
 {% block content %}
 <header class="page-heading">
   <div><p class="eyebrow">{% if round.cancelled_at %}Geannuleerd om {{ round.cancelled_at|date:"H:i" }}{% elif round.completed_at %}Afgerond om {{ round.completed_at|date:"H:i" }}{% else %}Gestart om {{ round.started_at|date:"H:i" }}{% endif %}</p><h1>Aanwezig op {{ round.location.name }}</h1></div>
-  <span id="round-progress" class="account-role">{% if round.cancelled_at %}Geannuleerd · {% elif round.completed_at %}Afgerond · {% endif %}{{ active_entries|length }} te gaan · {{ observations|length }} vastgelegd</span>
+  {% comment %}
+  De teller staat in _round_live.html, binnen de live-regio. Buiten die regio
+  werd hij alleen door de htmx-respons van de eigen controleur bijgewerkt en
+  liep hij achter zodra iemand anders iets vastlegde.
+  {% endcomment %}
 </header>
 {% include "uren/_round_live.html" %}
 {% if not round.completed_at %}

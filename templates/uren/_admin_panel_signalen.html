@@ -11,7 +11,7 @@
     <p>Een signaal is geen oordeel en verandert nooit zelf een registratie. Beoordeel het geval en gebruik daarna de gewone knoppen bij <strong>Te beoordelen</strong>.</p>
   </aside>
 
-  <div class="signal-list">
+  <div class="signal-list" data-progressive-list data-list-key="signals">
     {% for signal in signals %}
       <article class="signal-row {% if signal.is_high %}is-high{% endif %}" data-progressive-item>
         <div class="signal-body">

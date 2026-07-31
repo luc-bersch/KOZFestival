@@ -41,7 +41,7 @@
   <div><p class="eyebrow">Nieuwe check</p><h2>Start op een werkplek.</h2><p>Je ziet alleen vrijwilligers die op de gekozen werkplek zijn ingeklokt.</p></div>
   <form method="post" class="form-panel" data-requires-passkey>
     {% csrf_token %}
-    {{ form.as_p }}
+    {% include "uren/partials/form_fields.html" %}
     <button class="button primary full" type="submit">Check starten</button>
     <span class="inline-feedback" aria-live="polite"></span>
   </form>

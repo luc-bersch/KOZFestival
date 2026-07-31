@@ -11,7 +11,7 @@
 <div class="form-layout">
   <form method="post" class="form-panel wide" data-requires-passkey>
     {% csrf_token %}
-    {{ form.as_p }}
+    {% include "uren/partials/form_fields.html" %}
     {% if confirm_disable_required %}
       <div class="form-warning" role="alert"><strong>Klokpunten stoppen</strong><p>Als je doorgaat, kunnen de gekoppelde QR-schermen en NFC-stickers niet meer worden gebruikt.</p></div>
       <button class="button danger" type="submit" name="confirm_in_use" value="yes">Werkplek toch uitschakelen</button>

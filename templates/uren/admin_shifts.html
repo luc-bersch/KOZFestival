@@ -31,6 +31,9 @@
   <div class="section-heading">
     <div><h2>Ingeplande diensten</h2><p>{{ total }} dienst{{ total|pluralize:"en" }} in deze selectie.</p></div>
   </div>
+  {% if shifts_truncated %}
+    <p class="empty-row list-truncation" role="status">Hieronder staan de eerste {{ shift_limit }} van {{ total }} diensten. Verfijn de selectie met de filters om de rest te zien.</p>
+  {% endif %}
   <form method="get" class="form-panel filter-panel">
     <div class="form-grid filter-grid">
       {% for field in filter_form %}
