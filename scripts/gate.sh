@@ -1,27 +1,34 @@
 #!/usr/bin/env bash
 # scripts/gate.sh — de poort die vóór een push moet slagen.
 #
-# Deze repo heeft geen remote, dus .github/workflows/quality.yml draait nergens.
-# Dit script draait de snelle helft daarvan lokaal, via de pre-push hook uit
-# scripts/install-hooks.sh. Alles gebeurt in Docker, zodat de host schoon blijft.
+# Deze repo heeft geen remote en er draait geen CI. Dit script is de enige
+# poort, via de pre-push hook uit scripts/install-hooks.sh. Alles gebeurt in
+# Docker, zodat er niets op de host geïnstalleerd hoeft te zijn.
 #
 # Stappen (een fout stopt de gate niet — alle uitkomsten worden verzameld):
 #   1. compose      compose.yaml is geldig
-#   2. ruff         dezelfde vastgezette versie als de workflow
-#   3. django       manage.py check, check --deploy en migratiecontrole
-#   4. tests        pytest tegen een wegwerp-Postgres
+#   2. digest       de gepinde image-digests horen nog bij hun tag
+#   3. gedeeld      de gedeelde bestanden lopen niet uiteen met de buurrepo's
+#   4. ruff         dezelfde vastgezette versie als bij `make lint`
+#   5. django       manage.py check, check --deploy en migratiecontrole
+#   6. tests        pytest tegen een wegwerp-Postgres
+#   7. backup       back-up maken én terugzetten uit die back-up
 #
 # BEWUST NIET HIER: de Playwright- en Android-jobs. Die duren minuten en horen
-# bij een bewuste release, niet bij elke push. Draai ze met de workflow zodra er
-# een remote is, of handmatig.
+# bij een bewuste release, niet bij elke push. Draai ze handmatig.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 PY_IMAGE="python:3.13-slim@sha256:6771159cd4fa5d9bba1258caf0b82e6b73458c694d178ad97c5e925c2d0e1a91"
 PG_IMAGE="postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193"
-GATE_PG_CONTAINER="feestbouwers-gate-pg"
-GATE_NET="feestbouwers-gate-net"
+
+# Bestanden die byte-identiek horen te zijn aan die in de genoemde buurrepo's.
+declare -A GEDEELD=(
+  ["scripts/install-hooks.sh"]="Stemspel LiveTrack People-counter"
+  ["scripts/backup_crypto.py"]="Stemspel"
+  ["scripts/backup_retention.py"]="Stemspel"
+)
 
 declare -a STEPS RESULTS
 LOGDIR="$(mktemp -d)"
@@ -44,8 +51,85 @@ check_compose() {
   docker compose -f compose.yaml config >/dev/null
 }
 
+# Alle externe images die deze repo gebruikt, met hun gepinde digest. Via
+# `git ls-files` in plaats van een glob: Dockerfiles staan niet overal in de
+# wortel (LiveTrack heeft er een in server/), en zo blijft genegeerde rommel
+# buiten beeld. Een `FROM` zonder `:` of `/` is een buildfase binnen hetzelfde
+# Dockerfile, geen image.
+image_refs() {
+  {
+    git ls-files -z '*Dockerfile' '*Dockerfile.*' 2>/dev/null \
+      | xargs -0 -r grep -hoE '^FROM +[^ ]+' 2>/dev/null \
+      | awk '{print $2}' | grep -E '[:/]'
+    git ls-files -z 'compose*.yaml' 'compose*.yml' 'docker-compose*.yaml' 'docker-compose*.yml' 2>/dev/null \
+      | xargs -0 -r grep -hoE '^[[:space:]]*image: +[^ ]+' 2>/dev/null \
+      | awk '{print $2}'
+  } | sort -u
+}
+
+# Een gepinde digest beschermt alleen zolang iemand hem bijwerkt. Er is geen bot
+# die dat doet, dus deze stap meldt het zodra een tag verschuift. Geen netwerk?
+# Dan overslaan in plaats van rood: offline is geen defect.
+check_digest() {
+  local refs; refs="$(image_refs)"
+  [ -n "$refs" ] || { echo "geen images gevonden om te controleren"; return 1; }
+  local afwijkend=0 ref pinned current
+  while IFS= read -r ref; do
+    [ -n "$ref" ] || continue
+    pinned="${ref#*@}"
+    if [ "$pinned" = "$ref" ]; then
+      echo "  $ref: NIET op digest gepind"
+      afwijkend=1
+      continue
+    fi
+    if ! current="$(timeout 60 docker buildx imagetools inspect "${ref%@*}" --format '{{.Manifest.Digest}}' 2>/dev/null)"; then
+      echo "  ${ref%@*}: registry niet bereikbaar — overgeslagen"
+      continue
+    fi
+    if [ "$pinned" != "$current" ]; then
+      echo "  ${ref%@*}: de tag wijst nu naar $current, gepind staat $pinned"
+      afwijkend=1
+    else
+      echo "  ${ref%@*}: actueel"
+    fi
+  done <<< "$refs"
+  [ "$afwijkend" -eq 0 ] || {
+    echo "Werk de FROM-regel of de image-regel bij als de verschuiving bedoeld is."
+    return 1
+  }
+}
+
+# Bestanden die bewust identiek zijn aan die in een ander project op deze host.
+# Een kopie die stilletjes uiteenloopt is erger dan geen kopie: de ene repo
+# krijgt een fix, de andere niet, en dat merk je pas als een herstel faalt.
+# Staan de buurrepo's er niet naast, dan slaat deze stap over.
+check_shared() {
+  local basis; basis="$(dirname "$ROOT")"
+  local gevonden=0 afwijkend=0 bestand buur pad
+  for bestand in "${!GEDEELD[@]}"; do
+    for buur in ${GEDEELD[$bestand]}; do
+      pad="$basis/$buur/$bestand"
+      [ -d "$basis/$buur" ] || continue
+      gevonden=1
+      if [ ! -f "$pad" ]; then
+        echo "  $bestand ontbreekt in $buur"; afwijkend=1; continue
+      fi
+      if cmp -s "$bestand" "$pad"; then
+        echo "  $bestand == $buur"
+      else
+        echo "  $bestand WIJKT AF van $buur"; afwijkend=1
+      fi
+    done
+  done
+  [ "$gevonden" -eq 1 ] || { echo "geen buurrepo's gevonden — kopiecontrole overgeslagen"; return 0; }
+  [ "$afwijkend" -eq 0 ] || {
+    echo "Werk beide kopieën bij; een gedeeld bestand hoort byte-identiek te zijn."
+    return 1
+  }
+}
+
 check_ruff() {
-  # Versie gelijk aan quality.yml: een nieuwere ruff mag deze poort niet laten
+  # Versie bewust vastgezet: een nieuwere ruff mag deze poort niet laten
   # omvallen op regels die er gisteren nog niet waren.
   # --no-cache: de broncode is read-only gemount, dus ruff kan er geen
   # .ruff_cache neerzetten. Zonder deze vlag faalt hij daarop in plaats van op
@@ -70,48 +154,83 @@ check_django() {
       python manage.py makemigrations --check --dry-run'
 }
 
-# Wegwerp-Postgres op een eigen netwerk. NOOIT de productiedatabase: die draait
-# op deze host in dezelfde stack, en een testrun die daar per ongeluk tegenaan
-# praat is niet terug te draaien.
-check_tests() (
+# De pytest-suite draait tegen een wegwerp-Postgres. Die opstelling staat in
+# scripts/test.sh, zodat `make test` en deze stap gegarandeerd hetzelfde doen —
+# en er maar één plek is die kan afwijken van "raak nooit de productiedatabase".
+check_tests() {
+  bash scripts/test.sh
+}
+
+# Een back-up die niet terug te zetten is, is geen back-up. Deze stap maakt er
+# een van een wegwerpdatabase en zet hem terug in een tweede wegwerpdatabase.
+check_backup() (
+  # Bewust een subshell (ronde haken): de opruim-trap hoort dan bij déze shell.
+  # Een `trap ... RETURN` in een gewone functie is niet function-local en zou bij
+  # de volgende functie-return opnieuw afgaan, met een lege $work onder `set -u`.
   set -e
-  cleanup() {
-    docker rm -f "$GATE_PG_CONTAINER" >/dev/null 2>&1 || true
-    docker network rm "$GATE_NET" >/dev/null 2>&1 || true
+  work="$(mktemp -d)"
+  net="feestbouwers-gate-backup-net"
+  pg="feestbouwers-gate-backup-pg"
+  opruimen() {
+    docker rm -f "$pg" >/dev/null 2>&1 || true
+    docker network rm "$net" >/dev/null 2>&1 || true
+    rm -rf "$work"
   }
-  trap cleanup EXIT
-  cleanup
-  docker network create "$GATE_NET" >/dev/null
-  docker run -d --rm --name "$GATE_PG_CONTAINER" --network "$GATE_NET" \
-    -e POSTGRES_DB=feestbouwers_gate \
-    -e POSTGRES_USER=feestbouwers \
-    -e POSTGRES_PASSWORD=gate-only-password \
-    "$PG_IMAGE" >/dev/null
-  for _ in $(seq 1 30); do
-    docker exec "$GATE_PG_CONTAINER" pg_isready -U feestbouwers -d feestbouwers_gate >/dev/null 2>&1 && break
+  trap opruimen EXIT
+  opruimen
+  mkdir -p "$work/backups" "$work/secrets"
+  openssl rand -hex 32 > "$work/secrets/backup_encryption_key"
+  echo "gate-only-password" > "$work/secrets/postgres_password"
+
+  docker network create "$net" >/dev/null
+  docker run -d --rm --name "$pg" --network "$net" \
+    -e POSTGRES_DB=feestbouwers_gate -e POSTGRES_USER=feestbouwers \
+    -e POSTGRES_PASSWORD=gate-only-password "$PG_IMAGE" >/dev/null
+  # Niet op pg_isready wachten: die slaagt ook tegen de tijdelijke server die
+  # postgres tijdens het initialiseren opzet, waarna de echte herstart de eerste
+  # verbinding weggooit. Wachten op een query die het echt doet.
+  for _ in $(seq 1 60); do
+    docker exec "$pg" psql -U feestbouwers -d feestbouwers_gate -tAc "SELECT 1" >/dev/null 2>&1 && break
     sleep 1
   done
-  docker run --rm --network "$GATE_NET" -v "$ROOT":/src:ro -w /src \
-    -e DATABASE_URL="postgresql://feestbouwers:gate-only-password@$GATE_PG_CONTAINER:5432/feestbouwers_gate" \
-    -e DJANGO_SECRET_KEY=gate-only-django-secret-key-with-sufficient-length \
-    -e NFC_MASTER_KEY=0000000000000000000000000000000000000000000000000000000000000000 \
-    "$PY_IMAGE" sh -ec '
-      pip install -q --require-hashes -r requirements-dev.lock
-      python manage.py migrate --noinput
-      python manage.py verify_audit
-      python -m pytest -q'
+  docker exec "$pg" psql -U feestbouwers -d feestbouwers_gate -q -v ON_ERROR_STOP=1 \
+    -c "CREATE TABLE gate_rijen (id serial PRIMARY KEY, n int);" \
+    -c "INSERT INTO gate_rijen (n) SELECT generate_series(1, 100);"
+
+  docker build -q -f Dockerfile.backup -t feestbouwers-gate-backup . >/dev/null
+  docker run --rm --network "$net" \
+    -u "$(id -u):$(id -g)" \
+    -v "$work/backups":/backups \
+    -v "$work/secrets/backup_encryption_key":/run/secrets/backup_encryption_key:ro \
+    -v "$work/secrets/postgres_password":/run/secrets/postgres_password:ro \
+    -e POSTGRES_HOST="$pg" -e POSTGRES_USER=feestbouwers -e POSTGRES_DB=feestbouwers_gate \
+    feestbouwers-gate-backup /app/scripts/container_backup.sh
+
+  archive="$(basename "$(ls "$work"/backups/feestbouwers-*.enc | head -1)")"
+  ( cd "$work/backups" && sha256sum -c "$archive.sha256" )
+
+  docker run --rm --network "$net" \
+    -u "$(id -u):$(id -g)" \
+    -v "$work/backups":/backups \
+    -v "$work/secrets/backup_encryption_key":/run/secrets/backup_encryption_key:ro \
+    -v "$work/secrets/postgres_password":/run/secrets/postgres_password:ro \
+    -e POSTGRES_HOST="$pg" -e POSTGRES_USER=feestbouwers -e POSTGRES_DB=feestbouwers_gate \
+    feestbouwers-gate-backup /app/scripts/container_verify_restore.sh "/backups/$archive"
 )
 
 run_step "1 compose-config" check_compose
-run_step "2 ruff" check_ruff
-run_step "3 django-checks" check_django
-run_step "4 tests (wegwerp-postgres)" check_tests
+run_step "2 image-digests" check_digest
+run_step "3 gedeelde bestanden" check_shared
+run_step "4 ruff" check_ruff
+run_step "5 django-checks" check_django
+run_step "6 tests (wegwerp-postgres)" check_tests
+run_step "7 back-up + herstel" check_backup
 
 echo
 echo "================ GATE-RESULTAAT ================"
 FAILED=0
 for i in "${!STEPS[@]}"; do
-  printf '  %-32s %s\n' "${STEPS[$i]}" "${RESULTS[$i]}"
+  printf '  %-42s %s\n' "${STEPS[$i]}" "${RESULTS[$i]}"
   [ "${RESULTS[$i]}" = "FAIL" ] && FAILED=1
 done
 echo "================================================"

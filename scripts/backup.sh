@@ -77,10 +77,10 @@ if [ "${BACKUP_REMOTE_ENABLED:-0}" = "1" ]; then
 fi
 
 "${BACKUP_PYTHON:-python3}" scripts/backup_retention.py \
-  "$backup_dir" "$retention_count"
+  "$backup_dir" "$retention_count" feestbouwers
 if [ "${BACKUP_REMOTE_ENABLED:-0}" = "1" ]; then
   "${BACKUP_PYTHON:-python3}" scripts/backup_retention.py \
-    "$BACKUP_REMOTE_PATH" "$retention_count"
+    "$BACKUP_REMOTE_PATH" "$retention_count" feestbouwers
 fi
 
 trap - EXIT HUP INT TERM

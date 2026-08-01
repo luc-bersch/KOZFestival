@@ -21,10 +21,11 @@ WebAuthn werkt alleen op `localhost` of HTTPS. De lokale defaults gebruiken `rp_
 
 ### De poort vóór een push
 
-`.github/workflows/quality.yml` draait nergens: deze repo heeft geen remote.
-`scripts/gate.sh` draait de snelle helft daarvan lokaal in Docker — ruff,
-`manage.py check` en `check --deploy`, de migratiecontrole, en de pytest-suite
-tegen een wegwerp-Postgres. Eenmalig aanhaken:
+Deze repo heeft geen remote en er draait geen CI. `scripts/gate.sh` is de enige
+poort: die draait lokaal in Docker de compose-controle, de base-image-digest,
+ruff, `manage.py check` en `check --deploy`, de migratiecontrole, de pytest-suite
+tegen een wegwerp-Postgres, en tot slot een back-up mét herstel. Eenmalig
+aanhaken:
 
 ```bash
 bash scripts/install-hooks.sh   # zet de pre-push hook

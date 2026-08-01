@@ -1,30 +1,46 @@
+# --- gedeelde basis, gelijk in alle vier de projecten op deze host ---
+# Omgeving en secrets
 .env
 .env.*
 !.env.example
-.deps/
-.venv/
-db.sqlite3
-staticfiles/
+secrets/*
+!secrets/README.md
+
+# Bind mounts en gegenereerde output
+data/
+backups/
+artifacts/
+
+# Python-rommel
+__pycache__/
+*.py[cod]
 .pytest_cache/
 .ruff_cache/
 .coverage
 .coverage.*
 htmlcov/
-__pycache__/
-*.py[cod]
+
+# Node-rommel
+node_modules/
+dist/
+
+# Overig
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# --- alleen dit project ---
+.deps/
+.venv/
+db.sqlite3
+staticfiles/
 playwright-report/
 test-results/
-artifacts/
-backups/
-data/
 private/
 certs/*.crt
 certs/*.key
-# Alleen de echte secretsmap in de wortel. Ongeankerd matchte dit ook
-# deploy/secrets/, waardoor de map met de mountinstructies en het bestand
-# ./deploy/secrets/empty -- door compose als standaardbron gebruikt -- buiten
-# de repo bleven.
-/secrets/
 android/.gradle/
 android/**/build/
 android/keystore.properties

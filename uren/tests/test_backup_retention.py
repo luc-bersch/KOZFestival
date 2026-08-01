@@ -10,9 +10,9 @@ SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "backup_retention.py"
 
 
 class BackupRetentionTests(SimpleTestCase):
-    def run_retention(self, directory, count):
+    def run_retention(self, directory, count, prefix="feestbouwers"):
         return subprocess.run(
-            [sys.executable, SCRIPT, directory, str(count)],
+            [sys.executable, SCRIPT, directory, str(count), prefix],
             check=False,
             capture_output=True,
             text=True,
@@ -44,6 +44,20 @@ class BackupRetentionTests(SimpleTestCase):
             self.assertTrue((path / f"{names[-1]}.sha256").exists())
             self.assertTrue(unrelated.exists())
             self.assertTrue(partial.exists())
+
+    def test_other_projects_backups_are_left_alone(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory)
+            for day in range(1, 4):
+                (path / f"feestbouwers-2026070{day}T010203Z.sql.gz.enc").write_bytes(b"x")
+            foreign = path / "stemspel-20260701T010203Z.tar.gz.enc"
+            foreign.write_bytes(b"x")
+
+            result = self.run_retention(path, 1)
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(len(list(path.glob("feestbouwers-*.sql.gz.enc"))), 1)
+            self.assertTrue(foreign.exists())
 
     def test_zero_keeps_every_backup(self):
         with TemporaryDirectory() as directory:

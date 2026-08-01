@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Streaming AES-256-GCM encryption for database backup files."""
+"""Streaming AES-256-GCM-versleuteling van databaseback-ups.
+
+Gedeeld tussen de Postgres-projecten op deze host (FeestBouwers, Stemspel): het
+bestand hoort in beide repo's byte-identiek te zijn. `scripts/gate.sh` bewaakt
+dat, zodat een wijziging niet in één ervan blijft hangen.
+"""
 
 import base64
 import hashlib
@@ -10,6 +15,9 @@ from pathlib import Path
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 
+# Formaatmerk aan het begin van elk versleuteld bestand. Bewust ongewijzigd
+# gelaten toen dit script gedeeld werd: back-ups die al met deze header op de
+# schijf staan, moeten terug te zetten blijven.
 MAGIC = b"FBACKUP1"
 CHUNK_SIZE = 1024 * 1024
 
@@ -61,7 +69,7 @@ def decrypt(source, target, master):
         raise SystemExit("Het versleutelde back-upbestand is te kort.")
     with open(source, "rb") as incoming:
         if incoming.read(len(MAGIC)) != MAGIC:
-            raise SystemExit("Dit is geen FeestBouwers-back-upbestand.")
+            raise SystemExit("Dit is geen back-upbestand van dit script.")
         salt, nonce = incoming.read(16), incoming.read(12)
         incoming.seek(-16, os.SEEK_END)
         tag = incoming.read(16)

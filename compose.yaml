@@ -185,6 +185,14 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.backup
+    # Niet als root, net als de back-upcontainers van de andere projecten op deze
+    # host. De uid is hier 10001 en niet 1000: dat is de `app`-gebruiker uit de
+    # Dockerfile, en `secrets/` is van diezelfde uid. Als 1000 zou de container
+    # het databasewachtwoord niet kunnen lezen.
+    #
+    # EENMALIG bij het overzetten: `sudo chown -R 10001:10001 ./backups`. Zonder
+    # dat kan de container niet in de map die tot nu toe van root was.
+    user: "${PUID:-10001}:${PGID:-10001}"
     restart: unless-stopped
     env_file: ${ENV_FILE:-.env}
     networks:

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # scripts/install-hooks.sh — zet de pre-push hook die scripts/gate.sh draait.
 #
-# Deze repo heeft geen remote, dus de GitHub-workflows draaien nergens. De hook
-# is daarmee de enige plek waar de poort daadwerkelijk afgaat. Eenmalig draaien:
+# Deze repo heeft geen remote en er draait geen CI: de hook is de enige plek
+# waar de poort daadwerkelijk afgaat. Eenmalig draaien:
 #
 #   bash scripts/install-hooks.sh
 #

@@ -11,12 +11,15 @@
 #   make hooks     de pre-push hook installeren
 #   make backup    nu een back-up maken
 #   make restore   herstellen (zie het doel voor de argumenten)
-#   make swag      proxy-conf naar SWAG kopiëren en herladen
+#   make test      de testsuite draaien
+#   make lint      de statische controle draaien
+#   make clean     gegenereerde rommel opruimen
 #   make deploy    productie-redeploy met guardrails
+#   make swag      proxy-conf naar SWAG kopiëren en herladen
 #
 
 .DEFAULT_GOAL := help
-.PHONY: help up down ps logs gate hooks backup restore deploy swag
+.PHONY: help up down ps logs gate hooks backup restore test lint clean deploy swag
 
 help:
 	@grep -E '^[a-z-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -25,7 +28,7 @@ up: ## Stack starten
 	bash scripts/deploy.sh
 
 down: ## Stack stoppen
-	docker compose down
+	docker compose down --remove-orphans
 
 ps: ## Status van de containers
 	docker compose ps
@@ -43,7 +46,19 @@ backup: ## Nu een back-up maken
 	docker compose exec backup /app/scripts/container_backup.sh
 
 restore: ## Herstellen — zie de README voor de argumenten
-	@echo 'Gebruik: bash scripts/restore.sh <backup-uit-./backups>'
+	@echo 'Gebruik: bash scripts/restore.sh <backups/feestbouwers-….sql.gz.enc>'
+
+test: ## De testsuite draaien
+	bash scripts/test.sh
+
+lint: ## De statische controle draaien
+	docker run --rm -v "$(CURDIR)":/src:ro -w /src \
+		python:3.13-slim sh -ec 'pip install -q ruff==0.14.0 && ruff check --no-cache .'
+
+clean: ## Gegenereerde rommel opruimen
+	find . -type d -name __pycache__ -not -path './.venv/*' -exec rm -rf {} + 2>/dev/null || true
+	find . -name '*.pyc' -delete 2>/dev/null || true
+	rm -rf .pytest_cache .ruff_cache htmlcov .coverage staticfiles
 
 # SWAG_DIR wijst naar de configuratie van de reverse proxy. Die ligt BUITEN deze
 # repo, dus dit target schrijft bewust buiten het project. Het draait eerst
@@ -59,5 +74,5 @@ swag: ## Proxy-conf naar SWAG kopiëren, testen en herladen
 	docker exec swag nginx -s reload
 	@echo "SWAG bijgewerkt en herladen."
 
-deploy: ## Productie-redeploy met guardrails (backup, health, verificatie)
+deploy: ## Productie-redeploy met guardrails (back-up, health, verificatie)
 	bash scripts/deploy.sh

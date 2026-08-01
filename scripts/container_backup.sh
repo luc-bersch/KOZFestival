@@ -69,9 +69,9 @@ backup_once() {
     echo "Tweede back-upkopie gecontroleerd: $remote_encrypted"
   fi
 
-  python /app/scripts/backup_retention.py /backups "$retention_count"
+  python /app/scripts/backup_retention.py /backups "$retention_count" feestbouwers
   if [ "${BACKUP_REMOTE_ENABLED:-0}" = "1" ]; then
-    python /app/scripts/backup_retention.py /remote-backups "$retention_count"
+    python /app/scripts/backup_retention.py /remote-backups "$retention_count" feestbouwers
   fi
 
   touch /backups/.last-success

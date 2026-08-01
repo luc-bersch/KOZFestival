@@ -1,6 +1,73 @@
 # Changelog
 
-## [Infrastructuur] — 2026-07-28
+## [1.5.0] — 2026-08-01
+
+Opschoning en gelijktrekken met de andere drie projecten op deze host.
+
+### Back-ups
+
+- **De back-upcontainer draait niet meer als root**, maar als uid 10001 — de
+  `app`-gebruiker uit de Dockerfile, dezelfde die de secrets bezit. De andere
+  projecten doen dit al.
+  **Eenmalig bij het overzetten nodig:** `sudo chown -R 10001:10001 ./backups`,
+  want die map was tot nu toe van root.
+- **`backup_retention.py` neemt de naamprefix als argument**, zodat het bestand
+  gedeeld kan worden met Stemspel. De regex dekt nu ook `.tar.gz` en `.db.gz`.
+  Er is een test bij die bewijst dat back-ups van een ánder project in dezelfde
+  map met rust worden gelaten.
+- **`backup_crypto.py` is gedeeld met Stemspel** en byte-identiek. Het
+  formaatmerk `FBACKUP1` is bewust ongewijzigd gebleven: bestaande back-ups
+  moeten terug te zetten blijven.
+
+### Testen
+
+- **`scripts/test.sh`** bevat de wegwerp-Postgres-opstelling die eerst alleen in
+  de gate stond. `make test` en de gate draaien nu gegarandeerd hetzelfde, zodat
+  er maar één plek is die kan afwijken van "raak nooit de productiedatabase".
+- **De gate heeft er twee stappen bij**: de digestcontrole en een volledige
+  back-up-met-herstelronde op een wegwerpdatabase.
+- **De wachtlussen op een wegwerp-Postgres gebruiken geen `pg_isready` meer.**
+  Die slaagt ook tegen de tijdelijke server die Postgres tijdens het
+  initialiseren opzet; de echte herstart daarna gooit de eerste verbinding weg,
+  waarna de gate faalt op een race in plaats van op de code.
+
+### Let op bij de volgende Postgres-upgrade
+
+De back-upcontainer haalt `postgresql-client` uit Debian en dat is nu versie 17,
+gelijk aan de server. Zodra die twee uiteenlopen schrijft `pg_dump` regels die de
+server niet kent (`SET transaction_timeout = 0;` bij een client 17 tegen een
+server 16), en dan weigert de restore. Stemspel liep hier tegenaan; daar draait
+het back-upimage daarom op hetzelfde Postgres-image als de database. Overweeg
+diezelfde stap hier bij de volgende versiesprong.
+
+### Gedeeld met de andere drie projecten op deze host
+
+- **CI verwijderd.** De GitHub-workflows en de Renovate-configuratie draaiden
+  nergens: geen van de vier repo's heeft een remote. Ze wekten wel de indruk dat
+  er ergens gecontroleerd werd. `scripts/gate.sh` is nu de enige poort — inclusief
+  de controle of de gepinde image-digests nog bij hun tag horen, het werk dat
+  Renovate zou doen.
+- **De gate heeft overal dezelfde vorm.** Stap 1 is `compose-config`, stap 2
+  `image-digests`, stap 3 `gedeelde bestanden`, daarna de eigen controles van het
+  project, en als laatste altijd back-up mét herstel. Het slotoordeel is overal
+  hetzelfde blok.
+- **De digestcontrole kijkt naar álle images**, niet alleen naar de eerste
+  `FROM`. De lijst komt uit `git ls-files`, zodat een Dockerfile in een submap
+  (zoals `server/Dockerfile`) niet meer buiten beeld valt. Een image dat helemaal
+  niet op digest gepind is, valt nu ook op.
+- **Nieuwe stap: gedeelde bestanden.** Bestanden die bewust identiek zijn aan die
+  in een buurrepo worden byte-voor-byte vergeleken. Een kopie die stilletjes
+  uiteenloopt is erger dan geen kopie: de ene repo krijgt een fix, de andere niet,
+  en dat merk je pas als een herstel faalt. Staan de buurrepo's er niet naast, dan
+  slaat de stap over.
+- **`make test`, `make lint` en `make clean` bestaan nu in alle vier**, naast de
+  bestaande targets. `make down` ruimt overal wezen op (`--remove-orphans`).
+- **De `.gitignore` heeft overal dezelfde kop** met de gedeelde regels; daaronder
+  staat alleen nog wat echt bij dit project hoort.
+
+---
+
+## [1.4.0] — 2026-07-28
 
 Alle vier de projecten op deze host zijn gelijkgetrokken in bediening en
 deployment. Wat er in dit project veranderde:
