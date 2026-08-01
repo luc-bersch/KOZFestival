@@ -9,8 +9,9 @@ Opschoning en gelijktrekken met de andere drie projecten op deze host.
 - **De back-upcontainer draait niet meer als root**, maar als uid 10001 — de
   `app`-gebruiker uit de Dockerfile, dezelfde die de secrets bezit. De andere
   projecten doen dit al.
-  **Eenmalig bij het overzetten nodig:** `sudo chown -R 10001:10001 ./backups`,
-  want die map was tot nu toe van root.
+  De back-upmappen zijn mee omgezet naar 10001:10001 — zowel `./backups` als de
+  externe kopie, die allebei van root waren. Op een andere host is dat eenmalig
+  `sudo chown -R 10001:10001 ./backups` vóór de eerste `make deploy`.
 - **`backup_retention.py` neemt de naamprefix als argument**, zodat het bestand
   gedeeld kan worden met Stemspel. De regex dekt nu ook `.tar.gz` en `.db.gz`.
   Er is een test bij die bewijst dat back-ups van een ánder project in dezelfde
@@ -30,6 +31,17 @@ Opschoning en gelijktrekken met de andere drie projecten op deze host.
   Die slaagt ook tegen de tijdelijke server die Postgres tijdens het
   initialiseren opzet; de echte herstart daarna gooit de eerste verbinding weg,
   waarna de gate faalt op een race in plaats van op de code.
+
+### Externe back-upkopie verhuisd
+
+`BACKUP_REMOTE_PATH` wijst van `/mnt/hdd/Data_backups/FeestBouwers` naar
+`/mnt/hdd/FeestBouwers_backup`. De bestaande 18 back-ups zijn meeverhuisd en hun
+checksums zijn op de nieuwe plek nagelopen; de oude map is daarna verwijderd. De
+nieuwe map staat op 10001:10001 met modus 0700, gelijk aan de lokale back-upmap.
+
+Nog steeds een ander opslagapparaat dan `./backups` (sda1 tegenover nvme0n1p2),
+wat `container_backup.sh` ook afdwingt: een tweede kopie op dezelfde schijf
+beschermt nergens tegen.
 
 ### Let op bij de volgende Postgres-upgrade
 
