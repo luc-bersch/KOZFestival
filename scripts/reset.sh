@@ -54,7 +54,7 @@ done
 red() { printf '\033[31m%s\033[0m\n' "$*"; }
 grn() { printf '\033[32m%s\033[0m\n' "$*"; }
 say() { echo; echo "==> $*"; }
-die() { red "FOUT: $*"; exit 1; }
+die() { red "FOUT: $*" >&2; exit 1; }
 
 # --- gereedschap -----------------------------------------------------------
 
@@ -71,22 +71,40 @@ grootte() {
   fi
 }
 
-# Image voor de wegwerp-rootcontainer hieronder. Bewust een image dat deze
-# stack zelf al gebruikt: dan hoeft er niets gepulld te worden en werkt een
-# reset ook op een apparaat zonder internet. RESET_HELPER_IMAGE overschrijft.
+# Kiest het image voor de wegwerp-rootcontainer verderop. Eerste voorkeur is een
+# image dat deze stack zelf al gebruikt: dan hoeft er niets gepulld te worden en
+# werkt een reset ook zonder internet. Staat er niets lokaal, dan is alpine:3 het
+# laatste redmiddel. RESET_HELPER_IMAGE overschrijft de hele keuze.
+#
+# Zet HULP_IMAGE, of geeft niet-nul terug met uitleg op stderr. Bewust GEEN
+# `printf` van de naam en geen `die` hierbinnen: dit werd eerst als
+# `$(hulp_image)` aangeroepen, en toen de functie faalde stopte `die` alleen de
+# subshell — de foutmelding zelf kwam als imagenaam bij docker terecht
+# ("invalid reference format: repository name (library/FOUT) must be lowercase").
+# Een fout die als argument doorstroomt is erger dan een fout die stopt.
 HULP_IMAGE=""
 hulp_image() {
-  [ -z "$HULP_IMAGE" ] || { printf '%s' "$HULP_IMAGE"; return 0; }
+  [ -z "$HULP_IMAGE" ] || return 0
   if [ -n "${RESET_HELPER_IMAGE:-}" ]; then
     HULP_IMAGE="$RESET_HELPER_IMAGE"
-  else
-    local kandidaat
-    for kandidaat in $(docker compose config --images 2>/dev/null); do
-      if docker image inspect "$kandidaat" >/dev/null 2>&1; then HULP_IMAGE="$kandidaat"; break; fi
-    done
+    return 0
   fi
-  [ -n "$HULP_IMAGE" ] || die "geen lokaal image gevonden om als root op te ruimen — bouw de stack eerst (make up), of geef RESET_HELPER_IMAGE=<image> mee"
-  printf '%s' "$HULP_IMAGE"
+  # Eerst de images van deze stack, dan een klein standaardimage. Alles wat al
+  # lokaal staat voldoet: deze container doet niets anders dan `rm`.
+  local kandidaat
+  for kandidaat in $(docker compose config --images 2>/dev/null) alpine:3 alpine:latest busybox:latest; do
+    if docker image inspect "$kandidaat" >/dev/null 2>&1; then HULP_IMAGE="$kandidaat"; return 0; fi
+  done
+  # Niets lokaal. Dat gebeurt op een host waar de stack nog nooit gedraaid heeft
+  # of na een `docker image prune`. Eén klein image halen is dan vriendelijker
+  # dan afbreken halverwege een reset; lukt dat niet, dan zegt de melding
+  # hieronder wat je zelf kunt doen.
+  echo "    geen lokaal image om als root op te ruimen — alpine:3 ophalen..." >&2
+  if docker pull -q alpine:3 >/dev/null 2>&1; then HULP_IMAGE="alpine:3"; return 0; fi
+  red "FOUT: geen image om als root op te ruimen, en alpine:3 ophalen lukte niet." >&2
+  red "      Doe één van deze: 'make up' (bouwt de images van de stack)," >&2
+  red "      'docker pull alpine:3', of RESET_HELPER_IMAGE=<een lokaal image>." >&2
+  return 1
 }
 
 # Verwijdert een pad, ook als het van een container-uid is. ./data/postgres is
@@ -101,7 +119,8 @@ wis_pad() {
   rm -rf -- "$pad" 2>/dev/null && return 0
   ouder="$(dirname -- "$pad")"; kind="$(basename -- "$pad")"
   case "$kind" in ''|.|..|/) die "onveilig pad, weiger te wissen: $pad" ;; esac
-  docker run --rm -u 0:0 -v "$PWD/${ouder#./}:/wis" "$(hulp_image)" \
+  hulp_image || exit 1
+  docker run --rm -u 0:0 -v "$PWD/${ouder#./}:/wis" "$HULP_IMAGE" \
     rm -rf -- "/wis/$kind" || die "kon $pad niet verwijderen"
 }
 
@@ -116,7 +135,8 @@ leeg_map() {
   if find "$map" -mindepth 1 -maxdepth 1 ! -name .gitkeep -exec rm -rf -- {} + 2>/dev/null; then
     return 0
   fi
-  docker run --rm -u 0:0 -v "$PWD/${map#./}:/wis" "$(hulp_image)" \
+  hulp_image || exit 1
+  docker run --rm -u 0:0 -v "$PWD/${map#./}:/wis" "$HULP_IMAGE" \
     sh -c 'find /wis -mindepth 1 -maxdepth 1 ! -name .gitkeep -exec rm -rf -- {} +' \
     || die "kon $map niet leegmaken"
 }

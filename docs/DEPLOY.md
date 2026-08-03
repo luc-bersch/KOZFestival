@@ -277,8 +277,10 @@ Twee implementatiedetails die verklaren waarom dit een script is en geen
 - `data/postgres` is van uid 70 en staat op `0700`; zonder sudo komt de
   host-gebruiker daar niet in. Het script verwijdert die map met een
   wegwerpcontainer als root, met een image dat de stack zelf al gebruikt — geen
-  pull, dus ook bruikbaar zonder internet. `RESET_HELPER_IMAGE=<image>`
-  overschrijft die keuze.
+  pull, dus ook bruikbaar zonder internet. Staat er niets van de stack lokaal
+  (bijvoorbeeld na een `docker image prune`), dan haalt het script `alpine:3`
+  op; lukt ook dat niet, dan stopt het met wat je zelf kunt doen — `make up`,
+  `docker pull alpine:3`, of `RESET_HELPER_IMAGE=<een lokaal image>`.
 - `backups/` wordt **leeggemaakt, niet verwijderd**. Was de map weg, dan maakt
   Docker hem bij de volgende start opnieuw aan als root, en dan kan de
   back-upcontainer (uid 10001) er niet meer in schrijven — de back-ups zouden

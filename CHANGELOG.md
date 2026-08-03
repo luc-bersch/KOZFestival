@@ -37,6 +37,13 @@ deze host.
   verwijdert daarbinnen één naam: een `rm -rf` met root-rechten verdient die
   grens, ook als een variabele ooit leeg blijkt. `RESET_HELPER_IMAGE=<image>`
   overschrijft de keuze.
+- **Staat er geen enkel image van de stack lokaal**, dan volgt `alpine:3` als
+  laatste redmiddel, en pas als ook dát niet te halen is stopt het script — met
+  een melding die zegt wat je kunt doen. De eerste versie gaf die melding dóór
+  als imagenaam aan `docker run` (`invalid reference format: repository name
+  (library/FOUT) must be lowercase`): de foutafhandeling zat in een
+  `$(...)`-aanroep, waar `exit` alleen de subshell stopt en de uitvoer gewoon
+  als argument verderging. Fouten horen te stoppen, niet mee te stromen.
 - **Aan het eind vraagt het script of de stack meteen weer omhoog moet.**
   Bij ja bouwt `manage.py migrate` het schema opnieuw op en maakt
   `ensure_initial_admin` de beheerder aan.
