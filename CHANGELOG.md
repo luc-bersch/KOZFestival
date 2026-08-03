@@ -1,5 +1,46 @@
 # Changelog
 
+## [1.6.0] — 2026-08-03
+
+Een verse instantie in één commando, met dezelfde vorm in alle vier de repo's op
+deze host.
+
+### Verse instantie
+
+- **Nieuw: `make reset` (`scripts/reset.sh`)** wist de instance data —
+  `./data/postgres`, de complete database — en laat je met een lege installatie
+  achter. Met `ARGS=--with-backups` gaat de lokale `./backups` mee. Tot nu toe
+  was dit handwerk met `rm -rf`, en dat handwerk kón niet eens slagen: de
+  datadirectory van Postgres is van uid 70 en staat op `0700`, en op deze host
+  is er geen sudo zonder wachtwoord.
+- **De off-host kopie in `BACKUP_REMOTE_PATH` blijft altijd staan**, ook met
+  `--with-backups`. Dat is de laatste kopie die een vergissing hier nog kan
+  repareren; die weggooien hoort een bewuste handeling met de hand te blijven.
+- **`secrets/` valt nooit onder een reset.** `backup_encryption_key` weggooien
+  maakt élke bestaande back-up definitief onleesbaar — een reset die de data
+  wist die hij níét aanraakt, is geen reset maar dataverlies met een
+  omweg. `django_secret_key`, `postgres_password` en `certs/` blijven om de
+  praktische reden dat de stack er anders niet meer mee opkomt.
+- **Bevestigen gaat door de projectnaam te typen, niet met `[j/N]`.** Eén
+  verkeerde toets op een `[j/N]` is te goedkoop voor iets dat niet terug te
+  draaien is. Het script laat eerst zien wat er weggaat, mét groottes; kan het
+  een grootte niet lezen (0700), dan zegt het "onbekend" in plaats van een
+  getal dat over de inhoud liegt. `--yes` slaat de vraag over voor scripts.
+- **`./backups` wordt leeggemaakt, niet verwijderd.** Was de map weg, dan maakt
+  Docker hem bij de volgende start opnieuw aan als root en kan de
+  back-upcontainer (uid 10001) er niet meer in schrijven. De back-ups zouden dan
+  stil stoppen — precies het soort storing dat je pas ontdekt als je een back-up
+  nodig hebt.
+- **Root-eigen paden gaan weg via een wegwerpcontainer als root**, met een image
+  dat de stack zelf al gebruikt. Dus geen pull en geen internet nodig, en geen
+  sudo-rechten op de host. De container ziet bewust alleen de oudermap en
+  verwijdert daarbinnen één naam: een `rm -rf` met root-rechten verdient die
+  grens, ook als een variabele ooit leeg blijkt. `RESET_HELPER_IMAGE=<image>`
+  overschrijft de keuze.
+- **Aan het eind vraagt het script of de stack meteen weer omhoog moet.**
+  Bij ja bouwt `manage.py migrate` het schema opnieuw op en maakt
+  `ensure_initial_admin` de beheerder aan.
+
 ## [1.5.0] — 2026-08-01
 
 Opschoning en gelijktrekken met de andere drie projecten op deze host.

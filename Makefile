@@ -14,12 +14,13 @@
 #   make test      de testsuite draaien
 #   make lint      de statische controle draaien
 #   make clean     gegenereerde rommel opruimen
+#   make reset     alle instance data wissen voor een verse instantie
 #   make deploy    productie-redeploy met guardrails
 #   make swag      proxy-conf naar SWAG kopiëren en herladen
 #
 
 .DEFAULT_GOAL := help
-.PHONY: help up down ps logs gate hooks backup restore test lint clean deploy swag
+.PHONY: help up down ps logs gate hooks backup restore test lint clean reset deploy swag
 
 help:
 	@grep -E '^[a-z-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -59,6 +60,13 @@ clean: ## Gegenereerde rommel opruimen
 	find . -type d -name __pycache__ -not -path './.venv/*' -exec rm -rf {} + 2>/dev/null || true
 	find . -name '*.pyc' -delete 2>/dev/null || true
 	rm -rf .pytest_cache .ruff_cache htmlcov .coverage staticfiles
+
+# `clean` ruimt bouwafval op, `reset` gooit de GEGEVENS weg. Bewust twee losse
+# targets: het eerste is dagelijks werk, het tweede is onomkeerbaar. Het script
+# laat eerst zien wat er weggaat en vraagt je de projectnaam te typen; met
+# ARGS=--yes slaat het die vraag over (voor scripts).
+reset: ## Alle instance data wissen (ARGS=--with-backups wist ook de lokale back-ups)
+	bash scripts/reset.sh $(ARGS)
 
 # SWAG_DIR wijst naar de configuratie van de reverse proxy. Die ligt BUITEN deze
 # repo, dus dit target schrijft bewust buiten het project. Het draait eerst

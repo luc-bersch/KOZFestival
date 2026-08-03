@@ -242,6 +242,52 @@ productiedraaiboek. Bewaar de back-upsleutel
 en het NFC-master-key afzonderlijk: zonder die sleutels zijn respectievelijk de
 back-up en bestaande tags niet bruikbaar.
 
+### Verse instantie
+
+`make reset` (`scripts/reset.sh`) wist de instance data en levert een lege
+installatie op — bijvoorbeeld na een testperiode, of wanneer een nieuw seizoen
+met een schone urenadministratie begint.
+
+```bash
+make reset                              # wist ./data/postgres; ./backups blijft
+make reset ARGS=--with-backups          # leegt ook de lokale ./backups
+make reset ARGS="--with-backups --yes"  # zonder vragen (voor scripts)
+```
+
+Het script toont eerst wat er weggaat mét groottes en vraagt daarna om de
+projectnaam letterlijk te typen. Bewust geen `[j/N]`: dat is te makkelijk per
+ongeluk te bevestigen voor iets dat niet terug te draaien is. `--yes` slaat de
+vraag over en start de stack daarna automatisch.
+
+Wat een reset **nooit** aanraakt:
+
+- `secrets/` — hierin zit `backup_encryption_key`. Die weggooien maakt elke
+  bestaande back-up definitief onleesbaar, ook de kopie op de tweede opslag. Een
+  reset hoort geen back-ups te slopen die hij niet eens wist. `django_secret_key`
+  en `postgres_password` blijven om dezelfde praktische reden: zonder die
+  bestanden start de stack niet meer.
+- `BACKUP_REMOTE_PATH` — de off-host kopie blijft staan, óók met
+  `--with-backups`. Dat is de laatste kopie die een vergissing hier nog kan
+  repareren; die weggooien moet een bewuste handeling met de hand blijven.
+- `.env`, `certs/` en `private/` (de APK is een statisch bestand, geen data).
+
+Twee implementatiedetails die verklaren waarom dit een script is en geen
+`rm -rf`:
+
+- `data/postgres` is van uid 70 en staat op `0700`; zonder sudo komt de
+  host-gebruiker daar niet in. Het script verwijdert die map met een
+  wegwerpcontainer als root, met een image dat de stack zelf al gebruikt — geen
+  pull, dus ook bruikbaar zonder internet. `RESET_HELPER_IMAGE=<image>`
+  overschrijft die keuze.
+- `backups/` wordt **leeggemaakt, niet verwijderd**. Was de map weg, dan maakt
+  Docker hem bij de volgende start opnieuw aan als root, en dan kan de
+  back-upcontainer (uid 10001) er niet meer in schrijven — de back-ups zouden
+  stil stoppen.
+
+Aan het eind vraagt het script of de stack meteen weer omhoog moet. Bij ja
+bouwt `manage.py migrate` het schema opnieuw op en maakt
+`ensure_initial_admin` de beheerder aan uit `secrets/initial_admin_password`.
+
 ---
 
 
