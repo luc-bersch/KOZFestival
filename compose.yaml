@@ -192,6 +192,12 @@ services:
     #
     # EENMALIG bij het overzetten: `sudo chown -R 10001:10001 ./backups`. Zonder
     # dat kan de container niet in de map die tot nu toe van root was.
+    #
+    # Datzelfde geldt voor BACKUP_REMOTE_PATH zodra BACKUP_REMOTE_ENABLED=1:
+    # `sudo chown 10001:10001 /mnt/hdd/FeestBouwers_backup`. Die stap stond hier
+    # eerder niet en werd daardoor overgeslagen — de map was van uid 1000 met
+    # 0775, dus voor 10001 golden alleen de other-bits en ontbrak schrijfrecht.
+    # De off-host kopie draaide daardoor geen enkele keer.
     user: "${PUID:-10001}:${PGID:-10001}"
     restart: unless-stopped
     env_file: ${ENV_FILE:-.env}

@@ -106,7 +106,7 @@ over HTTPS binnenkwam. De bijbehorende `.env`:
 ```dotenv
 WEB_TLS_ENABLED=0
 TRUST_PROXY_HEADERS=1
-TRUSTED_PROXY_IPS=172.10.1.10
+TRUSTED_PROXY_IPS=172.30.1.10
 TIME_ZONE=Europe/Amsterdam
 ALLOWED_HOSTS=feestbouwers.steeghs.cc
 CSRF_TRUSTED_ORIGINS=https://feestbouwers.steeghs.cc
@@ -114,7 +114,7 @@ PASSKEY_RP_ID=feestbouwers.steeghs.cc
 PASSKEY_ORIGIN=https://feestbouwers.steeghs.cc
 ```
 
-`TRUSTED_PROXY_IPS` is het adres van SWAG op `data_default` (172.10.1.10), niet
+`TRUSTED_PROXY_IPS` is het adres van SWAG op `data_default` (172.30.1.10), niet
 de gateway van de eigen bridge: sinds de app op dat gedeelde netwerk zit komt het
 verkeer rechtstreeks van SWAG en niet meer via een NAT-hop. Staat hier een
 verkeerd adres, dan telt Django het proxy-IP als client-IP en valt iedereen in

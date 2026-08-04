@@ -49,8 +49,20 @@ backup_once() {
   if [ "${BACKUP_REMOTE_ENABLED:-0}" = "1" ]; then
     remote_encrypted="/remote-backups/$(basename "$encrypted")"
     remote_checksum="$remote_encrypted.sha256"
-    test -d /remote-backups
-    test -w /remote-backups
+    # Deze twee controles stonden hier als kale `test`. Die falen zonder één
+    # teken uitvoer, waarna `set -e` het script afbreekt met exit 1 en verder
+    # niets — de aanroeper (deploy.sh, de healthcheck) meldt dan alleen dat de
+    # back-up "mislukt" is en je zoekt de oorzaak in de database. Het was
+    # eenmaal een rechtenprobleem: de map is van een andere uid en de
+    # container draait als 10001, dus alleen de other-bits gelden.
+    if [ ! -d /remote-backups ]; then
+      echo "BACKUP_REMOTE_ENABLED=1 maar /remote-backups is niet gekoppeld — controleer BACKUP_REMOTE_PATH in .env en de bind mount in compose.yaml." >&2
+      exit 2
+    fi
+    if [ ! -w /remote-backups ]; then
+      echo "/remote-backups is niet beschrijfbaar voor uid $(id -u):$(id -g) — de map is van $(stat -c '%u:%g' /remote-backups) met rechten $(stat -c '%a' /remote-backups). Geef de map aan deze uid of zet BACKUP_REMOTE_ENABLED=0." >&2
+      exit 2
+    fi
     local_device="$(df -P /backups | awk 'NR == 2 {print $1}')"
     remote_device="$(df -P /remote-backups | awk 'NR == 2 {print $1}')"
     if [ "$local_device" = "$remote_device" ]; then

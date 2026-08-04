@@ -70,7 +70,12 @@ fi
 # --- 2. backup -------------------------------------------------------------
 if [ -z "$NO_BACKUP" ]; then
   say "2/5 back-up vóór de migratie"
-  docker compose exec -T backup /app/scripts/container_backup.sh || die "back-up mislukt — deploy afgebroken (een migratie is zonder back-up niet terug te draaien)"
+  # `run --rm` en niet `exec`: bij een stack die stilstaat is er geen container
+  # om in te exec'en, en dan faalt de deploy op "service backup is not running"
+  # — precies bij een koude start, waar een back-up vóór de migratie het hardst
+  # telt. `run` start de db mee via depends_on en ruimt zichzelf daarna op.
+  # Stemspel doet dit al zo; deze repo liep achter.
+  docker compose run --rm backup /app/scripts/container_backup.sh || die "back-up mislukt — deploy afgebroken (een migratie is zonder back-up niet terug te draaien)"
 else
   say "2/5 back-up overgeslagen (--no-backup)"
 fi
