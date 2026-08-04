@@ -21,6 +21,26 @@
   Het dekt schijfuitval, niet brand of diefstal. De kopie van deze machine áf
   moet er nog komen.
 
+### De poort
+
+- **Nieuwe stap 8: de tweede kopie.** Stap 7 draait met `BACKUP_REMOTE_ENABLED`
+  uit en raakte de off-host kopie dus nooit aan. Daarom stond de gate groen
+  terwijl die kopie in productie dood was. Deze stap draait met de kopie áán.
+- **Drie paden, want alleen het geslaagde pad testen houdt dezelfde blinde
+  vlek.** De storing zat juist in een weigering: (a) de kopie wordt gemaakt en de
+  checksum klopt, (b) een niet-beschrijfbare doelmap wordt geweigerd **mét een
+  leesbare melding**, (c) een doelmap op hetzelfde apparaat wordt geweigerd — een
+  "tweede kopie" op dezelfde schijf is er geen. Pad (b) is de eigenlijke
+  regressietest: draai je de fix in `container_backup.sh` terug naar de kale
+  `test -w`, dan valt deze stap om op lege uitvoer.
+- **`/remote-backups` is een tmpfs, `/backups` staat op schijf.** `df -P` draait
+  binnen de container en geeft voor élke tmpfs de naam `tmpfs` terug. Stonden
+  beide op `/tmp` — hier zelf een tmpfs — dan zouden ze niet uit elkaar te houden
+  zijn en zou pad (a) stuklopen op de controle van (c). De werkmap komt daarom
+  uit `GATE_DISK_TMP` (standaard `/var/tmp`), en de stap controleert die aanname
+  hardop vóór hij begint, zodat een verkeerde opstelling niet als een kapotte
+  back-up leest.
+
 ## [1.6.0] — 2026-08-03
 
 Een verse instantie in één commando, met dezelfde vorm in alle vier de repo's op

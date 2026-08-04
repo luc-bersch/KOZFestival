@@ -16,6 +16,7 @@
 #   5. django       manage.py check, check --deploy en migratiecontrole
 #   6. tests        pytest tegen een wegwerp-Postgres
 #   7. backup       back-up maken én terugzetten uit die back-up
+#   8. tweede kopie de off-host kopie: geslaagd pad én de twee weigeringen
 #
 # BEWUST NIET HIER: de Playwright- en Android-jobs. Die duren minuten en horen
 # bij een bewuste release, niet bij elke push. Draai ze handmatig.
@@ -221,6 +222,124 @@ check_backup() (
     feestbouwers-gate-backup /app/scripts/container_verify_restore.sh "/backups/$archive"
 )
 
+# Stap 7 draait met BACKUP_REMOTE_ENABLED uit en raakt de tweede kopie dus niet.
+# Daardoor stond de gate wekenlang groen terwijl de off-host kopie in productie
+# dood was: de map was van uid 1000, de container draait als 10001, `test -w`
+# faalde, en dat faalde zonder één teken uitvoer. Deze stap dekt precies dat gat.
+#
+# Drie paden, want alleen het geslaagde pad testen zou dezelfde blinde vlek
+# houden — de storing zat juist in een weigering:
+#   a. de kopie wordt gemaakt en klopt
+#   b. een niet-beschrijfbare doelmap wordt geweigerd MÉT een leesbare melding
+#   c. een doelmap op hetzelfde apparaat wordt geweigerd (een "tweede kopie" op
+#      dezelfde schijf is er geen)
+#
+# /remote-backups is een tmpfs: `df -P` draait binnen de container, en alleen zo
+# is het apparaat gegarandeerd een ander dan dat van de bind mount op /backups.
+# Een named volume zou op dezelfde host-filesystem kunnen landen en dan zou pad
+# (a) op de controle van (c) stuklopen.
+check_backup_remote() (
+  set -e
+  # /backups moet hier op een ECHTE schijf staan en niet onder /tmp: dat is op
+  # deze host een tmpfs, en `df -P` geeft voor élke tmpfs de naam "tmpfs" terug.
+  # Twee tmpfs'en zijn dan niet uit elkaar te houden, en pad (a) zou stuklopen op
+  # de controle van (c) — de kopie zou lijken op hetzelfde apparaat te staan
+  # terwijl er niets mis is. GATE_DISK_TMP wijst naar een map op schijf.
+  GATE_DISK_TMP="${GATE_DISK_TMP:-/var/tmp}"
+  work="$(mktemp -d -p "$GATE_DISK_TMP")"
+  net="feestbouwers-gate-remote-net"
+  pg="feestbouwers-gate-remote-pg"
+  opruimen() {
+    docker rm -f "$pg" >/dev/null 2>&1 || true
+    docker network rm "$net" >/dev/null 2>&1 || true
+    rm -rf "$work"
+  }
+  trap opruimen EXIT
+  opruimen
+  mkdir -p "$work/backups" "$work/secrets" "$work/alleen-lezen" "$work/zelfde-apparaat"
+  openssl rand -hex 32 > "$work/secrets/backup_encryption_key"
+  echo "gate-only-password" > "$work/secrets/postgres_password"
+
+  docker network create "$net" >/dev/null
+  docker run -d --rm --name "$pg" --network "$net" \
+    -e POSTGRES_DB=feestbouwers_gate -e POSTGRES_USER=feestbouwers \
+    -e POSTGRES_PASSWORD=gate-only-password "$PG_IMAGE" >/dev/null
+  for _ in $(seq 1 60); do
+    docker exec "$pg" psql -U feestbouwers -d feestbouwers_gate -tAc "SELECT 1" >/dev/null 2>&1 && break
+    sleep 1
+  done
+  docker exec "$pg" psql -U feestbouwers -d feestbouwers_gate -q -v ON_ERROR_STOP=1 \
+    -c "CREATE TABLE gate_rijen (id serial PRIMARY KEY, n int);" \
+    -c "INSERT INTO gate_rijen (n) SELECT generate_series(1, 100);"
+
+  docker build -q -f Dockerfile.backup -t feestbouwers-gate-backup . >/dev/null
+
+  # De aanname onder pad (a) hardop controleren. Klopt zij niet, dan zou (a)
+  # falen op de controle van (c) en zoek je de fout in de back-up terwijl er
+  # alleen iets mis is met de opstelling van de gate zelf.
+  apparaten="$(docker run --rm -u "$(id -u):$(id -g)" \
+    -v "$work/backups":/backups --tmpfs /remote-backups:rw,mode=1777 \
+    --entrypoint sh feestbouwers-gate-backup -c \
+    'echo "$(df -P /backups | awk "NR == 2 {print \$1}") $(df -P /remote-backups | awk "NR == 2 {print \$1}")"')"
+  set -- $apparaten
+  if [ "$1" = "$2" ]; then
+    echo "opstelling klopt niet: /backups en /remote-backups melden hetzelfde apparaat ($1)."
+    echo "GATE_DISK_TMP=$GATE_DISK_TMP ligt kennelijk op een tmpfs; wijs hem naar een map op schijf."
+    exit 1
+  fi
+  echo "apparaten verschillen: /backups=$1, /remote-backups=$2"
+
+  draai() {
+    # $1 = extra mount-argumenten (als één string), rest = niets. Geeft de
+    # uitvoer door en laat de exitcode aan de aanroeper.
+    docker run --rm --network "$net" \
+      -u "$(id -u):$(id -g)" \
+      -v "$work/backups":/backups \
+      -v "$work/secrets/backup_encryption_key":/run/secrets/backup_encryption_key:ro \
+      -v "$work/secrets/postgres_password":/run/secrets/postgres_password:ro \
+      -e POSTGRES_HOST="$pg" -e POSTGRES_USER=feestbouwers -e POSTGRES_DB=feestbouwers_gate \
+      -e BACKUP_REMOTE_ENABLED=1 \
+      $1 \
+      --entrypoint sh feestbouwers-gate-backup -c "$2"
+  }
+
+  # --- a. het geslaagde pad ---------------------------------------------------
+  # Verifiëren moet binnen dezelfde container: een tmpfs verdwijnt als hij stopt.
+  echo "a. kopie naar een schrijfbare tweede map"
+  draai "--tmpfs /remote-backups:rw,mode=1777" '
+    set -e
+    /app/scripts/container_backup.sh
+    ls /remote-backups/feestbouwers-*.enc >/dev/null 2>&1 || { echo "geen kopie in /remote-backups"; exit 1; }
+    cd /remote-backups && sha256sum -c ./*.sha256
+  '
+  test -f "$work/backups/.last-success" || {
+    echo "  .last-success ontbreekt terwijl de ronde slaagde"
+    exit 1
+  }
+  echo "  kopie gemaakt en checksum geverifieerd"
+
+  # --- b. niet-beschrijfbare doelmap ------------------------------------------
+  # Dit is de storing zelf. Niet alleen dát hij faalt telt, maar dat hij het
+  # ZEGT: de kale `test -w` brak af zonder uitvoer, en daardoor zocht iedereen
+  # de oorzaak in de database in plaats van in de rechten.
+  echo "b. niet-beschrijfbare tweede map wordt geweigerd"
+  uit="$(draai "-v $work/alleen-lezen:/remote-backups:ro" '/app/scripts/container_backup.sh' 2>&1)" && rc=0 || rc=$?
+  [ "$rc" -ne 0 ] || { echo "  de back-up slaagde terwijl /remote-backups niet beschrijfbaar is"; exit 1; }
+  case "$uit" in
+    *"niet beschrijfbaar"*) echo "  geweigerd met een leesbare melding" ;;
+    *) echo "  faalde zonder bruikbare melding — dat was juist de bug:"; echo "$uit" | sed 's/^/    | /'; exit 1 ;;
+  esac
+
+  # --- c. doelmap op hetzelfde apparaat ---------------------------------------
+  echo "c. tweede map op hetzelfde apparaat wordt geweigerd"
+  uit="$(draai "-v $work/zelfde-apparaat:/remote-backups" '/app/scripts/container_backup.sh' 2>&1)" && rc=0 || rc=$?
+  [ "$rc" -ne 0 ] || { echo "  de back-up slaagde terwijl de kopie op hetzelfde apparaat staat"; exit 1; }
+  case "$uit" in
+    *"afzonderlijk opslagapparaat"*) echo "  geweigerd met een leesbare melding" ;;
+    *) echo "  faalde zonder bruikbare melding:"; echo "$uit" | sed 's/^/    | /'; exit 1 ;;
+  esac
+)
+
 run_step "1 compose-config" check_compose
 run_step "2 image-digests" check_digest
 run_step "3 gedeelde bestanden" check_shared
@@ -228,6 +347,7 @@ run_step "4 ruff" check_ruff
 run_step "5 django-checks" check_django
 run_step "6 tests (wegwerp-postgres)" check_tests
 run_step "7 back-up + herstel" check_backup
+run_step "8 tweede kopie (BACKUP_REMOTE_ENABLED=1)" check_backup_remote
 
 echo
 echo "================ GATE-RESULTAAT ================"
