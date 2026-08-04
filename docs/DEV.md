@@ -21,7 +21,8 @@ WebAuthn werkt alleen op `localhost` of HTTPS. De lokale defaults gebruiken `rp_
 
 ### De poort vóór een push
 
-Deze repo heeft geen remote en er draait geen CI. `scripts/gate.sh` is de enige
+Er draait geen CI. De enige remote is `hdd`, een back-upkopie op een tweede
+schijf waar de hook de poort bewust overslaat. `scripts/gate.sh` is dus de enige
 poort: die draait lokaal in Docker de compose-controle, de base-image-digest,
 ruff, `manage.py check` en `check --deploy`, de migratiecontrole, de pytest-suite
 tegen een wegwerp-Postgres, en tot slot een back-up mét herstel. Eenmalig

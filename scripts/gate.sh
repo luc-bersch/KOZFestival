@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # scripts/gate.sh — de poort die vóór een push moet slagen.
 #
-# Deze repo heeft geen remote en er draait geen CI. Dit script is de enige
-# poort, via de pre-push hook uit scripts/install-hooks.sh. Alles gebeurt in
-# Docker, zodat er niets op de host geïnstalleerd hoeft te zijn.
+# Er draait geen CI. Dit script is de enige poort, via de pre-push hook uit
+# scripts/install-hooks.sh. Alles gebeurt in Docker, zodat er niets op de host
+# geïnstalleerd hoeft te zijn.
+#
+# De remote `hdd` is een back-upkopie op een tweede schijf, geen publicatie. De
+# hook slaat de poort daar bewust over; zie scripts/install-hooks.sh.
 #
 # Stappen (een fout stopt de gate niet — alle uitkomsten worden verzameld):
 #   1. compose      compose.yaml is geldig

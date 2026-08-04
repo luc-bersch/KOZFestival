@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.6.1] — 2026-08-04
+
+### Back-up-remote
+
+- **De pre-push hook slaat de poort over voor een back-upremote.** Git geeft de
+  remote-naam mee als `$1`; de hook negeerde die en draaide `gate.sh` bij élke
+  push. Voor een nachtelijke kopie is dat onwerkbaar — de gate van Stemspel is
+  elf stappen inclusief de volledige Playwright-suite. Het gevolg zou zijn dat
+  niemand meer pusht, de kopie stil veroudert en de back-up er alleen op papier
+  is: precies de storing die de off-host back-up hierboven wekenlang dood hield.
+  De namen staan in `BACKUP_REMOTES` (standaard `hdd backup bundle offsite`).
+  De poort bewaakt wat je publiceert; een kopie van je eigen commits heeft niets
+  te bewaken.
+- **Nieuw: een bare repo per project in `/mnt/hdd/git`**, bereikbaar als remote
+  `hdd`, met een nachtelijke cron die pusht. Dat is een andere fysieke schijf dan
+  `/data`, dus een overleden NVMe of een misgelopen `rm -rf` kost de historie
+  niet meer.
+- **Dit is nadrukkelijk géén off-host back-up.** Dezelfde machine, dezelfde kast.
+  Het dekt schijfuitval, niet brand of diefstal. De kopie van deze machine áf
+  moet er nog komen.
+
 ## [1.6.0] — 2026-08-03
 
 Een verse instantie in één commando, met dezelfde vorm in alle vier de repo's op
