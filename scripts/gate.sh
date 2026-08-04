@@ -197,9 +197,29 @@ check_backup() (
     docker exec "$pg" psql -U feestbouwers -d feestbouwers_gate -tAc "SELECT 1" >/dev/null 2>&1 && break
     sleep 1
   done
+  # gate_rijen bewijst dat de gegevens de reis dump → versleutelen → ontsleutelen
+  # → laden overleven. De drie tabellen daarnaast zijn er omdat
+  # container_verify_restore.sh ze bevraagt: die verifier is geschreven voor een
+  # écht Django-dump en viel op deze synthetische database om met
+  # `relation "django_migrations" does not exist`. Daardoor was stap 7 rood
+  # zonder dat er iets mis was met de back-up.
+  #
+  # Bewust de tabellen nabouwen en niet `manage.py migrate` draaien: dat vraagt
+  # een pip-install van requirements-dev.lock in een tweede container, en dat is
+  # precies het werk dat stap 6 al doet. Deze stap gaat over de back-upketen, niet
+  # over het schema.
+  #
+  # LET OP: verandert de lijst met controles in container_verify_restore.sh, dan
+  # moet deze opzet mee. Dat is de prijs van een snelle stap.
   docker exec "$pg" psql -U feestbouwers -d feestbouwers_gate -q -v ON_ERROR_STOP=1 \
     -c "CREATE TABLE gate_rijen (id serial PRIMARY KEY, n int);" \
-    -c "INSERT INTO gate_rijen (n) SELECT generate_series(1, 100);"
+    -c "INSERT INTO gate_rijen (n) SELECT generate_series(1, 100);" \
+    -c "CREATE TABLE django_migrations (id serial PRIMARY KEY, app text NOT NULL, name text NOT NULL, applied timestamptz NOT NULL DEFAULT now());" \
+    -c "INSERT INTO django_migrations (app, name) VALUES ('uren', '0001_initial'), ('uren', '0002_gate');" \
+    -c "CREATE TABLE uren_user (id serial PRIMARY KEY, username text UNIQUE NOT NULL);" \
+    -c "INSERT INTO uren_user (username) VALUES ('gate-beheerder'), ('gate-vrijwilliger');" \
+    -c "CREATE TABLE uren_timeentry (id serial PRIMARY KEY, user_id int NOT NULL REFERENCES uren_user(id), minuten int NOT NULL);" \
+    -c "INSERT INTO uren_timeentry (user_id, minuten) SELECT 1, generate_series(1, 5);"
 
   docker build -q -f Dockerfile.backup -t feestbouwers-gate-backup . >/dev/null
   docker run --rm --network "$net" \

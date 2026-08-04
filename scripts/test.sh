@@ -38,7 +38,16 @@ for _ in $(seq 1 60); do
   sleep 1
 done
 
+# /src blijft read-only: een testrun hoort de broncode niet te kunnen wijzigen.
+# STATIC_ROOT moet daarom bùiten die mount liggen. Whitenoise' manifest-storage
+# schrijft bij het opzetten van een test naar STATIC_ROOT, en met de default
+# (BASE_DIR/staticfiles) viel de hele suite om op `[Errno 30] Read-only file
+# system: '/src/staticfiles'` — alle tests faalden bij setup, niet op hun eigen
+# inhoud. Een tmpfs óver /src/staticfiles kan niet: de mountpoint valt binnen de
+# read-only bind mount en is dus niet aan te maken.
 docker run --rm --network "$NET" -v "$ROOT":/src:ro -w /src \
+  --tmpfs /var/tmp/staticfiles:rw,mode=1777 \
+  -e STATIC_ROOT=/var/tmp/staticfiles \
   -e DATABASE_URL="postgresql://feestbouwers:gate-only-password@$PG_CONTAINER:5432/feestbouwers_gate" \
   -e DJANGO_SECRET_KEY=gate-only-django-secret-key-with-sufficient-length \
   -e NFC_MASTER_KEY=0000000000000000000000000000000000000000000000000000000000000000 \
@@ -46,4 +55,4 @@ docker run --rm --network "$NET" -v "$ROOT":/src:ro -w /src \
     pip install -q --require-hashes -r requirements-dev.lock
     python manage.py migrate --noinput
     python manage.py verify_audit
-    python -m pytest -q'
+    python -m pytest -q -p no:cacheprovider'

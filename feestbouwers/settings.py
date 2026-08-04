@@ -128,7 +128,13 @@ TIME_ZONE = os.environ.get("TIME_ZONE", "Europe/Amsterdam")
 USE_I18N = True
 USE_TZ = True
 STATIC_URL = "/static/"
-STATIC_ROOT = BASE_DIR / "staticfiles"
+# Instelbaar, want niet elke omgeving kan in de broncodemap schrijven. De
+# pytest-suite draait tegen een read-only mount van de repo, en whitenoise'
+# manifest-storage wil bij het opzetten van een test naar STATIC_ROOT schrijven —
+# met de default viel de hele suite om op `[Errno 30] Read-only file system:
+# '/src/staticfiles'`. De default blijft ongewijzigd, dus productie en
+# `collectstatic` bij het bouwen merken hier niets van.
+STATIC_ROOT = Path(os.environ.get("STATIC_ROOT") or BASE_DIR / "staticfiles")
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},

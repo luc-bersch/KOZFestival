@@ -40,6 +40,30 @@
   uit `GATE_DISK_TMP` (standaard `/var/tmp`), en de stap controleert die aanname
   hardop vóór hij begint, zodat een verkeerde opstelling niet als een kapotte
   back-up leest.
+- **Stap 6 en 7 waren rood en niemand riep erover.** Ze zijn nu allebei groen; de
+  gate haalt voor het eerst sinds langere tijd alle acht stappen. Dat ze konden
+  blijven staan is dezelfde stille-storing-klasse als de off-host back-up: het
+  gaat pas opvallen als je de poort nodig hebt.
+- **Stap 6 viel om op `[Errno 30] Read-only file system: '/src/staticfiles'`.**
+  `scripts/test.sh` mount de broncode read-only — terecht, een testrun hoort de
+  repo niet te wijzigen — maar `STATIC_ROOT` stond hardgecodeerd op
+  `BASE_DIR / "staticfiles"`, en whitenoise' manifest-storage schrijft daarheen
+  bij het opzetten van een test. Álle tests faalden dus bij setup, niet op hun
+  eigen inhoud. `STATIC_ROOT` is nu instelbaar via de omgeving met een
+  ongewijzigde default; de testrun wijst hem naar een tmpfs buiten de mount.
+  Productie en `collectstatic` bij het bouwen merken er niets van. Een tmpfs
+  óver `/src/staticfiles` kan niet — die mountpoint valt binnen de read-only bind
+  mount en is dus niet aan te maken. De pytest-cache staat uit
+  (`-p no:cacheprovider`), anders blijft er een waarschuwing staan die echte
+  waarschuwingen verstopt.
+- **Stap 7 viel om op `relation "django_migrations" does not exist`.**
+  `container_verify_restore.sh` bevraagt `django_migrations`, `uren_user` en
+  `uren_timeentry` — het is geschreven voor een écht Django-dump — terwijl de
+  gate een synthetische database met alleen `gate_rijen` opzette. De opzet maakt
+  die drie tabellen nu ook aan, met rijen. Bewust nagebouwd in plaats van
+  `manage.py migrate` te draaien: dat vraagt een tweede container met een
+  pip-install en dat werk doet stap 6 al. Verandert de lijst met controles in de
+  verifier, dan moet deze opzet mee.
 
 ## [1.6.0] — 2026-08-03
 
