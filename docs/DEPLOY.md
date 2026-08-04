@@ -286,6 +286,14 @@ Twee implementatiedetails die verklaren waarom dit een script is en geen
   back-upcontainer (uid 10001) er niet meer in schrijven — de back-ups zouden
   stil stoppen.
 
+Na het stoppen controleert het script of er nog een container `./data`
+openhoudt. `docker compose down` meldt namelijk alleen een waarschuwing
+(`No resource found to remove for project ...`) wanneer de stack onder een
+andere projectnaam draait — gestart vanuit een kopie van deze repo, of met `-p`.
+Dat is geen fout, dus zonder die controle zou het wissen daarna onder een
+draaiende Postgres gebeuren. Blijft er iets over, dan stopt het script en noemt
+het de containers die eerst weg moeten.
+
 Aan het eind vraagt het script of de stack meteen weer omhoog moet. Bij ja
 bouwt `manage.py migrate` het schema opnieuw op en maakt
 `ensure_initial_admin` de beheerder aan uit `secrets/initial_admin_password`.

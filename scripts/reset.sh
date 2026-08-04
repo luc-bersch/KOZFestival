@@ -184,6 +184,20 @@ say "4/6 stack stoppen"
 # meer weghalen dan dit script belooft.
 docker compose down --remove-orphans || die "docker compose down mislukt"
 
+# `down` meldt "No resource found to remove for project ..." als hij niets
+# vindt — óók wanneer de stack onder een ANDERE projectnaam draait, bijvoorbeeld
+# gestart vanuit een kopie van deze repo of met `-p`. Dat is een waarschuwing,
+# geen fout, dus zonder deze controle zou stap 5 de datadirectory onder een
+# draaiend Postgres vandaan wissen: stille corruptie in plaats van een melding.
+# Er wordt niet op projectnaam gecontroleerd maar op wie ./data nog openhoudt.
+# Dat is naam-onafhankelijk en noemt meteen welke container in de weg zit.
+resten="$(docker ps -q | xargs -r docker inspect \
+  --format '{{.Name}}{{range .Mounts}} {{.Source}}{{end}}' 2>/dev/null \
+  | grep -F " $PWD/data" | sed 's|^/||; s| .*||' | tr '\n' ' ' || true)"
+resten="${resten% }"
+[ -z "$resten" ] || die "deze containers houden ./data nog open: $resten — stop ze eerst ('docker stop $resten'), of draai reset vanuit de map waaruit de stack gestart is"
+grn "    niets houdt ./data meer open"
+
 # --- 5. wissen -------------------------------------------------------------
 say "5/6 wissen"
 wis_pad ./data/postgres

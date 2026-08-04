@@ -44,6 +44,14 @@ deze host.
   (library/FOUT) must be lowercase`): de foutafhandeling zat in een
   `$(...)`-aanroep, waar `exit` alleen de subshell stopt en de uitvoer gewoon
   als argument verderging. Fouten horen te stoppen, niet mee te stromen.
+- **Na het stoppen wordt gecontroleerd of er nog een container `./data`
+  openhoudt.** `docker compose down` geeft alleen een waarschuwing ("No resource
+  found to remove for project ...") wanneer de stack onder een andere
+  projectnaam draait — gestart vanuit een kopie van de repo, of met `-p`. Dat is
+  geen fout, dus zonder deze controle zou het wissen daarna onder een draaiende
+  Postgres gebeuren: stille corruptie in plaats van een melding. Gecontroleerd
+  wordt niet de projectnaam maar wie de map openhoudt; dat is naam-onafhankelijk
+  en de melding noemt de containers die eerst weg moeten.
 - **Aan het eind vraagt het script of de stack meteen weer omhoog moet.**
   Bij ja bouwt `manage.py migrate` het schema opnieuw op en maakt
   `ensure_initial_admin` de beheerder aan.
