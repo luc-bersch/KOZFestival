@@ -56,6 +56,45 @@ deze host.
   Bij ja bouwt `manage.py migrate` het schema opnieuw op en maakt
   `ensure_initial_admin` de beheerder aan.
 
+### Reverse proxy
+
+- **SWAG staat op 172.30.1.10.** Het gedeelde netwerk `data_default` is verhuisd
+  van `172.10.0.0/16` naar `172.30.0.0/16`. `TRUSTED_PROXY_IPS` is bijgewerkt in
+  `.env.example` en op beide plekken in `docs/DEPLOY.md`. Bleef het oude adres
+  staan, dan telde Django het proxy-IP als client-IP en viel iedere bezoeker in
+  dezelfde rate-limit-bucket.
+
+### Back-up
+
+- **`deploy.sh` maakte geen back-up bij een stilstaande stack.** Stap 2 deed
+  `docker compose exec -T backup`, en dat vereist een draaiende container. Bij
+  een koude start bestaat die niet en stierf de deploy op `service "backup" is
+  not running` — precies waar een back-up vóór de migratie het hardst telt. Nu
+  `run --rm`, dat de db meestart via `depends_on` en zichzelf opruimt. Stemspel
+  deed het al zo.
+- **De off-host kopie had nog nooit gedraaid.** [1.5.0] hieronder meldt dat
+  `./backups` én de externe kopie zijn omgezet naar 10001:10001, maar
+  `/mnt/hdd/FeestBouwers_backup` bleef van uid 1000 met `0775`. De
+  back-upcontainer draait als 10001, dus daarvoor golden alleen de other-bits
+  (`r-x`) en ontbrak schrijfrecht. De map was leeg en `/backups/.last-success`
+  bestond niet. Inmiddels omgezet; er staan twee geverifieerde kopieën en de
+  healthcheck van de back-upcontainer is voor het eerst groen.
+- **Die storing was onzichtbaar, en dat was het echte probleem.**
+  `.last-success` wordt pas ná de remote-stap aangeraakt, dus de healthcheck kon
+  nooit groen worden — er was geen verschil te zien tussen "nooit gelukt" en
+  "nog niet gelukt". De lokale versleutelde back-ups werden wél geschreven; die
+  stap zit vóór de kopie.
+- **`container_backup.sh` brak stil af op die rechtencontrole.** De twee
+  controles op `/remote-backups` stonden er als kale `test`. Faalt zo'n test,
+  dan schrijft hij niets en breekt `set -e` het script af met exit 1 — de
+  aanroeper meldt enkel dat de back-up mislukt is en je zoekt de oorzaak in de
+  database. Beide melden nu wat er mis is; de tweede drukt uid, eigenaar en
+  modus af en noemt de twee uitwegen.
+- **Het comment in `compose.yaml` noemt nu ook `BACKUP_REMOTE_PATH`.** De
+  eenmalige `sudo chown 10001:10001` stond er alleen voor `./backups`. Dat het
+  externe pad dezelfde behandeling nodig heeft stond nergens, en dat is precies
+  waarom het is overgeslagen.
+
 ## [1.5.0] — 2026-08-01
 
 Opschoning en gelijktrekken met de andere drie projecten op deze host.
