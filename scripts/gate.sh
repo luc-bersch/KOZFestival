@@ -30,7 +30,7 @@ PG_IMAGE="postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e
 
 # Bestanden die byte-identiek horen te zijn aan die in de genoemde buurrepo's.
 declare -A GEDEELD=(
-  ["scripts/install-hooks.sh"]="Stemspel LiveTrack People-counter"
+  ["scripts/install-hooks.sh"]="Stemspel LiveTrack People-counter HAEMS"
   ["scripts/backup_crypto.py"]="Stemspel"
   ["scripts/backup_retention.py"]="Stemspel"
 )
