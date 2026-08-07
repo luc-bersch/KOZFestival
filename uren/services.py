@@ -445,11 +445,21 @@ def clock_manually(
         return entry, action
 
 
-def validate_manual_interval(
-    *, user, started_at, ended_at, entry=None, allow_conflict=False
-):
-    if ended_at <= started_at:
-        raise ValidationError("De eindtijd moet na de begintijd liggen.")
+def manual_interval_issues(*, user, started_at, ended_at, entry=None):
+    """Alle bezwaren tegen dit tijdvak, als losse zinnen.
+
+    Eén bron voor twee aanroepers: ``ManualEntryForm`` hangt de zinnen aan een
+    veld, ``validate_manual_interval`` bundelt ze tot een uitzondering. Ze
+    stonden eerder in ``forms.py`` en hier apart uitgeschreven; twee kopieën van
+    dezelfde regels lopen vroeg of laat uiteen, en dan bepaalt het pad welke
+    controle je krijgt in plaats van de regel zelf.
+
+    Overlap wordt gezocht binnen de urenperiode van de registratie zélf. Werd
+    daar altijd de huidige periode genomen, dan vergeleek een beheerder die een
+    registratie uit een afgesloten periode corrigeert met een verzameling waar
+    die registratie niet eens in zit: elke botsing met haar eigen buren bleef
+    dan onzichtbaar.
+    """
     issues = []
     if ended_at - started_at > timedelta(hours=settings.MANUAL_ENTRY_MAX_HOURS):
         issues.append(
@@ -461,13 +471,27 @@ def validate_manual_interval(
         issues.append("De eindtijd mag niet in de toekomst liggen.")
     conflicts = TimeEntry.objects.filter(
         volunteer=user,
-        hours_cycle=user.current_hours_cycle,
+        hours_cycle=entry.hours_cycle if entry else user.current_hours_cycle,
         started_at__lt=ended_at,
     ).filter(Q(ended_at__isnull=True) | Q(ended_at__gt=started_at))
     if entry:
         conflicts = conflicts.exclude(pk=entry.pk)
     if conflicts.exists():
         issues.append("Deze tijd overlapt met een bestaande registratie.")
+    return issues
+
+
+def validate_manual_interval(
+    *, user, started_at, ended_at, entry=None, allow_conflict=False
+):
+    if ended_at <= started_at:
+        raise ValidationError("De eindtijd moet na de begintijd liggen.")
+    issues = manual_interval_issues(
+        user=user,
+        started_at=started_at,
+        ended_at=ended_at,
+        entry=entry,
+    )
     if issues and not allow_conflict:
         raise ValidationError(" ".join(issues))
 

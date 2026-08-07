@@ -12,7 +12,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-PY_IMAGE="${PY_IMAGE:-python:3.13-slim@sha256:6771159cd4fa5d9bba1258caf0b82e6b73458c694d178ad97c5e925c2d0e1a91}"
+PY_IMAGE="${PY_IMAGE:-python:3.13-slim@sha256:bf503bb2243c5aad0aa951544dd60d165f992646441d35dea90893703fc26251}"
 PG_IMAGE="${PG_IMAGE:-postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193}"
 PG_CONTAINER="${GATE_PG_CONTAINER:-feestbouwers-gate-pg}"
 NET="${GATE_NET:-feestbouwers-gate-net}"

@@ -20,10 +20,11 @@
     <form method="post" action="{% url 'invitation_create' %}" class="invitation-option" data-requires-passkey>
       {% csrf_token %}
       <input type="hidden" name="invite_type" value="general">
-      <div><p class="eyebrow">Meerdere accounts</p><h2>Algemene link</h2><p>Iedereen met de link kan 30 dagen lang een account maken.</p></div>
+      <div><p class="eyebrow">Meerdere accounts</p><h2>Algemene link</h2><p>Iedereen met de link kan een account maken, tot het opgegeven aantal is bereikt of de link na 30 dagen verloopt.</p></div>
       <label>Naam van de link<input type="text" name="label" maxlength="120" required placeholder="Bijvoorbeeld: vrijwilligers zomerfestival"></label>
+      <label>Hoeveel accounts mag deze link aanmaken?<input type="number" name="max_uses" min="1" max="500" value="25" required inputmode="numeric"></label>
       <div class="role-form"><label><input type="checkbox" name="volunteer" checked> Eigen uren bijhouden</label><label><input type="checkbox" name="controller"> Aanwezigheid controleren</label></div>
-      <p class="form-help">Beheerrechten zijn alleen via een eenmalige link beschikbaar.</p>
+      <p class="form-help">De accounts zijn meteen actief; er komt geen activatie door een beheerder meer aan te pas. Houd het aantal daarom zo krap als de groep toelaat. Beheerrechten zijn alleen via een eenmalige link beschikbaar.</p>
       <button class="button primary">Algemene link maken</button>
       <span class="inline-feedback" aria-live="polite"></span>
     </form>
@@ -37,7 +38,7 @@
       <div data-progressive-item>
         <span>
           <strong>{% if invitation.multi_use %}{{ invitation.label }}{% else %}{{ invitation.email|default:"Zonder vast e-mailadres" }}{% endif %}</strong>
-          <small>{% if invitation.multi_use %}Algemene link · {{ invitation.use_count }} account{{ invitation.use_count|pluralize:"s" }} aangemaakt{% else %}Eenmalig{% endif %} · {{ invitation.role_labels|join:", " }} · geldig tot {{ invitation.expires_at|date:"d M H:i" }}</small>
+          <small>{% if invitation.multi_use %}Algemene link · {{ invitation.use_count }} account{{ invitation.use_count|pluralize:"s" }} aangemaakt{% if invitation.remaining_uses is not None %}, nog {{ invitation.remaining_uses }} te gaan{% else %}, zonder bovengrens{% endif %}{% else %}Eenmalig{% endif %} · {{ invitation.role_labels|join:", " }} · geldig tot {{ invitation.expires_at|date:"d M H:i" }}</small>
         </span>
         <form method="post" action="{% url 'invitation_revoke' invitation.pk %}" data-requires-passkey>
           {% csrf_token %}

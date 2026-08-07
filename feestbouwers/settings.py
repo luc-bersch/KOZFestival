@@ -172,6 +172,14 @@ EMAIL_BACKEND = os.environ.get(
     "EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend"
 )
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+# Zonder mailserver is de smtp-backend een belofte die niemand nakomt: elke
+# verzending zou blijven hangen op een verbinding naar localhost:587. Bij een
+# lege EMAIL_HOST registreert feestbouwers/urls.py de wachtwoordherstel-URL's
+# toch al niet; dit trekt de rest van de app daarmee gelijk in plaats van de
+# instelling te laten staan alsof er wél mail verstuurd wordt. Een bewust
+# gekozen console- of locmem-backend blijft ongemoeid.
+if not EMAIL_HOST and EMAIL_BACKEND.endswith("smtp.EmailBackend"):
+    EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
 EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")

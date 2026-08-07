@@ -400,6 +400,13 @@ class Invitation(models.Model):
     roles = models.JSONField(default=list)
     multi_use = models.BooleanField(default=False)
     use_count = models.PositiveIntegerField(default=0)
+    # Hoeveel accounts deze link hoogstens mag aanmaken. Een algemene link maakt
+    # accounts die meteen ACTIEF zijn -- er komt geen beheerder meer aan te pas.
+    # Zonder bovengrens is dat een sterkere vorm van de openbare registratie die
+    # elders juist bewust uitstaat: één gelekte link levert onbeperkt werkende
+    # accounts op. ``None`` betekent onbeperkt en bestaat alleen nog voor links
+    # die van vóór deze grens dateren.
+    max_uses = models.PositiveIntegerField(null=True, blank=True)
     expires_at = models.DateTimeField()
     used_at = models.DateTimeField(null=True, blank=True)
     revoked_at = models.DateTimeField(null=True, blank=True)
@@ -412,7 +419,15 @@ class Invitation(models.Model):
             self.used_at is None
             and self.revoked_at is None
             and self.expires_at > timezone.now()
+            and (self.max_uses is None or self.use_count < self.max_uses)
         )
+
+    @property
+    def remaining_uses(self):
+        """Hoeveel accounts deze link nog kan aanmaken; ``None`` is onbeperkt."""
+        if self.max_uses is None:
+            return None
+        return max(0, self.max_uses - self.use_count)
 
     @property
     def role_labels(self):
@@ -934,12 +949,25 @@ class AuditEvent(models.Model):
     # ``occurred_at`` alone is not a safe chain order: two events can share a
     # microsecond and the UUID primary key sorts randomly, which would let
     # verification reconstruct the chain in the wrong order.
-    sequence = models.BigIntegerField(default=0, editable=False, db_index=True)
+    # Geen ``db_index``: de unieke constraint hieronder levert de index al, en
+    # twee indexen op dezelfde kolom is werk bij elke schrijfactie zonder winst.
+    sequence = models.BigIntegerField(default=0, editable=False)
 
     class Meta:
         # De ketenpositie is de enige betrouwbare volgorde: ``occurred_at`` kan
         # per microseconde botsen en de UUID-sleutel sorteert willekeurig.
         ordering = ("-sequence",)
+        constraints = [
+            # De volgorde van de keten hangt volledig aan deze kolom. De
+            # advisory lock in ``record_event`` serialiseert het toekennen, maar
+            # dat is een afspraak binnen de applicatie; twee gelijke posities
+            # zouden ``verify_audit`` een willekeurige volgorde geven en de
+            # controle stil onbetrouwbaar maken. De database dwingt het nu af.
+            models.UniqueConstraint(
+                fields=("sequence",),
+                name="unique_audit_sequence",
+            )
+        ]
 
     # De volledige actiekaart als klasseattribuut, zodat het auditfilter zijn
     # groepen ertegen kan controleren zonder de tabel te bevragen.

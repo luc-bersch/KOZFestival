@@ -38,6 +38,25 @@ def retention_cutoffs(now=None):
     }
 
 
+def _expired_audit_prefix(cutoff):
+    """The contiguous head of the chain that the retention policy will remove.
+
+    Shared by the preview and the enforcement so the announced number and the
+    deleted number cannot drift apart. See ``_prune_audit_prefix`` for why the
+    boundary is applied on ``sequence``.
+    """
+    last_expired = (
+        AuditEvent.objects.filter(occurred_at__lt=cutoff)
+        .order_by("-sequence")
+        .first()
+    )
+    if not last_expired:
+        return None, AuditEvent.objects.none()
+    return last_expired, AuditEvent.objects.filter(
+        sequence__lte=last_expired.sequence
+    )
+
+
 def retention_preview(now=None):
     cutoffs = retention_cutoffs(now)
     expired_entries = TimeEntry.objects.filter(
@@ -56,9 +75,7 @@ def retention_preview(now=None):
         "participants": AttendanceRoundParticipant.objects.filter(
             entry_id__in=entry_ids
         ).count(),
-        "audit_events": AuditEvent.objects.filter(
-            occurred_at__lt=cutoffs["audit"]
-        ).count(),
+        "audit_events": _expired_audit_prefix(cutoffs["audit"])[1].count(),
     }
 
 
@@ -71,11 +88,24 @@ def _allow_retention_deletes():
 
 
 def _prune_audit_prefix(cutoff):
-    expired = AuditEvent.objects.filter(occurred_at__lt=cutoff)
+    """Remove a contiguous prefix of the audit chain.
+
+    The retention boundary is a moment in time, but the deletion is made on
+    ``sequence``: only the chain position is strictly monotonic. Were the two
+    orders ever to disagree -- a clock stepping backwards, or two events
+    sharing a microsecond -- deleting on ``occurred_at`` would punch a hole in
+    the middle of the chain instead of taking a prefix off the front. The first
+    surviving event would then carry a ``previous_hash`` that matches nothing,
+    and ``verify_audit`` would fail permanently with no way back.
+
+    Taking the prefix can therefore remove an event whose own timestamp has not
+    quite expired yet. That window is microseconds wide, and a verifiable chain
+    is worth more than an exact per-event boundary.
+    """
     # Anchor on the highest chain sequence in the pruned prefix so the first
     # surviving event keeps a verifiable predecessor hash and the sequence stays
     # monotonic even once every stored event has been removed.
-    last_expired = expired.order_by("-sequence").first()
+    last_expired, expired = _expired_audit_prefix(cutoff)
     if not last_expired:
         return 0
 

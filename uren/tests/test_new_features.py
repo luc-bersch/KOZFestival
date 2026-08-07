@@ -32,7 +32,13 @@ from uren.models import (
 )
 from uren.security import hash_token, issue_qr_payload
 
-from .factories import location, mark_recent, passkey, user
+from .factories import (
+    location,
+    mark_recent,
+    next_audit_sequence,
+    passkey,
+    user,
+)
 
 
 def closed_entry(volunteer, *, minutes=60, status=TimeEntry.Status.PENDING, **extra):
@@ -170,12 +176,13 @@ class AuditFilterTests(TestCase):
         self.client.force_login(self.admin)
         mark_recent(self.client, self.key)
         self.other = user(username="anderelog", full_name="Wim Weg")
+        start = next_audit_sequence()
         for index in range(120):
             AuditEvent.objects.create(
                 action="clock.in" if index % 2 else "passkey.verified",
                 actor=self.admin if index % 3 else self.other,
                 event_hash=f"{index:064d}",
-                sequence=index + 1,
+                sequence=start + index,
             )
 
     def test_filter_by_action_group(self):

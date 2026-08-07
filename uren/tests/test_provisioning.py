@@ -358,6 +358,7 @@ class InvitationAndRecoveryTests(TestCase):
             {
                 "invite_type": "general",
                 "label": "Vrijwilligers zomerfestival",
+                "max_uses": "5",
                 "volunteer": "on",
                 "controller": "on",
             },
@@ -394,12 +395,66 @@ class InvitationAndRecoveryTests(TestCase):
             {
                 "invite_type": "general",
                 "label": "Onveilige link",
+                "max_uses": "5",
                 "volunteer": "on",
                 "admin": "on",
             },
         )
         self.assertRedirects(response, reverse("admin_accounts"))
         self.assertFalse(Invitation.objects.exists())
+
+    def test_general_invitation_requires_a_usable_maximum(self):
+        """Een algemene link maakt meteen actieve accounts; zonder bovengrens
+        is één gelekte link goed voor onbeperkt werkende accounts."""
+        for invalid in ("", "0", "501", "veel"):
+            response = self.client.post(
+                reverse("invitation_create"),
+                {
+                    "invite_type": "general",
+                    "label": "Zonder grens",
+                    "max_uses": invalid,
+                    "volunteer": "on",
+                },
+            )
+            self.assertRedirects(response, reverse("admin_accounts"))
+            self.assertFalse(Invitation.objects.exists(), invalid)
+
+    def test_general_invitation_closes_itself_at_its_maximum(self):
+        response = self.client.post(
+            reverse("invitation_create"),
+            {
+                "invite_type": "general",
+                "label": "Twee plekken",
+                "max_uses": "2",
+                "volunteer": "on",
+            },
+        )
+        invite_path = urlparse(response.context["device_url"]).path
+        for number in (1, 2):
+            signup = Client()
+            result = signup.post(
+                invite_path,
+                {
+                    "username": f"grens{number}",
+                    "full_name": f"Grens Gebruiker {number}",
+                    "password1": "Lang-genoeg-testwachtwoord-42",
+                    "password2": "Lang-genoeg-testwachtwoord-42",
+                },
+            )
+            self.assertRedirects(result, reverse("passkey_manage"))
+
+        invitation = Invitation.objects.get()
+        self.assertEqual(invitation.use_count, 2)
+        self.assertIsNotNone(invitation.used_at)
+        self.assertFalse(invitation.usable)
+        self.assertEqual(invitation.remaining_uses, 0)
+
+        # De derde poging komt niet meer langs de link, en het overzicht van
+        # open uitnodigingen toont hem niet meer.
+        self.assertEqual(Client().get(invite_path).status_code, 403)
+        self.assertFalse(User.objects.filter(username="grens3").exists())
+        overview = self.client.get(reverse("admin_accounts"))
+        self.assertNotIn(invitation, overview.context["invitations"])
 
     def test_recovery_requires_admin_approval(self):
         volunteer = user(username="lostkey", full_name="Loes Lost")

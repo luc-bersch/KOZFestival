@@ -3,8 +3,8 @@ from datetime import timedelta
 from django import forms
 from django.conf import settings
 from django.contrib.auth.forms import UserCreationForm
-from django.db.models import Q
 from django.utils import timezone
+from .services import manual_interval_issues
 from .models import (
     AttendanceObservation,
     AuditEvent,
@@ -146,25 +146,19 @@ class ManualEntryForm(forms.Form):
             self.add_error("ended_at", "De eindtijd moet na de begintijd liggen.")
             return cleaned
 
-        issues = []
-        if ended_at - started_at > timedelta(hours=settings.MANUAL_ENTRY_MAX_HOURS):
-            issues.append(
-                f"Een registratie mag maximaal {settings.MANUAL_ENTRY_MAX_HOURS:g} uur duren."
+        # Dezelfde regels als bij het opslaan, uit één bron. Het formulier toont
+        # ze bij een veld; de service weigert erop. Twee eigen implementaties
+        # lopen uiteen zodra er één regel bij komt.
+        issues = (
+            manual_interval_issues(
+                user=self.volunteer,
+                started_at=started_at,
+                ended_at=ended_at,
+                entry=self.entry,
             )
-        if ended_at > timezone.now() + timedelta(
-            minutes=settings.MANUAL_ENTRY_FUTURE_TOLERANCE_MINUTES
-        ):
-            issues.append("De eindtijd mag niet in de toekomst liggen.")
-        if self.volunteer:
-            conflicts = TimeEntry.objects.filter(
-                volunteer=self.volunteer,
-                hours_cycle=self.volunteer.current_hours_cycle,
-                started_at__lt=ended_at,
-            ).filter(Q(ended_at__isnull=True) | Q(ended_at__gt=started_at))
-            if self.entry:
-                conflicts = conflicts.exclude(pk=self.entry.pk)
-            if conflicts.exists():
-                issues.append("Deze tijd overlapt met een bestaande registratie.")
+            if self.volunteer
+            else []
+        )
 
         pause = cleaned.get("break_minutes") or 0
         if pause and pause >= int((ended_at - started_at).total_seconds() // 60):

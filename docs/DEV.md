@@ -23,10 +23,11 @@ WebAuthn werkt alleen op `localhost` of HTTPS. De lokale defaults gebruiken `rp_
 
 Er draait geen CI. De enige remote is `hdd`, een back-upkopie op een tweede
 schijf waar de hook de poort bewust overslaat. `scripts/gate.sh` is dus de enige
-poort: die draait lokaal in Docker de compose-controle, de base-image-digest,
-ruff, `manage.py check` en `check --deploy`, de migratiecontrole, de pytest-suite
-tegen een wegwerp-Postgres, en tot slot een back-up mét herstel. Eenmalig
-aanhaken:
+poort: die draait lokaal in Docker de compose-controle, de base-image-digest, de
+gedeelde bestanden, ruff, `manage.py check` en `check --deploy`, de
+migratiecontrole, de pytest-suite tegen een wegwerp-Postgres, een back-up mét
+herstel, de tweede back-upkopie, en tot slot `pip-audit` over de drie
+lockbestanden. Eenmalig aanhaken:
 
 ```bash
 bash scripts/install-hooks.sh   # zet de pre-push hook
@@ -36,6 +37,43 @@ bash scripts/gate.sh            # of handmatig draaien
 De Playwright- en Android-jobs zitten er bewust niet in: die duren minuten en
 horen bij een bewuste release, niet bij elke push. Overslaan kan met
 `git push --no-verify`.
+
+### Afhankelijkheden bijwerken
+
+Twee poortstappen gaan hierover, en allebei melden ze alleen — bijwerken is een
+bewuste handeling, want er is geen bot die het doet.
+
+**Stap 9 (`pip-audit`)** slaat aan zodra een gepind pakket in een advisory
+opduikt. De versies staan in `requirements.txt`, `requirements-dev.txt` en
+`requirements-backup.in`; de drie `.lock`-bestanden ernaast zijn de door `uv`
+opgeloste, hash-vastgezette sluiting daarvan. Werk de bovenste bij en
+hercompileer alle drie in één keer, zodat een gedeelde afhankelijkheid niet in
+de ene lock vooruit en in de andere achter blijft:
+
+```bash
+docker run --rm -v "$PWD":/src -w /src -u "$(id -u):$(id -g)" -e HOME=/tmp \
+  -e PATH=/tmp/.local/bin:/usr/local/bin:/usr/bin:/bin \
+  python:3.13-slim sh -ec '
+    pip install -q --user uv==0.12.2
+    uv pip compile requirements.txt         --generate-hashes --python-version 3.13 -o requirements.lock
+    uv pip compile requirements-dev.txt     --generate-hashes --python-version 3.13 -o requirements-dev.lock
+    uv pip compile requirements-backup.in   --generate-hashes --python-version 3.13 -o requirements-backup.lock'
+```
+
+Draai daarna de hele poort: stap 6 is de enige die uitwijst of een majorsprong
+iets breekt.
+
+**Stap 2 (image-digests)** meldt dat een tag naar een ander image is gaan
+wijzen. Dat is normaal — `python:3.13-slim` verschuift bij elke patchrelease van
+Python of Debian. Controleer of het nog is wat je verwacht en pin dan opnieuw:
+
+```bash
+docker buildx imagetools inspect python:3.13-slim --format '{{.Manifest.Digest}}'
+docker run --rm python:3.13-slim@sha256:NIEUW sh -c 'python --version; cat /etc/debian_version'
+```
+
+De digest staat op vier plekken en moet overal gelijk zijn: `Dockerfile`,
+`Dockerfile.backup`, `scripts/gate.sh` en `scripts/test.sh`.
 
 ## Testen
 

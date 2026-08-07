@@ -52,6 +52,25 @@ if [ -d "${SWAG_DIR:-/data/AppData/SWAG}/nginx/proxy-confs" ] \
    && [ ! -f "${SWAG_DIR:-/data/AppData/SWAG}/nginx/proxy-confs/feestbouwers.subdomain.conf" ]; then
   red "    LET OP: feestbouwers.subdomain.conf staat niet in SWAG — draai 'make swag'."
 fi
+# TRUSTED_PROXY_IPS moet het adres van SWAG bevatten. Klopt dat niet, dan gooit
+# TrustedProxyHeadersMiddleware X-Forwarded-Proto weg, ziet Django een
+# http-verzoek en stuurt SECURE_SSL_REDIRECT een 301 naar https die SWAG weer
+# over http doorzet: een redirect-lus over de hele site. /healthz staat in
+# SECURE_REDIRECT_EXEMPT, dus de healthcheck blijft groen en de storing is
+# nergens aan te zien. Het adres staat in de SWAG-stack (een andere repo) en
+# hier in .env, zonder dat iets die twee aan elkaar bindt — vandaar deze
+# controle bij elke deploy.
+swag_ip="$(docker inspect swag \
+  --format '{{range $net, $conf := .NetworkSettings.Networks}}{{if eq $net "data_default"}}{{$conf.IPAddress}}{{end}}{{end}}' \
+  2>/dev/null || true)"
+if [ -n "$swag_ip" ]; then
+  trusted="$(sed -n 's/^TRUSTED_PROXY_IPS=//p' .env | head -n1)"
+  case ",${trusted// /}," in
+    *",$swag_ip,"*) ;;
+    *) red "    LET OP: SWAG staat op $swag_ip, maar TRUSTED_PROXY_IPS=${trusted:-<leeg>}."
+       red "            Zonder dat adres volgt een redirect-lus die /healthz niet ziet." ;;
+  esac
+fi
 
 if [ -z "$ASSUME_YES" ]; then
   # Zonder terminal valt er niets te bevestigen. Dit expliciet zeggen, want

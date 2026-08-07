@@ -67,6 +67,23 @@ def run(
     local_path = resolve_path(values.get("BACKUP_DATA_PATH", "./backups"), base)
     remote_value = values.get("BACKUP_REMOTE_PATH", "")
     remote_path = resolve_path(remote_value, base) if remote_value else None
+    # De back-upmappen zijn 0700 van de back-upgebruiker (uid 10001). Draait
+    # deze controle als de repo-eigenaar, dan liep elke glob op een kale
+    # PermissionError-traceback: dat leest als een kapot script terwijl er
+    # alleen een verkeerde gebruiker aan het werk is. Eén keer vooraf kijken en
+    # zeggen wat je wél kunt doen.
+    def readable_directory(path, label):
+        if path is None or not path.is_dir():
+            return False
+        if os.access(path, os.R_OK | os.X_OK):
+            return True
+        errors.append(
+            f"{label} {path} is niet leesbaar voor uid {os.getuid()}. Draai deze "
+            "controle in de back-upcontainer: docker compose exec backup "
+            "python3 /app/scripts/production_preflight.py --from-environment"
+        )
+        return False
+
     if not local_path.is_dir():
         errors.append(f"Lokale back-upmap ontbreekt: {local_path}")
     if remote_path is None or not remote_path.is_dir():
@@ -78,18 +95,24 @@ def run(
     ):
         errors.append("De tweede back-uplocatie staat op hetzelfde opslagapparaat.")
 
-    plaintext = sorted(local_path.glob("feestbouwers-*.sql.gz")) if local_path.is_dir() else []
+    local_readable = readable_directory(local_path, "Lokale back-upmap")
+    remote_readable = readable_directory(remote_path, "Tweede back-uplocatie")
+
+    plaintext = sorted(local_path.glob("feestbouwers-*.sql.gz")) if local_readable else []
     if plaintext:
         errors.append(
             f"{len(plaintext)} onversleutelde databaseback-up(s) aangetroffen."
         )
 
     encrypted = (
-        sorted(local_path.glob("feestbouwers-*.sql.gz.enc"))
-        if local_path.is_dir()
-        else []
+        sorted(local_path.glob("feestbouwers-*.sql.gz.enc")) if local_readable else []
     )
-    if not encrypted:
+    if not local_readable:
+        # Zonder toegang tot de map valt er niets over de back-ups te zeggen.
+        # De onleesbaarheid staat al als fout genoteerd; hier nog een tweede
+        # klacht opschrijven zou de echte oorzaak wegdrukken.
+        pass
+    elif not encrypted:
         errors.append("Er is geen versleutelde databaseback-up.")
     else:
         newest = encrypted[-1]
@@ -100,7 +123,7 @@ def run(
             expected = checksum_file.read_text().split(maxsplit=1)[0].lower()
             if expected != sha256(newest):
                 errors.append(f"Checksum is ongeldig voor {newest.name}.")
-        if remote_path and remote_path.is_dir():
+        if remote_readable:
             remote_copy = remote_path / newest.name
             remote_checksum = remote_path / checksum_file.name
             if not remote_copy.is_file() or not remote_checksum.is_file():
@@ -108,7 +131,7 @@ def run(
             elif sha256(remote_copy) != sha256(newest):
                 errors.append("De tweede back-upkopie wijkt af van het origineel.")
 
-    if local_path.is_dir():
+    if local_readable:
         for file_path in local_path.iterdir():
             if file_path.is_file() and (
                 ".sql.gz" in file_path.name
@@ -118,7 +141,9 @@ def run(
                     errors.append(f"Bestandsrechten zijn te ruim: {file_path.name}")
 
     restore_marker = local_path / ".last-restore-success"
-    if not restore_marker.is_file():
+    if not local_readable:
+        pass
+    elif not restore_marker.is_file():
         errors.append("Een geslaagde hersteltest is nog niet vastgelegd.")
     elif time.time() - restore_marker.stat().st_mtime > restore_max_age_days * 86400:
         errors.append(

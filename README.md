@@ -73,6 +73,14 @@ Er is een **eigen TLS-profiel** (`feestbouwers.ssl.conf`) in plaats van SWAGs al
 SWAG. Het eigen profiel houdt bovendien `X-Frame-Options` op `DENY`, strenger dan
 SWAGs algemene `SAMEORIGIN`.
 
+Het IP van SWAG op `data_default` staat **twee keer** vastgelegd: in de compose
+van de SWAG-stack (`ipv4_address`) en hier in `TRUSTED_PROXY_IPS`. Lopen die
+uiteen, dan gooit de app de forwarded headers weg en ontstaat een redirect-lus
+over de hele site — die `/healthz` niet ziet, want dat pad is vrijgesteld van de
+HTTPS-redirect. `scripts/deploy.sh` vergelijkt de twee bij elke deploy en
+waarschuwt; zie [docs/DEPLOY.md](docs/DEPLOY.md#hoe-de-app-bereikbaar-wordt)
+voor het volledige verhaal.
+
 ---
 
 ## Verder lezen

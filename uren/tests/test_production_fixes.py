@@ -31,7 +31,13 @@ from uren.models import (
 )
 from uren.security import issue_qr_payload
 
-from .factories import location, mark_recent, passkey, user
+from .factories import (
+    location,
+    mark_recent,
+    next_audit_sequence,
+    passkey,
+    user,
+)
 
 
 class UnknownProofTests(TestCase):
@@ -160,17 +166,18 @@ class AuditPresentationTests(TestCase):
         event = AuditEvent.objects.create(
             action="account.email_updated",
             event_hash="a" * 64,
-            sequence=1,
+            sequence=next_audit_sequence(),
         )
         self.assertEqual(event.action_label, "E-mailadres aangepast")
 
     def test_activity_page_is_ordered_by_chain_sequence(self):
         moment = timezone.now()
+        start = next_audit_sequence()
         for index in range(3):
             AuditEvent.objects.create(
                 action=f"test.event_{index}",
                 event_hash=f"{index}" * 64,
-                sequence=index + 1,
+                sequence=start + index,
                 occurred_at=moment,
             )
         response = self.client.get(reverse("admin_activity"))

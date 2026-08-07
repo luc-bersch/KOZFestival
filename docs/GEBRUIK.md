@@ -315,9 +315,15 @@ nieuwe periode gekoppeld, ook als iemand precies tijdens een reset probeert te
 klokken. In het portaal en op de pagina Tegoeden tellen alleen registraties uit
 de huidige urenperiode mee.
 
+Een vrijwilliger kan zijn eigen registraties uit een afgesloten periode niet
+meer aanpassen; een beheerder kan dat wél, via **Uren corrigeren**. De
+overlapcontrole kijkt daarbij naar de periode waar de registratie zelf in zit,
+niet naar de huidige — anders zou een correctie in een oude periode nooit
+botsen met haar eigen buren en dus ongemerkt dubbele uren kunnen opleveren.
+
 ## Beheerflow
 
-1. Activeer accounts en ken additieve rechten toe onder **Beheer → Mensen & toegang**; of maak een eenmalige uitnodiging.
+1. Activeer accounts en ken additieve rechten toe onder **Beheer → Mensen & toegang**; of maak een eenmalige uitnodiging. Een *algemene link* dient voor een hele groep tegelijk; daarbij hoort verplicht een maximum aantal accounts (1 tot en met 500). Die grens is er omdat een algemene link accounts oplevert die meteen actief zijn — er komt geen activatie door een beheerder meer aan te pas, dus één gelekte link zou zonder grens dertig dagen lang onbeperkt werkende accounts opleveren. De link sluit zichzelf zodra het maximum is bereikt en verdwijnt dan uit *Open uitnodigingen*. Beheerrechten blijven voorbehouden aan de eenmalige uitnodiging.
 2. Maak werkplekken onder **Beheer → Klokpunten**.
 2a. Plan desgewenst diensten onder **Beheer → Rooster**; dat maakt no-shows en klokken buiten het rooster zichtbaar.
 3. Maak NFC-stickers en QR-schermen onder **Beheer → Klokpunten**.
@@ -356,7 +362,10 @@ dezelfde selectie.
 De link **Wachtwoord vergeten?** staat altijd op het inlogscherm. Als SMTP is
 ingesteld, kan de gebruiker zelf een herstellink per e-mail aanvragen. Zonder
 SMTP maakt een beheerder onder **Mensen & toegang → Hulp bij toegang** een
-eenmalige link. Die link verloopt na één uur, werkt één keer en beëindigt na
+eenmalige link. "Zonder SMTP" betekent: `EMAIL_HOST` is leeg. De zelfservice-
+URL's worden dan niet geregistreerd, en de mailbackend valt terug op de
+dummy-backend — anders zou elke verzending blijven hangen op een verbinding
+naar `localhost:587`. Die link verloopt na één uur, werkt één keer en beëindigt na
 gebruik alle bestaande sessies van het account. De beheerder ziet en bepaalt
 het nieuwe wachtwoord niet.
 

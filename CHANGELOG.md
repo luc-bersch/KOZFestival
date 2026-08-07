@@ -1,5 +1,115 @@
 # Changelog
 
+## [1.7.0] — 2026-08-07
+
+Uitkomst van een volledige audit over de hele repo. Onderstaande punten zijn
+allemaal geverifieerd tegen de draaiende stack, niet alleen gelezen.
+
+### Auditketen
+
+- **De bewaartermijn snoeide op tijd en ankerde op ketenpositie.** Dat gaat goed
+  zolang die twee volgordes gelijk lopen. Doen ze dat één keer niet — een klok
+  die terugstapt, of twee gebeurtenissen in dezelfde microseconde — dan haalt
+  het snoeien geen prefix van de keten af maar slaat het er een gat in. De
+  eerste overlevende gebeurtenis houdt dan een `previous_hash` die nergens meer
+  op slaat, `verify_audit` faalt voorgoed en er is geen weg terug. Er wordt nu
+  op `sequence` verwijderd, met de grens nog steeds op tijd bepaald. Dat kan een
+  gebeurtenis een microseconde te vroeg meenemen; een verifieerbare keten is
+  meer waard dan een exacte grens per regel.
+- **`retention_preview` telde met de oude, andere logica.** Aankondiging en
+  uitvoering delen nu één functie, zodat het aangekondigde en het verwijderde
+  aantal niet uiteen kunnen lopen.
+- **`AuditEvent.sequence` is uniek in de database.** De volgorde van de hele
+  keten hangt aan die kolom, maar de serialisatie zat alleen in de advisory lock
+  in `record_event` — een afspraak binnen de applicatie. Twee gelijke posities
+  zouden `verify_audit` een willekeurige volgorde geven en de controle stil
+  onbetrouwbaar maken. De losse index op de kolom verdwijnt; de unieke
+  constraint levert hem al.
+
+### Grendels en gelijktijdigheid
+
+- **De bulkgoedkeuring vergrendelde de accounts van alle betrokken
+  vrijwilligers.** `select_for_update()` zonder `of=` vergrendelt in PostgreSQL
+  élke tabel in de query, en dat waren er twee: de vergelijking met
+  `volunteer__current_hours_cycle` en de `select_related`. Juist die accountrij
+  vergrendelen `clock_with_proof` en `clock_manually` bij iedere klokactie, dus
+  op een festivaldag stond het klokken stil zolang de goedkeuring liep. Nu
+  `of=("self",)`, net als elders al gebeurde.
+
+### Uren
+
+- **Een correctie in een afgesloten urenperiode zocht overlap in de verkeerde
+  periode.** De controle keek altijd binnen de *huidige* periode, terwijl de
+  registratie daar niet in zat; elke botsing met haar eigen buren bleef
+  onzichtbaar. De overlapcontrole volgt nu de periode van de registratie zelf.
+- **De tijdvakregels stonden twee keer uitgeschreven**, in `forms.py` en in
+  `services.py`. Twee kopieën van dezelfde vier regels lopen vroeg of laat
+  uiteen, en dan bepaalt het pad welke controle je krijgt in plaats van de regel.
+  Beide gebruiken nu `services.manual_interval_issues`.
+
+### Toegang
+
+- **Een algemene uitnodigingslink had geen bovengrens.** Zo'n link maakt
+  accounts die meteen actief zijn — er komt geen beheerder meer aan te pas —
+  terwijl openbare zelfregistratie juist bewust uitstaat. Eén gelekte link was
+  dertig dagen lang goed voor onbeperkt werkende accounts. Een maximum (1 tot en
+  met 500) is nu verplicht; de link sluit zichzelf zodra hij dat haalt en
+  verdwijnt uit *Open uitnodigingen*. Bestaande links houden `max_uses = NULL`
+  en blijven onbegrensd, zoals ze waren.
+
+### Kleiner
+
+- **De openbare QR-afbeelding telde zijn limiet per kiosk.** Wie de code scande
+  had twintig seconden een geldig token en kon daarmee de emmer van het scherm
+  zélf leegtrekken, waarna de kiosk de rest van de minuut 429 kreeg. De grens
+  geldt nu per client: een misbruiker sluit alleen zichzelf buiten.
+- **`EMAIL_BACKEND=smtp` met een lege `EMAIL_HOST`** viel terug op een
+  verbinding naar `localhost:587`. De herstel-URL's worden bij een lege host
+  toch al niet geregistreerd; de backend valt nu mee terug op de dummy-backend
+  in plaats van te blijven staan alsof er mail verstuurd wordt.
+- **`production_preflight.py` crashte met een kale `PermissionError`** wanneer
+  je hem vanaf de host draaide: `backups/` is 0700 van uid 10001. Dat leest als
+  een kapot script terwijl er alleen een verkeerde gebruiker aan het werk is. Er
+  volgt nu een melding die zegt welk commando wél werkt.
+- **`_end_user_sessions` leest nog maar twee kolommen** en verwijdert in één
+  query. De scan blijft lineair — de sessietabel heeft geen kolom met de
+  gebruiker — maar de toelichting zegt nu ook dat Django zelf al lui
+  invalideert; deze scan is er voor de onmiddellijkheid.
+
+### De poort en de afhankelijkheden
+
+- **Nieuwe stap 9: `pip-audit` over de drie lockbestanden.** Stap 2 bewaakte de
+  image-digests, maar niets bewaakte de Python-kant. Drie advisories op
+  `cryptography` stonden maandenlang in `requirements.lock` zonder dat iets
+  erover riep; ze kwamen bij een handmatige audit boven. Geen netwerk betekent
+  overslaan, net als bij de digeststap: offline is geen defect.
+- **Alle lockbestanden opnieuw gecompileerd**, waarmee die advisories weg zijn:
+  `cryptography` 48.0.1 → 50.0.0, Django 5.2.16 → 5.2.17, `webauthn` 2.6.0 →
+  2.8.0, `psycopg` 3.2.9 → 3.3.4, `gunicorn` 23.0.0 → 26.0.0, `whitenoise`
+  6.9.0 → 6.12.0, `pytest` 8.4.1 → 9.1.1 (de tmpdir-advisory is pas in 9.0.3
+  verholpen). De drie `cryptography`-advisories zaten in PKCS#7-EnvelopedData en
+  X.509-padvalidatie; deze codebase gebruikt AESGCM, CMAC, EC-ondertekening en
+  PBKDF2 en raakte er dus geen van, maar dat wist niemand omdat niets het vroeg.
+- **Het base-image opnieuw gepind.** Stap 2 meldde dat de tag `python:3.13-slim`
+  was verschoven; de nieuwe digest is Python 3.13.14 op Debian 13.6. Bijgewerkt
+  in `Dockerfile`, `Dockerfile.backup`, `scripts/gate.sh` en `scripts/test.sh`.
+- **`deploy.sh` controleert of het IP van SWAG in `TRUSTED_PROXY_IPS` staat.**
+  Klopt dat niet, dan gooit de middleware `X-Forwarded-Proto` weg, ziet Django
+  een http-verzoek en stuurt `SECURE_SSL_REDIRECT` een 301 naar https die SWAG
+  weer over http doorzet: een redirect-lus over de hele site. `/healthz` staat in
+  `SECURE_REDIRECT_EXEMPT`, dus de healthcheck blijft groen en de storing is
+  nergens aan te zien. Het adres staat in de SWAG-stack én hier in `.env` zonder
+  dat iets die twee aan elkaar bond.
+
+### Bedrijfsvoering
+
+- **De eerste vastgelegde hersteltest op deze instantie.** `production_preflight`
+  eist bewijs van een geslaagd herstel en had dat nog nooit gezien: gate stap 7
+  zet wel een back-up terug, maar in een synthetische database met met de hand
+  nagebouwde tabellen. Dat bewijst de back-upketen, niet dat dit échte dump
+  laadt. Dat is nu gedaan met `container_verify_restore.sh` tegen de back-up van
+  6 augustus (47 migraties, 1 account) en de preflight is groen.
+
 ## [1.6.1] — 2026-08-04
 
 ### Back-up-remote

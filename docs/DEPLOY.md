@@ -151,8 +151,22 @@ workercontrole bereiken.
 Met `TRUST_PROXY_HEADERS=1` vertrouwt Django het door SWAG ingestelde
 `X-Forwarded-Proto`, maar uitsluitend wanneer het verzoek afkomstig is van een
 adres uit `TRUSTED_PROXY_IPS`. Neem daar precies het adres van SWAG op en geen
-breder bereik; klopt het niet, dan is dat te zien doordat het accesslog voor elk
-verzoek hetzelfde bron-IP toont.
+breder bereik.
+
+**Klopt dat adres niet, dan ligt de site plat zonder dat iets het meldt.** De
+middleware gooit `X-Forwarded-Proto` dan weg, Django ziet een http-verzoek en
+`SECURE_SSL_REDIRECT=1` stuurt een 301 naar https die SWAG opnieuw over http
+doorzet: een redirect-lus over elke pagina. `/healthz` staat in
+`SECURE_REDIRECT_EXEMPT` en blijft dus 200 geven, dus de containerhealthcheck,
+`deploy.sh` en de monitoring melden allemaal niets. In het accesslog is het te
+zien doordat elk verzoek hetzelfde bron-IP toont.
+
+Het adres van SWAG staat vastgezet in de SWAG-stack zelf
+(`ipv4_address: 172.30.1.10` op `data_default`, in de compose van die repo) en
+hier nog een keer in `.env`, zonder dat iets die twee aan elkaar bindt. Daarom
+controleert `scripts/deploy.sh` bij elke deploy of ze nog overeenkomen en
+waarschuwt het als dat niet zo is. Wijzig je het adres aan de SWAG-kant, werk
+dan `TRUSTED_PROXY_IPS` in dezelfde handeling bij.
 
 Een passkeybevestiging voor beheer- en controleacties blijft standaard 15 minuten
 geldig. Pas dit venster zo nodig aan met `PASSKEY_RECENT_SECONDS` (in seconden);
@@ -206,6 +220,15 @@ als ketenanker bewaard, zodat de resterende keten verifieerbaar blijft. Stel
 `PRIVACY_HOURS_RETENTION_YEARS` en `PRIVACY_AUDIT_RETENTION_YEARS` uitsluitend
 volgens het vastgestelde organisatiebeleid in.
 
+De grens is een tijdstip, maar de verwijdering gebeurt op **ketenpositie**
+(`sequence`). Alleen die is strikt monotoon; `occurred_at` niet. Zouden de twee
+volgordes ooit uiteenlopen — een klok die terugstapt, twee gebeurtenissen in
+dezelfde microseconde — dan zou verwijderen op tijd geen prefix van de keten
+afhalen maar er een gat in slaan, waarna `verify_audit` voorgoed faalt. De
+prefix loopt daarom tot en met de hoogste ketenpositie die vóór de grens valt.
+Dat kan een gebeurtenis een microseconde te vroeg meenemen; een verifieerbare
+keten weegt zwaarder dan een exacte grens per regel.
+
 ### Back-up en herstel
 
 ```bash
@@ -241,6 +264,20 @@ afgeschermde `0600`-bestanden alleen vanuit Docker leesbaar zijn, gebruik dan
 productiedraaiboek. Bewaar de back-upsleutel
 en het NFC-master-key afzonderlijk: zonder die sleutels zijn respectievelijk de
 back-up en bestaande tags niet bruikbaar.
+
+Een geslaagde hersteltest laat `/backups/.last-restore-success` achter, en
+`production_preflight.py` eist dat die er is en hoogstens 90 dagen oud
+(`--restore-max-age-days`). Dat is de enige plek waar zichtbaar wordt of er
+ooit een échte productieback-up is teruggezet: stap 7 van de poort zet er ook
+een terug, maar in een synthetische database met met de hand nagebouwde
+tabellen. Die stap bewijst de back-upketen — versleutelen, ontsleutelen,
+checksum, laden — niet dat dít dump laadt. Draai de hersteltest daarom met een
+echte back-up:
+
+```bash
+docker compose exec backup /app/scripts/container_verify_restore.sh \
+  /backups/feestbouwers-DATUM.sql.gz.enc
+```
 
 ### Verse instantie
 
@@ -308,9 +345,13 @@ hieronder voor de echte productieomgeving zijn afgevinkt.
 ## Blokkerende go-livecontroles
 
 - [ ] De containergebaseerde `production_preflight.py` slaagt zonder
-      uitzonderingen.
+      uitzonderingen. Draai hem **in de back-upcontainer**: `backups/` is
+      `0700` van uid 10001, dus vanaf de host komt hij er niet in en meldt hij
+      dat ook als zodanig.
 - [ ] De productieback-up is versleuteld, gekopieerd naar een tweede
-      opslaglocatie en met `scripts/verify_restore.sh` hersteld.
+      opslaglocatie en met `scripts/verify_restore.sh` hersteld. Het bewijs
+      daarvan is `/backups/.last-restore-success`; zonder dat bestand — of met
+      een dat ouder is dan 90 dagen — faalt de preflight hierboven.
 - [ ] `PRIVACY_CONTACT_NAME`, `PRIVACY_CONTACT_EMAIL` en de organisatorisch
       vastgestelde bewaartermijn zijn ingevuld en de privacytekst is beoordeeld.
 - [ ] `/healthz` wordt iedere minuut gecontroleerd vanaf het interne netwerk of

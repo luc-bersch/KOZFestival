@@ -17,6 +17,7 @@
 #   6. tests        pytest tegen een wegwerp-Postgres
 #   7. backup       back-up maken én terugzetten uit die back-up
 #   8. tweede kopie de off-host kopie: geslaagd pad én de twee weigeringen
+#   9. cve          de gepinde afhankelijkheden tegen de advisorydatabase
 #
 # BEWUST NIET HIER: de Playwright- en Android-jobs. Die duren minuten en horen
 # bij een bewuste release, niet bij elke push. Draai ze handmatig.
@@ -24,7 +25,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-PY_IMAGE="python:3.13-slim@sha256:6771159cd4fa5d9bba1258caf0b82e6b73458c694d178ad97c5e925c2d0e1a91"
+PY_IMAGE="python:3.13-slim@sha256:bf503bb2243c5aad0aa951544dd60d165f992646441d35dea90893703fc26251"
 PG_IMAGE="postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193"
 
 # Bestanden die byte-identiek horen te zijn aan die in de genoemde buurrepo's.
@@ -360,6 +361,36 @@ check_backup_remote() (
   esac
 )
 
+# Stap 2 bewaakt de image-digests, maar niets bewaakte de Python-kant. Drie
+# advisories op `cryptography` stonden maandenlang in requirements.lock zonder
+# dat iets erover riep; ze werden bij een handmatige audit gevonden. Deze stap
+# stelt dezelfde vraag automatisch.
+#
+# `--no-deps`: uv heeft de volledige afhankelijkhedenboom al opgelost, dus het
+# lockbestand ís de lijst. Zonder die vlag zou pip-audit opnieuw gaan resolven
+# en daarbij versies buiten de lock meenemen — dan controleer je iets anders dan
+# wat je installeert.
+#
+# Geen netwerk? Overslaan in plaats van rood, net als bij de digeststap: offline
+# is geen defect. Een echte bevinding geeft exitcode 1 en dus wél rood.
+check_cve() {
+  docker run --rm -v "$ROOT":/src:ro -w /src -e HOME=/tmp "$PY_IMAGE" sh -ec '
+    pip install -q --user pip-audit==2.10.1 2>/dev/null
+    export PATH=/tmp/.local/bin:$PATH
+    for lock in requirements.lock requirements-dev.lock requirements-backup.lock; do
+      echo "== $lock"
+      if ! uitvoer="$(pip-audit --no-deps --progress-spinner off -r "$lock" 2>&1)"; then
+        case "$uitvoer" in
+          *"Temporary failure in name resolution"*|*"Connection refused"*|*"Max retries exceeded"*|*"Network is unreachable"*)
+            echo "   advisorydatabase niet bereikbaar — overgeslagen" ;;
+          *) echo "$uitvoer"; exit 1 ;;
+        esac
+      else
+        echo "$uitvoer"
+      fi
+    done'
+}
+
 run_step "1 compose-config" check_compose
 run_step "2 image-digests" check_digest
 run_step "3 gedeelde bestanden" check_shared
@@ -368,6 +399,7 @@ run_step "5 django-checks" check_django
 run_step "6 tests (wegwerp-postgres)" check_tests
 run_step "7 back-up + herstel" check_backup
 run_step "8 tweede kopie (BACKUP_REMOTE_ENABLED=1)" check_backup_remote
+run_step "9 kwetsbare afhankelijkheden" check_cve
 
 echo
 echo "================ GATE-RESULTAAT ================"

@@ -744,7 +744,15 @@ def invitation_accept(request, token):
                 user.is_admin = "admin" in locked.roles
                 user.save()
                 locked.use_count += 1
-                if locked.multi_use:
+                # Een link die zijn grens raakt wordt hier gesloten in plaats
+                # van bij de volgende poging: zo verdwijnt hij meteen uit
+                # "Open uitnodigingen" en is aan het overzicht te zien wat er
+                # nog leeft.
+                exhausted = (
+                    locked.max_uses is not None
+                    and locked.use_count >= locked.max_uses
+                )
+                if locked.multi_use and not exhausted:
                     locked.save(update_fields=("use_count",))
                 else:
                     locked.used_at = timezone.now()
@@ -757,6 +765,7 @@ def invitation_accept(request, token):
                         "roles": locked.roles,
                         "multi_use": locked.multi_use,
                         "use_count": locked.use_count,
+                        "max_uses": locked.max_uses,
                     },
                 )
             login(request, user)
@@ -2051,7 +2060,19 @@ def entries_approve_clean(request):
     with transaction.atomic():
         entries = list(
             _clean_pending_entries(
-                _current_hours_entries(TimeEntry.objects.select_for_update())
+                # ``of=("self",)`` beperkt de vergrendeling tot de registraties.
+                # Zonder die grens vergrendelt PostgreSQL élke tabel in de
+                # query, en die zijn er twee: ``_current_hours_entries``
+                # vergelijkt met ``volunteer__current_hours_cycle`` en
+                # ``select_related`` haalt de vrijwilliger erbij. De
+                # bulkgoedkeuring hield daardoor de accountrij van iedere
+                # betrokken vrijwilliger vast, en juist die rij vergrendelen
+                # ``clock_with_proof`` en ``clock_manually`` bij elke klokactie.
+                # Op een festivaldag stond het klokken stil zolang de
+                # goedkeuring liep.
+                _current_hours_entries(
+                    TimeEntry.objects.select_for_update(of=("self",))
+                )
             ).select_related("volunteer")
         )
         if not entries:
@@ -2422,7 +2443,11 @@ def all_account_hours_reset(request):
             messages.info(request, "Er zijn geen accounts om te resetten.")
             return redirect("admin_accounts")
         unresolved = (
-            TimeEntry.objects.select_for_update()
+            # Ook hier ``of=("self",)``: ``select_related`` haalt de
+            # vrijwilliger erbij, en zonder die grens vergrendelt PostgreSQL de
+            # accountrijen een tweede keer, in een andere volgorde dan de
+            # expliciete lock hierboven.
+            TimeEntry.objects.select_for_update(of=("self",))
             .filter(volunteer__in=accounts)
             .filter(
                 Q(ended_at__isnull=True)
@@ -2499,9 +2524,29 @@ def admin_password_reset_create(request, user_id):
 
 
 def _end_user_sessions(user):
-    for session in Session.objects.filter(expire_date__gte=timezone.now()).iterator():
-        if str(session.get_decoded().get("_auth_user_id", "")) == str(user.pk):
-            session.delete()
+    """Gooi de lopende sessies van dit account er meteen uit.
+
+    Django doet dit ook uit zichzelf, maar pas bij het volgende verzoek: een
+    gewijzigd wachtwoord verandert ``get_session_auth_hash()`` en een
+    geblokkeerd account valt af op ``ModelBackend.get_user()``. Deze scan is er
+    voor de onmiddellijkheid -- een geopend tabblad hoort niet nog een
+    paginaweergave lang mee te kunnen kijken.
+
+    De sessietabel heeft geen kolom met de gebruiker, dus er is geen filter
+    mogelijk: elke geldige sessie moet ontsleuteld worden. Dat is lineair in het
+    aantal ingelogde gebruikers en daarmee prima op deze schaal. Alleen de twee
+    kolommen die nodig zijn worden gelezen, en het verwijderen gebeurt in één
+    query in plaats van per rij.
+    """
+    doomed = [
+        session.session_key
+        for session in Session.objects.filter(expire_date__gte=timezone.now())
+        .only("session_key", "session_data")
+        .iterator(chunk_size=500)
+        if str(session.get_decoded().get("_auth_user_id", "")) == str(user.pk)
+    ]
+    if doomed:
+        Session.objects.filter(session_key__in=doomed).delete()
 
 
 @require_POST
@@ -2684,10 +2729,24 @@ def invitation_create(request):
     if multi_use and not label:
         messages.error(request, "Geef de algemene link een herkenbare naam.")
         return redirect("admin_accounts")
+    # Een algemene link maakt meteen actieve accounts aan. Zonder bovengrens is
+    # één gelekte link genoeg voor onbeperkt werkende accounts, dertig dagen
+    # lang. De grens is daarom verplicht en niet met een lege waarde te omzeilen.
+    max_uses = None
+    if multi_use:
+        requested_max = (request.POST.get("max_uses") or "").strip()
+        if not requested_max.isdigit() or not 1 <= int(requested_max) <= 500:
+            messages.error(
+                request,
+                "Geef op hoeveel accounts deze link mag aanmaken: een getal van 1 tot en met 500.",
+            )
+            return redirect("admin_accounts")
+        max_uses = int(requested_max)
     raw = secrets.token_urlsafe(32)
     invitation = Invitation.objects.create(
         token_hash=hash_token(raw),
         label=label,
+        max_uses=max_uses,
         email=(
             None
             if multi_use
@@ -2702,7 +2761,12 @@ def invitation_create(request):
     record_event(
         "account.invitation_created",
         target=invitation,
-        details={"roles": roles, "multi_use": multi_use, "label": label},
+        details={
+            "roles": roles,
+            "multi_use": multi_use,
+            "label": label,
+            "max_uses": max_uses,
+        },
     )
     invite_url = request.build_absolute_uri(reverse("invitation_accept", args=[raw]))
     return render(
@@ -2715,7 +2779,10 @@ def invitation_create(request):
                 else "Uitnodiging aangemaakt"
             ),
             "explanation": (
-                "Iedereen met deze link kan 30 dagen lang een eigen account met de gekozen rechten aanmaken. Trek de link eerder in wanneer hij niet meer nodig is."
+                f"Met deze link kunnen {max_uses} account{'s' if max_uses != 1 else ''} "
+                "met de gekozen rechten worden aangemaakt, tot 30 dagen na nu. "
+                "Daarna sluit de link zichzelf. Trek hem eerder in wanneer hij "
+                "niet meer nodig is."
                 if multi_use
                 else "De link activeert één account met de gekozen rechten en verloopt over 48 uur."
             ),
@@ -3512,10 +3579,18 @@ def kiosk_qr_image(request):
     if not token or len(token) > 2048:
         return HttpResponse(status=400)
     try:
-        payload = verify_qr_payload(token)
+        # De uitkomst wordt niet gebruikt; het gaat om de weigering. Zonder deze
+        # controle zou elke tekenreeks een QR-plaatje opleveren.
+        verify_qr_payload(token)
     except PermissionDenied:
         return HttpResponse(status=403)
-    limited = enforce(request, KIOSK_REFRESH, f"kiosk-image:{payload['kiosk']}")
+    # Per client, niet per kiosk. Deze URL is openbaar zodra iemand de code
+    # scant -- het token zit in de scan-URL -- en met een grens per kiosk kon
+    # één scanner in die twintig seconden de emmer van het scherm zelf
+    # leegtrekken, waarna het echte scherm de rest van de minuut 429 kreeg. Nu
+    # sluit een misbruiker alleen zichzelf buiten; de kiosk haalt zijn eigen
+    # afbeelding op en blijft binnen zijn eigen grens.
+    limited = enforce(request, KIOSK_REFRESH, f"kiosk-image-ip:{ip_identity(request)}")
     if limited:
         return limited
     scan_url = request.build_absolute_uri(f"{reverse('qr_scan')}?code={token}")

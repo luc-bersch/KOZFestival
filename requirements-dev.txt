@@ -1,6 +1,5 @@
 -r requirements.txt
-pytest==8.4.1
-pytest-django==4.11.1
-freezegun==1.5.2
-playwright==1.54.0
-
+pytest==9.1.1
+pytest-django==4.13.0
+freezegun==1.5.5
+playwright==1.62.0
