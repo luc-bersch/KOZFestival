@@ -271,13 +271,31 @@ Een geslaagde hersteltest laat `/backups/.last-restore-success` achter, en
 ooit een échte productieback-up is teruggezet: stap 7 van de poort zet er ook
 een terug, maar in een synthetische database met met de hand nagebouwde
 tabellen. Die stap bewijst de back-upketen — versleutelen, ontsleutelen,
-checksum, laden — niet dat dít dump laadt. Draai de hersteltest daarom met een
-echte back-up:
+checksum, laden — niet dat dít dump laadt. Draai de hersteltest daarom elk
+kwartaal met een echte back-up:
 
 ```bash
-docker compose exec backup /app/scripts/container_verify_restore.sh \
-  /backups/feestbouwers-DATUM.sql.gz.enc
+make verify-restore   # pakt zelf de nieuwste back-up
+make preflight        # controleert onder meer of dat bewijs er is
 ```
+
+**`scripts/deploy.sh` draait `make preflight` aan het eind van elke uitrol**, als
+losse waarschuwing die de deploy niet tegenhoudt. Dat is er bewust ingezet:
+niets riep dit script ooit automatisch aan, waardoor de eis "bewijs dat een
+back-up terug te zetten is" maandenlang onvervuld kon blijven terwijl élke
+geautomatiseerde controle groen stond. De nachtelijke back-up werd gemaakt, de
+checksum klopte, de kopie ging naar de tweede schijf — dat bewijst alleen dat de
+bytes overleven.
+
+Wat een checksum níét afdekt, en een hersteltest wél:
+
+- **de sleutel.** Wordt `secrets/backup_encryption_key` vervangen, dan is elke
+  oudere back-up definitief onleesbaar, ook de kopie op de HDD. De checksum
+  blijft kloppen, want die gaat over de versleutelde bytes.
+- **het schema.** Migraties `0003` en `0021` maken een trigger-functie aan en
+  `0030` voegt een `UNIQUE`-constraint toe. Die moeten door `pg_dump` heen en er
+  aan de andere kant weer uit komen; een back-up kan intact zijn en tóch
+  weigeren te laden.
 
 ### Verse instantie
 
@@ -427,6 +445,18 @@ hieronder voor de echte productieomgeving zijn afgevinkt.
 6. Scan op één productietoestel een actuele kiosk-QR vanuit het
    vrijwilligersdashboard en sluit de scanner; controleer dat de camera daarna
    niet actief blijft.
+
+## Elk kwartaal
+
+1. `make verify-restore` — zet de nieuwste back-up terug in een wegwerpdatabase
+   en vernieuwt daarmee `/backups/.last-restore-success`.
+2. `make preflight` — bevestigt dat dat bewijs er is en niet is verlopen.
+
+Sla je dit over, dan gaat er niets stuk en wordt er niets rood: de dagelijkse
+back-up blijft draaien en de healthcheck van de back-upcontainer blijft groen,
+want die kijkt alleen of `.last-success` jonger is dan 26 uur. De enige plek
+waar het opvalt is de waarschuwing aan het eind van de volgende deploy. Dat is
+precies waarom die waarschuwing er staat.
 
 ## Releaseprocedure
 

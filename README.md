@@ -34,6 +34,8 @@ het overzicht.
 | `make hooks` | de pre-push hook installeren (eenmalig per kloon) |
 | `make backup` | nu een back-up maken |
 | `make restore` | toont het herstelcommando met de juiste argumenten |
+| `make preflight` | productiecontrole: configuratie, back-ups en herstelbewijs |
+| `make verify-restore` | hersteltest op de nieuwste back-up — draai dit elk kwartaal |
 | `make reset` | alle instance data wissen voor een verse instantie (`ARGS=--with-backups` wist ook de lokale back-ups; `secrets/` en de off-host back-upmap blijven altijd staan) |
 | `make swag` | proxy-conf naar SWAG kopiëren en herladen |
 | `make deploy` | hetzelfde als `make up` |

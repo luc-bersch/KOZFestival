@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.7.1] — 2026-08-07
+
+### De productiecontrole draait nu vanzelf mee
+
+- **`scripts/deploy.sh` draait `production_preflight.py` aan het eind van elke
+  uitrol**, als losse waarschuwing die de deploy niet tegenhoudt. Niets riep dat
+  script ooit automatisch aan — het stond alleen in de checklist in
+  `docs/DEPLOY.md` — waardoor de eis "bewijs dat een back-up terug te zetten is"
+  maandenlang onvervuld kon blijven terwijl élke geautomatiseerde controle groen
+  stond. De 90-dagengrens op de hersteltest was een struikeldraad waar niemand
+  overheen liep. Niet blokkerend: een hersteltest van 91 dagen oud is geen reden
+  om een uitrol tegen te houden.
+- **`make preflight` en `make verify-restore`.** Beide draaien in de
+  back-upcontainer, want `backups/` is `0700` van uid 10001. `verify-restore`
+  zoekt zelf de nieuwste back-up op, zodat er geen datum overgetypt hoeft te
+  worden.
+- **Nieuwe kwartaalrubriek in het draaiboek**, met daarin hardop wat er gebeurt
+  als je hem overslaat: niets. De dagelijkse back-up blijft draaien en de
+  healthcheck blijft groen, want die kijkt alleen of `.last-success` jonger is
+  dan 26 uur. Een checksum bewijst dat de bytes overleven, niet dat er een
+  werkende database uit komt — de sleutel kan vervangen zijn, of het schema kan
+  bij het terugladen alsnog op een constraint stuklopen.
+
 ## [1.7.0] — 2026-08-07
 
 Uitkomst van een volledige audit over de hele repo. Onderstaande punten zijn

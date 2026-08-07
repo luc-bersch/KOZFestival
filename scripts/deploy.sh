@@ -131,6 +131,38 @@ for c in $(docker compose ps --format '{{.Name}}'); do
   esac
 done
 
+# --- productiecontrole ------------------------------------------------------
+# Bewust NIET blokkerend, en bewust hier aan het eind.
+#
+# production_preflight.py controleert wat je lokaal kunt vaststellen: de
+# privacyvelden, de tweede back-uplocatie op een ander apparaat, de checksum van
+# de nieuwste back-up tegen zijn off-host kopie, de bestandsrechten, en of er in
+# de afgelopen 90 dagen een échte hersteltest is gedraaid.
+#
+# Niets riep dit script ooit automatisch aan: het stond alleen in de checklist
+# in docs/DEPLOY.md. Daardoor kon de eis "bewijs dat een back-up terug te zetten
+# is" maandenlang onvervuld blijven terwijl elke geautomatiseerde controle groen
+# stond — de nachtelijke back-up werd gemaakt, de checksum klopte, de kopie ging
+# naar de HDD. Dat bewijst dat de bytes overleven, niet dat er een werkende
+# database uit komt.
+#
+# Een deploy is het natuurlijke moment om dat te horen: je bent er toch, en de
+# stack draait net. Blokkeren zou niet kloppen — een hersteltest van 91 dagen
+# oud is geen reden om een uitrol tegen te houden.
+say "productiecontrole (niet blokkerend)"
+if ! docker compose ps --status running --format '{{.Service}}' 2>/dev/null | grep -qx backup; then
+  echo "    back-upcontainer draait niet — overgeslagen."
+elif uit="$(docker compose exec -T backup \
+      python3 /app/scripts/production_preflight.py --from-environment 2>&1)"; then
+  grn "    $uit"
+else
+  echo "$uit" | sed 's/^/    /'
+  red "    De deploy is groen; dit is een losse waarschuwing over de productiegereedheid."
+  red "    Hersteltest draaien:"
+  red "      docker compose exec backup /app/scripts/container_verify_restore.sh \\"
+  red "        /backups/\$(docker compose exec -T backup sh -c 'ls -1 /backups/feestbouwers-*.enc | tail -1' | xargs basename)"
+fi
+
 echo
 grn "================ DEPLOY GROEN ================"
 grn "  FeestBouwers draait, health 200."
