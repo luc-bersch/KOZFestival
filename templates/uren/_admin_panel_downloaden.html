@@ -13,7 +13,7 @@
       {% endfor %}
     </div>
     <div class="export-actions">
-      <p class="form-help">Kies ‘Eerdere urenperioden’ om uren van vóór een reset terug te halen. Excel bevat een detailblad, totalen per vrijwilliger en — als je tegoeden meeneemt — een tabblad Tegoeden. CSV bevat alle geselecteerde detailregels; tegoeden staan daar in een eigen bestand.</p>
+      <p class="form-help">Kies ‘Eerdere urenperioden’ om uren van vóór een reset terug te halen. Excel bevat een detailblad, totalen per vrijwilliger en — als je tegoeden meeneemt — een tabblad Tegoeden. CSV bevat alle geselecteerde detailregels; tegoeden staan daar in een eigen bestand. Voor een tegoedenbestand tellen alleen de vrijwilliger en de tegoedsoort mee — een tegoed hangt aan de hele urenperiode, niet aan losse registraties.</p>
       <span class="button-group">
         <button class="button primary" type="submit">Bestand maken</button>
         <button class="button secondary" type="submit" formaction="{% url 'credits_export' 'xlsx' %}">Alleen tegoeden (Excel)</button>

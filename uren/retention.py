@@ -13,6 +13,7 @@ from .models import (
     AuditChainAnchor,
     AuditEvent,
     CreditEntry,
+    CreditPayoutBatch,
     TimeEntry,
     TimeEntryRevision,
 )
@@ -77,6 +78,9 @@ def retention_preview(now=None):
             entry_id__in=entry_ids
         ).count(),
         "credit_entries": CreditEntry.objects.filter(
+            created_at__lt=cutoffs["hours"]
+        ).count(),
+        "payout_batches": CreditPayoutBatch.objects.filter(
             created_at__lt=cutoffs["hours"]
         ).count(),
         "audit_events": _expired_audit_prefix(cutoffs["audit"])[1].count(),
@@ -145,6 +149,7 @@ def enforce_retention(now=None):
         "rounds": 0,
         "proofs": 0,
         "credit_entries": 0,
+        "payout_batches": 0,
         "audit_events": 0,
     }
 
@@ -245,6 +250,20 @@ def enforce_retention(now=None):
             created_at__lt=cutoffs["hours"]
         )
         counts["credit_entries"], _ = expired_credit_entries.delete()
+
+        # Een uitbetaalronde bewaart naam en rekeningnummer als momentopname.
+        # Die horen niet langer te blijven staan dan de uren waar ze uit
+        # voortkomen. De grootboekregels die er nog naar wijzen gaan mee, ook
+        # als ze zelf jonger zijn: zonder de ronde zeggen ze niets meer.
+        expired_batches = CreditPayoutBatch.objects.filter(
+            created_at__lt=cutoffs["hours"]
+        )
+        batch_ids = list(expired_batches.values_list("pk", flat=True))
+        if batch_ids:
+            trailing = CreditEntry.objects.filter(batch_line__batch_id__in=batch_ids)
+            removed, _ = trailing.delete()
+            counts["credit_entries"] += removed
+            counts["payout_batches"], _ = expired_batches.delete()
 
         counts["audit_events"] = _prune_audit_prefix(cutoffs["audit"])
 

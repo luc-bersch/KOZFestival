@@ -5,7 +5,7 @@
   <div>
     <p class="eyebrow">Beheer</p>
     <h1>Tegoeden</h1>
-    <p>Hoe tegoeden verdiend worden. Regels lopen van boven naar beneden: wie eerst staat, verbruikt eerst.</p>
+    <p>Hoe tegoeden verdiend worden. Binnen één tegoedsoort lopen regels van boven naar beneden: wie de laagste volgorde heeft, verbruikt als eerste.</p>
   </div>
   <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
 </header>
@@ -26,13 +26,13 @@
   <div class="section-heading"><div><h2>Bestaande regels</h2><p>{{ rules|length }} regel{{ rules|length|pluralize:"s" }}.</p></div></div>
   <div class="table-wrap registrations-table">
     <table>
-      <thead><tr><th>Volgorde</th><th>Regel</th><th>Soort</th><th>Uitkering</th><th>Voorwaarden</th><th></th></tr></thead>
+      <thead><tr><th>Soort</th><th>Volgorde</th><th>Regel</th><th>Uitkering</th><th>Voorwaarden</th><th></th></tr></thead>
       <tbody>
       {% for regel in rules %}
         <tr{% if not regel.active %} class="is-cancelled"{% endif %}>
+          <td data-label="Soort"><span class="registration-label" aria-hidden="true">Soort</span><span class="registration-value">{{ regel.credit_type.name }}</span></td>
           <td data-label="Volgorde"><span class="registration-label" aria-hidden="true">Volgorde</span><span class="registration-value">{{ regel.order }}</span></td>
           <td data-label="Regel"><span class="registration-label" aria-hidden="true">Regel</span><span class="registration-value"><strong>{{ regel.name }}</strong>{% if regel.consumes_hours %}<span class="registration-reason">Verbruikt de meegetelde uren</span>{% endif %}</span></td>
-          <td data-label="Soort"><span class="registration-label" aria-hidden="true">Soort</span><span class="registration-value">{{ regel.credit_type.name }}</span></td>
           <td data-label="Uitkering"><span class="registration-label" aria-hidden="true">Uitkering</span><span class="registration-value">{{ regel.payout_label }}{% if regel.hours_special_day %}<span class="registration-reason">op {{ regel.hours_special_day.name }}</span>{% endif %}</span></td>
           <td data-label="Voorwaarden"><span class="registration-label" aria-hidden="true">Voorwaarden</span><span class="registration-value">{% for voorwaarde in regel.conditions.all %}{{ voorwaarde.describe }}{% if not forloop.last %}<br>{% endif %}{% empty %}Geen{% endfor %}</span></td>
           <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value">

@@ -5,6 +5,7 @@ import qrcode
 import re
 from pathlib import Path
 from datetime import timedelta
+from decimal import Decimal
 from playwright.sync_api import sync_playwright
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -13,12 +14,16 @@ from django.utils import timezone
 from uren.models import (
     AttendanceObservation,
     AttendanceRound,
+    CreditCondition,
+    CreditRule,
+    CreditType,
     CreditsPage,
     Invitation,
     Kiosk,
     Location,
     Passkey,
     PlatformSettings,
+    SpecialDay,
     TimeEntry,
     User,
 )
@@ -1796,6 +1801,57 @@ def test_all_main_workspaces_fit_the_viewport(live_server, tmp_path, viewport):
         content="Vrijwilligers ontvangen na afloop informatie over hun tegoeden.",
         updated_by=operator,
     )
+    opbouwdag = SpecialDay.objects.create(
+        key="opbouwdag",
+        name="Opbouwdag",
+        description="Wie acht uur werkt, krijgt een vaste vergoeding.",
+        starts_at=timezone.now() + timedelta(days=2),
+        ends_at=timezone.now() + timedelta(days=2, hours=12),
+    )
+    # De startset uit de datamigratie overleeft een transactionele test niet;
+    # deze twee soorten worden daarom hier gezet.
+    uitbetaling, _ = CreditType.objects.get_or_create(
+        key="uitbetaling",
+        defaults={
+            "name": "Uitbetaling",
+            "unit": CreditType.Unit.MONEY,
+            "unit_singular": "euro",
+            "unit_plural": "euro",
+            "decimals": 2,
+            "payable": True,
+        },
+    )
+    munten, _ = CreditType.objects.get_or_create(
+        key="munten",
+        defaults={
+            "name": "Munten",
+            "unit": CreditType.Unit.TOKEN,
+            "unit_singular": "munt",
+            "unit_plural": "munten",
+        },
+    )
+    dagregel = CreditRule.objects.create(
+        credit_type=uitbetaling,
+        name="Opbouwdagvergoeding",
+        payout_kind=CreditRule.Payout.FIXED,
+        amount=Decimal("100"),
+        hours_scope=CreditRule.HoursScope.DAY,
+        hours_special_day=opbouwdag,
+        consumes_hours=True,
+    )
+    CreditCondition.objects.create(
+        rule=dagregel,
+        kind=CreditCondition.Kind.MIN_HOURS_ON_DAY,
+        special_day=opbouwdag,
+        threshold_hours=Decimal(8),
+    )
+    CreditRule.objects.create(
+        credit_type=munten,
+        name="Munten per uur",
+        payout_kind=CreditRule.Payout.PER_HOUR,
+        amount=Decimal("2"),
+        order=2,
+    )
     TimeEntry.objects.create(
         volunteer=operator,
         started_at=timezone.now() - timedelta(hours=2),
@@ -1814,6 +1870,11 @@ def test_all_main_workspaces_fit_the_viewport(live_server, tmp_path, viewport):
         "/beheer/apparaten/",
         "/beheer/activiteiten/",
         "/beheer/tegoeden/",
+        "/beheer/tegoeden/soorten/",
+        "/beheer/tegoeden/regels/",
+        "/beheer/tegoeden/dagen/",
+        "/beheer/tegoeden/saldi/",
+        "/beheer/tegoeden/uitbetalen/",
         "/beheer/platform/",
     )
     screenshot_names = {
@@ -1827,6 +1888,11 @@ def test_all_main_workspaces_fit_the_viewport(live_server, tmp_path, viewport):
         "/beheer/apparaten/": "clock-points",
         "/beheer/activiteiten/": "activity",
         "/beheer/tegoeden/": "credits-editor",
+        "/beheer/tegoeden/soorten/": "credit-types",
+        "/beheer/tegoeden/regels/": "credit-rules",
+        "/beheer/tegoeden/dagen/": "special-days",
+        "/beheer/tegoeden/saldi/": "credit-balances",
+        "/beheer/tegoeden/uitbetalen/": "credit-payouts",
         "/beheer/platform/": "platform",
     }
     with sync_playwright() as playwright:
@@ -1891,13 +1957,21 @@ def test_all_main_workspaces_fit_the_viewport(live_server, tmp_path, viewport):
                             title_box["y"] - metadata_box["y"]
                         ) <= 8, path
             if path == "/beheer/tegoeden/":
-                toggle = page.locator(".toggle-field")
-                checkbox_box = toggle.locator('input[type="checkbox"]').bounding_box()
-                label_box = toggle.locator("label").bounding_box()
-                assert checkbox_box and label_box
-                checkbox_center = checkbox_box["y"] + checkbox_box["height"] / 2
-                label_center = label_box["y"] + label_box["height"] / 2
-                assert abs(checkbox_center - label_center) < 1
+                # Alle schakelaars, niet alleen de eerste: de kolomvinkjes van
+                # de tegoedentabel staan in hetzelfde paneel.
+                toggles = page.locator(".toggle-field").all()
+                assert toggles
+                for toggle in toggles:
+                    checkbox_box = toggle.locator(
+                        'input[type="checkbox"]'
+                    ).bounding_box()
+                    label_box = toggle.locator("label").bounding_box()
+                    assert checkbox_box and label_box
+                    checkbox_center = (
+                        checkbox_box["y"] + checkbox_box["height"] / 2
+                    )
+                    label_center = label_box["y"] + label_box["height"] / 2
+                    assert abs(checkbox_center - label_center) < 1
                 calculation_field = page.locator(".settings-field").nth(1)
                 select_box = calculation_field.locator("select").bounding_box()
                 help_box = calculation_field.locator("p").bounding_box()
@@ -2308,6 +2382,10 @@ def test_form_panel_submit_spans_the_panel_on_a_phone(live_server):
         "/beheer/platform/",
         "/beheer/pauzes/",
         "/beheer/tegoeden/",
+        "/beheer/tegoeden/soorten/",
+        "/beheer/tegoeden/regels/",
+        "/beheer/tegoeden/dagen/",
+        "/beheer/tegoeden/uitbetalen/",
         "/beheer/rooster/",
         "/beheer/beveiliging/",
     ]

@@ -310,6 +310,10 @@ class SpecialDayForm(forms.ModelForm):
             "show_on_dashboard": "Tonen op het dashboard",
             "active": "In gebruik",
         }
+        help_texts = {
+            "starts_at": "Dag, maand, jaar en tijd.",
+            "ends_at": "Dag, maand, jaar en tijd. Mag over middernacht lopen.",
+        }
         widgets = {
             "key": forms.TextInput(attrs={"placeholder": "opbouwdag"}),
             "name": forms.TextInput(attrs={"placeholder": "Opbouwdag"}),
@@ -386,6 +390,12 @@ class CreditRuleForm(forms.ModelForm):
             "valid_through": "Geldig tot en met",
             "active": "In gebruik",
         }
+        help_texts = {
+            # Het formaat van een native datumveld volgt de taal van de browser,
+            # niet die van de pagina.
+            "valid_from": "Dag, maand, jaar. Leeg betekent: vanaf nu.",
+            "valid_through": "Dag, maand, jaar. Leeg betekent: zonder einddatum.",
+        }
         widgets = {
             "name": forms.TextInput(attrs={"placeholder": "€ 5,00 per gewerkt uur"}),
             "valid_from": forms.DateInput(attrs={"type": "date"}),
@@ -432,6 +442,11 @@ class CreditConditionForm(forms.ModelForm):
             "special_day": "Speciale dag",
             "threshold_hours": "Aantal uren",
             "moment": "Moment",
+        }
+        help_texts = {
+            "moment": (
+                "Dag, maand, jaar en tijd, binnen het venster van de speciale dag."
+            ),
         }
         widgets = {
             "moment": forms.DateTimeInput(
@@ -628,6 +643,7 @@ class PayoutBatchForm(forms.Form):
 
     execution_date = forms.DateField(
         label="Gewenste uitvoerdatum",
+        help_text="Dag, maand, jaar.",
         widget=forms.DateInput(attrs={"type": "date"}),
         input_formats=("%Y-%m-%d",),
     )

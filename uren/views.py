@@ -50,6 +50,7 @@ from .credits import (
     render_credits_page,
 )
 from .credits_engine import (
+    build_context,
     dashboard_special_days,
     freeze_for,
     notify_new_awards,
@@ -57,6 +58,7 @@ from .credits_engine import (
 )
 from . import iban as iban_tools
 from .payouts import (
+    accounts_with_credits,
     create_batch,
     names_look_alike,
     payout_preview,
@@ -115,6 +117,7 @@ from .models import (
     CreditCondition,
     CreditEntry,
     CreditPayoutBatch,
+    CreditPayoutBatchLine,
     CreditRule,
     CreditsPage,
     CreditType,
@@ -404,7 +407,7 @@ def credits(request):
     rows = [
         result
         for result in summary.results
-        if result.credit_type.visible_on_page
+        if result.credit_type.visible_on_page and result.worth_showing
     ]
     return render(
         request,
@@ -813,8 +816,11 @@ def credit_balances(request):
         )
     total = accounts.count()
     rows = []
-    for account in accounts[:BALANCE_LIST_LIMIT]:
-        summary = summarise(account)
+    # Soorten, regels en dagen zijn voor iedereen hetzelfde; die hoeven niet per
+    # rij opnieuw uit de database te komen.
+    context = build_context()
+    for account in accounts[:BALANCE_LIST_LIMIT].select_related("payout_account"):
+        summary = summarise(account, context=context, with_pending=False)
         rows.append(
             {
                 "account": account,
@@ -3494,6 +3500,14 @@ def account_delete(request, user_id):
         if payout is not None:
             old_access["had_payout_account"] = True
             payout.delete()
+        # De bedragen in oude uitbetaalrondes blijven staan — de boekhouding
+        # moet kloppen — maar de persoonsgegevens erin niet.
+        scrubbed = CreditPayoutBatchLine.objects.filter(user=account).update(
+            holder_name=account.full_name,
+            iban="",
+        )
+        if scrubbed:
+            old_access["payout_lines_anonymised"] = scrubbed
         account.passkeys.filter(revoked_at__isnull=True).update(revoked_at=now)
         PasswordResetGrant.objects.filter(
             user=account,
@@ -4383,14 +4397,12 @@ def credits_export(request, file_type):
     if not form.is_valid():
         messages.error(request, "Controleer de gekozen exportfilters.")
         return redirect("admin_dashboard")
-    entries = _apply_export_filters(
-        TimeEntry.objects.select_related("volunteer"), form.cleaned_data
-    )
-    accounts = (
-        User.objects.filter(pk__in=entries.values("volunteer_id"))
-        .exclude(status=User.Status.DELETED)
-        .order_by("full_name", "username")
-    )
+    # De datum-, locatie- en statusfilters gaan over losse registraties; een
+    # tegoed hangt aan de urenperiode als geheel. Voor dit bestand tellen
+    # daarom alleen de vrijwilliger en de tegoedsoort. Zou het wel op datum
+    # filteren, dan zou het bedrag niet meer optellen tot het saldo dat de
+    # vrijwilliger op zijn eigen pagina ziet.
+    accounts = accounts_with_credits()
     if form.cleaned_data.get("volunteer"):
         accounts = accounts.filter(pk=form.cleaned_data["volunteer"].pk)
     return export_credits(

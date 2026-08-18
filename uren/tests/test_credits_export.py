@@ -120,6 +120,21 @@ class CreditExportTests(TestCase):
         sheet = self.workbook(response)["Tegoeden"]
         self.assertEqual(sheet.max_row, 1)
 
+    def test_someone_with_only_a_frozen_balance_is_still_exported(self):
+        # Na een urenreset heeft deze persoon geen uren meer in de huidige
+        # periode, maar zijn tegoed staat er nog.
+        stille = user(username="stille", full_name="Stille Sjaak")
+        CreditEntry.objects.create(
+            user=stille,
+            credit_type=self.tokens,
+            kind=CreditEntry.Kind.FROZEN,
+            amount=Decimal("12"),
+            hours_cycle=1,
+        )
+        response = self.client.get(reverse("credits_export", args=["csv"]))
+        body = response.content.decode("utf-8-sig")
+        self.assertIn("Stille Sjaak", body)
+
     def test_a_volunteer_can_download_their_own_credits(self):
         self.client.force_login(self.volunteer)
         response = self.client.get(reverse("own_credits_export", args=["csv"]))

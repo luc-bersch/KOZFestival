@@ -81,6 +81,7 @@ class CreditResult:
     carried: Decimal = Decimal(0)
     adjustments: Decimal = Decimal(0)
     paid: Decimal = Decimal(0)
+    has_rules: bool = False
 
     @property
     def total_earned(self):
@@ -98,6 +99,15 @@ class CreditResult:
         return bool(
             self.outcomes or self.carried or self.adjustments or self.paid
         )
+
+    @property
+    def worth_showing(self):
+        """Zegt deze soort de lezer iets?
+
+        Een soort zonder regel kan nooit verdiend worden; die tonen zou een rij
+        nullen opleveren waar niets aan te doen valt.
+        """
+        return bool(self.has_rules or self.has_history or self.balance)
 
     @property
     def earned_label(self):
@@ -328,6 +338,10 @@ def _evaluate_rule(rule, pot, facts, credit_type):
         if hours <= 0:
             return None
         amount = rule.amount * hours
+        # Verbruikt wordt wat de regel meetelde, niet wat er is uitbetaald.
+        # Rondt een regel naar beneden af of raakt hij zijn plafond, dan zijn
+        # die uren toch aan deze regel opgegaan; ze doorschuiven naar de regel
+        # eronder zou hetzelfde uur twee keer laten uitbetalen.
         minutes_used = available
         explanation = (
             f"{hours_label(int(hours * MINUTES_PER_HOUR))} uur{_scope_label(rule)}"
@@ -395,12 +409,22 @@ def _milestone_state(rules, facts):
     return exists, reached, to_go
 
 
-def summarise(user, *, now=None, credit_types=None):
-    """Alle tegoeden van deze vrijwilliger in de huidige urenperiode."""
-    now = now or timezone.now()
-    cycle = user.current_hours_cycle
-    entries = _collect_entries(user, cycle)
+@dataclass
+class EngineContext:
+    """Wat voor iedereen hetzelfde is: soorten, regels en speciale dagen.
 
+    Eén keer opbouwen en hergebruiken scheelt drie queries per vrijwilliger.
+    Dat telt op zodra een scherm het hele bestand doorrekent — het saldo-
+    overzicht en de uitbetaalronde doen precies dat.
+    """
+
+    credit_types: list
+    rules_by_type: dict
+    days: dict
+
+
+def build_context(*, now=None, credit_types=None):
+    now = now or timezone.now()
     if credit_types is None:
         credit_types = list(CreditType.objects.filter(active=True))
     rules_by_type = {credit_type.pk: [] for credit_type in credit_types}
@@ -424,6 +448,24 @@ def summarise(user, *, now=None, credit_types=None):
         for condition in rule.conditions.all():
             if condition.special_day_id:
                 days[condition.special_day_id] = condition.special_day
+    return EngineContext(
+        credit_types=credit_types,
+        rules_by_type=rules_by_type,
+        days=days,
+    )
+
+
+def summarise(user, *, now=None, credit_types=None, context=None, with_pending=True):
+    """Alle tegoeden van deze vrijwilliger in de huidige urenperiode."""
+    now = now or timezone.now()
+    cycle = user.current_hours_cycle
+    entries = _collect_entries(user, cycle)
+
+    if context is None:
+        context = build_context(now=now, credit_types=credit_types)
+    credit_types = context.credit_types
+    rules_by_type = context.rules_by_type
+    days = context.days
 
     facts = _build_facts(entries, list(days.values()))
     excluded_from_credits = getattr(user, "credits_excluded", False)
@@ -476,22 +518,25 @@ def summarise(user, *, now=None, credit_types=None):
                 milestone_rules_exist=exists,
                 milestone_reached=reached,
                 minutes_to_go=to_go,
+                has_rules=bool(type_rules),
             )
         )
 
     _apply_ledger(user, results)
 
-    pending_minutes = (
-        TimeEntry.objects.filter(
-            volunteer=user,
-            hours_cycle=cycle,
-            status=TimeEntry.Status.PENDING,
-            ended_at__isnull=False,
+    pending_minutes = 0
+    if with_pending:
+        pending_minutes = (
+            TimeEntry.objects.filter(
+                volunteer=user,
+                hours_cycle=cycle,
+                status=TimeEntry.Status.PENDING,
+                ended_at__isnull=False,
+            )
+            .aggregate(total=Sum("stored_duration_minutes"))
+            .get("total")
+            or 0
         )
-        .aggregate(total=Sum("stored_duration_minutes"))
-        .get("total")
-        or 0
-    )
 
     return CreditSummary(
         user=user,

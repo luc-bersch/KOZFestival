@@ -21,7 +21,9 @@ class Command(BaseCommand):
                 f"{result['entries']} urenregistratie(s), "
                 f"{result['revisions']} revisie(s), "
                 f"{result['observations']} observatie(s), "
-                f"{result['participants']} deelnemer(s) en "
+                f"{result['participants']} deelnemer(s), "
+                f"{result['credit_entries']} grootboekregel(s), "
+                f"{result['payout_batches']} uitbetaalronde(s) en "
                 f"{result['audit_events']} auditregel(s) zouden worden verwijderd."
             )
             return
@@ -31,6 +33,8 @@ class Command(BaseCommand):
             self.style.SUCCESS(
                 "Bewaartermijn toegepast: "
                 f"{result['entries']} urenregistratie(s), "
+                f"{result['credit_entries']} grootboekregel(s), "
+                f"{result['payout_batches']} uitbetaalronde(s), "
                 f"{result['audit_events']} auditregel(s)."
             )
         )

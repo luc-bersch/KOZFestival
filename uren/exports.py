@@ -5,7 +5,7 @@ from django.utils import timezone
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from .audit import record_event
-from .credits_engine import summarise
+from .credits_engine import build_context, summarise
 from .models import AttendanceObservation, TimeEntry
 
 
@@ -121,8 +121,9 @@ def _credit_number(value, credit_type, file_type):
 
 def credit_rows(users, file_type, credit_types=None):
     """Eén regel per vrijwilliger per tegoedsoort waar iets voor staat."""
+    context = build_context(credit_types=credit_types)
     for account in users:
-        summary = summarise(account, credit_types=credit_types)
+        summary = summarise(account, context=context, with_pending=False)
         payout = getattr(account, "payout_account", None)
         for result in summary.results:
             if not result.has_history and not result.balance:

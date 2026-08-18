@@ -1,4 +1,4 @@
-"""Hulpmiddelen rond de tenaamstelling van een uitbetaalrekening.
+"""Uitbetalen: wie er klaarstaat, wat er wordt vastgelegd en de naamcontrole.
 
 De naam bij een rekeningnummer is offline niet te controleren; alleen een
 dienst als de IBAN-Naam Check weet het zeker, en die bestaat bovendien alleen
@@ -16,10 +16,24 @@ import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal
 
+from django.db import connection, transaction
 from django.db.models import F
 from django.utils import timezone
 
 from . import iban as iban_tools
+from .credits_engine import build_context, summarise
+from .models import (
+    CreditEntry,
+    CreditPayoutBatch,
+    CreditPayoutBatchLine,
+    CreditType,
+    TimeEntry,
+    User,
+)
+
+
+# Eén uitbetaalronde tegelijk; zie create_batch.
+PAYOUT_LOCK = 734823
 
 # Tussenvoegsels dragen geen onderscheidende betekenis en staan bij banken vaak
 # ergens anders dan in de accountnaam.
@@ -133,10 +147,13 @@ def remittance_for(template, *, user, reference):
     return text[:140]
 
 
-def _candidate_users():
-    """Iedereen die deze periode iets kan hebben openstaan."""
-    from .models import CreditEntry, TimeEntry, User
+def accounts_with_credits():
+    """Iedereen die iets kan hebben openstaan.
 
+    Uren in de huidige periode óf een regel in het grootboek. Dat tweede is
+    nodig voor wie na een urenreset alleen nog een bevroren tegoed heeft: die
+    heeft deze periode geen uren en zou anders uit beeld verdwijnen.
+    """
     with_hours = TimeEntry.objects.filter(
         status=TimeEntry.Status.APPROVED,
         ended_at__isnull=False,
@@ -153,16 +170,14 @@ def _candidate_users():
 
 def payout_preview(*, reference="", template=""):
     """Wie er in een uitbetaalronde zou komen, en wie niet en waarom."""
-    from .credits_engine import summarise
-    from .models import CreditType
-
     payable_types = list(CreditType.objects.filter(active=True, payable=True))
     candidates = []
     blocked = []
     if not payable_types:
         return PayoutPreview(candidates=candidates, blocked=blocked)
-    for account in _candidate_users():
-        summary = summarise(account, credit_types=payable_types)
+    context = build_context(credit_types=payable_types)
+    for account in accounts_with_credits():
+        summary = summarise(account, context=context, with_pending=False)
         payout_account = getattr(account, "payout_account", None)
         for result in summary.results:
             amount = result.balance
@@ -213,8 +228,6 @@ def payout_preview(*, reference="", template=""):
 
 
 def next_reference(now):
-    from .models import CreditPayoutBatch
-
     number = CreditPayoutBatch.objects.filter(
         created_at__year=now.year
     ).count() + 1
@@ -228,12 +241,15 @@ def create_batch(*, actor, execution_date, platform, now=None):
     grootboek en de ronde zelf. Zou het bestand kunnen bestaan zonder die
     boekingen, dan zou een volgende ronde dezelfde mensen opnieuw meenemen.
     """
-    from django.db import transaction
-
-    from .models import CreditEntry, CreditPayoutBatch, CreditPayoutBatchLine
-
     now = now or timezone.now()
     with transaction.atomic():
+        if connection.vendor == "postgresql":
+            # Twee beheerders die tegelijk op ‘vastleggen’ drukken zouden allebei
+            # een saldo zien dat de ander net aan het uitbetalen is, en dus
+            # allebei een overboeking aanmaken. Deze grendel serialiseert het
+            # aanmaken; de tweede ziet daarna een saldo van nul.
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_xact_lock(%s)", [PAYOUT_LOCK])
         reference = next_reference(now)
         preview = payout_preview(
             reference=reference,
@@ -281,10 +297,6 @@ def reverse_batch(batch, *, actor, reason):
     De bank kan een bestand weigeren of de opdracht kan zijn ingetrokken. Het
     bestand blijft ophaalbaar als bewijs van wat er is aangeboden.
     """
-    from django.db import transaction
-
-    from .models import CreditEntry, CreditPayoutBatch
-
     with transaction.atomic():
         locked = CreditPayoutBatch.objects.select_for_update().get(pk=batch.pk)
         if locked.status != CreditPayoutBatch.Status.FINAL:

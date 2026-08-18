@@ -8,9 +8,11 @@ from django.utils import timezone
 
 from uren.models import (
     CreditCondition,
+    CreditEntry,
     CreditRule,
     CreditsPage,
     CreditType,
+    PayoutAccount,
     SpecialDay,
     TimeEntry,
 )
@@ -146,6 +148,19 @@ class CreditsPageTests(TestCase):
         self.assertContains(response, "23 omhoog")
         self.assertContains(response, "22,50 exact")
 
+    def test_the_payout_status_placeholder_covers_both_cases(self):
+        response = self.render("<p>Status: %IBAN_STATUS.</p>")
+        self.assertContains(response, "Status: nog niet ingevuld.")
+
+        PayoutAccount.objects.create(
+            user=self.volunteer,
+            holder_name="Vera Vrijwilliger",
+            iban="NL91ABNA0417164300",
+            check_status=PayoutAccount.Check.VERIFIED,
+        )
+        response = self.render("<p>Status: %IBAN_STATUS.</p>")
+        self.assertContains(response, "Status: gecontroleerd.")
+
     def test_an_unknown_placeholder_stays_visible(self):
         response = self.render("<p>%TEGOED_BESTAATNIET en %UREN_OP_NERGENS</p>")
         self.assertContains(response, "%TEGOED_BESTAATNIET")
@@ -183,6 +198,26 @@ class CreditsPageTests(TestCase):
         body = response.content.decode()
         self.assertLess(body.index("Boven"), body.index("credits-table"))
         self.assertLess(body.index("credits-table"), body.index("Onder"))
+
+    def test_a_type_without_rules_stays_out_of_the_table(self):
+        # De startset bevat vier tickets waar nog geen regel voor is; die
+        # kunnen niet verdiend worden en horen dus niet als rij nullen op de
+        # pagina te staan.
+        response = self.render("<p>Tekst</p>")
+        self.assertNotContains(response, "Weekendticket")
+
+    def test_such_a_type_reappears_once_it_has_a_balance(self):
+        ticket = CreditType.objects.get(key="weekendticket")
+        CreditEntry.objects.create(
+            user=self.volunteer,
+            credit_type=ticket,
+            kind=CreditEntry.Kind.ADJUSTMENT,
+            amount=Decimal("1"),
+            hours_cycle=self.volunteer.current_hours_cycle,
+            reason="Handmatig toegekend",
+        )
+        response = self.render("<p>Tekst</p>")
+        self.assertContains(response, "Weekendticket")
 
     def test_a_hidden_credit_type_stays_out_of_the_table(self):
         self.tokens.visible_on_page = False

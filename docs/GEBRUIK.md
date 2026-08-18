@@ -347,6 +347,10 @@ Op hetzelfde tabblad zet je per kolom of de tegoedentabel *Verdiend*,
 *Uitgekeerd*, *Saldo*, *Nog te gaan* en *Uitleg* toont. Staat
 `%TEGOEDENTABEL` niet in de tekst, dan komt de tabel boven de tekst.
 
+De tabel toont alleen soorten waar iets over te zeggen valt: er is een regel
+voor, of er staat iets op de teller. Een soort zonder regel kan nooit verdiend
+worden en zou alleen een rij nullen opleveren.
+
 **Saldi.** Per persoon: verdiend, correcties, uitgekeerd en saldo. Hier boek je
 een handmatige correctie (altijd met een reden), leg je vast dat een ticket of
 munt is uitgereikt, keur je iemands uitbetaalgegevens goed of af, en sluit je
