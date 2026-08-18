@@ -13,6 +13,7 @@
   <form method="post" class="form-panel wide" data-requires-passkey>
     {% csrf_token %}
     {{ form.non_field_errors }}
+    <input type="hidden" name="actie" value="platform">
     {{ form.name.label_tag }}{{ form.name }}{{ form.name.errors }}
     {{ form.slogan.label_tag }}{{ form.slogan }}{{ form.slogan.errors }}
 
@@ -20,10 +21,21 @@
     <button class="button primary" type="submit">Platform opslaan</button>
     <p class="inline-feedback" aria-live="polite"></p>
   </form>
+  <form method="post" class="form-panel wide" data-requires-passkey>
+    {% csrf_token %}
+    <input type="hidden" name="actie" value="uitbetaling">
+    <h2>Uitbetaalrekening</h2>
+    <p>Vanaf deze rekening worden tegoeden in geld overgemaakt. Zonder naam en rekeningnummer weigert de bank het bestand.</p>
+    {% include "uren/partials/form_fields.html" with form=payout_form %}
+    <button class="button primary" type="submit">Uitbetaalrekening opslaan</button>
+    <p class="inline-feedback" aria-live="polite"></p>
+  </form>
   <aside class="context-note">
     <strong>Waar wordt dit aangepast?</strong>
     <p>De naam en slogan verschijnen in de kop, voettekst, paginatitels, het PWA-manifest en bij het aanmaken van nieuwe passkeys.</p>
     <p>Het pictogram en reeds aangemaakte passkeys blijven ongewijzigd.</p>
+    <strong>Uitbetalen</strong>
+    <p>De rondes zelf staan bij <a href="{% url 'credit_payouts' %}">Beheer → Tegoeden → Uitbetalen</a>.</p>
     <strong>Pauzes</strong>
     <p>Die staan op een eigen pagina: <a href="{% url 'break_settings_edit' %}">Beheer → Pauzes</a>.</p>
   </aside>

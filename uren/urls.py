@@ -117,6 +117,26 @@ urlpatterns = [
     path("beheer/tegoeden/dagen/", views.special_days, name="special_days"),
     path("beheer/tegoeden/saldi/", views.credit_balances, name="credit_balances"),
     path(
+        "beheer/tegoeden/uitbetalen/",
+        views.credit_payouts,
+        name="credit_payouts",
+    ),
+    path(
+        "beheer/tegoeden/uitbetalen/<int:batch_id>/",
+        views.credit_payout_detail,
+        name="credit_payout_detail",
+    ),
+    path(
+        "beheer/tegoeden/uitbetalen/<int:batch_id>/bestand/",
+        views.credit_payout_file,
+        name="credit_payout_file",
+    ),
+    path(
+        "beheer/tegoeden/uitbetalen/<int:batch_id>/terugdraaien/",
+        views.credit_payout_reverse,
+        name="credit_payout_reverse",
+    ),
+    path(
         "beheer/tegoeden/saldi/<int:user_id>/",
         views.credit_balance_detail,
         name="credit_balance_detail",

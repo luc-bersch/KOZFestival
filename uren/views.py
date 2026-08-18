@@ -51,7 +51,13 @@ from .credits import (
 )
 from .credits_engine import freeze_for, summarise
 from . import iban as iban_tools
-from .payouts import names_look_alike
+from .payouts import (
+    create_batch,
+    names_look_alike,
+    payout_preview,
+    reverse_batch,
+)
+from .sepa import build_credit_transfer
 from .push import notify, public_key_b64, push_available, wake
 from .rich_text import sanitize_credits_html
 from .risk import detect_signals
@@ -83,6 +89,9 @@ from .forms import (
     PasskeyPolicyForm,
     PasskeyUserPolicyForm,
     PayoutAccountForm,
+    PayoutBatchForm,
+    PayoutReversalForm,
+    PayoutSettingsForm,
     PlatformSettingsForm,
     RegistrationForm,
     RejectionForm,
@@ -100,6 +109,7 @@ from .models import (
     AuditEvent,
     CreditCondition,
     CreditEntry,
+    CreditPayoutBatch,
     CreditRule,
     CreditsPage,
     CreditType,
@@ -447,6 +457,7 @@ CREDITS_TABS = (
     ("regels", "Regels", "credit_rules"),
     ("dagen", "Speciale dagen", "special_days"),
     ("saldi", "Saldi", "credit_balances"),
+    ("uitbetalen", "Uitbetalen", "credit_payouts"),
 )
 
 
@@ -969,6 +980,147 @@ def credit_balance_detail(request, user_id):
 
 
 @admin_required
+def credit_payouts(request):
+    platform = PlatformSettings.current()
+    form = PayoutBatchForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        require_recent_passkey(request)
+        if not platform.payout_ready:
+            messages.error(
+                request,
+                "Vul eerst de rekening van de vereniging in bij Beheer → Platform.",
+            )
+            return redirect("credit_payouts")
+        try:
+            batch, preview = create_batch(
+                actor=request.user,
+                execution_date=form.cleaned_data["execution_date"],
+                platform=platform,
+            )
+        except IntegrityError:
+            messages.error(
+                request,
+                "Er werd tegelijk een andere ronde aangemaakt. Probeer het opnieuw.",
+            )
+            return redirect("credit_payouts")
+        if batch is None:
+            messages.info(
+                request,
+                "Er staat op dit moment niemand klaar voor een uitbetaling.",
+            )
+            return redirect("credit_payouts")
+        record_event(
+            "credits.batch_created",
+            target=batch,
+            details={
+                "reference": batch.reference,
+                "lines": batch.lines.count(),
+                "total": str(batch.total),
+                "execution_date": batch.execution_date.isoformat(),
+            },
+        )
+        messages.success(
+            request,
+            f"Uitbetaalronde {batch.reference} is vastgelegd. "
+            "Haal het bankbestand hieronder op.",
+        )
+        return redirect("credit_payout_detail", batch_id=batch.pk)
+
+    preview = payout_preview(template=platform.payout_remittance_template)
+    return render(
+        request,
+        "uren/credits_payouts.html",
+        {
+            "form": form,
+            "preview": preview,
+            "platform": platform,
+            "batches": CreditPayoutBatch.objects.all()[:20],
+            **_credits_admin_context("uitbetalen"),
+        },
+    )
+
+
+@admin_required
+def credit_payout_detail(request, batch_id):
+    batch = get_object_or_404(
+        CreditPayoutBatch.objects.prefetch_related("lines__user"), pk=batch_id
+    )
+    return render(
+        request,
+        "uren/credits_payout_detail.html",
+        {
+            "batch": batch,
+            "lines": batch.lines.all(),
+            "reversal_form": PayoutReversalForm(),
+            **_credits_admin_context("uitbetalen"),
+        },
+    )
+
+
+@admin_required
+def credit_payout_file(request, batch_id):
+    """Het bankbestand, elke keer opnieuw opgebouwd uit de vastgelegde regels.
+
+    Het bevat de rekeningnummers van alle vrijwilligers tegelijk en komt daarom
+    nooit op schijf te staan.
+    """
+    limited = enforce(request, EXPORT, user_identity(request))
+    if limited:
+        return limited
+    batch = get_object_or_404(CreditPayoutBatch, pk=batch_id)
+    try:
+        require_recent_passkey(request)
+    except PermissionDenied:
+        messages.error(
+            request,
+            "Bevestig met de schermvergrendeling van je toestel en probeer het opnieuw.",
+        )
+        return redirect("credit_payout_detail", batch_id=batch.pk)
+    lines = list(batch.lines.all())
+    payload = build_credit_transfer(batch, lines, created_at=timezone.now())
+    record_event(
+        "credits.batch_downloaded",
+        target=batch,
+        details={"reference": batch.reference, "lines": len(lines)},
+    )
+    response = HttpResponse(payload, content_type="application/xml")
+    response["Content-Disposition"] = (
+        f'attachment; filename="{batch.reference}.xml"'
+    )
+    return response
+
+
+@require_POST
+@admin_required
+def credit_payout_reverse(request, batch_id):
+    require_recent_passkey(request)
+    batch = get_object_or_404(CreditPayoutBatch, pk=batch_id)
+    form = PayoutReversalForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Vul een reden in om de ronde terug te draaien.")
+        return redirect("credit_payout_detail", batch_id=batch.pk)
+    reversed_now = reverse_batch(
+        batch, actor=request.user, reason=form.cleaned_data["reason"]
+    )
+    if not reversed_now:
+        messages.info(request, "Deze ronde was al teruggedraaid.")
+        return redirect("credit_payout_detail", batch_id=batch.pk)
+    record_event(
+        "credits.batch_reversed",
+        target=batch,
+        details={
+            "reference": batch.reference,
+            "reason": form.cleaned_data["reason"],
+        },
+    )
+    messages.success(
+        request,
+        f"Ronde {batch.reference} is teruggedraaid. De saldi staan er weer.",
+    )
+    return redirect("credit_payout_detail", batch_id=batch.pk)
+
+
+@admin_required
 def break_settings_edit(request):
     """Pauzeregels op een eigen, vindbare plek onder Beheer.
 
@@ -1017,8 +1169,16 @@ def platform_settings_edit(request):
         pk=1,
         defaults={"name": settings.PASSKEY_RP_NAME},
     )
-    form = PlatformSettingsForm(request.POST or None, instance=platform)
-    if request.method == "POST" and form.is_valid():
+    action = request.POST.get("actie", "platform")
+    form = PlatformSettingsForm(
+        request.POST if action == "platform" else None, instance=platform
+    )
+    payout_form = PayoutSettingsForm(
+        request.POST if action == "uitbetaling" else None,
+        instance=platform,
+        prefix="uitbetaling",
+    )
+    if request.method == "POST" and action == "platform" and form.is_valid():
         require_recent_passkey(request)
         platform = form.save(commit=False)
         platform.updated_by = request.user
@@ -1030,7 +1190,33 @@ def platform_settings_edit(request):
         )
         messages.success(request, "De platformnaam en slogan zijn bijgewerkt.")
         return redirect("platform_settings_edit")
-    return render(request, "uren/platform_settings.html", {"form": form})
+    if (
+        request.method == "POST"
+        and action == "uitbetaling"
+        and payout_form.is_valid()
+    ):
+        require_recent_passkey(request)
+        platform = payout_form.save(commit=False)
+        platform.updated_by = request.user
+        platform.save()
+        record_event(
+            "platform.payout_updated",
+            target=platform,
+            details={
+                "debtor_name": platform.payout_debtor_name,
+                "iban_laatste_vier": iban_tools.last_digits(
+                    platform.payout_debtor_iban
+                ),
+                "sepa_format": platform.sepa_format,
+            },
+        )
+        messages.success(request, "De uitbetaalrekening is opgeslagen.")
+        return redirect("platform_settings_edit")
+    return render(
+        request,
+        "uren/platform_settings.html",
+        {"form": form, "payout_form": payout_form, "platform": platform},
+    )
 
 
 def _passkey_policy_rows(platform):

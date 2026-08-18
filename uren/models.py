@@ -835,6 +835,13 @@ class CreditEntry(models.Model):
     amount = models.DecimalField(max_digits=12, decimal_places=4)
     hours_cycle = models.PositiveIntegerField()
     reason = models.TextField("reden", blank=True)
+    batch_line = models.ForeignKey(
+        "CreditPayoutBatchLine",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="entries",
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -967,6 +974,120 @@ class PayoutAccount(models.Model):
         return ""
 
 
+class CreditPayoutBatch(models.Model):
+    """Eén uitbetaalronde: het bestand dat naar de bank gaat.
+
+    Er is bewust geen conceptstatus. Het overzicht vóór het aanmaken ís het
+    concept; zodra een ronde bestaat, zijn de bedragen van het saldo af. Een
+    half afgemaakte ronde die wél in de app staat maar niet bij de bank is
+    precies hoe er twee keer betaald wordt.
+    """
+
+    class Status(models.TextChoices):
+        FINAL = "final", "Definitief"
+        REVERSED = "reversed", "Teruggedraaid"
+
+    reference = models.CharField("kenmerk", max_length=35, unique=True)
+    # Het bankbestand eist een unieke MsgId van hoogstens 35 tekens.
+    message_id = models.CharField(max_length=35, unique=True)
+    execution_date = models.DateField("uitvoerdatum")
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.FINAL,
+    )
+    # Momentopname van de rekening van de vereniging: een latere wijziging mag
+    # niet met terugwerkende kracht veranderen wat er is aangeboden.
+    debtor_name = models.CharField(max_length=70)
+    debtor_iban = models.CharField(max_length=34)
+    debtor_bic = models.CharField(max_length=11, blank=True)
+    sepa_format = models.CharField(max_length=20)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    reversed_at = models.DateTimeField(null=True, blank=True)
+    reversed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    reversal_reason = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        verbose_name = "uitbetaalronde"
+        verbose_name_plural = "uitbetaalrondes"
+
+    def __str__(self):
+        return self.reference
+
+    @property
+    def reversed(self):
+        return self.status == self.Status.REVERSED
+
+    @property
+    def total(self):
+        return sum(
+            (line.amount for line in self.lines.all()), start=Decimal("0.00")
+        )
+
+    @property
+    def total_label(self):
+        return f"€ {self.total:.2f}".replace(".", ",")
+
+
+class CreditPayoutBatchLine(models.Model):
+    """Eén overboeking binnen een ronde.
+
+    Naam, rekeningnummer en bedrag staan hier als kopie. Verandert iemand later
+    zijn rekening, dan blijft zichtbaar wat er destijds is aangeboden.
+    """
+
+    batch = models.ForeignKey(
+        CreditPayoutBatch,
+        on_delete=models.CASCADE,
+        related_name="lines",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="payout_lines",
+    )
+    credit_type = models.ForeignKey(
+        CreditType,
+        on_delete=models.PROTECT,
+        related_name="payout_lines",
+    )
+    holder_name = models.CharField(max_length=70)
+    iban = models.CharField(max_length=34)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    end_to_end_id = models.CharField(max_length=35, unique=True)
+    remittance_info = models.CharField(max_length=140)
+
+    class Meta:
+        ordering = ("id",)
+        verbose_name = "uitbetaalregel"
+        verbose_name_plural = "uitbetaalregels"
+
+    def __str__(self):
+        return f"{self.holder_name} {self.amount}"
+
+    @property
+    def amount_label(self):
+        return f"€ {self.amount:.2f}".replace(".", ",")
+
+    @property
+    def iban_formatted(self):
+        return iban_tools.formatted(self.iban)
+
+
 class PlatformSettings(models.Model):
     class PasskeyPolicy(models.TextChoices):
         REQUIRED = "required", "Verplicht voor iedereen"
@@ -1023,6 +1144,37 @@ class PlatformSettings(models.Model):
         related_name="+",
     )
     passkey_policy_updated_at = models.DateTimeField(null=True, blank=True)
+    # De rekening waarvandaan wordt betaald. Staat in beheer en niet in de
+    # omgevingsvariabelen: een penningmeester hoort hier zelf bij te kunnen.
+    payout_debtor_name = models.CharField(
+        "naam op de rekening van de vereniging",
+        max_length=70,
+        blank=True,
+    )
+    payout_debtor_iban = models.CharField(
+        "rekeningnummer van de vereniging",
+        max_length=34,
+        blank=True,
+    )
+    payout_debtor_bic = models.CharField("BIC", max_length=11, blank=True)
+    payout_remittance_template = models.CharField(
+        "omschrijving op het afschrift",
+        max_length=140,
+        default="Vrijwilligersvergoeding {periode} - {naam}",
+    )
+    sepa_format = models.CharField(
+        "formaat van het bankbestand",
+        max_length=20,
+        choices=(
+            ("pain.001.001.03", "pain.001.001.03 (overal geaccepteerd)"),
+            ("pain.001.001.09", "pain.001.001.09 (nieuwere versie)"),
+        ),
+        default="pain.001.001.03",
+    )
+
+    @property
+    def payout_ready(self):
+        return bool(self.payout_debtor_name and self.payout_debtor_iban)
 
     @classmethod
     def current(cls):
@@ -1763,11 +1915,15 @@ class AuditEvent(models.Model):
         "account.payout_verified": "Uitbetaalgegevens goedgekeurd",
         "account.payout_rejected": "Uitbetaalgegevens afgekeurd",
         "account.payout_removed": "Uitbetaalgegevens verwijderd",
+        "credits.batch_created": "Uitbetaalronde aangemaakt",
+        "credits.batch_downloaded": "Bankbestand opgehaald",
+        "credits.batch_reversed": "Uitbetaalronde teruggedraaid",
         "credits.specialday_created": "Speciale dag toegevoegd",
         "credits.specialday_updated": "Speciale dag aangepast",
         "credits.specialday_deleted": "Speciale dag verwijderd",
         "platform.updated": "Platformgegevens aangepast",
         "platform.breaks_updated": "Pauzeregels aangepast",
+        "platform.payout_updated": "Uitbetaalrekening aangepast",
         "privacy.retention_enforced": "Bewaartermijn toegepast",
         "shift.created": "Dienst ingepland",
         "shift.updated": "Dienst aangepast",
@@ -1802,6 +1958,7 @@ class AuditEvent(models.Model):
             "uren.creditcondition": "voorwaarde",
             "uren.creditentry": "grootboekregel",
             "uren.payoutaccount": "uitbetaalgegevens",
+            "uren.creditpayoutbatch": "uitbetaalronde",
             "uren.specialday": "speciale dag",
             "uren.platformsettings": "platform",
             "uren.shift": "dienst",

@@ -575,6 +575,82 @@ class PayoutAccountForm(forms.ModelForm):
             raise forms.ValidationError(str(error)) from error
 
 
+class PayoutSettingsForm(forms.ModelForm):
+    """De rekening waarvandaan de vereniging uitbetaalt."""
+
+    class Meta:
+        model = PlatformSettings
+        fields = (
+            "payout_debtor_name",
+            "payout_debtor_iban",
+            "payout_debtor_bic",
+            "payout_remittance_template",
+            "sepa_format",
+        )
+        labels = {
+            "payout_debtor_name": "Naam op de rekening",
+            "payout_debtor_iban": "Rekeningnummer (IBAN)",
+            "payout_debtor_bic": "BIC (meestal niet nodig)",
+            "payout_remittance_template": "Omschrijving op het afschrift",
+            "sepa_format": "Formaat van het bankbestand",
+        }
+        help_texts = {
+            "payout_remittance_template": (
+                "Gebruik {naam}, {periode} en {kenmerk} om die gegevens in te vullen."
+            ),
+        }
+
+    def clean_payout_debtor_iban(self):
+        value = self.cleaned_data.get("payout_debtor_iban", "").strip()
+        if not value:
+            return ""
+        try:
+            return iban_tools.validate(value)
+        except iban_tools.IBANError as error:
+            raise forms.ValidationError(str(error)) from error
+
+    def clean(self):
+        cleaned = super().clean()
+        # Half ingevuld is erger dan leeg: het bestand zou dan wel gemaakt
+        # worden en bij de bank stranden.
+        name = cleaned.get("payout_debtor_name", "").strip()
+        iban = cleaned.get("payout_debtor_iban", "")
+        if bool(name) != bool(iban):
+            self.add_error(
+                "payout_debtor_iban" if name else "payout_debtor_name",
+                "Vul naam én rekeningnummer in, of laat beide leeg.",
+            )
+        return cleaned
+
+
+class PayoutBatchForm(forms.Form):
+    """Een uitbetaalronde aanmaken."""
+
+    execution_date = forms.DateField(
+        label="Gewenste uitvoerdatum",
+        widget=forms.DateInput(attrs={"type": "date"}),
+        input_formats=("%Y-%m-%d",),
+    )
+
+    def clean_execution_date(self):
+        value = self.cleaned_data["execution_date"]
+        if value < timezone.localdate():
+            raise forms.ValidationError(
+                "De uitvoerdatum mag niet in het verleden liggen."
+            )
+        return value
+
+
+class PayoutReversalForm(forms.Form):
+    reason = forms.CharField(
+        label="Waarom wordt deze ronde teruggedraaid?",
+        max_length=300,
+        widget=forms.TextInput(
+            attrs={"placeholder": "Bijvoorbeeld: bestand door de bank geweigerd"}
+        ),
+    )
+
+
 class PlatformSettingsForm(forms.ModelForm):
     class Meta:
         model = PlatformSettings

@@ -21,7 +21,14 @@ from django.conf import settings
 from django.db.models import Count
 from django.utils import timezone
 
-from .models import AttendanceProof, PayoutAccount, Shift, TimeEntry, User
+from .models import (
+    AttendanceProof,
+    CreditPayoutBatchLine,
+    PayoutAccount,
+    Shift,
+    TimeEntry,
+    User,
+)
 
 
 @dataclass
@@ -371,6 +378,47 @@ def payout_account_signals(since):
     return signals
 
 
+def payout_changed_before_batch_signals(since):
+    """Een rekeningnummer dat vlak vóór een uitbetaling is aangepast.
+
+    Op zichzelf onschuldig — mensen wisselen van bank. Vlak voor een ronde is
+    het de goedkoopste manier om geld naar een andere rekening te laten lopen,
+    en dus het bekijken waard.
+    """
+    window = timedelta(days=settings.RISK_PAYOUT_CHANGE_DAYS)
+    signals = []
+    lines = (
+        CreditPayoutBatchLine.objects.filter(batch__created_at__gte=since)
+        .select_related("batch", "user__payout_account")
+        .order_by("-batch__created_at")
+    )
+    for line in lines:
+        account = getattr(line.user, "payout_account", None)
+        if account is None:
+            continue
+        changed = account.updated_at
+        created = line.batch.created_at
+        if not (created - window <= changed <= created):
+            continue
+        name = line.user.get_full_name()
+        signals.append(
+            Signal(
+                kind="rekening_vlak_voor_uitbetaling_gewijzigd",
+                severity="aandacht",
+                title="Rekeningnummer vlak vóór een uitbetaling aangepast",
+                detail=(
+                    f"{name} paste de uitbetaalgegevens aan op "
+                    f"{timezone.localtime(changed):%d-%m %H:%M}, en stond op "
+                    f"{timezone.localtime(created):%d-%m %H:%M} in ronde "
+                    f"{line.batch.reference} voor {line.amount_label}."
+                ),
+                when=changed,
+                people=[name],
+            )
+        )
+    return signals
+
+
 DETECTORS = (
     shared_qr_window_signals,
     excessive_daily_hours_signals,
@@ -378,6 +426,7 @@ DETECTORS = (
     no_show_signals,
     clocked_outside_shift_signals,
     payout_account_signals,
+    payout_changed_before_batch_signals,
 )
 
 

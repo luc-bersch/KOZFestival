@@ -11,7 +11,15 @@ horen alle drie bij dezelfde persoon; een rekening op naam van een ouder hoort
 juist wél op te vallen.
 """
 
+import secrets
 import unicodedata
+from dataclasses import dataclass
+from decimal import Decimal
+
+from django.db.models import F
+from django.utils import timezone
+
+from . import iban as iban_tools
 
 # Tussenvoegsels dragen geen onderscheidende betekenis en staan bij banken vaak
 # ergens anders dan in de accountnaam.
@@ -68,3 +76,240 @@ def names_look_alike(holder_name, account_name):
 
 def _initials(tokens):
     return {token[0] for token in tokens if token}
+
+
+def _euro(amount):
+    return f"€ {Decimal(amount):.2f}".replace(".", ",")
+
+
+@dataclass
+class PayoutCandidate:
+    user: object
+    credit_type: object
+    amount: Decimal
+    payout_account: object
+    remittance: str
+
+    @property
+    def amount_label(self):
+        return _euro(self.amount)
+
+
+@dataclass
+class PayoutBlocked:
+    user: object
+    credit_type: object
+    amount: Decimal
+    reason: str
+
+    @property
+    def amount_label(self):
+        return _euro(self.amount)
+
+
+@dataclass
+class PayoutPreview:
+    candidates: list
+    blocked: list
+
+    @property
+    def total(self):
+        return sum(
+            (candidate.amount for candidate in self.candidates),
+            start=Decimal("0.00"),
+        )
+
+    @property
+    def total_label(self):
+        return _euro(self.total)
+
+
+def remittance_for(template, *, user, reference):
+    """De omschrijving op het afschrift van de ontvanger."""
+    text = template or "Vrijwilligersvergoeding {periode} - {naam}"
+    text = text.replace("{naam}", user.get_full_name())
+    text = text.replace("{periode}", f"periode {user.current_hours_cycle}")
+    text = text.replace("{kenmerk}", reference)
+    return text[:140]
+
+
+def _candidate_users():
+    """Iedereen die deze periode iets kan hebben openstaan."""
+    from .models import CreditEntry, TimeEntry, User
+
+    with_hours = TimeEntry.objects.filter(
+        status=TimeEntry.Status.APPROVED,
+        ended_at__isnull=False,
+        hours_cycle=F("volunteer__current_hours_cycle"),
+    ).values_list("volunteer_id", flat=True)
+    with_ledger = CreditEntry.objects.values_list("user_id", flat=True)
+    return (
+        User.objects.filter(pk__in=set(with_hours) | set(with_ledger))
+        .exclude(status=User.Status.DELETED)
+        .select_related("payout_account")
+        .order_by("full_name", "username")
+    )
+
+
+def payout_preview(*, reference="", template=""):
+    """Wie er in een uitbetaalronde zou komen, en wie niet en waarom."""
+    from .credits_engine import summarise
+    from .models import CreditType
+
+    payable_types = list(CreditType.objects.filter(active=True, payable=True))
+    candidates = []
+    blocked = []
+    if not payable_types:
+        return PayoutPreview(candidates=candidates, blocked=blocked)
+    for account in _candidate_users():
+        summary = summarise(account, credit_types=payable_types)
+        payout_account = getattr(account, "payout_account", None)
+        for result in summary.results:
+            amount = result.balance
+            if amount <= 0:
+                continue
+            if account.credits_excluded:
+                blocked.append(
+                    PayoutBlocked(
+                        user=account,
+                        credit_type=result.credit_type,
+                        amount=amount,
+                        reason="dit account is uitgesloten van tegoeden",
+                    )
+                )
+                continue
+            if payout_account is None:
+                blocked.append(
+                    PayoutBlocked(
+                        user=account,
+                        credit_type=result.credit_type,
+                        amount=amount,
+                        reason="geen uitbetaalgegevens ingevuld",
+                    )
+                )
+                continue
+            if not payout_account.payable:
+                blocked.append(
+                    PayoutBlocked(
+                        user=account,
+                        credit_type=result.credit_type,
+                        amount=amount,
+                        reason=payout_account.blocking_reason,
+                    )
+                )
+                continue
+            candidates.append(
+                PayoutCandidate(
+                    user=account,
+                    credit_type=result.credit_type,
+                    amount=amount.quantize(Decimal("0.01")),
+                    payout_account=payout_account,
+                    remittance=remittance_for(
+                        template, user=account, reference=reference
+                    ),
+                )
+            )
+    return PayoutPreview(candidates=candidates, blocked=blocked)
+
+
+def next_reference(now):
+    from .models import CreditPayoutBatch
+
+    number = CreditPayoutBatch.objects.filter(
+        created_at__year=now.year
+    ).count() + 1
+    return f"UITB-{now.year}-{number:04d}"
+
+
+def create_batch(*, actor, execution_date, platform, now=None):
+    """Leg de ronde vast en haal de bedragen van de saldi af.
+
+    Alles in één transactie: regels vastleggen, per regel een uitkering in het
+    grootboek en de ronde zelf. Zou het bestand kunnen bestaan zonder die
+    boekingen, dan zou een volgende ronde dezelfde mensen opnieuw meenemen.
+    """
+    from django.db import transaction
+
+    from .models import CreditEntry, CreditPayoutBatch, CreditPayoutBatchLine
+
+    now = now or timezone.now()
+    with transaction.atomic():
+        reference = next_reference(now)
+        preview = payout_preview(
+            reference=reference,
+            template=platform.payout_remittance_template,
+        )
+        if not preview.candidates:
+            return None, preview
+        batch = CreditPayoutBatch.objects.create(
+            reference=reference,
+            message_id=f"{reference}-{secrets.token_hex(4).upper()}",
+            execution_date=execution_date,
+            debtor_name=platform.payout_debtor_name,
+            debtor_iban=iban_tools.normalise(platform.payout_debtor_iban),
+            debtor_bic=platform.payout_debtor_bic,
+            sepa_format=platform.sepa_format,
+            created_by=actor,
+        )
+        for number, candidate in enumerate(preview.candidates, start=1):
+            line = CreditPayoutBatchLine.objects.create(
+                batch=batch,
+                user=candidate.user,
+                credit_type=candidate.credit_type,
+                holder_name=candidate.payout_account.holder_name,
+                iban=candidate.payout_account.iban,
+                amount=candidate.amount,
+                end_to_end_id=f"{reference}-{number:04d}",
+                remittance_info=candidate.remittance,
+            )
+            CreditEntry.objects.create(
+                user=candidate.user,
+                credit_type=candidate.credit_type,
+                kind=CreditEntry.Kind.PAYOUT,
+                amount=-candidate.amount,
+                hours_cycle=candidate.user.current_hours_cycle,
+                reason=f"Uitbetaald in ronde {reference}",
+                batch_line=line,
+                created_by=actor,
+            )
+    return batch, preview
+
+
+def reverse_batch(batch, *, actor, reason):
+    """Draai een ronde terug met tegenboekingen; verwijder niets.
+
+    De bank kan een bestand weigeren of de opdracht kan zijn ingetrokken. Het
+    bestand blijft ophaalbaar als bewijs van wat er is aangeboden.
+    """
+    from django.db import transaction
+
+    from .models import CreditEntry, CreditPayoutBatch
+
+    with transaction.atomic():
+        locked = CreditPayoutBatch.objects.select_for_update().get(pk=batch.pk)
+        if locked.status != CreditPayoutBatch.Status.FINAL:
+            return False
+        for line in locked.lines.select_related("credit_type", "user"):
+            CreditEntry.objects.create(
+                user=line.user,
+                credit_type=line.credit_type,
+                kind=CreditEntry.Kind.ADJUSTMENT,
+                amount=line.amount,
+                hours_cycle=line.user.current_hours_cycle,
+                reason=f"Ronde {locked.reference} teruggedraaid: {reason}",
+                batch_line=line,
+                created_by=actor,
+            )
+        locked.status = CreditPayoutBatch.Status.REVERSED
+        locked.reversed_at = timezone.now()
+        locked.reversed_by = actor
+        locked.reversal_reason = reason
+        locked.save(
+            update_fields=(
+                "status",
+                "reversed_at",
+                "reversed_by",
+                "reversal_reason",
+            )
+        )
+    return True
