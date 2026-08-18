@@ -91,8 +91,13 @@ soorten, regels, speciale dagen, een grootboek en een bankbestand.
 - **Drie nieuwe risicosignalen**: accounts die een rekeningnummer delen, een
   tenaamstelling die afwijkt van de accountnaam, en een rekening die vlak vóór
   een uitbetaalronde is aangepast.
-- **De bewaartermijn ruimt grootboekregels op** met dezelfde termijn als de uren
-  waar ze uit voortkomen; verwijderen van een account wist de uitbetaalgegevens.
+- **De bewaartermijn ruimt grootboekregels en uitbetaalrondes op** met dezelfde
+  termijn als de uren waar ze uit voortkomen. Verwijderen van een account wist
+  de uitbetaalgegevens en ook de naam en het rekeningnummer in eerdere rondes;
+  alleen de bedragen blijven staan, want de boekhouding moet kloppen.
+- **Het vastleggen van een ronde loopt achter een advisory lock**, zoals de
+  auditketen dat ook doet. Twee beheerders die tegelijk op vastleggen drukken
+  zagen anders allebei hetzelfde saldo en maakten allebei een overboeking aan.
 
 ## [1.7.1] — 2026-08-07
 
