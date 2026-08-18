@@ -1,5 +1,99 @@
 # Changelog
 
+## [1.8.0] — 2026-08-18
+
+### Tegoeden
+
+Van één tekstpagina met drie placeholders naar een rekenmotor met eigen
+soorten, regels, speciale dagen, een grootboek en een bankbestand.
+
+- **Tegoedsoorten zijn rijen, geen keuzelijst in code.** Tickets, munten, geld
+  of iets eigens; welke tickets er bestaan verschilt per evenement en een nieuw
+  soort tegoed hoort geen migratie te vragen. De sleutel ligt na het aanmaken
+  vast omdat hij letterlijk in placeholders terechtkomt.
+- **Regels keren een vast bedrag of een bedrag per uur uit**, onder nul of meer
+  voorwaarden: een aantal uren in de periode, een aantal uren op een speciale
+  dag, ingeklokt vóór of uitgeklokt ná een tijdstip. Alle voorwaarden of
+  minstens één; een vast bedrag kan zich herhalen per drempel.
+- **Een speciale dag is een venster en geen kalenderdatum.** Een opbouwdag loopt
+  van donderdag 20:00 tot vrijdag 04:00; met een datum zou de helft van die uren
+  op de verkeerde dag vallen. Uren tellen als overlap, met de pauze naar rato
+  eraf — zonder die verhouding betaalt een dagregel meer uren uit dan er gewerkt
+  zijn.
+- **Verbruik lost de dubbeltelling op.** Een regel kan de uren die hij meetelde
+  weghalen bij de regels eronder, zodat een dag met een vaste vergoeding niet
+  óók nog het uurtarief oplevert. Alleen bij een daadwerkelijke uitkering, want
+  wie de voorwaarde net niet haalt hoort niet ook zijn uurtarief kwijt te raken.
+  En per tegoedsoort: uren die voor geld zijn opgegaan leveren nog gewoon munten
+  op.
+- **Voorwaarden kijken naar de werkelijkheid.** "Minimaal vijftien uur gehaald"
+  blijft waar, ook als een dagvergoeding acht van die uren al heeft verbruikt.
+- **Zestien placeholders** in plaats van drie, met afronding per placeholder
+  (`|omlaag`, `|omhoog`, `|exact`, `|2dec`) en een keuzemenu in de werkbalk dat
+  de bestaande sleutels aanbiedt. Onbekende placeholders blijven letterlijk
+  staan; een lege plek waar een beheerder een getal verwacht valt niemand op.
+  Elke ingevulde waarde wordt ge-escaped voordat hij in de gesaneerde HTML komt.
+- **Een tegoedentabel op de pagina**, waarvan de beheerder per kolom bepaalt of
+  hij zichtbaar is.
+
+### Grootboek en urenreset
+
+- **Eén append-only tabel voor bevriezen, corrigeren en uitkeren.** Die drie
+  zijn hetzelfde: een ondertekend bedrag op een moment, met een reden en een
+  auteur. Regels worden nooit gewijzigd; een fout gaat er als tegenboeking bij.
+- **Het op nul zetten van de urenteller bevriest het openstaande tegoed.** De
+  motor rekent alleen over de huidige periode, dus zonder die stap zou een reset
+  ieders verdiende tegoed laten verdampen. Het gebeurt vóór de ophoging en in
+  dezelfde transactie; twee resets achter elkaar tellen niet dubbel.
+- **Een saldo mag negatief worden.** Wordt een registratie afgekeurd nadat het
+  tegoed al is uitgekeerd, dan blijft die schuld zichtbaar in plaats van stil te
+  verdwijnen.
+- **Uitsluiting van tegoeden per account**, altijd met een reden.
+
+### Uitbetalen
+
+- **Uitbetaalgegevens per account**, zelf ingevuld en door een beheerder
+  gecontroleerd. Het rekeningnummer wordt gecontroleerd op lengte per land en
+  mod-97 volgens ISO 13616, zonder extra pakket — dertig regels rekenwerk wegen
+  niet op tegen een lockfile en een advisorycontrole. De hele SEPA-zone mag;
+  daarbuiten wordt een nummer wél bewaard maar niet in een batch gezet.
+- **De naam bij een nummer is offline niet te verifiëren.** Een genormaliseerde
+  vergelijking met de accountnaam levert een signaal op; de beheerder tekent.
+  Elke wijziging zet de status terug op ongecontroleerd. Het auditlog krijgt
+  nooit een volledig rekeningnummer te zien, alleen de laatste vier tekens.
+- **Uitbetaalrondes met een SEPA-bestand** (`pain.001.001.03`, met `.09` als
+  keuze). Er is geen conceptstatus: het overzicht vóór het aanmaken ís het
+  concept, en zodra een ronde bestaat zijn de bedragen van het saldo af. Regels,
+  grootboekboekingen en de ronde ontstaan in één transactie, zodat een volgende
+  ronde dezelfde mensen niet opnieuw meeneemt.
+- **Terugdraaien verwijdert niets.** De bank kan een bestand weigeren; de
+  bedragen komen als tegenboeking terug en het bestand blijft ophaalbaar als
+  bewijs van wat er is aangeboden.
+- **Het bestand staat nooit op schijf** en wordt bij elke download opnieuw
+  opgebouwd uit de vastgelegde regels — die als momentopname zijn bewaard, zodat
+  een latere bankwissel de geschiedenis niet herschrijft.
+- **Namen worden getranslitereerd naar de SEPA-tekenset** in plaats van
+  geweigerd: iemand met een accent in zijn naam hoort gewoon uitbetaald te
+  kunnen worden.
+
+### Export, dashboard en signalen
+
+- **Excel krijgt een tabblad Tegoeden**; CSV krijgt een eigen bestand, want een
+  CSV kent geen tweede tabblad. Getallen worden per formaat anders geschreven:
+  in een werkblad als getal, in CSV met een komma omdat Excel die op een
+  Nederlandse installatie wél als getal leest.
+- **De eigen download van een vrijwilliger krijgt dezelfde gegevens.** Het recht
+  op inzage gaat over alles wat we van iemand vastleggen.
+- **Speciale dagen op het dashboard**, met toelichting, wat ze opleveren en —
+  voor een dag die geweest is — of het gehaald is.
+- **Meldingen bij een gehaalde mijlpaal**, per regel aan te zetten en hoogstens
+  één keer per urenperiode.
+- **Drie nieuwe risicosignalen**: accounts die een rekeningnummer delen, een
+  tenaamstelling die afwijkt van de accountnaam, en een rekening die vlak vóór
+  een uitbetaalronde is aangepast.
+- **De bewaartermijn ruimt grootboekregels op** met dezelfde termijn als de uren
+  waar ze uit voortkomen; verwijderen van een account wist de uitbetaalgegevens.
+
 ## [1.7.1] — 2026-08-07
 
 ### De productiecontrole draait nu vanzelf mee

@@ -265,20 +265,139 @@ uiterlijk en kon zij alsnog met de bulkactie meeliften.
 periode en vrije tekst, met honderd regels per pagina. Zonder filters is een
 log met een bewaartermijn van jaren onbruikbaar zodra je iets concreets zoekt.
 
-### Pagina Tegoeden
+### Tegoeden
 
-Een beheerder kan de tekstpagina via **Beheer → Tegoeden** publiceren of
-verbergen. De ingebouwde editor ondersteunt koppen, vet, cursief,
-onderstrepen, lijsten en een beperkt kleurenpalet. De tekst ondersteunt deze
-veilige vervangingen:
+Onder **Beheer → Tegoeden** staan zes tabbladen: *Tekst*, *Soorten*, *Regels*,
+*Speciale dagen*, *Saldi* en *Uitbetalen*.
 
-- `%AANTAL_UREN_GOEDGEKEURD` voor de goedgekeurde uren van de lezer;
-- `%10*AANTAL_UREN_GOEDGEKEURD` voor uren × een zelfgekozen getal;
-- `%MINIMAAL_15_UREN_GEHAALD` voor het woord `wel` of `niet` bij een
-  zelfgekozen urengrens.
+**Soorten.** Een tegoedsoort is een rij, geen keuzelijst in code: tickets,
+munten, een uitbetaling in geld of iets eigens. Een verse installatie begint
+met vier tickets, munten en een uitbetaling. De sleutel komt letterlijk in
+placeholders terecht (`%TEGOED_MUNTEN`) en ligt na het aanmaken vast, zodat de
+tekst op de tegoedenpagina niet stilletjes stukgaat. Per soort kies je of
+meerdere regels bij elkaar worden opgeteld of dat alleen de hoogste telt.
+Alleen een soort met de eenheid *Geld* kan via een bankopdracht worden
+uitbetaald.
 
-Onveilige HTML, scripts, gebeurtenisattributen en onbekende kleuren worden bij
-opslaan verwijderd. Alleen afgesloten, goedgekeurde registraties tellen mee.
+**Speciale dagen.** Een venster in de tijd, geen kalenderdatum: een opbouwdag
+loopt van donderdag 20:00 tot vrijdag 04:00. Uren tellen mee voor zover ze
+binnen het venster vallen, ook als de dienst er buiten begon of eindigde. De
+pauze wordt naar rato afgetrokken.
+
+**Regels.** Een regel keert een vast bedrag uit of een bedrag per uur, onder
+nul of meer voorwaarden:
+
+- minimaal *n* uur in de urenperiode;
+- minimaal *n* uur op een speciale dag;
+- ingeklokt vóór een tijdstip op een speciale dag;
+- uitgeklokt ná een tijdstip op een speciale dag.
+
+Je kiest of álle voorwaarden moeten kloppen of minstens één. Een vast bedrag
+kan zich herhalen per drempel (elke vijftien uur opnieuw). Voorwaarden kijken
+altijd naar wat iemand écht gewerkt heeft, ook als een andere regel die uren al
+heeft verbruikt.
+
+**Verbruik.** Regels lopen van boven naar beneden; wie eerst staat, rekent
+eerst. Zet je *verbruikt de meegetelde uren* aan, dan tellen die uren niet meer
+mee voor de regels eronder. Zo levert een dag met een vaste vergoeding niet óók
+nog het gewone uurtarief op. Verbruik gebeurt alleen als de regel daadwerkelijk
+uitkeert: haalt iemand de voorwaarde niet, dan vallen zijn uren gewoon terug op
+het uurtarief.
+
+Verbruik geldt per tegoedsoort. Uren die voor geld zijn opgegaan leveren nog
+gewoon munten op; wil je dat niet, zet de speciale dag dan op de uitsluitlijst
+van de muntenregel.
+
+Voorbeeld. Iemand werkt 22 uur, waarvan 8 op de opbouwdag. Regel 1 (vast bedrag
+€ 100,00 op de opbouwdag, verbruikt uren, minimaal 8 uur en ingeklokt vóór
+09:00) en regel 2 (€ 5,00 per uur) leveren samen € 170,00 op: honderd euro voor
+de dag plus veertien resterende uren maal vijf. Zonder verbruik was het € 210,00
+geweest.
+
+**Tekst.** De ingebouwde editor ondersteunt koppen, vet, cursief, onderstrepen,
+lijsten en een beperkt kleurenpalet. Het menu *Invoegen* zet de juiste
+placeholder in de tekst, met de sleutels die je hebt aangemaakt:
+
+| Placeholder | Toont |
+|---|---|
+| `%NAAM`, `%VOORNAAM` | de naam van de lezer |
+| `%AANTAL_UREN_GOEDGEKEURD` | goedgekeurde uren |
+| `%10*AANTAL_UREN_GOEDGEKEURD` | uren × een zelfgekozen getal |
+| `%MINIMAAL_15_UREN_GEHAALD` | `wel` of `niet` bij een urengrens |
+| `%UREN_IN_BEOORDELING` | ingediend, nog niet beoordeeld |
+| `%UREN_TOTAAL_GEREGISTREERD` | goedgekeurd plus in beoordeling |
+| `%UREN_OP_OPBOUWDAG` | uren binnen dat dagvenster |
+| `%URENPERIODE_START` | datum waarop de teller op nul ging |
+| `%TEGOED_MUNTEN` | saldo als getal |
+| `%TEGOED_MUNTEN_VOLUIT` | saldo met eenheid, bijvoorbeeld *29 munten* |
+| `%VERDIEND_MUNTEN`, `%UITGEKEERD_MUNTEN` | de twee helften apart |
+| `%RESTUREN_VOOR_MUNTEN` | nog te gaan tot de volgende mijlpaal |
+| `%MIJLPAAL_MUNTEN_GEHAALD` | `wel` of `niet` |
+| `%IBAN_STATUS` | stand van de uitbetaalgegevens |
+| `%TEGOEDENTABEL` | de saldotabel op de plek die je kiest |
+| `%ALS_MUNTEN_GEHAALD{…}%ANDERS{…}%EINDE` | voorwaardelijk tekstblok |
+
+Achter een getal mag `|omlaag`, `|omhoog`, `|exact` of `|2dec` staan; zonder
+achtervoegsel geldt de paginabrede keuze. Een placeholder die niet bestaat
+blijft letterlijk staan — zo zie je meteen dat er een sleutel verkeerd staat in
+plaats van een lege plek waar een getal hoorde. Onveilige HTML, scripts,
+gebeurtenisattributen en onbekende kleuren worden bij opslaan verwijderd.
+
+Op hetzelfde tabblad zet je per kolom of de tegoedentabel *Verdiend*,
+*Uitgekeerd*, *Saldo*, *Nog te gaan* en *Uitleg* toont. Staat
+`%TEGOEDENTABEL` niet in de tekst, dan komt de tabel boven de tekst.
+
+**Saldi.** Per persoon: verdiend, correcties, uitgekeerd en saldo. Hier boek je
+een handmatige correctie (altijd met een reden), leg je vast dat een ticket of
+munt is uitgereikt, keur je iemands uitbetaalgegevens goed of af, en sluit je
+een account uit van tegoeden. Regels worden nooit gewijzigd: een fout gaat er
+als tegenboeking bij, zodat de geschiedenis leesbaar blijft. Een saldo mag
+negatief worden — wordt een registratie afgekeurd nadat het tegoed al is
+uitgekeerd, dan blijft die schuld zichtbaar.
+
+**Uitbetalen.** Zie *Geld overmaken* hieronder.
+
+Alleen afgesloten, goedgekeurde registraties uit de huidige urenperiode tellen
+mee.
+
+### Uitbetaalgegevens
+
+Iedere vrijwilliger kan onder **Mijn account** een tenaamstelling en
+rekeningnummer opgeven. Invullen is niet verplicht; het is alleen nodig voor
+een tegoed in geld. Het rekeningnummer wordt gecontroleerd op lengte per land
+en op de controlecijfers (mod-97). De hele SEPA-zone mag; een rekening
+daarbuiten wordt wel bewaard maar gaat niet mee in een bankbestand.
+
+De naam bij een rekeningnummer is niet automatisch te controleren. Wijkt de
+tenaamstelling af van de accountnaam, dan verschijnt dat als signaal onder
+**Beheer → Signalen** en moet een beheerder er expliciet naar kijken. Een
+rekening op naam van iemand anders mag, zolang de naam bij het nummer hoort.
+Elke wijziging zet de status terug op *wacht op controle*.
+
+Twee accounts met hetzelfde rekeningnummer en een rekening die vlak vóór een
+uitbetaalronde is aangepast leveren allebei een signaal op.
+
+### Geld overmaken
+
+Vul eerst onder **Beheer → Platform** de rekening van de vereniging in; zonder
+naam en rekeningnummer weigert de bank het bestand.
+
+Onder **Beheer → Tegoeden → Uitbetalen** zie je wie er klaarstaat en wie niet,
+met de reden erbij: geen gegevens, nog niet gecontroleerd, afgekeurd, buiten de
+SEPA-zone of uitgesloten van tegoeden. Dat overzicht ís het concept — een ronde
+bestaat pas als je hem vastlegt, en op dat moment gaan de bedragen van de saldi
+af. Daarna haal je het bankbestand op (`pain.001.001.03`, de versie die elke
+Nederlandse bank accepteert).
+
+Naam, rekeningnummer en bedrag staan als kopie op de regel, dus een tweede
+download levert exact hetzelfde bestand op, ook als iemand daarna van bank
+wisselt. Het bestand staat nergens op schijf: het bevat de rekeningnummers van
+alle vrijwilligers tegelijk en wordt bij elke download opnieuw opgebouwd.
+
+Weigert de bank het bestand, of trek je de opdracht in, dan draai je de ronde
+terug. Er wordt niets verwijderd: de bedragen komen als tegenboeking terug bij
+de vrijwilligers en het bestand blijft ophaalbaar als bewijs van wat er is
+aangeboden.
 
 ### Platformnaam en slogan
 
