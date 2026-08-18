@@ -18,6 +18,7 @@ uitsluitlijst.
 """
 
 from dataclasses import dataclass, field
+from datetime import timedelta
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 
 from django.db.models import Sum
@@ -555,3 +556,104 @@ def freeze_for(user, *, actor=None, now=None):
     for entry in frozen:
         entry.save()
     return frozen
+
+
+def dashboard_special_days(user, summary, *, now=None, limit=4):
+    """Speciale dagen die een vrijwilliger op zijn dashboard hoort te zien.
+
+    Bij een dag die geweest is telt of er iets is verdiend; bij een dag die nog
+    komt telt wat er te verdienen valt. Beide komen uit dezelfde berekening als
+    de tegoedenpagina, zodat de twee schermen elkaar niet tegenspreken.
+    """
+    now = now or timezone.now()
+    horizon = now - timedelta(days=14)
+    days = list(
+        SpecialDay.objects.filter(
+            active=True,
+            show_on_dashboard=True,
+            ends_at__gte=horizon,
+        ).order_by("starts_at")[:limit]
+    )
+    if not days:
+        return []
+    day_ids = {day.pk for day in days}
+    rules_by_day = {day.pk: [] for day in days}
+    for rule in (
+        CreditRule.objects.filter(active=True)
+        .select_related("credit_type", "hours_special_day")
+        .prefetch_related("conditions")
+    ):
+        linked = set()
+        if rule.hours_special_day_id in day_ids:
+            linked.add(rule.hours_special_day_id)
+        for condition in rule.conditions.all():
+            if condition.special_day_id in day_ids:
+                linked.add(condition.special_day_id)
+        for day_id in linked:
+            rules_by_day[day_id].append(rule)
+
+    awarded_rules = {
+        outcome.rule.pk
+        for result in summary.results
+        for outcome in result.outcomes
+    }
+    rows = []
+    for day in days:
+        rules = rules_by_day[day.pk]
+        rows.append(
+            {
+                "day": day,
+                "rules": rules,
+                "minutes": summary.day_minutes.get(day.key, 0),
+                "hours_label": hours_label(summary.day_minutes.get(day.key, 0)),
+                "earned": [
+                    rule for rule in rules if rule.pk in awarded_rules
+                ],
+                "finished": day.ends_at <= now,
+            }
+        )
+    return rows
+
+
+def notify_new_awards(user, *, push=True, now=None):
+    """Meld regels die deze urenperiode voor het eerst zijn gehaald.
+
+    Alleen regels waarvoor een beheerder dat heeft aangezet, en per regel
+    hoogstens één keer per urenperiode. Zonder die grens zou elke goedkeuring
+    dezelfde mijlpaal opnieuw melden.
+    """
+    from .models import CreditAwardNotice, Notification
+    from .push import notify
+
+    summary = summarise(user, now=now)
+    already = set(
+        CreditAwardNotice.objects.filter(
+            user=user, hours_cycle=user.current_hours_cycle
+        ).values_list("rule_id", flat=True)
+    )
+    sent = []
+    for result in summary.results:
+        for outcome in result.outcomes:
+            rule = outcome.rule
+            if not rule.notify_on_award or rule.pk in already:
+                continue
+            created = CreditAwardNotice.objects.get_or_create(
+                user=user,
+                rule=rule,
+                hours_cycle=user.current_hours_cycle,
+            )[1]
+            if not created:
+                continue
+            notify(
+                user,
+                kind=Notification.Kind.CREDIT_AWARDED,
+                title="Je hebt een tegoed verdiend",
+                body=(
+                    f"{rule.name}: "
+                    f"{result.credit_type.format_amount(outcome.amount)}."
+                ),
+                url="/tegoeden/",
+                push=push,
+            )
+            sent.append(rule)
+    return sent

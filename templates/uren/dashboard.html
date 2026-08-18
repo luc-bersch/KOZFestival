@@ -27,6 +27,30 @@
 
 {% include "uren/_dashboard_live.html" %}
 
+{% if special_days %}
+<section class="data-section">
+  <div class="section-heading"><div><h2>Speciale dagen</h2><p>Op deze dagen gelden aparte afspraken voor je tegoed.</p></div></div>
+  <div class="table-wrap registrations-table">
+    <table>
+      <thead><tr><th>Dag</th><th>Wanneer</th><th>Jouw uren</th><th>Wat het oplevert</th></tr></thead>
+      <tbody>
+      {% for rij in special_days %}
+        <tr>
+          <td data-label="Dag"><span class="registration-label" aria-hidden="true">Dag</span><span class="registration-value"><strong>{{ rij.day.name }}</strong>{% if rij.day.description %}<span class="registration-reason">{{ rij.day.description }}</span>{% endif %}</span></td>
+          <td data-label="Wanneer"><span class="registration-label" aria-hidden="true">Wanneer</span><span class="registration-value">{{ rij.day.window_label }}<span class="registration-reason">{{ rij.day.state_label }}</span></span></td>
+          <td data-label="Jouw uren"><span class="registration-label" aria-hidden="true">Jouw uren</span><span class="registration-value">{{ rij.hours_label }} uur</span></td>
+          <td data-label="Wat het oplevert"><span class="registration-label" aria-hidden="true">Wat het oplevert</span><span class="registration-value">
+            {% for regel in rij.rules %}{{ regel.name }} — {{ regel.payout_label }}{% if not forloop.last %}<br>{% endif %}{% empty %}Geen aparte regel.{% endfor %}
+            {% if rij.finished %}<span class="registration-reason">{% if rij.earned %}Gehaald.{% elif rij.rules %}Deze keer niet gehaald.{% endif %}</span>{% endif %}
+          </span></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
 {% if user.is_volunteer %}
 <dialog
   id="qr-scanner-dialog"

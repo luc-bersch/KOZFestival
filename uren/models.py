@@ -1088,6 +1088,36 @@ class CreditPayoutBatchLine(models.Model):
         return iban_tools.formatted(self.iban)
 
 
+class CreditAwardNotice(models.Model):
+    """Bewijs dat er al een melding is gestuurd voor deze regel.
+
+    Zonder deze rij zou elke goedkeuring dezelfde mijlpaal opnieuw melden. De
+    urenperiode staat erbij: gaat de teller op nul, dan is het volgende keer
+    weer nieuws.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="credit_award_notices",
+    )
+    rule = models.ForeignKey(
+        CreditRule,
+        on_delete=models.CASCADE,
+        related_name="award_notices",
+    )
+    hours_cycle = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user", "rule", "hours_cycle"),
+                name="unique_credit_award_notice",
+            )
+        ]
+
+
 class PlatformSettings(models.Model):
     class PasskeyPolicy(models.TextChoices):
         REQUIRED = "required", "Verplicht voor iedereen"
@@ -1571,6 +1601,7 @@ class Notification(models.Model):
         ENTRY_REJECTED = "entry_rejected", "Uren afgewezen"
         STILL_CLOCKED_IN = "still_clocked_in", "Nog ingeklokt"
         SHIFT_REMINDER = "shift_reminder", "Dienst begint binnenkort"
+        CREDIT_AWARDED = "credit_awarded", "Tegoed behaald"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

@@ -49,7 +49,12 @@ from .credits import (
     render_credits_content,
     render_credits_page,
 )
-from .credits_engine import freeze_for, summarise
+from .credits_engine import (
+    dashboard_special_days,
+    freeze_for,
+    notify_new_awards,
+    summarise,
+)
 from . import iban as iban_tools
 from .payouts import (
     create_batch,
@@ -1623,7 +1628,20 @@ def dashboard(request):
         (shift for shift in upcoming_shifts if shift.starts_at > now), None
     )
 
+    # De speciale dagen komen uit dezelfde berekening als de tegoedenpagina.
+    # Alleen ophalen als er iets te tonen valt: zonder dagen is het een
+    # overbodige berekening op elke dashboardweergave.
+    special_day_rows = []
+    live_request = request.headers.get("X-Live-Region") == "true"
+    if not live_request and SpecialDay.objects.filter(
+        active=True, show_on_dashboard=True, ends_at__gte=now - timedelta(days=14)
+    ).exists():
+        special_day_rows = dashboard_special_days(
+            request.user, summarise(request.user), now=now
+        )
+
     context = {
+        "special_days": special_day_rows,
         "open_entry": open_entry,
         "recent_entries": recent_entries,
         "current_shift": current_shift,
@@ -1649,7 +1667,7 @@ def dashboard(request):
             "registered": _duration_label(approved_minutes + pending_minutes),
         },
     }
-    if request.headers.get("X-Live-Region") == "true":
+    if live_request:
         return render(request, "uren/_dashboard_live.html", context)
     return render(request, "uren/dashboard.html", context)
 
@@ -2940,6 +2958,10 @@ def entries_approve_clean(request):
             ),
             push=False,
         )
+    # Eén keer per vrijwilliger, ná de hele bulk: de mijlpaal hangt aan het
+    # totaal, niet aan één registratie.
+    for volunteer in {entry.volunteer for entry in entries}:
+        notify_new_awards(volunteer, push=False)
     # Eén keer wekken per persoon in plaats van per registratie.
     for volunteer in {entry.volunteer for entry in entries}:
         wake(volunteer)
@@ -2981,6 +3003,7 @@ def entry_approve(request, entry_id):
             f"{timezone.localtime(entry.started_at):%d-%m} is goedgekeurd."
         ),
     )
+    notify_new_awards(entry.volunteer)
     if request.headers.get("HX-Request") == "true":
         return HttpResponse("")
     return redirect("admin_dashboard")
