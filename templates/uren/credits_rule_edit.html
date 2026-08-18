@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}{{ rule.name }} · {{ platform_name }}{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">Tegoedregel</p>
+    <h1>{{ rule.name }}</h1>
+    <p>{{ rule.credit_type.name }} · {{ rule.payout_label }}</p>
+  </div>
+  <a class="button secondary" href="{% url 'credit_rules' %}">Terug naar regels</a>
+</header>
+
+<section class="data-section">
+  <div class="section-heading"><div><h2>Voorwaarden</h2><p>{% if rule.condition_operator == 'all' %}Alle voorwaarden moeten kloppen.{% else %}Minstens één voorwaarde moet kloppen.{% endif %} Zonder voorwaarden geldt de regel altijd.</p></div></div>
+  <div class="table-wrap registrations-table">
+    <table>
+      <thead><tr><th>Voorwaarde</th><th></th></tr></thead>
+      <tbody>
+      {% for voorwaarde in conditions %}
+        <tr>
+          <td data-label="Voorwaarde"><span class="registration-label" aria-hidden="true">Voorwaarde</span><span class="registration-value">{{ voorwaarde.describe }}</span></td>
+          <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value">
+            <form method="post" action="{% url 'credit_condition_delete' voorwaarde.pk %}" data-requires-passkey data-confirm="Deze voorwaarde verwijderen?">{% csrf_token %}<button class="link-danger" type="submit">Verwijderen</button></form>
+          </span></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="2" class="empty-row">Geen voorwaarden: deze regel geldt altijd.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <form method="post" class="form-panel" data-requires-passkey>
+    {% csrf_token %}
+    <input type="hidden" name="actie" value="voorwaarde">
+    {% include "uren/partials/form_fields.html" with form=condition_form %}
+    <button class="button primary" type="submit">Voorwaarde toevoegen</button>
+    <span class="inline-feedback" aria-live="polite"></span>
+  </form>
+</section>
+
+<section class="data-section">
+  <div class="section-heading"><div><h2>Regel aanpassen</h2><p>De wijziging telt meteen mee bij de eerstvolgende berekening.</p></div></div>
+  <form method="post" class="form-panel" data-requires-passkey>
+    {% csrf_token %}
+    <input type="hidden" name="actie" value="regel">
+    {% include "uren/partials/form_fields.html" %}
+    <button class="button primary" type="submit">Wijzigingen opslaan</button>
+    <span class="inline-feedback" aria-live="polite"></span>
+  </form>
+</section>
+{% endblock %}

@@ -93,6 +93,22 @@ urlpatterns = [
         views.credit_type_delete,
         name="credit_type_delete",
     ),
+    path("beheer/tegoeden/regels/", views.credit_rules, name="credit_rules"),
+    path(
+        "beheer/tegoeden/regels/<int:rule_id>/aanpassen/",
+        views.credit_rule_edit,
+        name="credit_rule_edit",
+    ),
+    path(
+        "beheer/tegoeden/regels/<int:rule_id>/verwijderen/",
+        views.credit_rule_delete,
+        name="credit_rule_delete",
+    ),
+    path(
+        "beheer/tegoeden/voorwaarden/<int:condition_id>/verwijderen/",
+        views.credit_condition_delete,
+        name="credit_condition_delete",
+    ),
     path("beheer/tegoeden/dagen/", views.special_days, name="special_days"),
     path(
         "beheer/tegoeden/dagen/<int:day_id>/aanpassen/",

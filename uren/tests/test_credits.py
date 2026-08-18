@@ -6,7 +6,13 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from uren.models import AuditEvent, CreditType, SpecialDay
+from uren.models import (
+    AuditEvent,
+    CreditCondition,
+    CreditRule,
+    CreditType,
+    SpecialDay,
+)
 
 from .factories import mark_recent, passkey, user
 
@@ -271,3 +277,199 @@ class CreditAdminAccessTests(TestCase):
         for name in ("credit_types", "special_days"):
             with self.subTest(name=name):
                 self.assertEqual(self.client.get(reverse(name)).status_code, 403)
+
+
+class CreditRuleModelTests(TestCase):
+    def setUp(self):
+        self.money = CreditType.objects.get(key="uitbetaling")
+        start = timezone.now().replace(microsecond=0)
+        self.day = SpecialDay.objects.create(
+            key="opbouwdag",
+            name="Opbouwdag",
+            starts_at=start,
+            ends_at=start + timedelta(hours=8),
+        )
+
+    def rule(self, **overrides):
+        values = {
+            "credit_type": self.money,
+            "name": "Regel",
+            "payout_kind": CreditRule.Payout.PER_HOUR,
+            "amount": Decimal("5"),
+        }
+        values.update(overrides)
+        return CreditRule(**values)
+
+    def test_a_day_scoped_rule_needs_a_special_day(self):
+        rule = self.rule(hours_scope=CreditRule.HoursScope.DAY)
+        with self.assertRaises(ValidationError) as raised:
+            rule.full_clean()
+        self.assertIn("hours_special_day", raised.exception.message_dict)
+
+    def test_a_rule_over_all_hours_may_not_name_a_day(self):
+        rule = self.rule(hours_special_day=self.day)
+        with self.assertRaises(ValidationError) as raised:
+            rule.full_clean()
+        self.assertIn("hours_special_day", raised.exception.message_dict)
+
+    def test_repeating_belongs_to_a_fixed_amount(self):
+        rule = self.rule(repeat_per_threshold=True)
+        with self.assertRaises(ValidationError) as raised:
+            rule.full_clean()
+        self.assertIn("repeat_per_threshold", raised.exception.message_dict)
+
+    def test_a_rule_must_pay_something(self):
+        rule = self.rule(amount=Decimal("0"))
+        with self.assertRaises(ValidationError) as raised:
+            rule.full_clean()
+        self.assertIn("amount", raised.exception.message_dict)
+
+
+class CreditConditionModelTests(TestCase):
+    def setUp(self):
+        self.money = CreditType.objects.get(key="uitbetaling")
+        self.start = timezone.now().replace(microsecond=0)
+        self.day = SpecialDay.objects.create(
+            key="opbouwdag",
+            name="Opbouwdag",
+            starts_at=self.start,
+            ends_at=self.start + timedelta(hours=8),
+        )
+        self.rule = CreditRule.objects.create(
+            credit_type=self.money,
+            name="Opbouwdag",
+            payout_kind=CreditRule.Payout.FIXED,
+            amount=Decimal("100"),
+        )
+
+    def test_a_day_condition_needs_a_day(self):
+        condition = CreditCondition(
+            rule=self.rule,
+            kind=CreditCondition.Kind.MIN_HOURS_ON_DAY,
+            threshold_hours=Decimal(8),
+        )
+        with self.assertRaises(ValidationError) as raised:
+            condition.full_clean()
+        self.assertIn("special_day", raised.exception.message_dict)
+
+    def test_a_moment_must_lie_inside_the_window(self):
+        condition = CreditCondition(
+            rule=self.rule,
+            kind=CreditCondition.Kind.CLOCK_IN_BEFORE,
+            special_day=self.day,
+            moment=self.start + timedelta(hours=20),
+        )
+        with self.assertRaises(ValidationError) as raised:
+            condition.full_clean()
+        self.assertIn("moment", raised.exception.message_dict)
+
+    def test_an_hours_condition_needs_a_number_of_hours(self):
+        condition = CreditCondition(
+            rule=self.rule,
+            kind=CreditCondition.Kind.MIN_HOURS_TOTAL,
+        )
+        with self.assertRaises(ValidationError) as raised:
+            condition.full_clean()
+        self.assertIn("threshold_hours", raised.exception.message_dict)
+
+    def test_conditions_describe_themselves_in_dutch(self):
+        condition = CreditCondition.objects.create(
+            rule=self.rule,
+            kind=CreditCondition.Kind.MIN_HOURS_ON_DAY,
+            special_day=self.day,
+            threshold_hours=Decimal("8"),
+        )
+        self.assertEqual(condition.describe(), "minimaal 8 uur op Opbouwdag")
+
+
+class CreditRuleScreenTests(TestCase):
+    def setUp(self):
+        self.admin = user(
+            username="beheerder",
+            full_name="Bea Beheerder",
+            is_admin=True,
+            is_volunteer=False,
+        )
+        self.key = passkey(self.admin)
+        self.client.force_login(self.admin)
+        self.money = CreditType.objects.get(key="uitbetaling")
+
+    def test_admin_can_add_a_rule_and_lands_on_its_conditions(self):
+        mark_recent(self.client, self.key)
+        response = self.client.post(
+            reverse("credit_rules"),
+            {
+                "regel-name": "€ 5,00 per uur",
+                "regel-credit_type": self.money.pk,
+                "regel-payout_kind": CreditRule.Payout.PER_HOUR,
+                "regel-amount": "5",
+                "regel-hours_scope": CreditRule.HoursScope.ALL,
+                "regel-condition_operator": CreditRule.Operator.ALL,
+                "regel-rounding": CreditRule.Rounding.EXACT,
+                "regel-order": 1,
+                "regel-active": "on",
+            },
+        )
+        rule = CreditRule.objects.get(name="€ 5,00 per uur")
+        self.assertRedirects(response, reverse("credit_rule_edit", args=[rule.pk]))
+        self.assertEqual(rule.created_by, self.admin)
+        self.assertTrue(
+            AuditEvent.objects.filter(action="credits.rule_created").exists()
+        )
+
+    def test_admin_can_add_a_condition_to_a_rule(self):
+        mark_recent(self.client, self.key)
+        rule = CreditRule.objects.create(
+            credit_type=self.money,
+            name="Mijlpaal",
+            payout_kind=CreditRule.Payout.FIXED,
+            amount=Decimal("100"),
+        )
+        response = self.client.post(
+            reverse("credit_rule_edit", args=[rule.pk]),
+            {
+                "actie": "voorwaarde",
+                "voorwaarde-kind": CreditCondition.Kind.MIN_HOURS_TOTAL,
+                "voorwaarde-threshold_hours": "15",
+            },
+        )
+        self.assertRedirects(response, reverse("credit_rule_edit", args=[rule.pk]))
+        self.assertEqual(rule.conditions.count(), 1)
+        self.assertTrue(
+            AuditEvent.objects.filter(action="credits.condition_created").exists()
+        )
+
+    def test_repeating_without_exactly_one_threshold_is_refused(self):
+        mark_recent(self.client, self.key)
+        rule = CreditRule.objects.create(
+            credit_type=self.money,
+            name="Mijlpaal",
+            payout_kind=CreditRule.Payout.FIXED,
+            amount=Decimal("100"),
+        )
+        response = self.client.post(
+            reverse("credit_rule_edit", args=[rule.pk]),
+            {
+                "actie": "regel",
+                "name": "Mijlpaal",
+                "credit_type": self.money.pk,
+                "payout_kind": CreditRule.Payout.FIXED,
+                "amount": "100",
+                "hours_scope": CreditRule.HoursScope.ALL,
+                "condition_operator": CreditRule.Operator.ALL,
+                "rounding": CreditRule.Rounding.EXACT,
+                "order": 1,
+                "repeat_per_threshold": "on",
+                "active": "on",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "precies één voorwaarde over een aantal uren")
+        rule.refresh_from_db()
+        self.assertFalse(rule.repeat_per_threshold)
+
+    def test_a_volunteer_cannot_reach_the_rules(self):
+        self.client.force_login(user(username="vrijwilliger2"))
+        self.assertEqual(
+            self.client.get(reverse("credit_rules")).status_code, 403
+        )

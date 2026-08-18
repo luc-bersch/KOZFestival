@@ -8,6 +8,8 @@ from .services import manual_interval_issues
 from .models import (
     AttendanceObservation,
     AuditEvent,
+    CreditCondition,
+    CreditRule,
     CreditsPage,
     CreditType,
     Kiosk,
@@ -324,6 +326,109 @@ class SpecialDayForm(forms.ModelForm):
         if starts_at and ends_at and ends_at <= starts_at:
             self.add_error("ends_at", "De eindtijd moet na de begintijd liggen.")
         return cleaned
+
+
+class CreditRuleForm(forms.ModelForm):
+    """Een tegoedregel. De voorwaarden komen er op het aanpasscherm bij."""
+
+    class Meta:
+        model = CreditRule
+        fields = (
+            "name",
+            "credit_type",
+            "payout_kind",
+            "amount",
+            "max_amount",
+            "hours_scope",
+            "hours_special_day",
+            "rounding",
+            "condition_operator",
+            "repeat_per_threshold",
+            "consumes_hours",
+            "excluded_special_days",
+            "order",
+            "notify_on_award",
+            "valid_from",
+            "valid_through",
+            "active",
+        )
+        labels = {
+            "name": "Naam",
+            "credit_type": "Tegoedsoort",
+            "payout_kind": "Uitkering",
+            "amount": "Bedrag",
+            "max_amount": "Hoogstens",
+            "hours_scope": "Welke uren horen bij deze regel",
+            "hours_special_day": "Speciale dag",
+            "rounding": "Afronding van de uren",
+            "condition_operator": "Voorwaarden gelden",
+            "repeat_per_threshold": "Herhalen per drempel",
+            "consumes_hours": "Verbruikt de meegetelde uren",
+            "excluded_special_days": "Uren op deze dagen niet meetellen",
+            "order": "Volgorde",
+            "notify_on_award": "Melding sturen bij behalen",
+            "valid_from": "Geldig vanaf",
+            "valid_through": "Geldig tot en met",
+            "active": "In gebruik",
+        }
+        widgets = {
+            "name": forms.TextInput(attrs={"placeholder": "€ 5,00 per gewerkt uur"}),
+            "valid_from": forms.DateInput(attrs={"type": "date"}),
+            "valid_through": forms.DateInput(attrs={"type": "date"}),
+            "excluded_special_days": forms.CheckboxSelectMultiple,
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["credit_type"].queryset = CreditType.objects.filter(active=True)
+        self.fields["credit_type"].empty_label = "Kies een tegoedsoort"
+        days = SpecialDay.objects.all()
+        self.fields["hours_special_day"].queryset = days
+        self.fields["hours_special_day"].empty_label = "Geen — alle uren tellen mee"
+        self.fields["excluded_special_days"].queryset = days
+        for name in ("valid_from", "valid_through"):
+            self.fields[name].input_formats = ("%Y-%m-%d",)
+
+    def clean(self):
+        cleaned = super().clean()
+        # Herhalen per drempel telt op één voorwaarde. Met nul is er niets om
+        # op te tellen, met twee is "hoe vaak gehaald" niet eenduidig.
+        if cleaned.get("repeat_per_threshold") and self.instance.pk:
+            thresholds = self.instance.conditions.filter(
+                kind__in=CreditCondition.HOUR_KINDS
+            ).count()
+            if thresholds != 1:
+                self.add_error(
+                    "repeat_per_threshold",
+                    "Herhalen per drempel vraagt precies één voorwaarde over "
+                    f"een aantal uren; deze regel heeft er {thresholds}.",
+                )
+        return cleaned
+
+
+class CreditConditionForm(forms.ModelForm):
+    """Een voorwaarde bij een regel."""
+
+    class Meta:
+        model = CreditCondition
+        fields = ("kind", "special_day", "threshold_hours", "moment")
+        labels = {
+            "kind": "Voorwaarde",
+            "special_day": "Speciale dag",
+            "threshold_hours": "Aantal uren",
+            "moment": "Moment",
+        }
+        widgets = {
+            "moment": forms.DateTimeInput(
+                format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["special_day"].queryset = SpecialDay.objects.all()
+        self.fields["special_day"].empty_label = "Geen — geldt voor de hele periode"
+        self.fields["moment"].input_formats = ("%Y-%m-%dT%H:%M",)
 
 
 class PlatformSettingsForm(forms.ModelForm):

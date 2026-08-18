@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Tegoedregels · {{ platform_name }}{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">Beheer</p>
+    <h1>Tegoeden</h1>
+    <p>Hoe tegoeden verdiend worden. Regels lopen van boven naar beneden: wie eerst staat, verbruikt eerst.</p>
+  </div>
+  <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
+</header>
+
+{% include "uren/_credits_tabs.html" %}
+
+<section class="data-section">
+  <div class="section-heading"><div><h2>Regel toevoegen</h2><p>Voorwaarden voeg je toe zodra de regel bestaat.</p></div></div>
+  <form method="post" class="form-panel" data-requires-passkey>
+    {% csrf_token %}
+    {% include "uren/partials/form_fields.html" %}
+    <button class="button primary" type="submit">Regel toevoegen</button>
+    <span class="inline-feedback" aria-live="polite"></span>
+  </form>
+</section>
+
+<section class="data-section">
+  <div class="section-heading"><div><h2>Bestaande regels</h2><p>{{ rules|length }} regel{{ rules|length|pluralize:"s" }}.</p></div></div>
+  <div class="table-wrap registrations-table">
+    <table>
+      <thead><tr><th>Volgorde</th><th>Regel</th><th>Soort</th><th>Uitkering</th><th>Voorwaarden</th><th></th></tr></thead>
+      <tbody>
+      {% for regel in rules %}
+        <tr{% if not regel.active %} class="is-cancelled"{% endif %}>
+          <td data-label="Volgorde"><span class="registration-label" aria-hidden="true">Volgorde</span><span class="registration-value">{{ regel.order }}</span></td>
+          <td data-label="Regel"><span class="registration-label" aria-hidden="true">Regel</span><span class="registration-value"><strong>{{ regel.name }}</strong>{% if regel.consumes_hours %}<span class="registration-reason">Verbruikt de meegetelde uren</span>{% endif %}</span></td>
+          <td data-label="Soort"><span class="registration-label" aria-hidden="true">Soort</span><span class="registration-value">{{ regel.credit_type.name }}</span></td>
+          <td data-label="Uitkering"><span class="registration-label" aria-hidden="true">Uitkering</span><span class="registration-value">{{ regel.payout_label }}{% if regel.hours_special_day %}<span class="registration-reason">op {{ regel.hours_special_day.name }}</span>{% endif %}</span></td>
+          <td data-label="Voorwaarden"><span class="registration-label" aria-hidden="true">Voorwaarden</span><span class="registration-value">{% for voorwaarde in regel.conditions.all %}{{ voorwaarde.describe }}{% if not forloop.last %}<br>{% endif %}{% empty %}Geen{% endfor %}</span></td>
+          <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value">
+            <span class="row-actions">
+              <a class="button small secondary" href="{% url 'credit_rule_edit' regel.pk %}">Aanpassen</a>
+              <form method="post" action="{% url 'credit_rule_delete' regel.pk %}" data-requires-passkey data-confirm="Regel {{ regel.name|escapejs }} verwijderen?">{% csrf_token %}<button class="link-danger" type="submit">Verwijderen</button></form>
+            </span>
+          </span></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="6" class="empty-row">Er is nog geen regel.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

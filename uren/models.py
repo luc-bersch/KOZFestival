@@ -478,6 +478,308 @@ class SpecialDay(models.Model):
         return int((end - start).total_seconds() // 60)
 
 
+class CreditRule(models.Model):
+    """Eén manier om een tegoed te verdienen.
+
+    Een regel keert een vast bedrag uit of een bedrag per uur, eventueel onder
+    voorwaarden. Wat een regel uitkeert kan hij "verbruiken": de uren die hij
+    meetelde verdwijnen dan uit de pot voor de regels eronder. Zo levert een
+    speciale dag met een vaste vergoeding niet óók nog het gewone uurtarief op.
+    """
+
+    class Payout(models.TextChoices):
+        FIXED = "fixed", "Vast bedrag"
+        PER_HOUR = "per_hour", "Bedrag per uur"
+
+    class HoursScope(models.TextChoices):
+        ALL = "all", "Alle uren in de urenperiode"
+        DAY = "day", "Alleen uren binnen een speciale dag"
+
+    class Operator(models.TextChoices):
+        ALL = "all", "Alle voorwaarden"
+        ANY = "any", "Minstens één voorwaarde"
+
+    class Rounding(models.TextChoices):
+        EXACT = "exact", "Niet afronden"
+        DOWN = "down", "Naar beneden op hele uren"
+        UP = "up", "Naar boven op hele uren"
+
+    credit_type = models.ForeignKey(
+        CreditType,
+        on_delete=models.PROTECT,
+        related_name="rules",
+        verbose_name="tegoedsoort",
+    )
+    name = models.CharField("naam", max_length=120)
+    payout_kind = models.CharField(
+        "uitkering",
+        max_length=10,
+        choices=Payout.choices,
+        default=Payout.PER_HOUR,
+    )
+    amount = models.DecimalField(
+        "bedrag",
+        max_digits=10,
+        decimal_places=4,
+        help_text="Bij een bedrag per uur: de vergoeding voor één uur.",
+    )
+    max_amount = models.DecimalField(
+        "hoogstens",
+        max_digits=10,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        help_text="Plafond voor deze regel. Leeg betekent geen plafond.",
+    )
+    hours_scope = models.CharField(
+        "welke uren horen bij deze regel",
+        max_length=8,
+        choices=HoursScope.choices,
+        default=HoursScope.ALL,
+    )
+    hours_special_day = models.ForeignKey(
+        SpecialDay,
+        on_delete=models.PROTECT,
+        related_name="scoped_rules",
+        null=True,
+        blank=True,
+        verbose_name="speciale dag",
+    )
+    condition_operator = models.CharField(
+        "voorwaarden gelden",
+        max_length=4,
+        choices=Operator.choices,
+        default=Operator.ALL,
+    )
+    repeat_per_threshold = models.BooleanField(
+        "herhalen per drempel",
+        default=False,
+        help_text="Elke keer dat de drempel opnieuw gehaald wordt, keert de regel opnieuw uit.",
+    )
+    consumes_hours = models.BooleanField(
+        "verbruikt de meegetelde uren",
+        default=False,
+        help_text="De uren die deze regel meetelt, tellen niet meer mee voor regels die lager staan.",
+    )
+    excluded_special_days = models.ManyToManyField(
+        SpecialDay,
+        related_name="excluding_rules",
+        blank=True,
+        verbose_name="uren op deze dagen niet meetellen",
+    )
+    rounding = models.CharField(
+        "afronding van de uren",
+        max_length=8,
+        choices=Rounding.choices,
+        default=Rounding.EXACT,
+    )
+    order = models.PositiveSmallIntegerField(
+        "volgorde",
+        default=0,
+        help_text="Lager staat hoger in de rij en verbruikt dus als eerste.",
+    )
+    notify_on_award = models.BooleanField(
+        "melding sturen bij behalen",
+        default=False,
+    )
+    valid_from = models.DateField("geldig vanaf", null=True, blank=True)
+    valid_through = models.DateField("geldig tot en met", null=True, blank=True)
+    active = models.BooleanField("in gebruik", default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("credit_type__sort_order", "order", "id")
+        verbose_name = "tegoedregel"
+        verbose_name_plural = "tegoedregels"
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.hours_scope == self.HoursScope.DAY and not self.hours_special_day_id:
+            errors["hours_special_day"] = (
+                "Kies de speciale dag waarvan de uren bij deze regel horen."
+            )
+        if self.hours_scope == self.HoursScope.ALL and self.hours_special_day_id:
+            errors["hours_special_day"] = (
+                "Deze regel telt alle uren; laat de speciale dag leeg."
+            )
+        if self.amount is not None and self.amount <= 0:
+            errors["amount"] = "Een regel moet iets uitkeren."
+        if (
+            self.max_amount is not None
+            and self.amount is not None
+            and self.max_amount < self.amount
+            and self.payout_kind == self.Payout.FIXED
+        ):
+            errors["max_amount"] = (
+                "Het plafond ligt onder het vaste bedrag; dan keert de regel "
+                "nooit het volle bedrag uit."
+            )
+        if (
+            self.valid_from
+            and self.valid_through
+            and self.valid_through < self.valid_from
+        ):
+            errors["valid_through"] = "De einddatum mag niet vóór de begindatum liggen."
+        if self.repeat_per_threshold and self.payout_kind != self.Payout.FIXED:
+            errors["repeat_per_threshold"] = (
+                "Herhalen per drempel hoort bij een vast bedrag. Een bedrag per "
+                "uur schaalt al mee met de uren."
+            )
+        if errors:
+            raise ValidationError(errors)
+
+    def applies_on(self, moment):
+        """Geldt deze regel op dit moment?"""
+        if not self.active:
+            return False
+        day = timezone.localtime(moment).date()
+        if self.valid_from and day < self.valid_from:
+            return False
+        if self.valid_through and day > self.valid_through:
+            return False
+        return True
+
+    @property
+    def threshold_condition(self):
+        """De voorwaarde waar ``repeat_per_threshold`` op telt.
+
+        Bewust één: met twee drempels zou "hoe vaak is dit gehaald" geen
+        eenduidig antwoord hebben. De validatie in het formulier bewaakt dat.
+        """
+        for condition in self.conditions.all():
+            if condition.kind in (
+                CreditCondition.Kind.MIN_HOURS_TOTAL,
+                CreditCondition.Kind.MIN_HOURS_ON_DAY,
+            ):
+                return condition
+        return None
+
+    @property
+    def payout_label(self):
+        amount = self.credit_type.format_amount(self.amount)
+        if self.payout_kind == self.Payout.PER_HOUR:
+            return f"{amount} per uur"
+        return amount
+
+
+class CreditCondition(models.Model):
+    """Een voorwaarde bij een tegoedregel.
+
+    Voorwaarden kijken naar wat iemand écht gewerkt heeft, niet naar wat er na
+    verbruik van een eerdere regel nog over is. Anders zou "minimaal vijftien
+    uur gehaald" ineens onwaar worden zodra een dagvergoeding acht van die uren
+    opsoupeerde.
+    """
+
+    class Kind(models.TextChoices):
+        MIN_HOURS_TOTAL = "min_total", "Minimaal aantal uren in de urenperiode"
+        MIN_HOURS_ON_DAY = "min_day", "Minimaal aantal uren op een speciale dag"
+        CLOCK_IN_BEFORE = "in_before", "Ingeklokt vóór een moment"
+        CLOCK_OUT_AFTER = "out_after", "Uitgeklokt ná een moment"
+
+    DAY_KINDS = (Kind.MIN_HOURS_ON_DAY, Kind.CLOCK_IN_BEFORE, Kind.CLOCK_OUT_AFTER)
+    HOUR_KINDS = (Kind.MIN_HOURS_TOTAL, Kind.MIN_HOURS_ON_DAY)
+    MOMENT_KINDS = (Kind.CLOCK_IN_BEFORE, Kind.CLOCK_OUT_AFTER)
+
+    rule = models.ForeignKey(
+        CreditRule,
+        on_delete=models.CASCADE,
+        related_name="conditions",
+    )
+    kind = models.CharField("voorwaarde", max_length=12, choices=Kind.choices)
+    special_day = models.ForeignKey(
+        SpecialDay,
+        on_delete=models.PROTECT,
+        related_name="conditions",
+        null=True,
+        blank=True,
+        verbose_name="speciale dag",
+    )
+    threshold_hours = models.DecimalField(
+        "aantal uren",
+        max_digits=6,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+    moment = models.DateTimeField(
+        "moment",
+        null=True,
+        blank=True,
+        help_text="Een absoluut tijdstip binnen het venster van de speciale dag.",
+    )
+
+    class Meta:
+        ordering = ("id",)
+        verbose_name = "voorwaarde"
+        verbose_name_plural = "voorwaarden"
+
+    def __str__(self):
+        return self.describe()
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.kind in self.DAY_KINDS and not self.special_day_id:
+            errors["special_day"] = "Kies de speciale dag waar deze voorwaarde over gaat."
+        if self.kind == self.Kind.MIN_HOURS_TOTAL and self.special_day_id:
+            errors["special_day"] = "Deze voorwaarde gaat over de hele urenperiode."
+        if self.kind in self.HOUR_KINDS:
+            if self.threshold_hours is None:
+                errors["threshold_hours"] = "Vul in vanaf hoeveel uren dit geldt."
+            elif self.threshold_hours <= 0:
+                errors["threshold_hours"] = "Het aantal uren moet groter dan nul zijn."
+        elif self.threshold_hours is not None:
+            errors["threshold_hours"] = "Deze voorwaarde gaat niet over een aantal uren."
+        if self.kind in self.MOMENT_KINDS:
+            if self.moment is None:
+                errors["moment"] = "Vul het tijdstip in."
+            elif self.special_day_id and not (
+                self.special_day.starts_at <= self.moment <= self.special_day.ends_at
+            ):
+                # Een moment buiten het venster is óf altijd waar óf nooit, en
+                # in beide gevallen is het niet wat de beheerder bedoelde.
+                errors["moment"] = (
+                    "Het tijdstip moet binnen het venster van de speciale dag liggen "
+                    f"({self.special_day.window_label})."
+                )
+        elif self.moment is not None:
+            errors["moment"] = "Deze voorwaarde gaat niet over een tijdstip."
+        if errors:
+            raise ValidationError(errors)
+
+    def describe(self):
+        if self.kind == self.Kind.MIN_HOURS_TOTAL:
+            return f"minimaal {_hours_label(self.threshold_hours)} in de urenperiode"
+        day = self.special_day.name if self.special_day_id else "een speciale dag"
+        if self.kind == self.Kind.MIN_HOURS_ON_DAY:
+            return f"minimaal {_hours_label(self.threshold_hours)} op {day}"
+        moment = timezone.localtime(self.moment) if self.moment else None
+        stamp = f"{moment:%d-%m %H:%M}" if moment else "het gekozen tijdstip"
+        if self.kind == self.Kind.CLOCK_IN_BEFORE:
+            return f"ingeklokt vóór {stamp} op {day}"
+        return f"uitgeklokt ná {stamp} op {day}"
+
+
+def _hours_label(hours):
+    if hours is None:
+        return "onbekend aantal uur"
+    text = f"{Decimal(hours).normalize():f}".replace(".", ",")
+    return f"{text} uur"
+
+
 class PlatformSettings(models.Model):
     class PasskeyPolicy(models.TextChoices):
         REQUIRED = "required", "Verplicht voor iedereen"
@@ -1261,6 +1563,11 @@ class AuditEvent(models.Model):
         "credits.type_created": "Tegoedsoort toegevoegd",
         "credits.type_updated": "Tegoedsoort aangepast",
         "credits.type_deleted": "Tegoedsoort verwijderd",
+        "credits.rule_created": "Tegoedregel toegevoegd",
+        "credits.rule_updated": "Tegoedregel aangepast",
+        "credits.rule_deleted": "Tegoedregel verwijderd",
+        "credits.condition_created": "Voorwaarde toegevoegd",
+        "credits.condition_deleted": "Voorwaarde verwijderd",
         "credits.specialday_created": "Speciale dag toegevoegd",
         "credits.specialday_updated": "Speciale dag aangepast",
         "credits.specialday_deleted": "Speciale dag verwijderd",
@@ -1296,6 +1603,8 @@ class AuditEvent(models.Model):
             "uren.nfctag": "NFC-sticker",
             "uren.creditspage": "pagina Tegoeden",
             "uren.credittype": "tegoedsoort",
+            "uren.creditrule": "tegoedregel",
+            "uren.creditcondition": "voorwaarde",
             "uren.specialday": "speciale dag",
             "uren.platformsettings": "platform",
             "uren.shift": "dienst",

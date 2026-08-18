@@ -59,6 +59,8 @@ from .forms import (
     AccountEmailForm,
     AuditFilterForm,
     BreakSettingsForm,
+    CreditConditionForm,
+    CreditRuleForm,
     CreditsPageForm,
     CreditTypeForm,
     ExportFilterForm,
@@ -85,6 +87,8 @@ from .models import (
     AttendanceRound,
     AttendanceRoundParticipant,
     AuditEvent,
+    CreditCondition,
+    CreditRule,
     CreditsPage,
     CreditType,
     Invitation,
@@ -411,6 +415,7 @@ def credits_edit(request):
 CREDITS_TABS = (
     ("tekst", "Tekst", "credits_edit"),
     ("soorten", "Soorten", "credit_types"),
+    ("regels", "Regels", "credit_rules"),
     ("dagen", "Speciale dagen", "special_days"),
 )
 
@@ -606,6 +611,142 @@ def special_day_delete(request, day_id):
     record_event("credits.specialday_deleted", details=details)
     messages.success(request, f"Speciale dag ‘{details['name']}’ is verwijderd.")
     return redirect("special_days")
+
+
+@admin_required
+def credit_rules(request):
+    form = CreditRuleForm(request.POST or None, prefix="regel")
+    if request.method == "POST" and form.is_valid():
+        require_recent_passkey(request)
+        rule = form.save(commit=False)
+        rule.created_by = request.user
+        rule.save()
+        form.save_m2m()
+        record_event(
+            "credits.rule_created",
+            target=rule,
+            details={
+                "name": rule.name,
+                "credit_type": rule.credit_type.key,
+                "payout_kind": rule.payout_kind,
+                "amount": str(rule.amount),
+            },
+        )
+        messages.success(
+            request,
+            f"Regel ‘{rule.name}’ is aangemaakt. Voeg hieronder de voorwaarden toe.",
+        )
+        return redirect("credit_rule_edit", rule_id=rule.pk)
+    rules = (
+        CreditRule.objects.select_related("credit_type", "hours_special_day")
+        .prefetch_related("conditions__special_day")
+        .all()
+    )
+    return render(
+        request,
+        "uren/credits_rules.html",
+        {
+            "form": form,
+            "rules": rules,
+            **_credits_admin_context("regels"),
+        },
+    )
+
+
+@admin_required
+def credit_rule_edit(request, rule_id):
+    rule = get_object_or_404(
+        CreditRule.objects.select_related("credit_type"), pk=rule_id
+    )
+    action = request.POST.get("actie", "regel")
+    rule_form = CreditRuleForm(
+        request.POST if action == "regel" else None,
+        instance=rule,
+    )
+    condition_form = CreditConditionForm(
+        request.POST if action == "voorwaarde" else None,
+        prefix="voorwaarde",
+    )
+    if request.method == "POST" and action == "regel" and rule_form.is_valid():
+        require_recent_passkey(request)
+        old = {
+            "name": rule.name,
+            "amount": str(rule.amount),
+            "active": rule.active,
+        }
+        rule = rule_form.save()
+        record_event(
+            "credits.rule_updated",
+            target=rule,
+            details={
+                "old": old,
+                "new": {
+                    "name": rule.name,
+                    "amount": str(rule.amount),
+                    "active": rule.active,
+                },
+            },
+        )
+        messages.success(request, "De regel is bijgewerkt.")
+        return redirect("credit_rule_edit", rule_id=rule.pk)
+    if request.method == "POST" and action == "voorwaarde" and condition_form.is_valid():
+        require_recent_passkey(request)
+        condition = condition_form.save(commit=False)
+        condition.rule = rule
+        condition.save()
+        record_event(
+            "credits.condition_created",
+            target=condition,
+            details={"rule": rule.name, "condition": condition.describe()},
+        )
+        messages.success(request, "De voorwaarde is toegevoegd.")
+        return redirect("credit_rule_edit", rule_id=rule.pk)
+    return render(
+        request,
+        "uren/credits_rule_edit.html",
+        {
+            "rule": rule,
+            "form": rule_form,
+            "condition_form": condition_form,
+            "conditions": rule.conditions.select_related("special_day"),
+            **_credits_admin_context("regels"),
+        },
+    )
+
+
+@require_POST
+@admin_required
+def credit_rule_delete(request, rule_id):
+    require_recent_passkey(request)
+    rule = get_object_or_404(CreditRule, pk=rule_id)
+    details = {"name": rule.name, "credit_type": rule.credit_type.key}
+    try:
+        rule.delete()
+    except ProtectedError:
+        messages.error(
+            request,
+            f"‘{rule.name}’ is nog in gebruik en kan niet worden verwijderd. "
+            "Zet de regel op inactief om hem uit te faseren.",
+        )
+        return redirect("credit_rules")
+    record_event("credits.rule_deleted", details=details)
+    messages.success(request, f"Regel ‘{details['name']}’ is verwijderd.")
+    return redirect("credit_rules")
+
+
+@require_POST
+@admin_required
+def credit_condition_delete(request, condition_id):
+    require_recent_passkey(request)
+    condition = get_object_or_404(
+        CreditCondition.objects.select_related("rule"), pk=condition_id
+    )
+    rule = condition.rule
+    details = {"rule": rule.name, "condition": condition.describe()}
+    condition.delete()
+    record_event("credits.condition_deleted", details=details)
+    messages.success(request, "De voorwaarde is verwijderd.")
+    return redirect("credit_rule_edit", rule_id=rule.pk)
 
 
 @admin_required
