@@ -1,0 +1,33 @@
+{% comment %}
+De tegoedentabel op de pagina Tegoeden. Welke kolommen er staan, bepaalt de
+beheerder per kolom; de tabel zelf staat hier en niet in het tekstveld, zodat
+opmaak geen HTML in een tekstveld hoeft te worden.
+{% endcomment %}
+<div class="table-wrap registrations-table credits-table">
+  <table>
+    <thead>
+      <tr>
+        <th>Tegoed</th>
+        {% if credits_page.show_earned %}<th>Verdiend</th>{% endif %}
+        {% if credits_page.show_paid %}<th>Uitgekeerd</th>{% endif %}
+        {% if credits_page.show_balance %}<th>Saldo</th>{% endif %}
+        {% if credits_page.show_next_milestone %}<th>Nog te gaan</th>{% endif %}
+        {% if credits_page.show_explanation %}<th>Uitleg</th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for rij in credit_rows %}
+        <tr>
+          <td data-label="Tegoed"><span class="registration-label" aria-hidden="true">Tegoed</span><span class="registration-value"><strong>{{ rij.credit_type.name }}</strong></span></td>
+          {% if credits_page.show_earned %}<td data-label="Verdiend"><span class="registration-label" aria-hidden="true">Verdiend</span><span class="registration-value">{{ rij.earned_label }}</span></td>{% endif %}
+          {% if credits_page.show_paid %}<td data-label="Uitgekeerd"><span class="registration-label" aria-hidden="true">Uitgekeerd</span><span class="registration-value">{{ rij.paid_label }}</span></td>{% endif %}
+          {% if credits_page.show_balance %}<td data-label="Saldo"><span class="registration-label" aria-hidden="true">Saldo</span><span class="registration-value"><strong>{{ rij.balance_label }}</strong></span></td>{% endif %}
+          {% if credits_page.show_next_milestone %}<td data-label="Nog te gaan"><span class="registration-label" aria-hidden="true">Nog te gaan</span><span class="registration-value">{% if rij.hours_to_go_label %}{{ rij.hours_to_go_label }}{% elif rij.milestone_reached %}gehaald{% else %}—{% endif %}</span></td>{% endif %}
+          {% if credits_page.show_explanation %}<td data-label="Uitleg"><span class="registration-label" aria-hidden="true">Uitleg</span><span class="registration-value">{% for uitkomst in rij.outcomes %}{{ uitkomst.explanation }}{% if not forloop.last %}<br>{% endif %}{% empty %}Nog niets verdiend.{% endfor %}</span></td>{% endif %}
+        </tr>
+      {% empty %}
+        <tr><td colspan="6" class="empty-row">Er zijn nog geen tegoeden ingesteld.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

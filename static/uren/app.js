@@ -310,7 +310,19 @@
     editor.addEventListener("focus", rememberRange);
     toolbar.addEventListener("mousedown", event => {
       rememberRange();
+      // Het keuzemenu moet wél kunnen openen; alleen bij knoppen mag de
+      // selectie in de editor niet verloren gaan.
+      if (event.target.closest("[data-rich-token]")) return;
       event.preventDefault();
+    });
+    toolbar.addEventListener("change", event => {
+      const chooser = event.target.closest("[data-rich-token]");
+      if (!chooser || !chooser.value) return;
+      editor.focus();
+      const range = insertEditorText(editorRange(editor, savedRange), chooser.value);
+      savedRange = range.cloneRange();
+      source.value = editor.innerHTML;
+      chooser.selectedIndex = 0;
     });
     toolbar.addEventListener("click", event => {
       const command = event.target.closest("[data-rich-command]")?.dataset.richCommand;

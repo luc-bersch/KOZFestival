@@ -251,6 +251,14 @@ class CreditsPage(models.Model):
         default=CalculationRounding.EXACT,
     )
     content = models.TextField(blank=True)
+    # Welke kolommen de tegoedentabel toont. Niet iedere organisatie wil
+    # bijvoorbeeld laten zien wat er al is uitgekeerd.
+    show_table = models.BooleanField("tegoedentabel tonen", default=True)
+    show_earned = models.BooleanField("kolom Verdiend", default=True)
+    show_paid = models.BooleanField("kolom Uitgekeerd", default=True)
+    show_balance = models.BooleanField("kolom Saldo", default=True)
+    show_explanation = models.BooleanField("kolom Uitleg", default=True)
+    show_next_milestone = models.BooleanField("kolom Nog te gaan", default=True)
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -357,6 +365,12 @@ class CreditType(models.Model):
             )
         if self.decimals > 4:
             raise ValidationError({"decimals": "Maximaal vier decimalen."})
+        if self.key and self.key.endswith("_voluit"):
+            # %TEGOED_X_VOLUIT toont het bedrag mét eenheid. Een sleutel die
+            # zelf op _voluit eindigt maakt die twee placeholders ononderscheidbaar.
+            raise ValidationError(
+                {"key": "Een sleutel mag niet op ‘_voluit’ eindigen."}
+            )
 
     @property
     def quantum(self):

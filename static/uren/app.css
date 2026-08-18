@@ -787,6 +787,17 @@ tr.is-cancelled { opacity: .6; }
   cursor: pointer;
 }
 .rich-editor-toolbar button:hover { border-color: var(--control-hover); }
+.rich-editor-toolbar select {
+  min-height: 44px;
+  max-width: 100%;
+  padding: .42rem .62rem;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: .76rem;
+  line-height: 1;
+}
 .rich-editor-toolbar .toolbar-divider { width: 1px; height: 25px; margin: 0 .12rem; background: var(--line); }
 .rich-editor-toolbar .color-choice {
   min-width: 44px;
@@ -1557,6 +1568,7 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
   .exception-reason { padding-left: 0; }
   .rich-editor-toolbar { align-items: stretch; }
   .rich-editor-toolbar button { flex: 1 0 auto; }
+  .rich-editor-toolbar select { flex: 1 0 100%; }
   .rich-editor-toolbar .color-choice { flex: 0 0 30px; }
   .rich-editor-toolbar .toolbar-divider { display: none; }
   .data-section { margin-bottom: 1.75rem; }

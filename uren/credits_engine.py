@@ -23,7 +23,13 @@ from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 from django.db.models import Sum
 from django.utils import timezone
 
-from .models import CreditCondition, CreditRule, CreditType, TimeEntry
+from .models import (
+    CreditCondition,
+    CreditRule,
+    CreditType,
+    SpecialDay,
+    TimeEntry,
+)
 
 
 MINUTES_PER_HOUR = Decimal(60)
@@ -57,16 +63,47 @@ class RuleOutcome:
 
 @dataclass
 class CreditResult:
+    """Wat één tegoedsoort voor één vrijwilliger oplevert.
+
+    ``earned`` volgt uit de regels. ``adjustments`` en ``paid`` komen uit het
+    grootboek en staan hier al in de vorm waarin de pagina, de export en de
+    placeholders ze verwachten; zolang er nog geen grootboek is, zijn ze nul.
+    """
+
     credit_type: object
     earned: Decimal
     outcomes: list = field(default_factory=list)
     milestone_rules_exist: bool = False
     milestone_reached: bool = False
     minutes_to_go: int = None
+    adjustments: Decimal = Decimal(0)
+    paid: Decimal = Decimal(0)
+
+    @property
+    def balance(self):
+        return self.credit_type.quantize(self.earned + self.adjustments - self.paid)
 
     @property
     def earned_label(self):
         return self.credit_type.format_amount(self.earned)
+
+    @property
+    def adjustments_label(self):
+        return self.credit_type.format_amount(self.adjustments)
+
+    @property
+    def paid_label(self):
+        return self.credit_type.format_amount(self.paid)
+
+    @property
+    def balance_label(self):
+        return self.credit_type.format_amount(self.balance)
+
+    @property
+    def hours_to_go_label(self):
+        if not self.minutes_to_go:
+            return ""
+        return f"{hours_label(self.minutes_to_go)} uur"
 
 
 @dataclass
@@ -349,7 +386,9 @@ def summarise(user, *, now=None, credit_types=None):
         .prefetch_related("conditions__special_day", "excluded_special_days")
         .order_by("order", "id")
     )
-    days = {}
+    # Alle actieve speciale dagen, ook die geen enkele regel gebruikt: de
+    # placeholder %UREN_OP_<dag> hoort te werken zodra de dag bestaat.
+    days = {day.pk: day for day in SpecialDay.objects.filter(active=True)}
     for rule in rules:
         if not rule.applies_on(now):
             continue

@@ -44,7 +44,12 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 from .audit import record_event
-from .credits import render_credits_content
+from .credits import (
+    CREDIT_TABLE_MARKER,
+    render_credits_content,
+    render_credits_page,
+)
+from .credits_engine import summarise
 from .push import notify, public_key_b64, push_available, wake
 from .rich_text import sanitize_credits_html
 from .risk import detect_signals
@@ -357,23 +362,37 @@ def credits(request):
         page = CreditsPage(pk=1)
     if not page.enabled and not request.user.is_admin:
         raise Http404
-    approved_minutes = _current_hours_entries(
-        request.user.time_entries.filter(
-            status=TimeEntry.Status.APPROVED,
-            ended_at__isnull=False,
-        )
-    ).aggregate(total=Coalesce(Sum("stored_duration_minutes"), 0))["total"]
+    summary = summarise(request.user)
+    rendered = render_credits_content(
+        sanitize_credits_html(page.content),
+        summary.approved_minutes,
+        page.calculation_rounding,
+        page.display_rounding,
+    )
+    rendered = render_credits_page(
+        rendered,
+        summary=summary,
+        page=page,
+        user=request.user,
+    )
+    # %TEGOEDENTABEL bepaalt waar de tabel komt. Staat hij er niet, dan gaat de
+    # tabel boven de tekst: die is de reden dat iemand de pagina opent.
+    before, marker, after = rendered.partition(CREDIT_TABLE_MARKER)
+    rows = [
+        result
+        for result in summary.results
+        if result.credit_type.visible_on_page
+    ]
     return render(
         request,
         "uren/credits.html",
         {
             "credits_page": page,
-            "rendered_content": render_credits_content(
-                sanitize_credits_html(page.content),
-                approved_minutes,
-                page.calculation_rounding,
-                page.display_rounding,
-            ),
+            "content_before": before,
+            "content_after": after,
+            "table_inline": bool(marker),
+            "credit_rows": rows,
+            "summary": summary,
         },
     )
 
@@ -405,6 +424,8 @@ def credits_edit(request):
             "form": form,
             "credits_page": page,
             "credits_editor_html": sanitize_credits_html(form["content"].value()),
+            "credit_types": CreditType.objects.filter(active=True),
+            "special_days": SpecialDay.objects.filter(active=True),
             **_credits_admin_context("tekst"),
         },
     )

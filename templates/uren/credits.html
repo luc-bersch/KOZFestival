@@ -12,9 +12,15 @@
   {% endif %}
 </header>
 <article class="reading-page">
-  {% if rendered_content %}
-    {{ rendered_content|safe }}
-  {% else %}
+  {% if credits_page.show_table and not table_inline %}
+    {% include "uren/_credits_table.html" %}
+  {% endif %}
+  {% if content_before %}{{ content_before|safe }}{% endif %}
+  {% if credits_page.show_table and table_inline %}
+    {% include "uren/_credits_table.html" %}
+  {% endif %}
+  {% if content_after %}{{ content_after|safe }}{% endif %}
+  {% if not content_before and not content_after and not credits_page.show_table %}
     <p class="empty-row">Er is nog geen tekst toegevoegd.</p>
   {% endif %}
 </article>

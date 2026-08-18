@@ -192,12 +192,24 @@ class CreditsPageForm(forms.ModelForm):
             "enabled",
             "display_rounding",
             "calculation_rounding",
+            "show_table",
+            "show_earned",
+            "show_paid",
+            "show_balance",
+            "show_explanation",
+            "show_next_milestone",
             "content",
         )
         labels = {
             "enabled": "Tegoeden tonen in het portaal",
             "display_rounding": "Weergave van goedgekeurde uren",
             "calculation_rounding": "Afronding bij berekeningen",
+            "show_table": "Tegoedentabel tonen",
+            "show_earned": "Kolom Verdiend",
+            "show_paid": "Kolom Uitgekeerd",
+            "show_balance": "Kolom Saldo",
+            "show_explanation": "Kolom Uitleg",
+            "show_next_milestone": "Kolom Nog te gaan",
             "content": "Tekst op de pagina",
         }
         widgets = {

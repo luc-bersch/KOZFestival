@@ -30,8 +30,18 @@
     </div>
     <div class="settings-field">
       {{ form.calculation_rounding.label_tag }}{{ form.calculation_rounding }}{{ form.calculation_rounding.errors }}
-      <p>Deze keuze geldt alleen voor berekeningen in de tekst.</p>
+      <p>Deze keuze geldt alleen voor berekeningen in de tekst. Een placeholder kan hier per stuk van afwijken met <code>|omlaag</code>, <code>|omhoog</code>, <code>|exact</code> of <code>|2dec</code>.</p>
     </div>
+    <fieldset class="visibility-setting">
+      <legend>Tegoedentabel</legend>
+      <div class="toggle-field">{{ form.show_table }}{{ form.show_table.label_tag }}</div>
+      <p>Zonder <code>%TEGOEDENTABEL</code> in de tekst staat de tabel boven de tekst.</p>
+      <div class="toggle-field">{{ form.show_earned }}{{ form.show_earned.label_tag }}</div>
+      <div class="toggle-field">{{ form.show_paid }}{{ form.show_paid.label_tag }}</div>
+      <div class="toggle-field">{{ form.show_balance }}{{ form.show_balance.label_tag }}</div>
+      <div class="toggle-field">{{ form.show_next_milestone }}{{ form.show_next_milestone.label_tag }}</div>
+      <div class="toggle-field">{{ form.show_explanation }}{{ form.show_explanation.label_tag }}</div>
+    </fieldset>
     {{ form.content.label_tag }}
     <div class="rich-editor-field" data-rich-editor-field>
       <div class="rich-editor-toolbar" role="toolbar" aria-label="Tekstopmaak">
@@ -51,6 +61,39 @@
         <button type="button" data-rich-placeholder="hours" aria-label="Aantal goedgekeurde uren invoegen">Uren invoegen</button>
         <button type="button" data-rich-placeholder="calculation" aria-label="Berekening invoegen">Berekening</button>
         <button type="button" data-rich-placeholder="milestone" aria-label="Mijlpaal invoegen">Mijlpaal</button>
+        <label class="visually-hidden" for="token-invoegen">Placeholder invoegen</label>
+        <select id="token-invoegen" data-rich-token>
+          <option value="">Invoegen…</option>
+          <optgroup label="Persoon">
+            <option value="%NAAM">Naam</option>
+            <option value="%VOORNAAM">Voornaam</option>
+            <option value="%IBAN_STATUS">Status uitbetaalgegevens</option>
+          </optgroup>
+          <optgroup label="Uren">
+            <option value="%AANTAL_UREN_GOEDGEKEURD">Goedgekeurde uren</option>
+            <option value="%UREN_IN_BEOORDELING">Uren in beoordeling</option>
+            <option value="%UREN_TOTAAL_GEREGISTREERD">Uren totaal geregistreerd</option>
+            <option value="%URENPERIODE_START">Start van de urenperiode</option>
+          </optgroup>
+          {% if special_days %}
+          <optgroup label="Speciale dagen">
+            {% for dag in special_days %}<option value="%UREN_OP_{{ dag.key|upper }}">Uren op {{ dag.name }}</option>{% endfor %}
+          </optgroup>
+          {% endif %}
+          {% for soort in credit_types %}
+          <optgroup label="{{ soort.name }}">
+            <option value="%TEGOED_{{ soort.key|upper }}">Saldo</option>
+            <option value="%TEGOED_{{ soort.key|upper }}_VOLUIT">Saldo met eenheid</option>
+            <option value="%VERDIEND_{{ soort.key|upper }}">Verdiend</option>
+            <option value="%UITGEKEERD_{{ soort.key|upper }}">Uitgekeerd</option>
+            <option value="%RESTUREN_VOOR_{{ soort.key|upper }}">Nog te gaan</option>
+            <option value="%MIJLPAAL_{{ soort.key|upper }}_GEHAALD">Mijlpaal gehaald (wel/niet)</option>
+          </optgroup>
+          {% endfor %}
+          <optgroup label="Overzicht">
+            <option value="%TEGOEDENTABEL">Tegoedentabel</option>
+          </optgroup>
+        </select>
       </div>
       <div class="rich-editor" contenteditable="true" role="textbox" aria-label="Tekst op de pagina" aria-multiline="true" data-rich-editor>{{ credits_editor_html|safe }}</div>
       {{ form.content }}
@@ -64,6 +107,10 @@
     <p><code>%AANTAL_UREN_GOEDGEKEURD</code> wordt vervangen door het aantal goedgekeurde uren. Bij 2 uur en 30 minuten toont dit 2,5, 2 of 3 — afhankelijk van de gekozen weergave.</p>
     <p>Voor een berekening gebruik je bijvoorbeeld <code>%10*AANTAL_UREN_GOEDGEKEURD</code>. Bij 1,5 uur toont dit zonder afronding 15, naar beneden 10 en naar boven 20.</p>
     <p><code>%MINIMAAL_15_UREN_GEHAALD</code> toont <em>wel</em> of <em>niet</em>. Mijlpalen worden altijd met het exacte aantal minuten gecontroleerd.</p>
+    <strong>Tegoeden gebruiken</strong>
+    <p>Het menu <em>Invoegen</em> zet de juiste placeholder in de tekst, met de sleutels van de tegoedsoorten en speciale dagen die je hebt aangemaakt.</p>
+    <p>Achter een getal mag <code>|omlaag</code>, <code>|omhoog</code>, <code>|exact</code> of <code>|2dec</code> staan. Zonder achtervoegsel geldt de keuze hiernaast.</p>
+    <p>Een placeholder die niet bestaat blijft letterlijk staan. Zo zie je meteen dat er een sleutel verkeerd staat, in plaats van een lege plek waar een getal hoorde.</p>
     <strong>Veilige tekst</strong>
     <p>De werkbalk ondersteunt koppen, vet, cursief, onderstrepen, lijsten en een beperkt kleurenpalet. Scripts en onveilige HTML worden bij opslaan verwijderd.</p>
     <p>Uitgeschakeld blijft de pagina als voorbeeld beschikbaar voor beheerders, maar verdwijnt hij voor vrijwilligers.</p>
