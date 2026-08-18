@@ -28,6 +28,7 @@ from django.db.models import (
     F,
     IntegerField,
     OuterRef,
+    ProtectedError,
     Q,
     Subquery,
     Sum,
@@ -59,6 +60,7 @@ from .forms import (
     AuditFilterForm,
     BreakSettingsForm,
     CreditsPageForm,
+    CreditTypeForm,
     ExportFilterForm,
     LocationForm,
     LocationEditForm,
@@ -74,6 +76,7 @@ from .forms import (
     RoundStartForm,
     ShiftFilterForm,
     ShiftForm,
+    SpecialDayForm,
 )
 from .models import (
     ActionIdempotency,
@@ -83,6 +86,7 @@ from .models import (
     AttendanceRoundParticipant,
     AuditEvent,
     CreditsPage,
+    CreditType,
     Invitation,
     Kiosk,
     Location,
@@ -95,6 +99,7 @@ from .models import (
     PlatformSettings,
     PushSubscription,
     Shift,
+    SpecialDay,
     TagProvisioningToken,
     TimeEntry,
     TimeEntryRevision,
@@ -396,8 +401,211 @@ def credits_edit(request):
             "form": form,
             "credits_page": page,
             "credits_editor_html": sanitize_credits_html(form["content"].value()),
+            **_credits_admin_context("tekst"),
         },
     )
+
+
+# De tabbladen van het tegoedenbeheer. Bewust geen extra tab in
+# ADMIN_PANELS: die strip past al niet op een telefoon.
+CREDITS_TABS = (
+    ("tekst", "Tekst", "credits_edit"),
+    ("soorten", "Soorten", "credit_types"),
+    ("dagen", "Speciale dagen", "special_days"),
+)
+
+
+def _credits_admin_context(active_tab):
+    return {"credits_tabs": CREDITS_TABS, "credits_tab": active_tab}
+
+
+@admin_required
+def credit_types(request):
+    form = CreditTypeForm(request.POST or None, prefix="soort")
+    if request.method == "POST" and form.is_valid():
+        require_recent_passkey(request)
+        credit_type = form.save()
+        record_event(
+            "credits.type_created",
+            target=credit_type,
+            details={
+                "key": credit_type.key,
+                "name": credit_type.name,
+                "unit": credit_type.unit,
+            },
+        )
+        messages.success(request, f"Tegoedsoort ‘{credit_type.name}’ is aangemaakt.")
+        return redirect("credit_types")
+    return render(
+        request,
+        "uren/credits_types.html",
+        {
+            "form": form,
+            "credit_types": CreditType.objects.all(),
+            **_credits_admin_context("soorten"),
+        },
+    )
+
+
+@admin_required
+def credit_type_edit(request, type_id):
+    credit_type = get_object_or_404(CreditType, pk=type_id)
+    form = CreditTypeForm(request.POST or None, instance=credit_type)
+    if request.method == "POST" and form.is_valid():
+        require_recent_passkey(request)
+        old = {
+            "name": credit_type.name,
+            "unit": credit_type.unit,
+            "payable": credit_type.payable,
+            "active": credit_type.active,
+        }
+        credit_type = form.save()
+        record_event(
+            "credits.type_updated",
+            target=credit_type,
+            details={
+                "key": credit_type.key,
+                "old": old,
+                "new": {
+                    "name": credit_type.name,
+                    "unit": credit_type.unit,
+                    "payable": credit_type.payable,
+                    "active": credit_type.active,
+                },
+            },
+        )
+        messages.success(request, "De tegoedsoort is bijgewerkt.")
+        return redirect("credit_types")
+    return render(
+        request,
+        "uren/credits_object_edit.html",
+        {
+            "title": "Tegoedsoort aanpassen",
+            "intro": (
+                f"De sleutel ‘{credit_type.key}’ ligt vast, zodat placeholders "
+                "in de tekst blijven werken."
+            ),
+            "form": form,
+            "back_url": reverse("credit_types"),
+            "back_label": "Terug naar soorten",
+        },
+    )
+
+
+@require_POST
+@admin_required
+def credit_type_delete(request, type_id):
+    require_recent_passkey(request)
+    credit_type = get_object_or_404(CreditType, pk=type_id)
+    details = {"key": credit_type.key, "name": credit_type.name}
+    try:
+        credit_type.delete()
+    except ProtectedError:
+        messages.error(
+            request,
+            f"‘{credit_type.name}’ is nog in gebruik en kan niet worden "
+            "verwijderd. Zet de soort op inactief om hem uit te faseren.",
+        )
+        return redirect("credit_types")
+    record_event("credits.type_deleted", details=details)
+    messages.success(request, f"Tegoedsoort ‘{details['name']}’ is verwijderd.")
+    return redirect("credit_types")
+
+
+@admin_required
+def special_days(request):
+    form = SpecialDayForm(request.POST or None, prefix="dag")
+    if request.method == "POST" and form.is_valid():
+        require_recent_passkey(request)
+        day = form.save(commit=False)
+        day.created_by = request.user
+        day.save()
+        record_event(
+            "credits.specialday_created",
+            target=day,
+            details={
+                "key": day.key,
+                "name": day.name,
+                "starts_at": day.starts_at.isoformat(),
+                "ends_at": day.ends_at.isoformat(),
+            },
+        )
+        messages.success(request, f"Speciale dag ‘{day.name}’ is aangemaakt.")
+        return redirect("special_days")
+    return render(
+        request,
+        "uren/credits_days.html",
+        {
+            "form": form,
+            "special_days": SpecialDay.objects.all(),
+            **_credits_admin_context("dagen"),
+        },
+    )
+
+
+@admin_required
+def special_day_edit(request, day_id):
+    day = get_object_or_404(SpecialDay, pk=day_id)
+    form = SpecialDayForm(request.POST or None, instance=day)
+    if request.method == "POST" and form.is_valid():
+        require_recent_passkey(request)
+        old = {
+            "name": day.name,
+            "starts_at": day.starts_at.isoformat(),
+            "ends_at": day.ends_at.isoformat(),
+            "active": day.active,
+        }
+        day = form.save()
+        record_event(
+            "credits.specialday_updated",
+            target=day,
+            details={
+                "key": day.key,
+                "old": old,
+                "new": {
+                    "name": day.name,
+                    "starts_at": day.starts_at.isoformat(),
+                    "ends_at": day.ends_at.isoformat(),
+                    "active": day.active,
+                },
+            },
+        )
+        messages.success(request, "De speciale dag is bijgewerkt.")
+        return redirect("special_days")
+    return render(
+        request,
+        "uren/credits_object_edit.html",
+        {
+            "title": "Speciale dag aanpassen",
+            "intro": (
+                f"De sleutel ‘{day.key}’ ligt vast, zodat placeholders in de "
+                "tekst blijven werken."
+            ),
+            "form": form,
+            "back_url": reverse("special_days"),
+            "back_label": "Terug naar speciale dagen",
+        },
+    )
+
+
+@require_POST
+@admin_required
+def special_day_delete(request, day_id):
+    require_recent_passkey(request)
+    day = get_object_or_404(SpecialDay, pk=day_id)
+    details = {"key": day.key, "name": day.name}
+    try:
+        day.delete()
+    except ProtectedError:
+        messages.error(
+            request,
+            f"‘{day.name}’ wordt nog door een tegoedregel gebruikt en kan niet "
+            "worden verwijderd. Zet de dag op inactief om hem uit te faseren.",
+        )
+        return redirect("special_days")
+    record_event("credits.specialday_deleted", details=details)
+    messages.success(request, f"Speciale dag ‘{details['name']}’ is verwijderd.")
+    return redirect("special_days")
 
 
 @admin_required

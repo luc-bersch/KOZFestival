@@ -1,8 +1,10 @@
 import secrets
 import uuid
+from decimal import Decimal, ROUND_HALF_UP
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser, UserManager
 from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
 from django.db import models, transaction
 from django.db.models import Q
 from django.db.models.functions import Lower
@@ -257,6 +259,223 @@ class CreditsPage(models.Model):
         related_name="+",
     )
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class CreditType(models.Model):
+    """Een soort tegoed: een ticket, een munt, een uitbetaling in geld of iets
+    wat de organisatie zelf bedenkt.
+
+    Bewust rijen en geen keuzelijst in code. Welke tickets er bestaan verschilt
+    per evenement, en een nieuw soort tegoed hoort geen migratie te vragen.
+    De sleutel is beperkt tot kleine letters, cijfers en liggende streepjes,
+    omdat hij letterlijk in placeholders terechtkomt (``%TEGOED_MUNTEN``).
+    """
+
+    KEY_VALIDATOR = RegexValidator(
+        r"^[a-z][a-z0-9_]*$",
+        "Gebruik alleen kleine letters, cijfers en liggende streepjes, "
+        "beginnend met een letter.",
+    )
+
+    class Unit(models.TextChoices):
+        TICKET = "ticket", "Ticket"
+        TOKEN = "token", "Munt"
+        MONEY = "money", "Geld"
+        CUSTOM = "custom", "Eigen eenheid"
+
+    class Combine(models.TextChoices):
+        SUM = "sum", "Alle regels bij elkaar optellen"
+        HIGHEST = "highest", "Alleen de hoogste regel telt"
+
+    key = models.SlugField(
+        "sleutel",
+        max_length=40,
+        unique=True,
+        validators=[KEY_VALIDATOR],
+        help_text="Komt terug in placeholders, bijvoorbeeld %TEGOED_MUNTEN.",
+    )
+    name = models.CharField("naam", max_length=80)
+    unit = models.CharField(
+        "eenheid",
+        max_length=10,
+        choices=Unit.choices,
+        default=Unit.TOKEN,
+    )
+    unit_singular = models.CharField("eenheid enkelvoud", max_length=30)
+    unit_plural = models.CharField("eenheid meervoud", max_length=30)
+    decimals = models.PositiveSmallIntegerField(
+        "decimalen",
+        default=0,
+        help_text="Geld heeft er altijd twee; tickets en munten meestal geen.",
+    )
+    combine = models.CharField(
+        "meerdere regels",
+        max_length=10,
+        choices=Combine.choices,
+        default=Combine.SUM,
+    )
+    payable = models.BooleanField(
+        "uitbetalen via een bankopdracht",
+        default=False,
+        help_text="Alleen mogelijk bij de eenheid Geld.",
+    )
+    visible_on_page = models.BooleanField(
+        "tonen op de pagina Tegoeden",
+        default=True,
+    )
+    active = models.BooleanField("in gebruik", default=True)
+    sort_order = models.PositiveSmallIntegerField("volgorde", default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("sort_order", "name")
+        verbose_name = "tegoedsoort"
+        verbose_name_plural = "tegoedsoorten"
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        super().clean()
+        if self.unit == self.Unit.MONEY:
+            # Twee decimalen is geen voorkeur maar een eis: een SEPA-bedrag
+            # heeft er precies twee, en een tegoed dat afwijkt zou bij het
+            # uitbetalen stilletjes worden afgerond.
+            if self.decimals != 2:
+                raise ValidationError(
+                    {"decimals": "Een tegoed in geld heeft altijd twee decimalen."}
+                )
+        elif self.payable:
+            raise ValidationError(
+                {
+                    "payable": (
+                        "Uitbetalen via een bankopdracht kan alleen bij de "
+                        "eenheid Geld."
+                    )
+                }
+            )
+        if self.decimals > 4:
+            raise ValidationError({"decimals": "Maximaal vier decimalen."})
+
+    @property
+    def quantum(self):
+        return Decimal(1).scaleb(-self.decimals)
+
+    def quantize(self, value):
+        """Rond af op het aantal decimalen van deze soort.
+
+        Halve eenheden gaan naar boven: bij geld is dat de gangbare afspraak,
+        en bij munten en tickets komt een half stuk nooit voor omdat de regels
+        zelf al op hele eenheden afronden.
+        """
+        return Decimal(value).quantize(self.quantum, rounding=ROUND_HALF_UP)
+
+    def format_number(self, value):
+        return f"{self.quantize(value):f}".replace(".", ",")
+
+    def format_amount(self, value):
+        """Bedrag met eenheid, zoals het op het scherm en in de export staat."""
+        number = self.format_number(value)
+        if self.unit == self.Unit.MONEY:
+            return f"€ {number}"
+        label = (
+            self.unit_singular
+            if abs(self.quantize(value)) == 1
+            else self.unit_plural
+        )
+        return f"{number} {label}".strip()
+
+
+class SpecialDay(models.Model):
+    """Een venster in de tijd waarvoor aparte tegoedregels gelden.
+
+    Een venster en geen kalenderdatum: een opbouwdag loopt van donderdag 20:00
+    tot vrijdag 04:00, en met een datum zou de helft van die uren op de
+    verkeerde dag vallen.
+    """
+
+    KEY_VALIDATOR = CreditType.KEY_VALIDATOR
+
+    key = models.SlugField(
+        "sleutel",
+        max_length=40,
+        unique=True,
+        validators=[KEY_VALIDATOR],
+        help_text="Komt terug in placeholders, bijvoorbeeld %UREN_OP_OPBOUWDAG.",
+    )
+    name = models.CharField("naam", max_length=80)
+    starts_at = models.DateTimeField("begint om")
+    ends_at = models.DateTimeField("eindigt om")
+    description = models.TextField(
+        "toelichting",
+        blank=True,
+        help_text="Zichtbaar voor vrijwilligers op het dashboard.",
+    )
+    show_on_dashboard = models.BooleanField(
+        "tonen op het dashboard",
+        default=True,
+    )
+    active = models.BooleanField("in gebruik", default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("starts_at", "id")
+        verbose_name = "speciale dag"
+        verbose_name_plural = "speciale dagen"
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        super().clean()
+        if self.starts_at and self.ends_at and self.ends_at <= self.starts_at:
+            raise ValidationError(
+                {"ends_at": "De eindtijd moet na de begintijd liggen."}
+            )
+
+    @property
+    def window_label(self):
+        start = timezone.localtime(self.starts_at)
+        end = timezone.localtime(self.ends_at)
+        if start.date() == end.date():
+            return f"{start:%d-%m-%Y %H:%M}–{end:%H:%M}"
+        return f"{start:%d-%m-%Y %H:%M} – {end:%d-%m-%Y %H:%M}"
+
+    @property
+    def state(self):
+        now = timezone.now()
+        if self.ends_at <= now:
+            return "past"
+        if self.starts_at <= now:
+            return "running"
+        return "upcoming"
+
+    @property
+    def state_label(self):
+        return {
+            "past": "Geweest",
+            "running": "Bezig",
+            "upcoming": "Komt eraan",
+        }[self.state]
+
+    def overlap_minutes(self, started_at, ended_at):
+        """Hoeveel hele minuten van dit tijdvak binnen het venster vallen."""
+        if not started_at or not ended_at:
+            return 0
+        start = max(started_at, self.starts_at)
+        end = min(ended_at, self.ends_at)
+        if end <= start:
+            return 0
+        return int((end - start).total_seconds() // 60)
 
 
 class PlatformSettings(models.Model):
@@ -1039,6 +1258,12 @@ class AuditEvent(models.Model):
         "nfc.mac_rejected": "Ongeldige NFC-scan geweigerd",
         "qr.scan_bound": "QR-scan geaccepteerd",
         "credits.updated": "Pagina Tegoeden aangepast",
+        "credits.type_created": "Tegoedsoort toegevoegd",
+        "credits.type_updated": "Tegoedsoort aangepast",
+        "credits.type_deleted": "Tegoedsoort verwijderd",
+        "credits.specialday_created": "Speciale dag toegevoegd",
+        "credits.specialday_updated": "Speciale dag aangepast",
+        "credits.specialday_deleted": "Speciale dag verwijderd",
         "platform.updated": "Platformgegevens aangepast",
         "platform.breaks_updated": "Pauzeregels aangepast",
         "privacy.retention_enforced": "Bewaartermijn toegepast",
@@ -1070,6 +1295,8 @@ class AuditEvent(models.Model):
             "uren.kiosk": "QR-scherm",
             "uren.nfctag": "NFC-sticker",
             "uren.creditspage": "pagina Tegoeden",
+            "uren.credittype": "tegoedsoort",
+            "uren.specialday": "speciale dag",
             "uren.platformsettings": "platform",
             "uren.shift": "dienst",
         }

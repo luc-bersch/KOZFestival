@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · {{ platform_name }}{% endblock %}
+{% block content %}
+<header class="page-heading narrow">
+  <div>
+    <p class="eyebrow">Tegoeden</p>
+    <h1>{{ title }}</h1>
+    <p>{{ intro }}</p>
+  </div>
+</header>
+<div class="form-layout">
+  <form method="post" class="form-panel wide" data-requires-passkey>
+    {% csrf_token %}
+    {% include "uren/partials/form_fields.html" %}
+    <button class="button primary" type="submit">Wijzigingen opslaan</button>
+    <span class="inline-feedback" aria-live="polite"></span>
+  </form>
+  <aside class="context-note">
+    <strong>Direct actief</strong>
+    <p>De wijziging telt meteen mee bij de eerstvolgende berekening van tegoeden.</p>
+    <a href="{{ back_url }}">{{ back_label }}</a>
+  </aside>
+</div>
+{% endblock %}

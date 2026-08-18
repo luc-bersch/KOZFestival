@@ -9,11 +9,13 @@ from .models import (
     AttendanceObservation,
     AuditEvent,
     CreditsPage,
+    CreditType,
     Kiosk,
     Location,
     NFCTag,
     PlatformSettings,
     Shift,
+    SpecialDay,
     TimeEntry,
     User,
 )
@@ -205,6 +207,123 @@ class CreditsPageForm(forms.ModelForm):
                 }
             )
         }
+
+
+class CreditTypeForm(forms.ModelForm):
+    """Een tegoedsoort aanmaken of aanpassen.
+
+    De sleutel staat na het aanmaken vast. Hij komt letterlijk in placeholders
+    terecht (``%TEGOED_MUNTEN``); hem later hernoemen zou de tekst op de
+    tegoedenpagina stilletjes stukmaken.
+    """
+
+    class Meta:
+        model = CreditType
+        fields = (
+            "key",
+            "name",
+            "unit",
+            "unit_singular",
+            "unit_plural",
+            "decimals",
+            "combine",
+            "payable",
+            "visible_on_page",
+            "active",
+            "sort_order",
+        )
+        labels = {
+            "key": "Sleutel",
+            "name": "Naam",
+            "unit": "Eenheid",
+            "unit_singular": "Eenheid enkelvoud",
+            "unit_plural": "Eenheid meervoud",
+            "decimals": "Decimalen",
+            "combine": "Bij meerdere regels",
+            "payable": "Uitbetalen via een bankopdracht",
+            "visible_on_page": "Tonen op de pagina Tegoeden",
+            "active": "In gebruik",
+            "sort_order": "Volgorde",
+        }
+        widgets = {
+            "key": forms.TextInput(attrs={"placeholder": "munten"}),
+            "name": forms.TextInput(attrs={"placeholder": "Munten"}),
+            "unit_singular": forms.TextInput(attrs={"placeholder": "munt"}),
+            "unit_plural": forms.TextInput(attrs={"placeholder": "munten"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            del self.fields["key"]
+
+    def clean(self):
+        cleaned = super().clean()
+        # De eenheid bepaalt twee dingen die een beheerder niet zelf hoeft te
+        # onthouden: geld heeft altijd twee decimalen, en alleen geld kan naar
+        # een bankrekening. Corrigeren in plaats van afkeuren scheelt een
+        # foutmelding over iets wat maar één juiste waarde heeft.
+        if cleaned.get("unit") == CreditType.Unit.MONEY:
+            cleaned["decimals"] = 2
+        else:
+            cleaned["payable"] = False
+        return cleaned
+
+
+class SpecialDayForm(forms.ModelForm):
+    """Een tijdvenster waarvoor aparte tegoedregels gelden."""
+
+    class Meta:
+        model = SpecialDay
+        fields = (
+            "key",
+            "name",
+            "starts_at",
+            "ends_at",
+            "description",
+            "show_on_dashboard",
+            "active",
+        )
+        labels = {
+            "key": "Sleutel",
+            "name": "Naam",
+            "starts_at": "Begint om",
+            "ends_at": "Eindigt om",
+            "description": "Toelichting",
+            "show_on_dashboard": "Tonen op het dashboard",
+            "active": "In gebruik",
+        }
+        widgets = {
+            "key": forms.TextInput(attrs={"placeholder": "opbouwdag"}),
+            "name": forms.TextInput(attrs={"placeholder": "Opbouwdag"}),
+            "starts_at": forms.DateTimeInput(
+                format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}
+            ),
+            "ends_at": forms.DateTimeInput(
+                format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}
+            ),
+            "description": forms.Textarea(
+                attrs={
+                    "rows": 3,
+                    "placeholder": "Wie deze dag minimaal acht uur werkt, krijgt een vaste vergoeding.",
+                }
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in ("starts_at", "ends_at"):
+            self.fields[name].input_formats = ("%Y-%m-%dT%H:%M",)
+        if self.instance.pk:
+            del self.fields["key"]
+
+    def clean(self):
+        cleaned = super().clean()
+        starts_at = cleaned.get("starts_at")
+        ends_at = cleaned.get("ends_at")
+        if starts_at and ends_at and ends_at <= starts_at:
+            self.add_error("ends_at", "De eindtijd moet na de begintijd liggen.")
+        return cleaned
 
 
 class PlatformSettingsForm(forms.ModelForm):

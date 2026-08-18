@@ -82,6 +82,28 @@ urlpatterns = [
     path("controle/rondes/<int:round_id>/annuleren/", views.round_cancel, name="round_cancel"),
     path("beheer/", views.admin_dashboard, name="admin_dashboard"),
     path("beheer/tegoeden/", views.credits_edit, name="credits_edit"),
+    path("beheer/tegoeden/soorten/", views.credit_types, name="credit_types"),
+    path(
+        "beheer/tegoeden/soorten/<int:type_id>/aanpassen/",
+        views.credit_type_edit,
+        name="credit_type_edit",
+    ),
+    path(
+        "beheer/tegoeden/soorten/<int:type_id>/verwijderen/",
+        views.credit_type_delete,
+        name="credit_type_delete",
+    ),
+    path("beheer/tegoeden/dagen/", views.special_days, name="special_days"),
+    path(
+        "beheer/tegoeden/dagen/<int:day_id>/aanpassen/",
+        views.special_day_edit,
+        name="special_day_edit",
+    ),
+    path(
+        "beheer/tegoeden/dagen/<int:day_id>/verwijderen/",
+        views.special_day_delete,
+        name="special_day_delete",
+    ),
     path(
         "beheer/platform/",
         views.platform_settings_edit,

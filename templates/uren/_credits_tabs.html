@@ -1,0 +1,12 @@
+{% comment %}
+De tabstrip van het tegoedenbeheer. Dezelfde klassen als het beheeroverzicht,
+zodat de strip op een telefoon horizontaal scrolt en de actieve tab bij het
+laden in beeld komt.
+{% endcomment %}
+<nav class="panel-tabs" aria-label="Onderdelen van het tegoedenbeheer">
+  {% for name, label, route in credits_tabs %}
+    <a href="{% url route %}"
+       class="panel-tab{% if name == credits_tab %} is-active{% endif %}"
+       {% if name == credits_tab %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>

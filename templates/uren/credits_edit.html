@@ -12,6 +12,8 @@
     <a class="button secondary" href="{% url 'credits' %}">Voorbeeld bekijken</a>
   </div>
 </header>
+
+{% include "uren/_credits_tabs.html" %}
 <div class="form-layout">
   <form method="post" class="form-panel wide" data-requires-passkey>
     {% csrf_token %}
