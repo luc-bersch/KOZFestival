@@ -3,6 +3,33 @@
 De app bedienen: passkeys, roosters, uren beoordelen, signalen en beheer.
 Voor productie: [DEPLOY.md](DEPLOY.md).
 
+### Op je telefoon zetten
+
+De app is een PWA en kan als los pictogram op het startscherm. Er komt geen
+appstore aan te pas.
+
+- **Android (Chrome):** open de site, tik op de drie puntjes en kies
+  *App installeren* of *Toevoegen aan startscherm*.
+- **iPhone en iPad (Safari):** open de site, tik op het deelpictogram en kies
+  *Zet op beginscherm*. Alleen Safari kan dit op iOS; andere browsers tonen de
+  optie niet.
+- **Desktop (Chrome of Edge):** het installatiepictogram staat rechts in de
+  adresbalk.
+
+Geïnstalleerd opent de app schermvullend zonder adresbalk, in staande stand, met
+de naam en het pictogram van het platform. Meldingen komen binnen zodra web push
+is ingesteld.
+
+Wat níét werkt is offline gebruik. De service worker bewaart alleen de
+statische bestanden — stijlen, scripts en pictogrammen. Pagina's en
+API-antwoorden gaan altijd rechtstreeks naar het netwerk, want die bevatten
+persoonsgegevens en sessieafhankelijke inhoud; die uit een cache bedienen zou
+betekenen dat iemand andermans uren te zien krijgt op een gedeeld toestel.
+Zonder verbinding is er dus geen app.
+
+Installeren vraagt HTTPS. Op de gewone opstelling regelt SWAG dat; zie
+[DEPLOY.md](DEPLOY.md).
+
 ### QR-code scannen vanuit het vrijwilligersdashboard
 
 Vrijwilligers kunnen op hun dashboard **QR-code scannen** kiezen. De app opent
@@ -183,9 +210,15 @@ gewone beoordelingsflow.
 | Identieke duur | aandacht | `RISK_IDENTICAL_DURATION_COUNT` (4) keer exact dezelfde duur bij zelf ingevoerde uren |
 | Dienst zonder registratie | aandacht | een voorbije dienst zonder enige overlappende registratie |
 | Buiten het rooster | aandacht | vanaf `RISK_UNPLANNED_MIN_COUNT` (2) registraties zonder geplande dienst |
+| Gedeeld rekeningnummer | hoog | twee of meer accounts laten op dezelfde rekening uitbetalen |
+| Tenaamstelling wijkt af | aandacht | de naam bij de rekening lijkt niet op de accountnaam |
+| Rekening vlak vóór een uitbetaling gewijzigd | aandacht | binnen `RISK_PAYOUT_CHANGE_DAYS` (7) dagen vóór een ronde waarin die persoon meeging |
 
-De laatste twee zwijgen volledig zolang er geen rooster is. Het venster is
-`RISK_LOOKBACK_DAYS` (30) dagen.
+*Dienst zonder registratie* en *buiten het rooster* zwijgen volledig zolang er
+geen rooster is. Het venster is `RISK_LOOKBACK_DAYS` (30) dagen — behalve voor
+de twee rekeningsignalen, die naar de huidige stand kijken: een gedeeld
+rekeningnummer is vandaag een probleem, ook als het maanden geleden is
+ingevuld.
 
 Het signaal *doorgestuurde QR* verdient toelichting. Een kioskcode leeft twintig
 seconden en `AttendanceProof` legt kiosk, tijdvenster en gebruiker vast; de
@@ -199,6 +232,12 @@ Vrijwilligers krijgen bericht wanneer hun uren zijn goedgekeurd of afgewezen —
 bij een afwijzing inclusief de reden — en een herinnering wanneer zij na
 `CLOCK_REMINDER_HOURS` (8) nog ingeklokt staan. Die herinnering komt eenmalig
 per registratie en is bedoeld om de automatische afsluiting te voorkomen.
+
+Een tegoedregel kan daarnaast een bericht sturen zodra iemand hem haalt. Dat
+staat per regel aan of uit en gebeurt hoogstens één keer per urenperiode; gaat
+de urenteller op nul, dan is het volgende keer weer nieuws. Bij een
+bulkgoedkeuring gaat het bericht één keer per vrijwilliger uit en niet per
+registratie, want een mijlpaal hangt aan het totaal.
 
 Meldingen staan altijd in de app, bovenaan het scherm. Web push is alleen de
 aanjager en volledig optioneel: zonder VAPID-sleutel blijft de functie uit en
@@ -241,6 +280,10 @@ Een vrijwilliger downloadt zijn eigen registraties als CSV of Excel via het
 dashboard of de privacypagina, inclusief eerdere urenperioden. De selectie is
 hard begrensd op het eigen account. Dit dekt het AVG-recht op inzage en
 dataportabiliteit.
+
+Het Excel-bestand bevat zijn tegoeden op een eigen tabblad; als los bestand
+staan ze ook op de privacypagina. Het recht op inzage gaat over alles wat er van
+iemand wordt vastgelegd, niet alleen over de uren.
 
 ### Uren beoordelen
 
@@ -453,6 +496,7 @@ botsen met haar eigen buren en dus ongemerkt dubbele uren kunnen opleveren.
 4. Open een kiosk-enrollmentlink één keer op de tablet. De intrekbare credential blijft alleen in de lokale browseropslag.
 5. Open voor een tag de vijf minuten geldige deep link op een Android 10+-toestel met de beheerapp en tap de fysieke tag.
 6. Publiceer uitsluitend een extern gesigneerde release-APK via de read-only mount uit `ANDROID_APK_PATH`. De signing-keystore hoort nooit in Git of het image.
+7. Wil je met tegoeden werken: maak de soorten en eventueel speciale dagen onder **Beheer → Tegoeden**, zet de regels erbij en schakel de pagina in. Betaal je in geld uit, vul dan ook de rekening van de vereniging in onder **Beheer → Platform** en vraag vrijwilligers hun uitbetaalgegevens in te vullen onder **Mijn account**.
 
 De instellink uit stap 5 draagt kortlevend sleutelmateriaal. Standaard gebruikt
 hij het custom scheme `feestbouwers://`, dat een andere app op hetzelfde

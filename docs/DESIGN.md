@@ -73,9 +73,10 @@ niemand op.
 dienst als de IBAN-Naam Check weet het zeker, en die bestaat bovendien alleen
 voor Nederlandse rekeningen. Daarom drie lagen: de vrijwilliger geeft zelf op
 en bevestigt expliciet, een genormaliseerde vergelijking met de accountnaam
-levert een signaal op, en een beheerder tekent er uiteindelijk voor. De
-instelling `IBAN_NAME_CHECK_BACKEND` is bewust nog niet ingevuld — het
-aanhechtpunt is er, de dienst niet.
+levert een signaal op, en een beheerder tekent er uiteindelijk voor. Komt er
+ooit een geautomatiseerde controle bij, dan hoort die in `uren/payouts.py`
+naast `names_look_alike`; het model heeft er geen veld voor nodig, want
+`PayoutAccount.check_status` legt de uitkomst al vast.
 
 **De IBAN-controle zit in de repo** (`uren/iban.py`): normaliseren, de lengte
 per land en mod-97 volgens ISO 13616. Dertig regels rekenwerk wegen niet op

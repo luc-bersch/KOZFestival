@@ -201,8 +201,10 @@ naar buiten te worden gepubliceerd.
 ### Bewaartermijnen
 
 De worker past de ingestelde bewaargrenzen periodiek toe op afgeronde uren,
-revisies, presentiewaarnemingen, bewijzen en auditgebeurtenissen. Vooraf
-controleren zonder gegevens te wijzigen:
+revisies, presentiewaarnemingen, bewijzen, tegoedboekingen, uitbetaalrondes en
+auditgebeurtenissen. Een uitbetaalronde bewaart een kopie van tenaamstelling en
+rekeningnummer; die valt daarom onder dezelfde termijn als de uren waar het
+tegoed uit voortkomt. Vooraf controleren zonder gegevens te wijzigen:
 
 ```bash
 docker compose exec web python manage.py enforce_retention --dry-run
@@ -409,6 +411,15 @@ hieronder voor de echte productieomgeving zijn afgevinkt.
 - [ ] De pauzeregels onder **Beheer → Pauzes** zijn bewust ingesteld. Staat de
       hoofdschakelaar aan, dan is de automatische aftrek nagerekend op een
       proefregistratie.
+- [ ] Tegoeden zijn bewust aan of uit. Bij aan: de soorten en regels onder
+      **Beheer → Tegoeden** zijn op een proefaccount nagerekend, en de tekst
+      op de pagina toont geen placeholder die letterlijk is blijven staan.
+      Wordt er in geld uitbetaald, dan zijn de naam en het rekeningnummer van
+      de vereniging ingevuld onder **Beheer → Platform**, en is één
+      uitbetaalronde met één regel als proef door de bank geaccepteerd vóór de
+      eerste echte ronde. Een bestand dat de bank weigert is geen ramp — de
+      ronde is terug te draaien — maar dat wil je niet op de dag zelf
+      ontdekken.
 - [ ] **Beheer → Signalen** is één keer doorlopen op de echte data; de
       drempels `RISK_*` passen bij de omvang van dit evenement.
 - [ ] De volledige backend- en Playwright-suite, Android-unit-tests, loadtest en
