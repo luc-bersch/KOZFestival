@@ -49,7 +49,7 @@ from .credits import (
     render_credits_content,
     render_credits_page,
 )
-from .credits_engine import summarise
+from .credits_engine import freeze_for, summarise
 from .push import notify, public_key_b64, push_available, wake
 from .rich_text import sanitize_credits_html
 from .risk import detect_signals
@@ -64,7 +64,10 @@ from .forms import (
     AccountEmailForm,
     AuditFilterForm,
     BreakSettingsForm,
+    CreditAdjustmentForm,
     CreditConditionForm,
+    CreditExclusionForm,
+    CreditHandoutForm,
     CreditRuleForm,
     CreditsPageForm,
     CreditTypeForm,
@@ -93,6 +96,7 @@ from .models import (
     AttendanceRoundParticipant,
     AuditEvent,
     CreditCondition,
+    CreditEntry,
     CreditRule,
     CreditsPage,
     CreditType,
@@ -438,6 +442,7 @@ CREDITS_TABS = (
     ("soorten", "Soorten", "credit_types"),
     ("regels", "Regels", "credit_rules"),
     ("dagen", "Speciale dagen", "special_days"),
+    ("saldi", "Saldi", "credit_balances"),
 )
 
 
@@ -768,6 +773,158 @@ def credit_condition_delete(request, condition_id):
     record_event("credits.condition_deleted", details=details)
     messages.success(request, "De voorwaarde is verwijderd.")
     return redirect("credit_rule_edit", rule_id=rule.pk)
+
+
+# Hoeveel accounts het saldo-overzicht hoogstens doorrekent. Per account is dat
+# een berekening over zijn uren; zonder grens zou één klik het hele bestand
+# doorrekenen.
+BALANCE_LIST_LIMIT = 50
+
+
+@admin_required
+def credit_balances(request):
+    search = request.GET.get("zoek", "").strip()
+    accounts = User.objects.exclude(status=User.Status.DELETED).order_by(
+        "full_name", "username"
+    )
+    if search:
+        accounts = accounts.filter(
+            Q(full_name__icontains=search) | Q(username__icontains=search)
+        )
+    total = accounts.count()
+    rows = []
+    for account in accounts[:BALANCE_LIST_LIMIT]:
+        summary = summarise(account)
+        rows.append(
+            {
+                "account": account,
+                "results": [
+                    result
+                    for result in summary.results
+                    if result.has_history or result.balance
+                ],
+            }
+        )
+    return render(
+        request,
+        "uren/credits_balances.html",
+        {
+            "rows": rows,
+            "search": search,
+            "total": total,
+            "limit": BALANCE_LIST_LIMIT,
+            "truncated": total > BALANCE_LIST_LIMIT,
+            **_credits_admin_context("saldi"),
+        },
+    )
+
+
+@admin_required
+def credit_balance_detail(request, user_id):
+    account = get_object_or_404(
+        User.objects.exclude(status=User.Status.DELETED), pk=user_id
+    )
+    action = request.POST.get("actie", "")
+    adjustment_form = CreditAdjustmentForm(
+        request.POST if action == "correctie" else None, prefix="correctie"
+    )
+    handout_form = CreditHandoutForm(
+        request.POST if action == "uitreiken" else None, prefix="uitreiken"
+    )
+    exclusion_form = CreditExclusionForm(
+        request.POST if action == "uitsluiting" else None,
+        instance=account,
+        prefix="uitsluiting",
+    )
+
+    if request.method == "POST" and action == "correctie" and adjustment_form.is_valid():
+        require_recent_passkey(request)
+        entry = CreditEntry.objects.create(
+            user=account,
+            credit_type=adjustment_form.cleaned_data["credit_type"],
+            kind=CreditEntry.Kind.ADJUSTMENT,
+            amount=adjustment_form.cleaned_data["amount"],
+            hours_cycle=account.current_hours_cycle,
+            reason=adjustment_form.cleaned_data["reason"],
+            created_by=request.user,
+        )
+        record_event(
+            "credits.adjustment_created",
+            target=entry,
+            details={
+                "account": account.get_full_name(),
+                "credit_type": entry.credit_type.key,
+                "amount": str(entry.amount),
+                "reason": entry.reason,
+            },
+        )
+        messages.success(request, "De correctie is geboekt.")
+        return redirect("credit_balance_detail", user_id=account.pk)
+
+    if request.method == "POST" and action == "uitreiken" and handout_form.is_valid():
+        require_recent_passkey(request)
+        entry = CreditEntry.objects.create(
+            user=account,
+            credit_type=handout_form.cleaned_data["credit_type"],
+            kind=CreditEntry.Kind.PAYOUT,
+            # Uitkeren haalt van het saldo af; het grootboek telt op.
+            amount=-handout_form.cleaned_data["amount"],
+            hours_cycle=account.current_hours_cycle,
+            reason=handout_form.cleaned_data["reason"],
+            created_by=request.user,
+        )
+        record_event(
+            "credits.handout_recorded",
+            target=entry,
+            details={
+                "account": account.get_full_name(),
+                "credit_type": entry.credit_type.key,
+                "amount": str(-entry.amount),
+                "reason": entry.reason,
+            },
+        )
+        messages.success(request, "Het uitreiken is vastgelegd.")
+        return redirect("credit_balance_detail", user_id=account.pk)
+
+    if (
+        request.method == "POST"
+        and action == "uitsluiting"
+        and exclusion_form.is_valid()
+    ):
+        require_recent_passkey(request)
+        was_excluded = User.objects.filter(
+            pk=account.pk, credits_excluded=True
+        ).exists()
+        account = exclusion_form.save()
+        record_event(
+            "account.credits_exclusion_updated",
+            target=account,
+            details={
+                "was_excluded": was_excluded,
+                "excluded": account.credits_excluded,
+                "reason": account.credits_excluded_reason,
+            },
+        )
+        messages.success(request, "De uitsluiting is opgeslagen.")
+        return redirect("credit_balance_detail", user_id=account.pk)
+
+    summary = summarise(account)
+    return render(
+        request,
+        "uren/credits_balance_detail.html",
+        {
+            "account": account,
+            "summary": summary,
+            "adjustment_form": adjustment_form,
+            "handout_form": handout_form,
+            "exclusion_form": exclusion_form,
+            "ledger": (
+                CreditEntry.objects.filter(user=account)
+                .select_related("credit_type", "created_by")[:50]
+            ),
+            **_credits_admin_context("saldi"),
+        },
+    )
 
 
 @admin_required
@@ -2750,6 +2907,27 @@ def admin_accounts(request):
     )
 
 
+def _freeze_credits(account, actor):
+    """Zet het openstaande tegoed vast vóórdat de urenteller op nul gaat.
+
+    Zonder deze stap zou het verhogen van ``current_hours_cycle`` het verdiende
+    tegoed laten verdampen: de motor rekent alleen over de huidige periode.
+    Correcties en uitkeringen staan al in het grootboek en blijven daar.
+    """
+    frozen = freeze_for(account, actor=actor)
+    if not frozen:
+        return
+    record_event(
+        "credits.frozen_on_reset",
+        target=account,
+        details={
+            "cycle": account.current_hours_cycle,
+            "amounts": {
+                entry.credit_type.key: str(entry.amount) for entry in frozen
+            },
+        },
+    )
+
 @require_POST
 @admin_required
 def account_hours_reset(request, user_id):
@@ -2778,6 +2956,7 @@ def account_hours_reset(request, user_id):
             return redirect("admin_accounts")
         previous_cycle = account.current_hours_cycle
         now = timezone.now()
+        _freeze_credits(account, request.user)
         account.current_hours_cycle += 1
         account.hours_cycle_started_at = now
         account.save(
@@ -2838,6 +3017,7 @@ def all_account_hours_reset(request):
             return redirect("admin_accounts")
         now = timezone.now()
         for account in accounts:
+            _freeze_credits(account, request.user)
             account.current_hours_cycle += 1
             account.hours_cycle_started_at = now
         User.objects.bulk_update(

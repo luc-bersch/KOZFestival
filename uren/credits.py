@@ -370,7 +370,7 @@ def render_credits_page(content, *, summary, page, user):
         credit_value(lambda result: result.balance), content
     )
     content = EARNED_PATTERN.sub(
-        credit_value(lambda result: result.earned), content
+        credit_value(lambda result: result.total_earned), content
     )
     content = PAID_PATTERN.sub(credit_value(lambda result: result.paid), content)
 

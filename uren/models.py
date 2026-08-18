@@ -68,6 +68,14 @@ class User(AbstractUser):
         related_name="+",
     )
     passkey_policy_updated_at = models.DateTimeField(null=True, blank=True)
+    credits_excluded = models.BooleanField(
+        "verdient geen tegoeden",
+        default=False,
+    )
+    credits_excluded_reason = models.TextField(
+        "reden voor uitsluiting van tegoeden",
+        blank=True,
+    )
     current_hours_cycle = models.PositiveIntegerField(default=1, editable=False)
     hours_cycle_started_at = models.DateTimeField(
         null=True,
@@ -792,6 +800,73 @@ def _hours_label(hours):
         return "onbekend aantal uur"
     text = f"{Decimal(hours).normalize():f}".replace(".", ",")
     return f"{text} uur"
+
+
+class CreditEntry(models.Model):
+    """Het grootboek: alles wat níét uit de regels volgt.
+
+    Bevriezen, corrigeren en uitkeren zijn alle drie hetzelfde: een ondertekend
+    bedrag op een moment, met een reden en een auteur. Drie tabellen zouden drie
+    keer dezelfde optelling en drie keer dezelfde bewaarregels vragen.
+
+    Regels worden niet gewijzigd. Een fout wordt rechtgezet met een tegenboeking,
+    zodat de geschiedenis leesbaar blijft in plaats van te verdwijnen.
+    """
+
+    class Kind(models.TextChoices):
+        FROZEN = "frozen", "Bevroren bij het op nul zetten van de uren"
+        ADJUSTMENT = "adjustment", "Handmatige correctie"
+        PAYOUT = "payout", "Uitgekeerd"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="credit_entries",
+    )
+    credit_type = models.ForeignKey(
+        CreditType,
+        on_delete=models.PROTECT,
+        related_name="entries",
+    )
+    kind = models.CharField(max_length=12, choices=Kind.choices)
+    # Ondertekend: uitkeren is negatief, een correctie mag beide kanten op.
+    amount = models.DecimalField(max_digits=12, decimal_places=4)
+    hours_cycle = models.PositiveIntegerField()
+    reason = models.TextField("reden", blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        indexes = [
+            models.Index(
+                fields=("user", "credit_type"),
+                name="credit_entry_user_type_idx",
+            ),
+        ]
+        verbose_name = "grootboekregel"
+        verbose_name_plural = "grootboekregels"
+
+    def __str__(self):
+        return f"{self.get_kind_display()} {self.amount} ({self.credit_type_id})"
+
+    def save(self, *args, **kwargs):
+        if self.pk and CreditEntry.objects.filter(pk=self.pk).exists():
+            raise ValidationError(
+                "Grootboekregels worden niet gewijzigd. Boek een correctie."
+            )
+        return super().save(*args, **kwargs)
+
+    @property
+    def amount_label(self):
+        prefix = "+" if self.amount > 0 else ""
+        return f"{prefix}{self.credit_type.format_amount(self.amount)}"
 
 
 class PlatformSettings(models.Model):
@@ -1582,6 +1657,10 @@ class AuditEvent(models.Model):
         "credits.rule_deleted": "Tegoedregel verwijderd",
         "credits.condition_created": "Voorwaarde toegevoegd",
         "credits.condition_deleted": "Voorwaarde verwijderd",
+        "credits.adjustment_created": "Tegoed handmatig gecorrigeerd",
+        "credits.handout_recorded": "Tegoed uitgereikt",
+        "credits.frozen_on_reset": "Tegoeden bevroren bij urenreset",
+        "account.credits_exclusion_updated": "Uitsluiting van tegoeden aangepast",
         "credits.specialday_created": "Speciale dag toegevoegd",
         "credits.specialday_updated": "Speciale dag aangepast",
         "credits.specialday_deleted": "Speciale dag verwijderd",
@@ -1619,6 +1698,7 @@ class AuditEvent(models.Model):
             "uren.credittype": "tegoedsoort",
             "uren.creditrule": "tegoedregel",
             "uren.creditcondition": "voorwaarde",
+            "uren.creditentry": "grootboekregel",
             "uren.specialday": "speciale dag",
             "uren.platformsettings": "platform",
             "uren.shift": "dienst",

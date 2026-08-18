@@ -33,6 +33,8 @@ PRIVILEGED_PAGE_NAMES = {
     "credit_rules",
     "credit_rule_edit",
     "special_days",
+    "credit_balances",
+    "credit_balance_detail",
     "special_day_edit",
     "platform_settings_edit",
     "break_settings_edit",

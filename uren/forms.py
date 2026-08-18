@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal
 
 from django import forms
 from django.conf import settings
@@ -441,6 +442,97 @@ class CreditConditionForm(forms.ModelForm):
         self.fields["special_day"].queryset = SpecialDay.objects.all()
         self.fields["special_day"].empty_label = "Geen — geldt voor de hele periode"
         self.fields["moment"].input_formats = ("%Y-%m-%dT%H:%M",)
+
+
+class CreditAdjustmentForm(forms.Form):
+    """Een handmatige correctie. Mag beide kanten op, maar nooit zonder reden."""
+
+    credit_type = forms.ModelChoiceField(
+        label="Tegoedsoort",
+        queryset=CreditType.objects.none(),
+        empty_label="Kies een tegoedsoort",
+    )
+    amount = forms.DecimalField(
+        label="Bedrag",
+        max_digits=12,
+        decimal_places=4,
+        help_text="Negatief om af te boeken, bijvoorbeeld -2.",
+    )
+    reason = forms.CharField(
+        label="Reden",
+        max_length=300,
+        widget=forms.TextInput(
+            attrs={"placeholder": "Bijvoorbeeld: extra munt als compensatie"}
+        ),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["credit_type"].queryset = CreditType.objects.filter(active=True)
+
+    def clean_amount(self):
+        amount = self.cleaned_data["amount"]
+        if amount == 0:
+            raise forms.ValidationError("Een correctie van nul verandert niets.")
+        return amount
+
+
+class CreditHandoutForm(forms.Form):
+    """Vastleggen dat een tegoed is uitgereikt of uitbetaald."""
+
+    credit_type = forms.ModelChoiceField(
+        label="Tegoedsoort",
+        queryset=CreditType.objects.none(),
+        empty_label="Kies een tegoedsoort",
+    )
+    amount = forms.DecimalField(
+        label="Aantal",
+        max_digits=12,
+        decimal_places=4,
+        min_value=Decimal("0.0001"),
+    )
+    reason = forms.CharField(
+        label="Toelichting",
+        max_length=300,
+        required=False,
+        widget=forms.TextInput(
+            attrs={"placeholder": "Bijvoorbeeld: opgehaald bij de balie"}
+        ),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["credit_type"].queryset = CreditType.objects.filter(active=True)
+
+
+class CreditExclusionForm(forms.ModelForm):
+    """Dit account verdient geen tegoeden."""
+
+    class Meta:
+        model = User
+        fields = ("credits_excluded", "credits_excluded_reason")
+        labels = {
+            "credits_excluded": "Dit account verdient geen tegoeden",
+            "credits_excluded_reason": "Reden",
+        }
+        widgets = {
+            "credits_excluded_reason": forms.TextInput(
+                attrs={"placeholder": "Bijvoorbeeld: bestuurslid, neemt niets aan"}
+            ),
+        }
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("credits_excluded") and not cleaned.get(
+            "credits_excluded_reason"
+        ):
+            self.add_error(
+                "credits_excluded_reason",
+                "Leg vast waarom dit account geen tegoeden verdient.",
+            )
+        if not cleaned.get("credits_excluded"):
+            cleaned["credits_excluded_reason"] = ""
+        return cleaned
 
 
 class PlatformSettingsForm(forms.ModelForm):

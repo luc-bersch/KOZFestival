@@ -25,6 +25,7 @@ from django.utils import timezone
 
 from .models import (
     CreditCondition,
+    CreditEntry,
     CreditRule,
     CreditType,
     SpecialDay,
@@ -76,16 +77,38 @@ class CreditResult:
     milestone_rules_exist: bool = False
     milestone_reached: bool = False
     minutes_to_go: int = None
+    carried: Decimal = Decimal(0)
     adjustments: Decimal = Decimal(0)
     paid: Decimal = Decimal(0)
 
     @property
+    def total_earned(self):
+        """Verdiend in deze periode plus wat bij een reset is bevroren."""
+        return self.credit_type.quantize(self.earned + self.carried)
+
+    @property
     def balance(self):
-        return self.credit_type.quantize(self.earned + self.adjustments - self.paid)
+        return self.credit_type.quantize(
+            self.earned + self.carried + self.adjustments - self.paid
+        )
+
+    @property
+    def has_history(self):
+        return bool(
+            self.outcomes or self.carried or self.adjustments or self.paid
+        )
 
     @property
     def earned_label(self):
         return self.credit_type.format_amount(self.earned)
+
+    @property
+    def total_earned_label(self):
+        return self.credit_type.format_amount(self.total_earned)
+
+    @property
+    def carried_label(self):
+        return self.credit_type.format_amount(self.carried)
 
     @property
     def adjustments_label(self):
@@ -455,6 +478,8 @@ def summarise(user, *, now=None, credit_types=None):
             )
         )
 
+    _apply_ledger(user, results)
+
     pending_minutes = (
         TimeEntry.objects.filter(
             volunteer=user,
@@ -476,3 +501,57 @@ def summarise(user, *, now=None, credit_types=None):
         },
         results=results,
     )
+
+
+def _apply_ledger(user, results):
+    """Bevriezingen, correcties en uitkeringen bij de berekende bedragen leggen."""
+    totals = {}
+    rows = (
+        CreditEntry.objects.filter(
+            user=user,
+            credit_type__in=[result.credit_type for result in results],
+        )
+        .values("credit_type_id", "kind")
+        .annotate(total=Sum("amount"))
+    )
+    for row in rows:
+        totals.setdefault(row["credit_type_id"], {})[row["kind"]] = row["total"]
+    for result in results:
+        per_kind = totals.get(result.credit_type.pk, {})
+        result.carried = per_kind.get(CreditEntry.Kind.FROZEN) or Decimal(0)
+        result.adjustments = per_kind.get(CreditEntry.Kind.ADJUSTMENT) or Decimal(0)
+        # Uitkeringen staan negatief in het grootboek; als kolom hoort er een
+        # positief getal te staan.
+        result.paid = -(per_kind.get(CreditEntry.Kind.PAYOUT) or Decimal(0))
+
+
+def freeze_for(user, *, actor=None, now=None):
+    """Zet het verdiende tegoed van de aflopende urenperiode vast.
+
+    Moet worden aangeroepen vóórdat ``current_hours_cycle`` omhoog gaat, en in
+    dezelfde transactie. Daarna rekent de motor over een lege periode; zonder
+    deze regels zou een openstaand tegoed bij het op nul zetten van de teller
+    verdwijnen.
+
+    Correcties en uitkeringen staan al in het grootboek en blijven daar; alleen
+    het berekende deel wordt vastgelegd.
+    """
+    summary = summarise(user, now=now)
+    frozen = []
+    for result in summary.results:
+        if result.earned <= 0:
+            continue
+        frozen.append(
+            CreditEntry(
+                user=user,
+                credit_type=result.credit_type,
+                kind=CreditEntry.Kind.FROZEN,
+                amount=result.earned,
+                hours_cycle=user.current_hours_cycle,
+                reason="Vastgelegd bij het op nul zetten van de urenteller.",
+                created_by=actor,
+            )
+        )
+    for entry in frozen:
+        entry.save()
+    return frozen

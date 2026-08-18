@@ -110,6 +110,12 @@ urlpatterns = [
         name="credit_condition_delete",
     ),
     path("beheer/tegoeden/dagen/", views.special_days, name="special_days"),
+    path("beheer/tegoeden/saldi/", views.credit_balances, name="credit_balances"),
+    path(
+        "beheer/tegoeden/saldi/<int:user_id>/",
+        views.credit_balance_detail,
+        name="credit_balance_detail",
+    ),
     path(
         "beheer/tegoeden/dagen/<int:day_id>/aanpassen/",
         views.special_day_edit,

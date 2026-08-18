@@ -19,7 +19,7 @@ opmaak geen HTML in een tekstveld hoeft te worden.
       {% for rij in credit_rows %}
         <tr>
           <td data-label="Tegoed"><span class="registration-label" aria-hidden="true">Tegoed</span><span class="registration-value"><strong>{{ rij.credit_type.name }}</strong></span></td>
-          {% if credits_page.show_earned %}<td data-label="Verdiend"><span class="registration-label" aria-hidden="true">Verdiend</span><span class="registration-value">{{ rij.earned_label }}</span></td>{% endif %}
+          {% if credits_page.show_earned %}<td data-label="Verdiend"><span class="registration-label" aria-hidden="true">Verdiend</span><span class="registration-value">{{ rij.total_earned_label }}</span></td>{% endif %}
           {% if credits_page.show_paid %}<td data-label="Uitgekeerd"><span class="registration-label" aria-hidden="true">Uitgekeerd</span><span class="registration-value">{{ rij.paid_label }}</span></td>{% endif %}
           {% if credits_page.show_balance %}<td data-label="Saldo"><span class="registration-label" aria-hidden="true">Saldo</span><span class="registration-value"><strong>{{ rij.balance_label }}</strong></span></td>{% endif %}
           {% if credits_page.show_next_milestone %}<td data-label="Nog te gaan"><span class="registration-label" aria-hidden="true">Nog te gaan</span><span class="registration-value">{% if rij.hours_to_go_label %}{{ rij.hours_to_go_label }}{% elif rij.milestone_reached %}gehaald{% else %}—{% endif %}</span></td>{% endif %}
