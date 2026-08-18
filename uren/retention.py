@@ -12,6 +12,7 @@ from .models import (
     AttendanceRoundParticipant,
     AuditChainAnchor,
     AuditEvent,
+    CreditEntry,
     TimeEntry,
     TimeEntryRevision,
 )
@@ -74,6 +75,9 @@ def retention_preview(now=None):
         ).count(),
         "participants": AttendanceRoundParticipant.objects.filter(
             entry_id__in=entry_ids
+        ).count(),
+        "credit_entries": CreditEntry.objects.filter(
+            created_at__lt=cutoffs["hours"]
         ).count(),
         "audit_events": _expired_audit_prefix(cutoffs["audit"])[1].count(),
     }
@@ -140,6 +144,7 @@ def enforce_retention(now=None):
         "participants": 0,
         "rounds": 0,
         "proofs": 0,
+        "credit_entries": 0,
         "audit_events": 0,
     }
 
@@ -232,6 +237,14 @@ def enforce_retention(now=None):
         )
         orphaned_count, _ = orphaned_proofs.delete()
         counts["proofs"] += orphaned_count
+
+        # Grootboekregels volgen dezelfde termijn als de uren waar ze uit
+        # voortkomen. Ze horen bij de financiële administratie en niet bij de
+        # auditketen, dus ze gaan gewoon weg in plaats van in een prefix.
+        expired_credit_entries = CreditEntry.objects.filter(
+            created_at__lt=cutoffs["hours"]
+        )
+        counts["credit_entries"], _ = expired_credit_entries.delete()
 
         counts["audit_events"] = _prune_audit_prefix(cutoffs["audit"])
 

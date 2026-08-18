@@ -17,6 +17,7 @@
   </div>
   <form method="post" class="account-email-form" data-requires-passkey data-passkey-purpose="account_email">
     {% csrf_token %}
+    <input type="hidden" name="actie" value="email">
     {{ email_form.non_field_errors }}
     <div class="account-email-field">
       {{ email_form.email.label_tag }}
@@ -40,6 +41,48 @@
     <p class="account-security-note">De passkeyvereiste staat tijdelijk uit. Deze wijziging wordt wel in het activiteitenlog vastgelegd.</p>
   {% else %}
     <p class="account-security-note">Bij iedere wijziging bevestig je eenmalig met de schermvergrendeling van je toestel.</p>
+  {% endif %}
+</section>
+
+<section class="data-section">
+  <div class="section-heading">
+    <div>
+      <h2>Uitbetaling</h2>
+      <p>Alleen nodig als je een tegoed in geld wilt laten overmaken. Invullen is niet verplicht.</p>
+    </div>
+  </div>
+  {% if payout_account %}
+    <p class="account-security-note">
+      Nu vastgelegd: <strong>{{ payout_account.holder_name }}</strong> · {{ payout_account.iban_formatted }} —
+      {{ payout_account.status_label }}.{% if not payout_account.in_sepa %} Deze rekening ligt buiten de SEPA-zone en wordt handmatig overgemaakt.{% endif %}
+    </p>
+  {% endif %}
+  <form method="post" class="account-email-form" data-requires-passkey data-passkey-purpose="payout_account">
+    {% csrf_token %}
+    <input type="hidden" name="actie" value="uitbetaling">
+    {{ payout_form.non_field_errors }}
+    <div class="account-email-field">
+      {{ payout_form.holder_name.label_tag }}{{ payout_form.holder_name }}{{ payout_form.holder_name.errors }}
+      <p>De naam zoals die bij de bank bekend staat. Een rekening op naam van iemand anders mag, zolang de naam bij het nummer hoort.</p>
+    </div>
+    <div class="account-email-field">
+      {{ payout_form.iban.label_tag }}{{ payout_form.iban }}{{ payout_form.iban.errors }}
+      <p>Elke wijziging vraagt opnieuw een controle door een beheerder.</p>
+    </div>
+    <div class="toggle-field">{{ payout_form.confirmed }}{{ payout_form.confirmed.label_tag }}</div>
+    {{ payout_form.confirmed.errors }}
+    <button class="button primary" type="submit" {% if payout_passkey_required and not has_active_passkey %}disabled{% endif %}>Uitbetaalgegevens opslaan</button>
+    <span class="inline-feedback" aria-live="polite"></span>
+  </form>
+  {% if payout_account %}
+    <form method="post" data-requires-passkey data-passkey-purpose="payout_account" data-confirm="Je uitbetaalgegevens verwijderen?">
+      {% csrf_token %}
+      <input type="hidden" name="actie" value="uitbetaling_wissen">
+      <button class="link-danger" type="submit">Uitbetaalgegevens verwijderen</button>
+    </form>
+  {% endif %}
+  {% if payout_passkey_required and not has_active_passkey %}
+    <p class="account-security-note">Koppel hieronder eerst een toestel om je uitbetaalgegevens veilig te kunnen invullen.</p>
   {% endif %}
 </section>
 <p class="browser-support-note" data-passkey-unsupported hidden>

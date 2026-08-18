@@ -5,6 +5,7 @@ from django import forms
 from django.conf import settings
 from django.contrib.auth.forms import UserCreationForm
 from django.utils import timezone
+from . import iban as iban_tools
 from .services import manual_interval_issues
 from .models import (
     AttendanceObservation,
@@ -16,6 +17,7 @@ from .models import (
     Kiosk,
     Location,
     NFCTag,
+    PayoutAccount,
     PlatformSettings,
     Shift,
     SpecialDay,
@@ -533,6 +535,44 @@ class CreditExclusionForm(forms.ModelForm):
         if not cleaned.get("credits_excluded"):
             cleaned["credits_excluded_reason"] = ""
         return cleaned
+
+
+class PayoutAccountForm(forms.ModelForm):
+    """Uitbetaalgegevens die iemand zelf invult."""
+
+    confirmed = forms.BooleanField(
+        label="Deze rekening staat op de naam die hierboven staat",
+        help_text="Een beheerder controleert dit voordat er iets wordt overgemaakt.",
+    )
+
+    class Meta:
+        model = PayoutAccount
+        fields = ("holder_name", "iban")
+        labels = {
+            "holder_name": "Tenaamstelling",
+            "iban": "Rekeningnummer (IBAN)",
+        }
+        widgets = {
+            "holder_name": forms.TextInput(
+                attrs={"autocomplete": "name", "placeholder": "Vera Vrijwilliger"}
+            ),
+            "iban": forms.TextInput(
+                attrs={"autocomplete": "off", "placeholder": "NL91 ABNA 0417 1643 00"}
+            ),
+        }
+
+    def __init__(self, *args, account_name="", **kwargs):
+        super().__init__(*args, **kwargs)
+        self.account_name = account_name
+        if not self.is_bound and not self.instance.pk and account_name:
+            self.initial["holder_name"] = account_name
+
+    def clean_iban(self):
+        value = self.cleaned_data.get("iban", "")
+        try:
+            return iban_tools.validate(value)
+        except iban_tools.IBANError as error:
+            raise forms.ValidationError(str(error)) from error
 
 
 class PlatformSettingsForm(forms.ModelForm):

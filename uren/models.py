@@ -10,6 +10,8 @@ from django.db.models import Q
 from django.db.models.functions import Lower
 from django.utils import timezone
 
+from . import iban as iban_tools
+
 
 class OptionalEmailUserManager(UserManager):
     def _create_user(self, username, email, password, **extra_fields):
@@ -869,6 +871,102 @@ class CreditEntry(models.Model):
         return f"{prefix}{self.credit_type.format_amount(self.amount)}"
 
 
+class PayoutAccount(models.Model):
+    """De rekening waarop iemand een tegoed in geld uitbetaald wil krijgen.
+
+    Een eigen model en geen velden op ``User``: een rekeningnummer heeft eigen
+    rechten, een eigen bewaartermijn en een eigen plek in het auditlog, en
+    verdwijnt bij het verwijderen van een account terwijl de historische uren
+    geanonimiseerd blijven staan.
+
+    De naam bij het nummer wordt zelf opgegeven en door een beheerder
+    gecontroleerd. Offline is die combinatie niet te verifiëren; zie
+    ``uren.payouts`` voor het signaal dat een beheerder erop wijst.
+    """
+
+    class Check(models.TextChoices):
+        UNCHECKED = "unchecked", "Wacht op controle"
+        VERIFIED = "verified", "Gecontroleerd"
+        MISMATCH = "mismatch", "Naam wijkt af"
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="payout_account",
+    )
+    # 70 tekens is de grens die een SEPA-opdracht aan een naam stelt.
+    holder_name = models.CharField("tenaamstelling", max_length=70)
+    iban = models.CharField("rekeningnummer", max_length=34)
+    bic = models.CharField("BIC", max_length=11, blank=True)
+    in_sepa = models.BooleanField(default=True, editable=False)
+    check_status = models.CharField(
+        max_length=12,
+        choices=Check.choices,
+        default=Check.UNCHECKED,
+    )
+    checked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    checked_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "uitbetaalgegevens"
+        verbose_name_plural = "uitbetaalgegevens"
+
+    def __str__(self):
+        return f"{self.holder_name} ({self.iban_formatted})"
+
+    def clean(self):
+        super().clean()
+        try:
+            self.iban = iban_tools.validate(self.iban)
+        except iban_tools.IBANError as error:
+            raise ValidationError({"iban": str(error)}) from error
+        if not self.holder_name.strip():
+            raise ValidationError({"holder_name": "Vul de tenaamstelling in."})
+
+    def save(self, *args, **kwargs):
+        self.iban = iban_tools.normalise(self.iban)
+        self.in_sepa = iban_tools.in_sepa(self.iban)
+        if kwargs.get("update_fields") is not None:
+            kwargs["update_fields"] = set(kwargs["update_fields"]) | {"in_sepa"}
+        return super().save(*args, **kwargs)
+
+    @property
+    def iban_formatted(self):
+        return iban_tools.formatted(self.iban)
+
+    @property
+    def status_label(self):
+        if self.check_status == self.Check.VERIFIED:
+            return "gecontroleerd"
+        if self.check_status == self.Check.MISMATCH:
+            return "naam wijkt af"
+        return "wacht op controle"
+
+    @property
+    def payable(self):
+        """Mag hier een SEPA-opdracht naartoe?"""
+        return self.in_sepa and self.check_status == self.Check.VERIFIED
+
+    @property
+    def blocking_reason(self):
+        """Waarom deze rekening niet in een batch mag — leeg als hij wel mag."""
+        if not self.in_sepa:
+            return "rekening buiten de SEPA-zone; handmatig overmaken"
+        if self.check_status == self.Check.MISMATCH:
+            return "tenaamstelling wijkt af en is afgekeurd"
+        if self.check_status != self.Check.VERIFIED:
+            return "nog niet gecontroleerd door een beheerder"
+        return ""
+
+
 class PlatformSettings(models.Model):
     class PasskeyPolicy(models.TextChoices):
         REQUIRED = "required", "Verplicht voor iedereen"
@@ -1661,6 +1759,10 @@ class AuditEvent(models.Model):
         "credits.handout_recorded": "Tegoed uitgereikt",
         "credits.frozen_on_reset": "Tegoeden bevroren bij urenreset",
         "account.credits_exclusion_updated": "Uitsluiting van tegoeden aangepast",
+        "account.payout_updated": "Uitbetaalgegevens aangepast",
+        "account.payout_verified": "Uitbetaalgegevens goedgekeurd",
+        "account.payout_rejected": "Uitbetaalgegevens afgekeurd",
+        "account.payout_removed": "Uitbetaalgegevens verwijderd",
         "credits.specialday_created": "Speciale dag toegevoegd",
         "credits.specialday_updated": "Speciale dag aangepast",
         "credits.specialday_deleted": "Speciale dag verwijderd",
@@ -1699,6 +1801,7 @@ class AuditEvent(models.Model):
             "uren.creditrule": "tegoedregel",
             "uren.creditcondition": "voorwaarde",
             "uren.creditentry": "grootboekregel",
+            "uren.payoutaccount": "uitbetaalgegevens",
             "uren.specialday": "speciale dag",
             "uren.platformsettings": "platform",
             "uren.shift": "dienst",

@@ -50,6 +50,8 @@ from .credits import (
     render_credits_page,
 )
 from .credits_engine import freeze_for, summarise
+from . import iban as iban_tools
+from .payouts import names_look_alike
 from .push import notify, public_key_b64, push_available, wake
 from .rich_text import sanitize_credits_html
 from .risk import detect_signals
@@ -80,6 +82,7 @@ from .forms import (
     ObservationForm,
     PasskeyPolicyForm,
     PasskeyUserPolicyForm,
+    PayoutAccountForm,
     PlatformSettingsForm,
     RegistrationForm,
     RejectionForm,
@@ -109,6 +112,7 @@ from .models import (
     PasskeyRecovery,
     PasswordResetGrant,
     Notification,
+    PayoutAccount,
     PlatformSettings,
     PushSubscription,
     Shift,
@@ -886,6 +890,35 @@ def credit_balance_detail(request, user_id):
         messages.success(request, "Het uitreiken is vastgelegd.")
         return redirect("credit_balance_detail", user_id=account.pk)
 
+    if request.method == "POST" and action in ("uitbetaling_goedkeuren", "uitbetaling_afkeuren"):
+        require_recent_passkey(request)
+        payout = getattr(account, "payout_account", None)
+        if payout is None:
+            messages.error(request, "Dit account heeft geen uitbetaalgegevens.")
+            return redirect("credit_balance_detail", user_id=account.pk)
+        approved = action == "uitbetaling_goedkeuren"
+        payout.check_status = (
+            PayoutAccount.Check.VERIFIED if approved else PayoutAccount.Check.MISMATCH
+        )
+        payout.checked_by = request.user
+        payout.checked_at = timezone.now()
+        payout.save(update_fields=("check_status", "checked_by", "checked_at"))
+        record_event(
+            "account.payout_verified" if approved else "account.payout_rejected",
+            target=account,
+            details={
+                "iban_laatste_vier": iban_tools.last_digits(payout.iban),
+                "holder_name": payout.holder_name,
+            },
+        )
+        messages.success(
+            request,
+            "De uitbetaalgegevens zijn goedgekeurd."
+            if approved
+            else "De uitbetaalgegevens zijn afgekeurd.",
+        )
+        return redirect("credit_balance_detail", user_id=account.pk)
+
     if (
         request.method == "POST"
         and action == "uitsluiting"
@@ -915,6 +948,14 @@ def credit_balance_detail(request, user_id):
         {
             "account": account,
             "summary": summary,
+            "payout": getattr(account, "payout_account", None),
+            "name_matches": (
+                names_look_alike(
+                    account.payout_account.holder_name, account.get_full_name()
+                )
+                if hasattr(account, "payout_account")
+                else None
+            ),
             "adjustment_form": adjustment_form,
             "handout_form": handout_form,
             "exclusion_form": exclusion_form,
@@ -1803,9 +1844,77 @@ def passkey_manage(request):
     has_active_passkey = passkeys.filter(revoked_at__isnull=True).exists()
     has_active_recovery = bool(passkey_service.active_recovery(request))
     has_active_pairing = bool(passkey_service.active_pairing(request))
-    email_form = AccountEmailForm(request.POST or None, user=request.user)
+    # Twee formulieren op één pagina. Zonder actieveld zou het ene formulier
+    # bij het opslaan van het andere als leeg worden gelezen.
+    action = request.POST.get("actie", "email")
+    email_form = AccountEmailForm(
+        request.POST if action == "email" else None, user=request.user
+    )
+    payout_account = getattr(request.user, "payout_account", None)
+    payout_form = PayoutAccountForm(
+        request.POST if action == "uitbetaling" else None,
+        instance=payout_account,
+        account_name=request.user.get_full_name(),
+        prefix="uitbetaling",
+    )
 
-    if request.method == "POST" and email_form.is_valid():
+    if request.method == "POST" and action == "uitbetaling_wissen" and payout_account:
+        try:
+            require_recent_passkey(
+                request,
+                purpose="payout_account",
+                consume=True,
+            )
+        except PermissionDenied as exc:
+            messages.error(request, str(exc))
+            return redirect("passkey_manage")
+        details = {"iban_laatste_vier": iban_tools.last_digits(payout_account.iban)}
+        payout_account.delete()
+        record_event("account.payout_removed", target=request.user, details=details)
+        messages.success(request, "Je uitbetaalgegevens zijn verwijderd.")
+        return redirect("passkey_manage")
+
+    if request.method == "POST" and action == "uitbetaling" and payout_form.is_valid():
+        try:
+            require_recent_passkey(
+                request,
+                purpose="payout_account",
+                consume=True,
+            )
+        except PermissionDenied as exc:
+            payout_form.add_error(None, str(exc))
+        else:
+            account = payout_form.save(commit=False)
+            account.user = request.user
+            matches = names_look_alike(
+                account.holder_name, request.user.get_full_name()
+            )
+            # Elke wijziging vraagt opnieuw een controle: anders zou een
+            # goedgekeurde tenaamstelling blijven gelden voor een ander nummer.
+            account.check_status = (
+                PayoutAccount.Check.UNCHECKED
+                if matches
+                else PayoutAccount.Check.MISMATCH
+            )
+            account.checked_by = None
+            account.checked_at = None
+            account.save()
+            record_event(
+                "account.payout_updated",
+                target=request.user,
+                details={
+                    "iban_laatste_vier": iban_tools.last_digits(account.iban),
+                    "in_sepa": account.in_sepa,
+                    "naam_komt_overeen": matches,
+                },
+            )
+            messages.success(
+                request,
+                "Je uitbetaalgegevens zijn opgeslagen. Een beheerder controleert ze.",
+            )
+            return redirect("passkey_manage")
+
+    if request.method == "POST" and action == "email" and email_form.is_valid():
         new_email = email_form.cleaned_data["email"]
         old_email = request.user.email or None
         if new_email == old_email:
@@ -1855,6 +1964,12 @@ def passkey_manage(request):
         "uren/passkeys.html",
         {
             "email_form": email_form,
+            "payout_form": payout_form,
+            "payout_account": payout_account,
+            "payout_passkey_required": passkey_required(
+                request.user,
+                purpose="payout_account",
+            ),
             "email_recovery_available": bool(settings.EMAIL_HOST),
             "passkeys": passkeys,
             "has_active_passkey": has_active_passkey,
@@ -3162,8 +3277,14 @@ def account_delete(request, user_id):
         account.passkey_exempt_until = None
         account.passkey_policy_updated_by = None
         account.passkey_policy_updated_at = None
+        account.credits_excluded = False
+        account.credits_excluded_reason = ""
         account.set_unusable_password()
         account.save()
+        payout = getattr(account, "payout_account", None)
+        if payout is not None:
+            old_access["had_payout_account"] = True
+            payout.delete()
         account.passkeys.filter(revoked_at__isnull=True).update(revoked_at=now)
         PasswordResetGrant.objects.filter(
             user=account,

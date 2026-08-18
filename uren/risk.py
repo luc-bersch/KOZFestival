@@ -21,7 +21,7 @@ from django.conf import settings
 from django.db.models import Count
 from django.utils import timezone
 
-from .models import AttendanceProof, Shift, TimeEntry
+from .models import AttendanceProof, PayoutAccount, Shift, TimeEntry, User
 
 
 @dataclass
@@ -317,12 +317,67 @@ def clocked_outside_shift_signals(since):
     return signals
 
 
+def payout_account_signals(since):
+    """Uitbetaalgegevens die om aandacht van een beheerder vragen.
+
+    Deze twee kijken naar de huidige stand en niet naar een periode: een
+    rekeningnummer dat vandaag gedeeld wordt, is vandaag een probleem, ook als
+    het maanden geleden is ingevuld. Het venster wordt hier dus genegeerd.
+    """
+    signals = []
+    per_iban = defaultdict(list)
+    accounts = (
+        PayoutAccount.objects.select_related("user")
+        .exclude(user__status=User.Status.DELETED)
+        .order_by("user__full_name")
+    )
+    for account in accounts:
+        per_iban[account.iban].append(account)
+        if account.check_status == PayoutAccount.Check.MISMATCH:
+            name = account.user.get_full_name()
+            signals.append(
+                Signal(
+                    kind="tenaamstelling_wijkt_af",
+                    severity="aandacht",
+                    title="Tenaamstelling wijkt af van de accountnaam",
+                    detail=(
+                        f"De rekening van {name} staat op naam van "
+                        f"‘{account.holder_name}’. Controleer of dat klopt "
+                        "voordat er iets wordt overgemaakt."
+                    ),
+                    when=account.updated_at,
+                    people=[name],
+                )
+            )
+    for iban, group in per_iban.items():
+        if len(group) < 2:
+            continue
+        names = [account.user.get_full_name() for account in group]
+        signals.append(
+            Signal(
+                kind="gedeeld_rekeningnummer",
+                severity="hoog",
+                title=f"{len(group)} accounts delen één rekeningnummer",
+                detail=(
+                    f"{', '.join(names)} laten allemaal uitbetalen op een "
+                    f"rekening die eindigt op {iban[-4:]}. Dat kan kloppen bij "
+                    "huisgenoten, maar het is ook de handtekening van een "
+                    "account dat door iemand anders wordt gebruikt."
+                ),
+                when=max(account.updated_at for account in group),
+                people=names,
+            )
+        )
+    return signals
+
+
 DETECTORS = (
     shared_qr_window_signals,
     excessive_daily_hours_signals,
     repeated_identical_duration_signals,
     no_show_signals,
     clocked_outside_shift_signals,
+    payout_account_signals,
 )
 
 

@@ -36,6 +36,32 @@
 </section>
 
 <section class="data-section">
+  <div class="section-heading"><div><h2>Uitbetaalgegevens</h2><p>De naam bij een rekeningnummer is niet automatisch te controleren. Kijk of de tenaamstelling klopt voordat je goedkeurt.</p></div></div>
+  {% if payout %}
+    <div class="table-wrap registrations-table">
+      <table>
+        <thead><tr><th>Tenaamstelling</th><th>Rekeningnummer</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          <tr>
+            <td data-label="Tenaamstelling"><span class="registration-label" aria-hidden="true">Tenaamstelling</span><span class="registration-value"><strong>{{ payout.holder_name }}</strong>{% if name_matches is False %}<span class="registration-reason">Wijkt af van de accountnaam {{ account.get_full_name }}</span>{% endif %}</span></td>
+            <td data-label="Rekeningnummer"><span class="registration-label" aria-hidden="true">Rekeningnummer</span><span class="registration-value">{{ payout.iban_formatted }}{% if not payout.in_sepa %}<span class="registration-reason">Buiten de SEPA-zone — handmatig overmaken</span>{% endif %}</span></td>
+            <td data-label="Status"><span class="registration-label" aria-hidden="true">Status</span><span class="registration-value">{{ payout.status_label }}{% if payout.checked_by %}<span class="registration-reason">Door {{ payout.checked_by.get_full_name }} op {{ payout.checked_at|date:"d-m-Y H:i" }}</span>{% endif %}</span></td>
+            <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value">
+              <span class="row-actions">
+                <form method="post" data-requires-passkey>{% csrf_token %}<input type="hidden" name="actie" value="uitbetaling_goedkeuren"><button class="button small secondary" type="submit">Goedkeuren</button></form>
+                <form method="post" data-requires-passkey data-confirm="De uitbetaalgegevens afkeuren?">{% csrf_token %}<input type="hidden" name="actie" value="uitbetaling_afkeuren"><button class="link-danger" type="submit">Afkeuren</button></form>
+              </span>
+            </span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="empty-row">Dit account heeft nog geen uitbetaalgegevens ingevuld.</p>
+  {% endif %}
+</section>
+
+<section class="data-section">
   <div class="section-heading"><div><h2>Correctie boeken</h2><p>Regels worden niet gewijzigd; een fout wordt rechtgezet met een tegenboeking.</p></div></div>
   <form method="post" class="form-panel" data-requires-passkey>
     {% csrf_token %}
