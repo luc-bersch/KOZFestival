@@ -76,6 +76,17 @@ soorten, regels, speciale dagen, een grootboek en een bankbestand.
   geweigerd: iemand met een accent in zijn naam hoort gewoon uitbetaald te
   kunnen worden.
 
+### Onderhoud
+
+- **`sqlparse` naar 0.6.0.** Vier advisories op 0.5.5. Het pakket komt via
+  Django binnen en staat dus in geen van de drie invoerbestanden; `uv` houdt bij
+  het hercompileren de bestaande versie aan zolang die nog voldoet, dus zonder
+  `--upgrade-package` bleef het staan. Dat staat nu in DEV.md.
+- **De gepinde image-digests bijgewerkt.** `python:3.13-slim` van 3.13.14 naar
+  3.13.15 (Debian 13.6 ongewijzigd) en `postgres:17-alpine` van 17.10 naar
+  17.11. Beide patchreleases; de eerstvolgende uitrol herstart de database op
+  17.11.
+
 ### Export, dashboard en signalen
 
 - **Excel krijgt een tabblad Tegoeden**; CSV krijgt een eigen bestand, want een
