@@ -1022,6 +1022,18 @@ class ExportFilterForm(forms.Form):
         ),
         initial="current",
     )
+    include_credits = forms.BooleanField(
+        label="Tegoeden meenemen",
+        required=False,
+        initial=True,
+        help_text="Excel krijgt een extra tabblad; CSV heeft een eigen knop.",
+    )
+    credit_type = forms.ModelChoiceField(
+        label="Tegoedsoort",
+        queryset=CreditType.objects.none(),
+        required=False,
+        empty_label="Alle tegoedsoorten",
+    )
     file_type = forms.ChoiceField(
         label="Bestandsformaat",
         choices=(("xlsx", "Excel (.xlsx)"), ("csv", "CSV (.csv)")),
@@ -1036,6 +1048,11 @@ class ExportFilterForm(forms.Form):
             .order_by("full_name", "username")
         )
         self.fields["location"].queryset = Location.objects.order_by("name")
+        self.fields["credit_type"].queryset = CreditType.objects.filter(active=True)
+
+    def selected_credit_types(self):
+        chosen = self.cleaned_data.get("credit_type")
+        return [chosen] if chosen else None
 
     def clean(self):
         cleaned = super().clean()

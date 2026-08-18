@@ -61,7 +61,7 @@ from .decorators import (
     controller_required,
     volunteer_required,
 )
-from .exports import export_queryset
+from .exports import export_credits, export_queryset
 from .forms import (
     AccountEmailForm,
     AuditFilterForm,
@@ -4114,7 +4114,13 @@ def own_hours_export(request, file_type):
     if limited:
         return limited
     queryset = TimeEntry.objects.filter(volunteer=request.user)
-    return export_queryset(request, queryset, file_type)
+    return export_queryset(
+        request,
+        queryset,
+        file_type,
+        include_credits=True,
+        credit_users=[request.user],
+    )
 
 
 @admin_required
@@ -4135,7 +4141,66 @@ def export_selection(request):
         messages.error(request, "Controleer de gekozen exportfilters.")
         return redirect("admin_dashboard")
     queryset = _apply_export_filters(TimeEntry.objects.all(), form.cleaned_data)
-    return export_queryset(request, queryset, form.cleaned_data["file_type"])
+    return export_queryset(
+        request,
+        queryset,
+        form.cleaned_data["file_type"],
+        include_credits=form.cleaned_data.get("include_credits", False),
+        credit_types=form.selected_credit_types(),
+    )
+
+
+@admin_required
+def credits_export(request, file_type):
+    """Alleen de tegoeden. Dekt het gat dat CSV zonder tabbladen achterlaat."""
+    if file_type not in ("csv", "xlsx"):
+        raise Http404
+    limited = enforce(request, EXPORT, user_identity(request))
+    if limited:
+        return limited
+    try:
+        require_recent_passkey(request)
+    except PermissionDenied:
+        messages.error(
+            request,
+            "Bevestig met de schermvergrendeling van je toestel en probeer het opnieuw.",
+        )
+        return redirect(f"{reverse('admin_dashboard')}?deel=downloaden#exporteren")
+    # Het bestandsformaat staat in het pad, niet in de filters. Zonder deze
+    # aanvulling zou het formulier op zijn eigen verplichte veld struikelen.
+    filters = request.GET.copy()
+    filters.setdefault("file_type", file_type)
+    form = ExportFilterForm(filters)
+    if not form.is_valid():
+        messages.error(request, "Controleer de gekozen exportfilters.")
+        return redirect("admin_dashboard")
+    entries = _apply_export_filters(
+        TimeEntry.objects.select_related("volunteer"), form.cleaned_data
+    )
+    accounts = (
+        User.objects.filter(pk__in=entries.values("volunteer_id"))
+        .exclude(status=User.Status.DELETED)
+        .order_by("full_name", "username")
+    )
+    if form.cleaned_data.get("volunteer"):
+        accounts = accounts.filter(pk=form.cleaned_data["volunteer"].pk)
+    return export_credits(
+        request,
+        accounts,
+        file_type,
+        credit_types=form.selected_credit_types(),
+    )
+
+
+@volunteer_required
+def own_credits_export(request, file_type):
+    """De eigen tegoeden als los bestand, net als de eigen uren."""
+    if file_type not in ("csv", "xlsx"):
+        raise Http404
+    limited = enforce(request, EXPORT, user_identity(request))
+    if limited:
+        return limited
+    return export_credits(request, [request.user], file_type)
 
 
 def _bearer(request):

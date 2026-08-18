@@ -5,6 +5,7 @@ from django.utils import timezone
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from .audit import record_event
+from .credits_engine import summarise
 from .models import AttendanceObservation, TimeEntry
 
 
@@ -90,7 +91,137 @@ def entry_row(entry):
     return [safe_spreadsheet_value(value) for value in values]
 
 
-def export_queryset(request, queryset, file_type):
+CREDIT_HEADERS = [
+    "Naam",
+    "Gebruikersnaam",
+    "Tegoedsoort",
+    "Eenheid",
+    "Verdiend",
+    "Correcties",
+    "Uitgekeerd",
+    "Saldo",
+    "Uitleg",
+    "Tenaamstelling",
+    "IBAN",
+    "IBAN-status",
+]
+
+
+def _credit_number(value, credit_type, file_type):
+    """Een bedrag zoals het in dit bestandsformaat het beste leest.
+
+    In een werkblad een getal, zodat er mee gerekend kan worden. In CSV de
+    Nederlandse notatie met een komma: Excel leest die op een Nederlandse
+    installatie als getal, en een punt juist niet.
+    """
+    if file_type == "csv":
+        return credit_type.format_number(value)
+    return float(credit_type.quantize(value))
+
+
+def credit_rows(users, file_type, credit_types=None):
+    """Eén regel per vrijwilliger per tegoedsoort waar iets voor staat."""
+    for account in users:
+        summary = summarise(account, credit_types=credit_types)
+        payout = getattr(account, "payout_account", None)
+        for result in summary.results:
+            if not result.has_history and not result.balance:
+                continue
+            credit_type = result.credit_type
+            values = [
+                account.get_full_name(),
+                account.username,
+                credit_type.name,
+                credit_type.unit_plural or credit_type.get_unit_display(),
+                _credit_number(result.total_earned, credit_type, file_type),
+                _credit_number(result.adjustments, credit_type, file_type),
+                _credit_number(result.paid, credit_type, file_type),
+                _credit_number(result.balance, credit_type, file_type),
+                "; ".join(outcome.explanation for outcome in result.outcomes),
+                payout.holder_name if payout else "",
+                payout.iban_formatted if payout else "",
+                payout.status_label if payout else "niet ingevuld",
+            ]
+            yield [safe_spreadsheet_value(value) for value in values]
+
+
+def _credit_users(entries, extra_users=()):
+    """De vrijwilligers uit deze selectie, elk één keer, op naam gesorteerd."""
+    accounts = {entry.volunteer_id: entry.volunteer for entry in entries}
+    for account in extra_users:
+        accounts[account.pk] = account
+    return sorted(
+        accounts.values(), key=lambda item: (item.get_full_name(), item.username)
+    )
+
+
+def _write_credit_sheet(workbook, users, credit_types=None):
+    sheet = workbook.create_sheet("Tegoeden")
+    sheet.append(CREDIT_HEADERS)
+    for cell in sheet[1]:
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = PatternFill("solid", fgColor="13243A")
+    for row in credit_rows(users, "xlsx", credit_types):
+        sheet.append(row)
+    sheet.freeze_panes = "A2"
+    return sheet
+
+
+def export_credits(request, users, file_type, credit_types=None):
+    """Alleen de tegoeden, als los bestand.
+
+    Een CSV kent geen tweede tabblad, dus daar is een eigen bestand de enige
+    manier om deze kolommen mee te geven.
+    """
+    accounts = list(users)
+    if file_type == "csv":
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="tegoeden-export.csv"'
+        response.write("\ufeff")
+        writer = csv.writer(response, dialect="excel", delimiter=";")
+        writer.writerow(CREDIT_HEADERS)
+        rows = 0
+        for row in credit_rows(accounts, "csv", credit_types):
+            writer.writerow(row)
+            rows += 1
+    else:
+        workbook = Workbook()
+        workbook.remove(workbook.active)
+        sheet = _write_credit_sheet(workbook, accounts, credit_types)
+        rows = sheet.max_row - 1
+        output = BytesIO()
+        workbook.save(output)
+        response = HttpResponse(
+            output.getvalue(),
+            content_type=(
+                "application/vnd.openxmlformats-officedocument."
+                "spreadsheetml.sheet"
+            ),
+        )
+        response["Content-Disposition"] = (
+            'attachment; filename="tegoeden-export.xlsx"'
+        )
+    record_event(
+        "export.created",
+        details={
+            "type": file_type,
+            "rows": rows,
+            "credits": True,
+            "accounts": len(accounts),
+            "filters": dict(request.GET),
+        },
+    )
+    return response
+
+
+def export_queryset(
+    request,
+    queryset,
+    file_type,
+    include_credits=False,
+    credit_types=None,
+    credit_users=(),
+):
     entries = list(
         queryset.select_related(
             "volunteer",
@@ -139,6 +270,12 @@ def export_queryset(request, queryset, file_type):
             per_user.items(), key=lambda item: (item[0][1], item[0][2])
         ):
             totals.append([name, username, minutes, round(minutes / 60, 2)])
+        if include_credits:
+            _write_credit_sheet(
+                workbook,
+                _credit_users(entries, credit_users),
+                credit_types,
+            )
         output = BytesIO()
         workbook.save(output)
         response = HttpResponse(
@@ -148,6 +285,11 @@ def export_queryset(request, queryset, file_type):
         response["Content-Disposition"] = 'attachment; filename="uren-export.xlsx"'
     record_event(
         "export.created",
-        details={"type": file_type, "rows": len(entries), "filters": dict(request.GET)},
+        details={
+            "type": file_type,
+            "rows": len(entries),
+            "credits": bool(include_credits and file_type != "csv"),
+            "filters": dict(request.GET),
+        },
     )
     return response

@@ -33,6 +33,11 @@
       <a class="button secondary" href="{% url 'own_hours_export' 'xlsx' %}">Download als Excel</a>
       <a class="button secondary" href="{% url 'own_hours_export' 'csv' %}">Download als CSV</a>
     </p>
+    <p>Je tegoeden staan in het Excel-bestand op een eigen tabblad. Als los bestand kan ook:</p>
+    <p class="button-group">
+      <a class="button secondary" href="{% url 'own_credits_export' 'xlsx' %}">Tegoeden als Excel</a>
+      <a class="button secondary" href="{% url 'own_credits_export' 'csv' %}">Tegoeden als CSV</a>
+    </p>
   </section>
   {% endif %}
 
