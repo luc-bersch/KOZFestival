@@ -716,8 +716,21 @@ def test_manual_hours_use_their_own_device_confirmation(live_server):
             "document.body.dataset.privilegedPasskeyValidUntil = "
             "String(Math.floor(Date.now() / 1000) + 900)"
         )
-        page.get_by_label("Begintijd").fill("2026-07-23T09:00")
-        page.get_by_label("Eindtijd").fill("2026-07-23T10:00")
+        # De registratie moet in de huidige kalendermaand vallen: het dashboard
+        # toont standaard alleen deze maand, dus een vaste datum in de code
+        # laat deze test slagen in de maand waarin hij geschreven is en daarna
+        # nooit meer.
+        local_now = timezone.localtime().replace(second=0, microsecond=0)
+        month_start = local_now.replace(day=1, hour=0, minute=0)
+        ends_at = local_now - timedelta(minutes=10)
+        starts_at = ends_at - timedelta(hours=1)
+        if starts_at < month_start:
+            # De eerste uren van een nieuwe maand: schuif het begin naar het
+            # begin van de maand en houd de registratie kort.
+            starts_at = month_start
+            ends_at = max(starts_at + timedelta(minutes=1), ends_at)
+        page.get_by_label("Begintijd").fill(starts_at.strftime("%Y-%m-%dT%H:%M"))
+        page.get_by_label("Eindtijd").fill(ends_at.strftime("%Y-%m-%dT%H:%M"))
         with patch(
             "uren.webauthn.verify_authentication_response",
             return_value=SimpleNamespace(new_sign_count=1),

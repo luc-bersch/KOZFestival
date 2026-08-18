@@ -86,6 +86,13 @@ soorten, regels, speciale dagen, een grootboek en een bankbestand.
   3.13.15 (Debian 13.6 ongewijzigd) en `postgres:17-alpine` van 17.10 naar
   17.11. Beide patchreleases; de eerstvolgende uitrol herstart de database op
   17.11.
+- **Een browsertest met een houdbaarheidsdatum gerepareerd.**
+  `test_manual_hours_use_their_own_device_confirmation` voerde uren in op een
+  vaste datum in juli en controleerde daarna of het dashboard ze toonde. Dat
+  dashboard toont standaard alleen de huidige maand, dus de test slaagde in de
+  maand waarin hij geschreven werd en daarna nooit meer — hij stond al rood
+  vóór het tegoedenwerk. De tijden komen nu uit de klok, met een uitzondering
+  voor de eerste uren van een nieuwe maand.
 
 ### Export, dashboard en signalen
 
