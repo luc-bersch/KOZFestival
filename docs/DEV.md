@@ -60,6 +60,16 @@ docker run --rm -v "$PWD":/src -w /src -u "$(id -u):$(id -g)" -e HOME=/tmp \
     uv pip compile requirements-backup.in   --generate-hashes --python-version 3.13 -o requirements-backup.lock'
 ```
 
+Staat het gemelde pakket niet in een van de drie bovenste bestanden, dan is het
+een afhankelijkheid van een afhankelijkheid. `uv` houdt bij het hercompileren de
+bestaande versie aan zolang die nog voldoet, dus die schuift niet vanzelf mee;
+noem hem expliciet:
+
+```bash
+uv pip compile requirements.txt --generate-hashes --python-version 3.13 \
+  --upgrade-package sqlparse -o requirements.lock
+```
+
 Draai daarna de hele poort: stap 6 is de enige die uitwijst of een majorsprong
 iets breekt.
 
@@ -89,7 +99,9 @@ hergebruik per vrijwilliger, idempotentie, passkeybeleid en uitzonderingen,
 bevestigingsniveaus, handmatige revisies, presentierisico's, automatische
 afsluiting, pauzeberekening, het rooster met overlapcontrole, de
 risicosignalering, de reikwijdte van de bulkgoedkeuring, meldingen en
-VAPID-ondertekening, exports, auditregistratie
+VAPID-ondertekening, exports, auditregistratie,
+de tegoedenmotor met verbruik en bevriezing, IBAN- en naamcontrole, het
+SEPA-bankbestand,
 en de pagina-afhankelijke camera- en contentbeveiliging. De Playwright-suite controleert daarnaast de scanner op
 mobiel en desktop, weigering van externe QR-URL's, een geldig ondertekend
 kioskbewijs, de echte lokale decoder met QR-foto, en de drie layoutafspraken
