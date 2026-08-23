@@ -18,8 +18,10 @@ from .models import (
     TimeEntry,
     TimeEntryRevision,
     User,
+    VolunteerBadge,
 )
 from .security import (
+    kiosk_binding,
     proof_expiry,
     session_binding,
     verify_ntag_sdm,
@@ -124,6 +126,100 @@ def bind_nfc_tap(request, *, uid, counter, mac):
         # Record after the lock transaction has rolled back; otherwise the
         # security rejection itself would disappear together with that rollback.
         record_event(exc.action, target=exc.tag, details=exc.details)
+        raise PermissionDenied(str(exc)) from exc
+
+
+class BadgeValidationError(PermissionDenied):
+    def __init__(self, message, *, action, badge=None, details=None):
+        super().__init__(message)
+        self.action = action
+        self.badge = badge
+        self.details = details or {}
+
+
+def bind_badge_tap(kiosk, *, uid, counter, mac):
+    """Maak een aanwezigheidsbewijs van een pasjestap op een leesstation.
+
+    Dezelfde vier controles als bij een sticker — bekend, niet ingetrokken,
+    teller hoger, handtekening juist — plus één die daar niet bestaat: het
+    account achter het pasje moet nog actief zijn. Een sticker weet niet wie
+    hem aanraakt en laat die vraag aan de sessie; een pasje ís de identiteit,
+    dus die vraag hoort hier gesteld te worden.
+
+    Het bewijs hangt aan het leesstation en niet aan een browsersessie: bij een
+    pasje handelt het apparaat, niet de persoon.
+    """
+    try:
+        with transaction.atomic():
+            try:
+                badge = (
+                    VolunteerBadge.objects.select_for_update()
+                    .select_related("user")
+                    .get(uid=uid.upper(), deleted_at__isnull=True)
+                )
+            except VolunteerBadge.DoesNotExist as exc:
+                raise BadgeValidationError(
+                    "Dit pasje is niet bekend.",
+                    action="badge.unknown_rejected",
+                    details={"uid": uid[:32]},
+                ) from exc
+            if not badge.active or badge.revoked_at:
+                raise BadgeValidationError(
+                    "Dit pasje is ingetrokken.",
+                    action="badge.revoked_rejected",
+                    badge=badge,
+                    details={"counter": counter},
+                )
+            if not badge.user.is_active_operator or not badge.user.is_volunteer:
+                raise BadgeValidationError(
+                    "Dit pasje hoort bij een account dat niet meer actief is.",
+                    action="badge.inactive_account_rejected",
+                    badge=badge,
+                    details={"status": badge.user.status},
+                )
+            if counter <= badge.last_counter:
+                raise BadgeValidationError(
+                    "Deze pasjestap is al gebruikt.",
+                    action="badge.replay_rejected",
+                    badge=badge,
+                    details={"counter": counter, "last_counter": badge.last_counter},
+                )
+            if not verify_ntag_sdm(badge, counter, mac):
+                raise BadgeValidationError(
+                    "De handtekening van dit pasje is ongeldig.",
+                    action="badge.mac_rejected",
+                    badge=badge,
+                    details={"counter": counter},
+                )
+            badge.last_counter = counter
+            badge.save(update_fields=("last_counter", "updated_at"))
+            proof = AttendanceProof.objects.create(
+                source=AttendanceProof.Source.BADGE,
+                session_key_hash=kiosk_binding(kiosk),
+                location=kiosk.location,
+                clock_mode=kiosk.clock_mode,
+                kiosk=kiosk,
+                badge=badge,
+                counter=counter,
+                user=badge.user,
+                expires_at=proof_expiry(),
+            )
+            record_event(
+                "badge.tap_bound",
+                actor=badge.user,
+                target=proof,
+                details={
+                    "badge": str(badge.pk),
+                    "label": badge.label,
+                    "counter": counter,
+                    "kiosk": str(kiosk.pk),
+                },
+            )
+            return proof
+    except BadgeValidationError as exc:
+        # Ná de terugrol vastleggen, anders verdwijnt de weigering samen met de
+        # transactie die haar veroorzaakte.
+        record_event(exc.action, target=exc.badge, details=exc.details)
         raise PermissionDenied(str(exc)) from exc
 
 

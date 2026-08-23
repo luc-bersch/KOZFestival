@@ -1359,6 +1359,13 @@ class Kiosk(models.Model):
     name = models.CharField(max_length=120)
     location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="kiosks")
     clock_mode = models.CharField(max_length=16, choices=ClockMode.choices, default=ClockMode.TOGGLE)
+    # Hetzelfde apparaat kan beide publieken bedienen: een QR voor wie een
+    # telefoon heeft, een leesveld voor wie een pasje heeft.
+    reads_badges = models.BooleanField(
+        "leest pasjes",
+        default=False,
+        help_text="Vraagt Chrome op Android; andere browsers kunnen geen NFC lezen.",
+    )
     enrollment_token_hash = models.CharField(max_length=64, blank=True)
     enrollment_expires_at = models.DateTimeField(null=True, blank=True)
     credential_hash = models.CharField(max_length=64, blank=True)
@@ -1466,6 +1473,7 @@ class AttendanceProof(models.Model):
     class Source(models.TextChoices):
         NFC = "nfc", "NFC"
         QR = "qr", "QR-kiosk"
+        BADGE = "badge", "Pasje"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     source = models.CharField(max_length=8, choices=Source.choices)
@@ -1474,6 +1482,9 @@ class AttendanceProof(models.Model):
     clock_mode = models.CharField(max_length=16, choices=ClockMode.choices)
     tag = models.ForeignKey(NFCTag, null=True, blank=True, on_delete=models.PROTECT)
     kiosk = models.ForeignKey(Kiosk, null=True, blank=True, on_delete=models.PROTECT)
+    badge = models.ForeignKey(
+        VolunteerBadge, null=True, blank=True, on_delete=models.PROTECT
+    )
     counter = models.PositiveBigIntegerField(null=True, blank=True)
     window = models.PositiveBigIntegerField(null=True, blank=True)
     nonce = models.CharField(max_length=64, blank=True)
@@ -1493,6 +1504,13 @@ class AttendanceProof(models.Model):
                 fields=("tag", "counter"),
                 condition=Q(source="nfc"),
                 name="unique_nfc_counter",
+            ),
+            # Zelfde bescherming als bij een sticker: één tellerstand van een
+            # pasje kan maar één keer een bewijs opleveren.
+            models.UniqueConstraint(
+                fields=("badge", "counter"),
+                condition=Q(source="badge"),
+                name="unique_badge_counter",
             ),
         ]
 
@@ -2020,6 +2038,12 @@ class AuditEvent(models.Model):
         "badge.provisioning_started": "Instellen van pasje gestart",
         "badge.provisioning_claimed": "Pasje aangeraakt voor instelling",
         "badge.test_tap_validated": "Pasje getest en geactiveerd",
+        "badge.tap_bound": "Pasjestap geaccepteerd",
+        "badge.unknown_rejected": "Onbekend pasje geweigerd",
+        "badge.revoked_rejected": "Ingetrokken pasje geweigerd",
+        "badge.replay_rejected": "Herhaalde pasjestap geweigerd",
+        "badge.mac_rejected": "Ongeldige pasjestap geweigerd",
+        "badge.inactive_account_rejected": "Pasje van een niet-actief account geweigerd",
         "android.apk_downloaded": "NFC-beheerapp gedownload",
         "nfc.tap_bound": "NFC-scan geaccepteerd",
         "nfc.unknown_rejected": "Onbekende NFC-scan geweigerd",

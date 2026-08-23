@@ -269,6 +269,11 @@ urlpatterns = [
     path("kiosk/<uuid:kiosk_id>/", views.kiosk_display, name="kiosk_display"),
     path("kiosk/<uuid:kiosk_id>/enroll/<str:token>/", views.kiosk_enroll, name="kiosk_enroll"),
     path("api/kiosk/<uuid:kiosk_id>/qr/", views.kiosk_qr_api, name="kiosk_qr_api"),
+    path(
+        "api/kiosk/<uuid:kiosk_id>/pasje/",
+        views.kiosk_badge_api,
+        name="kiosk_badge_api",
+    ),
     path("api/kiosk/qr-afbeelding/", views.kiosk_qr_image, name="kiosk_qr_image"),
     path(
         ".well-known/assetlinks.json",

@@ -157,6 +157,7 @@ from .security import (
     verify_qr_payload,
 )
 from .rate_limits import (
+    BADGE_TAP,
     EXPORT,
     KIOSK_REFRESH,
     PASSKEY_API,
@@ -168,6 +169,7 @@ from .rate_limits import (
     user_identity,
 )
 from .services import (
+    bind_badge_tap,
     bind_nfc_tap,
     bind_qr_scan,
     clock_manually,
@@ -4529,6 +4531,70 @@ def kiosk_qr_api(request, kiosk_id):
             "image_url": request.build_absolute_uri(f"{reverse('kiosk_qr_image')}?data={token}"),
             "location": kiosk.location.name,
             "mode": kiosk.get_clock_mode_display(),
+        }
+    )
+
+
+@csrf_exempt
+@require_POST
+@never_cache
+def kiosk_badge_api(request, kiosk_id):
+    """Een pasjestap die een leesstation heeft uitgelezen.
+
+    Het leesstation is de handelende partij: het bewijst zichzelf met de
+    apparaatsleutel die het bij het inschrijven kreeg. De vrijwilliger heeft
+    hier geen sessie en geen passkey — dat is precies het punt van een pasje.
+
+    Deze fase levert alleen het aanwezigheidsbewijs op; het klokken zelf komt
+    er in de volgende stap bij.
+    """
+    kiosk = get_object_or_404(
+        Kiosk.objects.select_related("location"),
+        pk=kiosk_id,
+        deleted_at__isnull=True,
+    )
+    if (
+        not kiosk.active
+        or kiosk.revoked_at
+        or not kiosk.location.active
+        or not kiosk_credential_matches(kiosk, _bearer(request))
+    ):
+        return JsonResponse({"ok": False, "error": "Ongeldige apparaatcredential."}, status=403)
+    if not kiosk.reads_badges:
+        return JsonResponse(
+            {"ok": False, "error": "Dit scherm leest geen pasjes."}, status=403
+        )
+    limited = enforce(request, BADGE_TAP, f"kiosk:{kiosk.pk}")
+    if limited:
+        return limited
+    try:
+        data = json.loads(request.body)
+        uid = str(data["uid"]).upper()
+        if len(uid) != 14:
+            raise ValueError
+        bytes.fromhex(uid)
+        # De NTAG spiegelt de teller als zes hexadecimale tekens, net als in de
+        # URL die een telefoon zou openen.
+        counter = int(str(data["ctr"]), 16)
+        mac = str(data["cmac"])
+    except (KeyError, TypeError, ValueError):
+        return JsonResponse({"ok": False, "error": "Ongeldige pasjestap."}, status=400)
+    try:
+        proof = bind_badge_tap(kiosk, uid=uid, counter=counter, mac=mac)
+    except PermissionDenied:
+        # Eén tekst voor alle weigeringen: wie een gevonden pasje probeert,
+        # hoort niet te leren of het bestaat, ingetrokken is of alleen de
+        # verkeerde handtekening had. Het auditlog kent het verschil wel.
+        return JsonResponse(
+            {"ok": False, "error": "Dit pasje werkt hier niet. Meld je bij de organisatie."},
+            status=403,
+        )
+    return JsonResponse(
+        {
+            "ok": True,
+            "proof": str(proof.pk),
+            "name": proof.user.get_full_name().split(" ")[0],
+            "location": kiosk.location.name,
         }
     )
 

@@ -1237,11 +1237,12 @@ class LocationEditForm(forms.ModelForm):
 class KioskForm(forms.ModelForm):
     class Meta:
         model = Kiosk
-        fields = ("name", "location", "clock_mode")
+        fields = ("name", "location", "clock_mode", "reads_badges")
         labels = {
             "name": "Naam",
             "location": "Locatie",
             "clock_mode": "Wat gebeurt er bij scannen?",
+            "reads_badges": "Leest ook pasjes",
         }
 
 

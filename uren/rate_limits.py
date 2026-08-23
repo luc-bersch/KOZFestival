@@ -42,6 +42,9 @@ PROOF_SCAN_ACCOUNT = RateLimit(
     "proof_scan_account", "RATE_LIMIT_PROOF_SCAN_ACCOUNT", 60
 )
 KIOSK_REFRESH = RateLimit("kiosk_refresh", "RATE_LIMIT_KIOSK_REFRESH", 60)
+# Een leesstation dat blijft hameren is een defect of een aanval; een
+# rij vrijwilligers bij de ingang haalt deze grens nooit.
+BADGE_TAP = RateLimit("badge_tap", "RATE_LIMIT_BADGE_TAP", 60)
 PASSKEY_API = RateLimit("passkey_api", "RATE_LIMIT_PASSKEY_API", 300)
 EXPORT = RateLimit("export", "RATE_LIMIT_EXPORT", 60)
 

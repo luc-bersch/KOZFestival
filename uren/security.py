@@ -99,6 +99,19 @@ def session_binding(request):
     return hashlib.sha256((settings.SECRET_KEY + token).encode()).hexdigest()
 
 
+def kiosk_binding(kiosk):
+    """Waar een pasjesbewijs aan vastzit.
+
+    Bij een sticker of QR is dat de browsersessie van de vrijwilliger. Een
+    pasje heeft die niet: het leesstation handelt, niet de persoon. Het bewijs
+    hangt daarom aan het apparaat. De vorm is dezelfde hash, zodat een
+    pasjesbewijs nooit per ongeluk op een browsersessie kan matchen.
+    """
+    return hashlib.sha256(
+        (settings.SECRET_KEY + "kiosk:" + str(kiosk.pk)).encode()
+    ).hexdigest()
+
+
 def hash_token(token):
     return hashlib.sha256(token.encode()).hexdigest()
 

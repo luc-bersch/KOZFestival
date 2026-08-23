@@ -5,12 +5,21 @@ from django.urls import reverse
 from django.utils import timezone
 
 from uren.models import (
+    AttendanceProof,
     AuditEvent,
+    Kiosk,
     NFCTag,
     TagProvisioningToken,
+    User,
     VolunteerBadge,
 )
-from uren.security import decrypt_tag_key, hash_token, ntag_sdm_mac
+from uren.security import (
+    decrypt_tag_key,
+    encrypt_tag_key,
+    hash_token,
+    kiosk_binding,
+    ntag_sdm_mac,
+)
 
 from .factories import location, mark_recent, passkey, user
 
@@ -244,3 +253,147 @@ class BadgeLandingPageTests(TestCase):
         for verklikker in ("geldig", "ongeldig", "ingetrokken", "onbekend"):
             with self.subTest(verklikker=verklikker):
                 self.assertNotContains(response, verklikker)
+
+
+class BadgeTapTests(TestCase):
+    """De tap zelf: dezelfde vier controles als bij een sticker, plus het account."""
+
+    def setUp(self):
+        self.volunteer = user(full_name="Hanna Handmatig")
+        self.location = location("Ingang")
+        self.kiosk = Kiosk.objects.create(
+            name="Leesstation",
+            location=self.location,
+            reads_badges=True,
+            credential_hash=hash_token("apparaatsleutel"),
+            enrolled_at=timezone.now(),
+        )
+        self.badge_key = b"\x11" * 16
+        self.badge = VolunteerBadge.objects.create(
+            user=self.volunteer,
+            label="Pasje 001",
+            uid=UID,
+            encrypted_key=encrypt_tag_key(self.badge_key, uid=UID),
+            configured_at=timezone.now(),
+        )
+
+    def tap(self, counter=5, *, key=None, uid=UID, credential="apparaatsleutel"):
+        mac = ntag_sdm_mac(key or self.badge_key, uid, counter).hex()
+        return self.client.post(
+            reverse("kiosk_badge_api", args=[self.kiosk.pk]),
+            data=json.dumps({"uid": uid, "ctr": f"{counter:06X}", "cmac": mac}),
+            content_type="application/json",
+            headers={"authorization": "Bearer apparaatsleutel"}
+            if credential
+            else {},
+        )
+
+    def test_a_valid_tap_becomes_a_proof(self):
+        response = self.tap()
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["name"], "Hanna")
+        self.assertEqual(payload["location"], "Ingang")
+        proof = AttendanceProof.objects.get(pk=payload["proof"])
+        self.assertEqual(proof.source, AttendanceProof.Source.BADGE)
+        self.assertEqual(proof.user, self.volunteer)
+        self.assertEqual(proof.badge, self.badge)
+        self.assertEqual(proof.kiosk, self.kiosk)
+        self.assertEqual(proof.location, self.location)
+        self.badge.refresh_from_db()
+        self.assertEqual(self.badge.last_counter, 5)
+        self.assertTrue(AuditEvent.objects.filter(action="badge.tap_bound").exists())
+
+    def test_the_proof_is_bound_to_the_reader_and_not_to_a_session(self):
+        proof = AttendanceProof.objects.get(pk=self.tap().json()["proof"])
+        self.assertEqual(proof.session_key_hash, kiosk_binding(self.kiosk))
+
+    def test_a_replayed_counter_is_refused(self):
+        self.tap(counter=5)
+        response = self.tap(counter=5)
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(
+            AuditEvent.objects.filter(action="badge.replay_rejected").exists()
+        )
+
+    def test_a_lower_counter_is_refused(self):
+        self.tap(counter=9)
+        self.assertEqual(self.tap(counter=8).status_code, 403)
+
+    def test_a_wrong_signature_is_refused(self):
+        response = self.tap(key=b"\x22" * 16)
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(
+            AuditEvent.objects.filter(action="badge.mac_rejected").exists()
+        )
+        self.badge.refresh_from_db()
+        self.assertEqual(self.badge.last_counter, 0)
+
+    def test_an_unknown_badge_is_refused(self):
+        response = self.tap(uid="04FFFFFFFFFF80")
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(
+            AuditEvent.objects.filter(action="badge.unknown_rejected").exists()
+        )
+
+    def test_a_revoked_badge_is_refused(self):
+        self.badge.revoked_at = timezone.now()
+        self.badge.active = False
+        self.badge.save(update_fields=("revoked_at", "active"))
+        response = self.tap()
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(
+            AuditEvent.objects.filter(action="badge.revoked_rejected").exists()
+        )
+
+    def test_a_blocked_account_cannot_clock_with_a_badge(self):
+        self.volunteer.status = User.Status.BLOCKED
+        self.volunteer.save(update_fields=("status",))
+        response = self.tap()
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(
+            AuditEvent.objects.filter(
+                action="badge.inactive_account_rejected"
+            ).exists()
+        )
+        self.assertFalse(AttendanceProof.objects.exists())
+
+    def test_every_refusal_says_the_same_thing(self):
+        # Wie een gevonden pasje probeert, hoort niet te leren waaróm het niet
+        # werkt. Het auditlog kent het verschil wel.
+        teksten = {self.tap(uid="04FFFFFFFFFF80").json()["error"]}
+        teksten.add(self.tap(key=b"\x22" * 16).json()["error"])
+        self.badge.revoked_at = timezone.now()
+        self.badge.save(update_fields=("revoked_at",))
+        teksten.add(self.tap().json()["error"])
+        self.assertEqual(len(teksten), 1)
+
+    def test_a_reader_without_the_flag_refuses(self):
+        self.kiosk.reads_badges = False
+        self.kiosk.save(update_fields=("reads_badges",))
+        self.assertEqual(self.tap().status_code, 403)
+        self.assertFalse(AttendanceProof.objects.exists())
+
+    def test_a_revoked_reader_refuses(self):
+        self.kiosk.revoked_at = timezone.now()
+        self.kiosk.save(update_fields=("revoked_at",))
+        self.assertEqual(self.tap().status_code, 403)
+
+    def test_without_the_device_credential_nothing_happens(self):
+        response = self.client.post(
+            reverse("kiosk_badge_api", args=[self.kiosk.pk]),
+            data=json.dumps({"uid": UID, "ctr": "000005", "cmac": "00"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(AttendanceProof.objects.exists())
+
+    def test_a_malformed_request_is_a_bad_request(self):
+        response = self.client.post(
+            reverse("kiosk_badge_api", args=[self.kiosk.pk]),
+            data=json.dumps({"uid": "kort", "ctr": "zz", "cmac": ""}),
+            content_type="application/json",
+            headers={"authorization": "Bearer apparaatsleutel"},
+        )
+        self.assertEqual(response.status_code, 400)
