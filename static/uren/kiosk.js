@@ -114,4 +114,160 @@
   refresh();
   setInterval(tick, 100);
   setInterval(refresh, 3000);
+
+  // --- Pasjes lezen ---------------------------------------------------------
+  //
+  // Web NFC bestaat alleen in Chrome op Android. Waar het ontbreekt blijft de
+  // QR-code gewoon werken; het paneel zegt dan dat dit scherm geen pasjes leest
+  // in plaats van stil te blijven.
+  //
+  // Scannen vraagt een gebruikersgebaar, vandaar de startknop. Die druk je bij
+  // het opstellen van het leesstation één keer in; daarna loopt het scannen
+  // door zolang de pagina open staat.
+  const badgeTapUrl = root.dataset.badgeTapUrl;
+  if (badgeTapUrl && credential) {
+    const badgeLocationUrl = root.dataset.badgeLocationUrl;
+    const panel = document.querySelector("[data-badge-panel]");
+    const title = document.querySelector("[data-badge-title]");
+    const detail = document.querySelector("[data-badge-detail]");
+    const creditList = document.querySelector("[data-badge-credits]");
+    const choices = document.querySelector("[data-badge-choices]");
+    const choiceButtons = document.querySelector("[data-badge-choice-buttons]");
+    const startButton = document.querySelector("[data-badge-start]");
+    const hint = document.querySelector("[data-badge-hint]");
+    const state = document.querySelector("[data-badge-state]");
+    // Acht seconden: lang genoeg om te lezen, kort genoeg om niet te blijven
+    // hangen op een scherm waar de volgende persoon al voor staat.
+    const CLEAR_AFTER_MS = 8000;
+    let clearTimer = null;
+    let busy = false;
+
+    function hidePanel() {
+      panel.hidden = true;
+      choices.hidden = true;
+      creditList.hidden = true;
+      creditList.textContent = "";
+      choiceButtons.textContent = "";
+    }
+
+    function showPanel(headline, description, {sticky = false} = {}) {
+      window.clearTimeout(clearTimer);
+      title.textContent = headline;
+      detail.textContent = description || "";
+      panel.hidden = false;
+      if (!sticky) clearTimer = window.setTimeout(hidePanel, CLEAR_AFTER_MS);
+    }
+
+    function showResult(payload) {
+      const heen = payload.action === "in";
+      showPanel(
+        `${heen ? "Ingeklokt" : "Uitgeklokt"}, ${payload.name}`,
+        heen
+          ? `${payload.location} · ${payload.time}`
+          : `${payload.duration} · deze periode ${payload.period_total}`
+      );
+      if (!heen && Array.isArray(payload.credits) && payload.credits.length) {
+        payload.credits.forEach(credit => {
+          const row = document.createElement("li");
+          row.textContent = `${credit.name}: ${credit.balance}`;
+          creditList.append(row);
+        });
+        creditList.hidden = false;
+      }
+    }
+
+    function askLocation(payload) {
+      showPanel(`Hallo ${payload.name}`, "", {sticky: true});
+      choices.hidden = false;
+      payload.locations.forEach(plek => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "button light";
+        button.textContent = plek.name;
+        button.addEventListener("click", () => {
+          choices.hidden = true;
+          send(badgeLocationUrl, {proof: payload.proof, location: plek.id});
+        });
+        choiceButtons.append(button);
+      });
+      // Blijft de keuze uit, dan verdwijnt het paneel alsnog: de volgende
+      // persoon hoort niet tegen andermans naam aan te kijken.
+      clearTimer = window.setTimeout(hidePanel, CLEAR_AFTER_MS * 3);
+    }
+
+    async function send(url, body) {
+      if (busy) return;
+      busy = true;
+      try {
+        const response = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${credential}`,
+          },
+          body: JSON.stringify(body),
+        });
+        const payload = await response.json();
+        if (!payload.ok) {
+          showPanel("Dat lukte niet", payload.error || "Probeer het opnieuw.");
+        } else if (payload.needs_location) {
+          askLocation(payload);
+        } else {
+          showResult(payload);
+        }
+      } catch (_) {
+        showPanel("Geen verbinding", "Probeer het zo nog eens.");
+      } finally {
+        busy = false;
+      }
+    }
+
+    function readParameters(record) {
+      // De SUN-URL staat als NDEF-record op de kaart. De chip vult uid, teller
+      // en handtekening zelf in bij elke tap.
+      if (record.recordType !== "url" && record.recordType !== "absolute-url") {
+        return null;
+      }
+      try {
+        const url = new URL(new TextDecoder().decode(record.data));
+        const uid = url.searchParams.get("uid");
+        const ctr = url.searchParams.get("ctr");
+        const cmac = url.searchParams.get("cmac");
+        return uid && ctr && cmac ? {uid, ctr, cmac} : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    if (!("NDEFReader" in window)) {
+      startButton.hidden = true;
+      state.textContent = "Dit scherm kan geen pasjes lezen; gebruik Chrome op Android.";
+    } else {
+      startButton.addEventListener("click", async () => {
+        try {
+          const reader = new NDEFReader();
+          await reader.scan();
+          startButton.hidden = true;
+          state.textContent = "Pasjeslezer actief.";
+          if (hint) hint.hidden = false;
+          reader.addEventListener("readingerror", () => {
+            showPanel("Kaart niet gelezen", "Houd het pasje even stil tegen het scherm.");
+          });
+          reader.addEventListener("reading", event => {
+            for (const record of event.message.records) {
+              const parameters = readParameters(record);
+              if (parameters) {
+                send(badgeTapUrl, parameters);
+                return;
+              }
+            }
+            showPanel("Onbekende kaart", "Dit is geen pasje van dit evenement.");
+          });
+        } catch (_) {
+          state.textContent = "Geen toegang tot NFC. Sta het toe in de browser.";
+        }
+      });
+    }
+  }
+
 })();

@@ -27,7 +27,7 @@ from uren.models import (
     TimeEntry,
     User,
 )
-from uren.security import issue_qr_payload
+from uren.security import hash_token, issue_qr_payload
 
 
 @pytest.mark.e2e
@@ -2455,4 +2455,57 @@ def test_admin_tabs_are_untouched_on_desktop(live_server):
                 && strip.scrollWidth <= strip.clientWidth + 1;
             }"""
         )
+        browser.close()
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_badge_reader_falls_back_where_web_nfc_is_missing(live_server, tmp_path):
+    """Het leesstation mag niet stilvallen op een browser zonder Web NFC.
+
+    Web NFC bestaat alleen in Chrome op Android. Overal elders — een iPad, een
+    desktop, deze testbrowser — hoort de QR-code gewoon te blijven werken en
+    hoort het scherm te zéggen dat het geen pasjes leest, in plaats van een
+    dode knop te tonen of op een fout te stranden.
+    """
+    werkplek = Location.objects.create(name="Ingang")
+    kiosk = Kiosk.objects.create(
+        name="Leesstation",
+        location=werkplek,
+        reads_badges=True,
+        enrollment_token_hash=hash_token("koppeltoken"),
+        enrollment_expires_at=timezone.now() + timedelta(minutes=10),
+    )
+    with sync_playwright() as playwright:
+        browser = launch_audit_browser(playwright)
+        page = browser.new_page(viewport={"width": 1280, "height": 800})
+        fouten = []
+        page.on("pageerror", lambda error: fouten.append(str(error)))
+        page.on(
+            "console",
+            lambda message: (
+                fouten.append(message.text) if message.type == "error" else None
+            ),
+        )
+        # Inschrijven zet de apparaatsleutel in de lokale opslag en levert
+        # meteen het kioskscherm op.
+        page.goto(f"{live_server.url}/kiosk/{kiosk.pk}/enroll/koppeltoken/")
+        page.get_by_role("button", name="Dit QR-scherm koppelen").click()
+        page.wait_for_url(f"{live_server.url}/kiosk/{kiosk.pk}/")
+        page.locator("[data-badge-state]").wait_for()
+        assert "geen pasjes lezen" in page.locator("[data-badge-state]").inner_text()
+        assert not page.locator("[data-badge-start]").is_visible()
+        # En geen uitnodiging om een pasje aan te bieden aan een scherm dat er
+        # niets mee kan.
+        assert page.locator("[data-badge-hint]").is_hidden()
+        # De QR-kant blijft gewoon draaien.
+        page.wait_for_function(
+            "() => document.querySelector('.qr-stage img')?.getAttribute('src')"
+        )
+        assert page.locator("[data-badge-panel]").is_hidden()
+        page.screenshot(
+            path=screenshot_path("kiosk-badge-fallback.png", tmp_path),
+            full_page=True,
+        )
+        assert not fouten
         browser.close()

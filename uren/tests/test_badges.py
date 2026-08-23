@@ -565,3 +565,45 @@ class BadgeClockTests(TestCase):
 
     def test_badge_hours_join_the_bulk_approval_sources(self):
         self.assertIn(TimeEntry.Source.BADGE, CLEAN_APPROVAL_SOURCES)
+
+
+class BadgeReaderScreenTests(TestCase):
+    """Het leesstation zelf: wat er op het scherm staat en wanneer."""
+
+    def setUp(self):
+        self.entrance = location("Ingang")
+        self.kiosk = Kiosk.objects.create(
+            name="Leesstation",
+            location=self.entrance,
+            credential_hash=hash_token("apparaatsleutel"),
+            enrolled_at=timezone.now(),
+        )
+
+    def page(self):
+        return self.client.get(reverse("kiosk_display", args=[self.kiosk.pk]))
+
+    def test_without_the_reader_flag_the_panel_stays_away(self):
+        response = self.page()
+        self.assertNotContains(response, "data-badge-panel")
+        self.assertNotContains(response, "Pasjeslezer starten")
+        self.assertNotContains(response, "data-badge-tap-url")
+
+    def test_with_the_flag_the_panel_and_the_endpoints_are_there(self):
+        self.kiosk.reads_badges = True
+        self.kiosk.save(update_fields=("reads_badges",))
+        response = self.page()
+        self.assertContains(response, "data-badge-panel")
+        self.assertContains(response, "Pasjeslezer starten")
+        self.assertContains(
+            response, reverse("kiosk_badge_api", args=[self.kiosk.pk])
+        )
+        self.assertContains(
+            response, reverse("kiosk_badge_location_api", args=[self.kiosk.pk])
+        )
+        # De uitnodiging staat in de pagina maar is verborgen tot de lezer draait.
+        self.assertContains(response, "data-badge-hint hidden")
+
+    def test_the_screen_never_carries_the_device_credential_in_the_markup(self):
+        self.kiosk.reads_badges = True
+        self.kiosk.save(update_fields=("reads_badges",))
+        self.assertNotContains(self.page(), "apparaatsleutel")

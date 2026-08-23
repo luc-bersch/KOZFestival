@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="{% static 'uren/app.css' %}">
   <title>{{ kiosk.name }} · {{ platform_name }} kiosk</title>
 </head>
-<body class="kiosk-screen" data-kiosk-id="{{ kiosk.pk }}">
+<body class="kiosk-screen" data-kiosk-id="{{ kiosk.pk }}"{% if kiosk.reads_badges %} data-badge-tap-url="{{ badge_tap_url }}" data-badge-location-url="{{ badge_location_url }}"{% endif %}>
   {% if credential %}{{ credential|json_script:"enrollment-credential" }}{% endif %}
   <header><img class="brand-mark" src="{% static 'uren/icon.svg' %}" alt=""><div><strong>{{ kiosk.name }}</strong><small>{{ kiosk.location.name }}</small></div></header>
   <main>
@@ -21,6 +21,11 @@
         {% else %}Scan om in of uit te klokken.{% endif %}
       </h1>
       <p>Open de camera van je telefoon. Bevestig daarna met de schermvergrendeling van je eigen toestel.</p>
+      {% if kiosk.reads_badges %}
+        {% comment %}Verborgen tot de lezer daadwerkelijk draait: op een scherm
+        zonder Web NFC zou dit mensen uitnodigen voor iets wat niet gebeurt.{% endcomment %}
+        <p class="badge-hint" data-badge-hint hidden>Heb je een pasje? Houd het tegen dit scherm.</p>
+      {% endif %}
     </div>
     <div class="qr-stage">
       <img alt="Actuele QR-code om te klokken">
@@ -32,6 +37,28 @@
       <p>Nieuwe code over <strong data-countdown>20</strong> sec</p>
     </div>
   </main>
+  {% if kiosk.reads_badges %}
+  {% comment %}
+  Het pasjespaneel legt zich over het scherm zodra er een kaart is gelezen. De
+  bevestiging verdwijnt vanzelf: er staat een voornaam en een urentotaal op een
+  scherm dat in een gang hangt.
+  {% endcomment %}
+  <section class="badge-panel" data-badge-panel hidden aria-live="assertive">
+    <div class="badge-card">
+      <p class="badge-title" data-badge-title></p>
+      <p class="badge-detail" data-badge-detail></p>
+      <ul class="badge-credits" data-badge-credits hidden></ul>
+      <div class="badge-choices" data-badge-choices hidden>
+        <p>Waar ga je werken?</p>
+        <div class="badge-choice-buttons" data-badge-choice-buttons></div>
+      </div>
+    </div>
+  </section>
+  <div class="badge-status" data-badge-status>
+    <button class="button light" type="button" data-badge-start>Pasjeslezer starten</button>
+    <span data-badge-state></span>
+  </div>
+  {% endif %}
   <p class="kiosk-error" aria-live="assertive"></p>
   <script src="{% static 'uren/kiosk.js' %}"></script>
 </body>

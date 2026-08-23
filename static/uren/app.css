@@ -1354,6 +1354,24 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
 .qr-stage { position: relative; width: min(35vw, 500px); aspect-ratio: 1; padding: clamp(1rem, 2vw, 2rem); justify-self: center; display: flex; flex-direction: column; background: #ffffff; color: #17324d; border-radius: 4%; box-shadow: 0 30px 100px rgba(0,0,0,.3); }
 .qr-stage img { width: 100%; height: auto; aspect-ratio: 1; }
 .qr-stage img[hidden], .qr-unavailable[hidden] { display: none; }
+/* --- Pasjes op het leesstation ------------------------------------------- */
+.badge-hint[hidden] { display: none; }
+.badge-hint { margin-top: 1.2rem; padding-left: .9rem; border-left: 3px solid #e2704a; color: #ffffff; font-size: clamp(1rem, 1.5vw, 1.35rem); }
+.badge-status { display: flex; align-items: center; gap: 1rem; color: #b7c1cc; font-size: clamp(.9rem, 1.2vw, 1.1rem); }
+.badge-status[hidden] { display: none; }
+/* Het paneel legt zich over de hele kiosk: wie een pasje aanbiedt hoort in één
+   oogopslag te zien wat er gebeurd is, ook van een meter afstand. */
+.badge-panel { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 4vw; background: rgba(19, 36, 58, .96); }
+.badge-panel[hidden] { display: none; }
+.badge-card { max-width: 30ch; text-align: center; display: flex; flex-direction: column; gap: 1.2rem; }
+.badge-title { margin: 0; font-size: clamp(2.6rem, 6vw, 5.5rem); line-height: 1.05; font-weight: 800; }
+.badge-detail { margin: 0; color: #b7c1cc; font-size: clamp(1.2rem, 2.4vw, 2.2rem); }
+.badge-credits { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: .35rem; color: #ffffff; font-size: clamp(1rem, 1.8vw, 1.6rem); }
+.badge-credits[hidden] { display: none; }
+.badge-choices[hidden] { display: none; }
+.badge-choices > p { margin: 0 0 .8rem; color: #b7c1cc; font-size: clamp(1rem, 1.8vw, 1.5rem); }
+.badge-choice-buttons { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: center; }
+.badge-choice-buttons .button { min-height: 56px; font-size: clamp(1rem, 1.6vw, 1.3rem); }
 .qr-unavailable { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: .55rem; padding: 2rem; text-align: center; color: #17324d; background: #f7f7f5; border-radius: 3%; }
 .qr-unavailable strong { font-size: clamp(1.2rem, 2vw, 1.7rem); }
 .qr-unavailable span { max-width: 24ch; color: #5b6877; line-height: 1.45; }

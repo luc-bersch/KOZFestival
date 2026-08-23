@@ -4488,7 +4488,18 @@ def kiosk_enroll(request, kiosk_id, token):
             )
         )
         record_event("kiosk.enrolled", target=kiosk)
-    return render(request, "uren/kiosk.html", {"kiosk": kiosk, "credential": credential})
+    return render(
+        request,
+        "uren/kiosk.html",
+        {
+            "kiosk": kiosk,
+            "credential": credential,
+            "badge_tap_url": reverse("kiosk_badge_api", args=[kiosk.pk]),
+            "badge_location_url": reverse(
+                "kiosk_badge_location_api", args=[kiosk.pk]
+            ),
+        },
+    )
 
 
 def kiosk_display(request, kiosk_id):
@@ -4500,7 +4511,18 @@ def kiosk_display(request, kiosk_id):
         deleted_at__isnull=True,
         location__active=True,
     )
-    return render(request, "uren/kiosk.html", {"kiosk": kiosk, "credential": ""})
+    return render(
+        request,
+        "uren/kiosk.html",
+        {
+            "kiosk": kiosk,
+            "credential": "",
+            "badge_tap_url": reverse("kiosk_badge_api", args=[kiosk.pk]),
+            "badge_location_url": reverse(
+                "kiosk_badge_location_api", args=[kiosk.pk]
+            ),
+        },
+    )
 
 
 @require_GET
