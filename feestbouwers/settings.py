@@ -276,6 +276,17 @@ RATE_LIMIT_KIOSK_REFRESH = int(
     os.environ.get("RATE_LIMIT_KIOSK_REFRESH", "90")
 )
 RATE_LIMIT_BADGE_TAP = int(os.environ.get("RATE_LIMIT_BADGE_TAP", "120"))
+# Hoe ver vooruit het leesstation een geplande dienst gebruikt om de
+# werkplek te bepalen. Mensen komen vroeger dan hun dienst begint.
+BADGE_SHIFT_LOOKAHEAD_MINUTES = int(
+    os.environ.get("BADGE_SHIFT_LOOKAHEAD_MINUTES", "60")
+)
+# Een NFC-lezer vuurt bij één kaart vaak twee keer. Binnen dit venster
+# telt een tweede tap als dezelfde handeling in plaats van als het
+# omgekeerde.
+BADGE_TAP_COOLDOWN_SECONDS = int(
+    os.environ.get("BADGE_TAP_COOLDOWN_SECONDS", "30")
+)
 RATE_LIMIT_PASSKEY_API = int(os.environ.get("RATE_LIMIT_PASSKEY_API", "120"))
 RATE_LIMIT_EXPORT = int(os.environ.get("RATE_LIMIT_EXPORT", "12"))
 

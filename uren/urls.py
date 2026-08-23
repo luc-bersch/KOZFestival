@@ -274,6 +274,11 @@ urlpatterns = [
         views.kiosk_badge_api,
         name="kiosk_badge_api",
     ),
+    path(
+        "api/kiosk/<uuid:kiosk_id>/pasje/werkplek/",
+        views.kiosk_badge_location_api,
+        name="kiosk_badge_location_api",
+    ),
     path("api/kiosk/qr-afbeelding/", views.kiosk_qr_image, name="kiosk_qr_image"),
     path(
         ".well-known/assetlinks.json",

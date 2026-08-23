@@ -1,4 +1,6 @@
 import json
+from datetime import timedelta
+from decimal import Decimal
 
 from django.test import TestCase
 from django.urls import reverse
@@ -7,12 +9,17 @@ from django.utils import timezone
 from uren.models import (
     AttendanceProof,
     AuditEvent,
+    CreditRule,
+    CreditType,
     Kiosk,
     NFCTag,
+    Shift,
     TagProvisioningToken,
+    TimeEntry,
     User,
     VolunteerBadge,
 )
+from uren.views import CLEAN_APPROVAL_SOURCES
 from uren.security import (
     decrypt_tag_key,
     encrypt_tag_key,
@@ -295,7 +302,7 @@ class BadgeTapTests(TestCase):
         self.assertTrue(payload["ok"])
         self.assertEqual(payload["name"], "Hanna")
         self.assertEqual(payload["location"], "Ingang")
-        proof = AttendanceProof.objects.get(pk=payload["proof"])
+        proof = AttendanceProof.objects.get()
         self.assertEqual(proof.source, AttendanceProof.Source.BADGE)
         self.assertEqual(proof.user, self.volunteer)
         self.assertEqual(proof.badge, self.badge)
@@ -306,7 +313,8 @@ class BadgeTapTests(TestCase):
         self.assertTrue(AuditEvent.objects.filter(action="badge.tap_bound").exists())
 
     def test_the_proof_is_bound_to_the_reader_and_not_to_a_session(self):
-        proof = AttendanceProof.objects.get(pk=self.tap().json()["proof"])
+        self.tap()
+        proof = AttendanceProof.objects.get()
         self.assertEqual(proof.session_key_hash, kiosk_binding(self.kiosk))
 
     def test_a_replayed_counter_is_refused(self):
@@ -397,3 +405,163 @@ class BadgeTapTests(TestCase):
             headers={"authorization": "Bearer apparaatsleutel"},
         )
         self.assertEqual(response.status_code, 400)
+
+
+class BadgeClockTests(TestCase):
+    """Klokken met een pasje: werkplek, goedkeuring en het scherm."""
+
+    def setUp(self):
+        self.volunteer = user(full_name="Hanna Handmatig")
+        self.entrance = location("Ingang")
+        self.kiosk = Kiosk.objects.create(
+            name="Leesstation",
+            location=self.entrance,
+            reads_badges=True,
+            credential_hash=hash_token("apparaatsleutel"),
+            enrolled_at=timezone.now(),
+        )
+        self.badge_key = b"\x11" * 16
+        self.badge = VolunteerBadge.objects.create(
+            user=self.volunteer,
+            label="Pasje 001",
+            uid=UID,
+            encrypted_key=encrypt_tag_key(self.badge_key, uid=UID),
+            configured_at=timezone.now(),
+        )
+        self.counter = 0
+
+    def tap(self):
+        self.counter += 1
+        mac = ntag_sdm_mac(self.badge_key, UID, self.counter).hex()
+        return self.client.post(
+            reverse("kiosk_badge_api", args=[self.kiosk.pk]),
+            data=json.dumps(
+                {"uid": UID, "ctr": f"{self.counter:06X}", "cmac": mac}
+            ),
+            content_type="application/json",
+            headers={"authorization": "Bearer apparaatsleutel"},
+        )
+
+    def choose(self, proof, location_obj):
+        return self.client.post(
+            reverse("kiosk_badge_location_api", args=[self.kiosk.pk]),
+            data=json.dumps({"proof": proof, "location": location_obj.pk}),
+            content_type="application/json",
+            headers={"authorization": "Bearer apparaatsleutel"},
+        )
+
+    def age_last_entry(self):
+        """Zet de begintijd een uur terug.
+
+        Zo is de koeltijd voorbij zonder de klok te manipuleren, en duurt de
+        registratie precies een uur zodra hij wordt afgesloten.
+        """
+        TimeEntry.objects.filter(volunteer=self.volunteer).update(
+            started_at=timezone.now() - timedelta(hours=1)
+        )
+
+    def test_one_location_needs_no_extra_tap(self):
+        payload = self.tap().json()
+        self.assertEqual(payload["action"], "in")
+        self.assertEqual(payload["location"], "Ingang")
+        self.assertNotIn("needs_location", payload)
+        entry = TimeEntry.objects.get()
+        self.assertEqual(entry.source, TimeEntry.Source.BADGE)
+        self.assertEqual(entry.assurance, TimeEntry.Assurance.BADGE)
+        self.assertEqual(entry.start_location, self.entrance)
+
+    def test_a_planned_shift_decides_the_location(self):
+        bar = location("Bar")
+        Shift.objects.create(
+            volunteer=self.volunteer,
+            location=bar,
+            starts_at=timezone.now() - timedelta(minutes=5),
+            ends_at=timezone.now() + timedelta(hours=4),
+        )
+        payload = self.tap().json()
+        self.assertEqual(payload["location"], "Bar")
+        self.assertEqual(TimeEntry.objects.get().start_location, bar)
+
+    def test_without_a_shift_and_with_a_choice_the_screen_asks(self):
+        bar = location("Bar")
+        payload = self.tap().json()
+        self.assertTrue(payload["needs_location"])
+        self.assertEqual(
+            {item["name"] for item in payload["locations"]}, {"Ingang", "Bar"}
+        )
+        self.assertFalse(TimeEntry.objects.exists())
+
+        done = self.choose(payload["proof"], bar).json()
+        self.assertEqual(done["action"], "in")
+        self.assertEqual(done["location"], "Bar")
+        self.assertEqual(TimeEntry.objects.get().start_location, bar)
+
+    def test_clocking_out_never_asks(self):
+        location("Bar")
+        payload = self.tap().json()
+        self.choose(payload["proof"], self.entrance)
+        self.age_last_entry()
+        out = self.tap().json()
+        self.assertEqual(out["action"], "out")
+        self.assertNotIn("needs_location", out)
+
+    def test_badge_hours_are_approved_straight_away(self):
+        self.tap()
+        self.age_last_entry()
+        self.tap()
+        entry = TimeEntry.objects.get()
+        self.assertEqual(entry.status, TimeEntry.Status.APPROVED)
+        self.assertIsNone(entry.approved_by)
+        self.assertIsNotNone(entry.approved_at)
+
+    def test_the_screen_shows_hours_and_credits_on_the_way_out(self):
+        tokens = CreditType.objects.get(key="munten")
+        CreditRule.objects.create(
+            credit_type=tokens,
+            name="Munten per uur",
+            payout_kind=CreditRule.Payout.PER_HOUR,
+            amount=Decimal("2"),
+        )
+        self.tap()
+        self.age_last_entry()
+        payload = self.tap().json()
+        self.assertEqual(payload["action"], "out")
+        self.assertEqual(payload["name"], "Hanna")
+        self.assertEqual(payload["duration"], "1 u")
+        self.assertEqual(payload["period_total"], "1 u")
+        self.assertEqual(
+            payload["credits"], [{"name": "Munten", "balance": "2 munten"}]
+        )
+
+    def test_a_double_tap_does_not_undo_the_first(self):
+        self.tap()
+        second = self.tap()
+        self.assertEqual(second.status_code, 409)
+        self.assertIn("net al geklokt", second.json()["error"])
+        self.assertEqual(
+            TimeEntry.objects.filter(ended_at__isnull=True).count(), 1
+        )
+
+    def test_a_second_person_cannot_use_the_pending_choice(self):
+        location("Bar")
+        payload = self.tap().json()
+        # Zonder apparaatsleutel komt de keuze niet binnen.
+        response = self.client.post(
+            reverse("kiosk_badge_location_api", args=[self.kiosk.pk]),
+            data=json.dumps(
+                {"proof": payload["proof"], "location": self.entrance.pk}
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_a_used_proof_cannot_be_spent_twice(self):
+        location("Bar")
+        payload = self.tap().json()
+        self.choose(payload["proof"], self.entrance)
+        again = self.choose(payload["proof"], self.entrance)
+        self.assertEqual(again.status_code, 403)
+        self.assertEqual(TimeEntry.objects.count(), 1)
+
+    def test_badge_hours_join_the_bulk_approval_sources(self):
+        self.assertIn(TimeEntry.Source.BADGE, CLEAN_APPROVAL_SOURCES)

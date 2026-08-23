@@ -15,6 +15,7 @@ from .models import (
     Kiosk,
     Location,
     NFCTag,
+    Shift,
     TimeEntry,
     TimeEntryRevision,
     User,
@@ -437,6 +438,144 @@ def clock_with_proof(request, *, proof_id, passkey, idempotency_key):
                 "source": proof.source,
                 "location": location.name,
                 "passkey": _passkey_id(passkey),
+                "assurance": entry.assurance,
+            },
+        )
+        return entry, action
+
+
+def badge_clock_location(user, *, now=None):
+    """Waar deze persoon gaat werken.
+
+    Het leesstation staat bij de ingang en weet dus niet waar iemand aan de
+    slag gaat. Het rooster weet dat meestal wel; is er maar één werkplek, dan
+    valt er niets te kiezen. Alleen als beide niets opleveren wordt er iets
+    gevraagd.
+
+    Geeft ``(werkplek, keuzes)`` terug: precies één van de twee is gevuld.
+    """
+    now = now or timezone.now()
+    horizon = now + timedelta(minutes=settings.BADGE_SHIFT_LOOKAHEAD_MINUTES)
+    shift = (
+        Shift.objects.filter(
+            volunteer=user,
+            cancelled_at__isnull=True,
+            starts_at__lte=horizon,
+            ends_at__gte=now,
+            location__active=True,
+        )
+        .select_related("location")
+        .order_by("starts_at")
+        .first()
+    )
+    if shift:
+        return shift.location, []
+    active = list(Location.objects.filter(active=True).order_by("name"))
+    if len(active) == 1:
+        return active[0], []
+    return None, active
+
+
+def _recent_badge_clock(user, now):
+    """Heeft deze persoon net al geklokt?
+
+    Een NFC-lezer vuurt bij één kaart vaak twee keer. Zonder deze grens zou de
+    tweede puls meteen weer uitklokken, en staat iemand een dienst lang op nul
+    minuten.
+    """
+    grens = now - timedelta(seconds=settings.BADGE_TAP_COOLDOWN_SECONDS)
+    return (
+        TimeEntry.objects.filter(volunteer=user)
+        .filter(Q(started_at__gte=grens) | Q(ended_at__gte=grens))
+        .exists()
+    )
+
+
+def clock_with_badge(proof, *, location, now=None):
+    """Klok in of uit op grond van een pasjesbewijs.
+
+    Geen sessie en geen passkey: het leesstation heeft zich al bewezen met zijn
+    apparaatsleutel en het pasje met zijn handtekening. Het bevestigingsniveau
+    legt vast waarop deze registratie rust.
+    """
+    now = now or timezone.now()
+    with transaction.atomic():
+        user = User.objects.select_for_update().get(pk=proof.user_id)
+        proof = (
+            AttendanceProof.objects.select_for_update(of=("self",))
+            .select_related("kiosk")
+            .get(pk=proof.pk)
+        )
+        if proof.source != AttendanceProof.Source.BADGE:
+            raise PermissionDenied("Dit bewijs komt niet van een pasje.")
+        if not proof.usable:
+            raise PermissionDenied("Deze pasjestap is verlopen of al gebruikt.")
+        werkplek = _shared_lock(Location, location.pk)
+        if not werkplek.active:
+            raise PermissionDenied("Deze werkplek is niet beschikbaar.")
+        kiosk = _shared_lock(Kiosk, proof.kiosk_id)
+        if not kiosk.active or kiosk.revoked_at or kiosk.deleted_at:
+            raise PermissionDenied("Dit leesstation is inmiddels ingetrokken.")
+        open_entry = (
+            TimeEntry.objects.select_for_update()
+            .filter(volunteer=user, ended_at__isnull=True)
+            .first()
+        )
+        if _recent_badge_clock(user, now):
+            raise ValidationError("Je hebt net al geklokt.")
+        action = _resolve_action(proof.clock_mode, bool(open_entry))
+        if action == "in":
+            entry = TimeEntry.objects.create(
+                volunteer=user,
+                started_at=now,
+                source=TimeEntry.Source.BADGE,
+                status=TimeEntry.Status.OPEN,
+                start_location=werkplek,
+                start_proof=proof,
+                assurance=TimeEntry.Assurance.BADGE,
+            )
+        else:
+            entry = open_entry
+            entry.ended_at = now
+            entry.end_location = werkplek
+            entry.end_proof = proof
+            apply_automatic_break(entry)
+            entry.assurance = TimeEntry.Assurance.BADGE
+            # Beide tijden komen van een apparaat op locatie en niemand heeft
+            # ze kunnen typen; dat is precies de voorwaarde waaronder een
+            # registratie zonder aandachtspunt meteen goedkeurt.
+            entry.status = (
+                TimeEntry.Status.PENDING
+                if entry.risks
+                else TimeEntry.Status.APPROVED
+            )
+            if entry.status == TimeEntry.Status.APPROVED:
+                entry.approved_at = now
+                entry.approved_by = None
+            entry.save(
+                update_fields=(
+                    "ended_at",
+                    "end_location",
+                    "end_proof",
+                    "break_minutes",
+                    "assurance",
+                    "status",
+                    "approved_by",
+                    "approved_at",
+                    "updated_at",
+                )
+            )
+        proof.consumed_at = now
+        proof.save(update_fields=("consumed_at",))
+        record_event(
+            f"clock.{action}",
+            actor=user,
+            target=entry,
+            details={
+                "proof": str(proof.pk),
+                "source": proof.source,
+                "location": werkplek.name,
+                "badge": str(proof.badge_id),
                 "assurance": entry.assurance,
             },
         )

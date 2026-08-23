@@ -169,7 +169,9 @@ from .rate_limits import (
     user_identity,
 )
 from .services import (
+    badge_clock_location,
     bind_badge_tap,
+    clock_with_badge,
     bind_nfc_tap,
     bind_qr_scan,
     clock_manually,
@@ -2862,7 +2864,11 @@ def admin_activity(request):
 # tijden door niemand zijn verzonnen, telt als "bewezen". De bron hoort
 # uitdrukkelijk bij die definitie: zelf ingevoerde uren hebben geen enkel bewijs
 # achter zich en zijn juist de reden dat er wordt beoordeeld.
-CLEAN_APPROVAL_SOURCES = (TimeEntry.Source.NFC, TimeEntry.Source.QR)
+CLEAN_APPROVAL_SOURCES = (
+    TimeEntry.Source.NFC,
+    TimeEntry.Source.QR,
+    TimeEntry.Source.BADGE,
+)
 # Het enige aandachtspunt dat de tijden niet aantast. Een controleur heeft de
 # vrijwilliger dan fysiek aangetroffen en op dat moment uitgeklokt; begintijd
 # komt van een klokpunt en de eindtijd van een waarneming ter plekke.
@@ -4589,13 +4595,145 @@ def kiosk_badge_api(request, kiosk_id):
             {"ok": False, "error": "Dit pasje werkt hier niet. Meld je bij de organisatie."},
             status=403,
         )
-    return JsonResponse(
+    location, options = badge_clock_location(proof.user)
+    if location is None and not _has_open_entry(proof.user):
+        # Alleen bij het inklokken valt er iets te kiezen; uitklokken gebeurt
+        # op de werkplek die al vastligt.
+        return JsonResponse(
+            {
+                "ok": True,
+                "needs_location": True,
+                "proof": str(proof.pk),
+                "name": proof.user.get_full_name().split(" ")[0],
+                "locations": _badge_location_options(options),
+            }
+        )
+    if location is None:
+        location = _open_entry_location(proof.user) or kiosk.location
+    return _finish_badge_clock(proof, location)
+
+
+def _has_open_entry(user):
+    return TimeEntry.objects.filter(volunteer=user, ended_at__isnull=True).exists()
+
+
+def _open_entry_location(user):
+    entry = (
+        TimeEntry.objects.filter(volunteer=user, ended_at__isnull=True)
+        .select_related("start_location")
+        .first()
+    )
+    return entry.start_location if entry else None
+
+
+def _badge_feedback(entry, action, *, location, user):
+    """Wat het leesstation aan de vrijwilliger laat zien.
+
+    Bij het inklokken alleen waar en hoe laat: er is nog niets te melden en er
+    staat iemand achter je te wachten. Bij het uitklokken de duur, het totaal
+    van deze urenperiode en wat daar aan tegoed tegenover staat — voor wie geen
+    telefoon heeft is dit scherm de enige plek waar hij die getallen ziet.
+    """
+    payload = {
+        "ok": True,
+        "action": action,
+        "name": user.get_full_name().split(" ")[0],
+        "location": location.name,
+        "time": timezone.localtime(
+            entry.started_at if action == "in" else entry.ended_at
+        ).strftime("%H:%M"),
+    }
+    if action == "in":
+        return payload
+    totals = _current_hours_entries(
+        TimeEntry.objects.filter(
+            volunteer=user,
+            status=TimeEntry.Status.APPROVED,
+            ended_at__isnull=False,
+        )
+    ).aggregate(total=Coalesce(Sum("stored_duration_minutes"), 0))
+    payload["duration"] = entry.duration_label
+    payload["period_total"] = _duration_label(totals["total"])
+    payload["credits"] = [
         {
-            "ok": True,
-            "proof": str(proof.pk),
-            "name": proof.user.get_full_name().split(" ")[0],
-            "location": kiosk.location.name,
+            "name": result.credit_type.name,
+            "balance": result.credit_type.format_amount(result.balance),
         }
+        for result in summarise(user).results
+        if result.credit_type.visible_on_page and result.worth_showing
+    ]
+    return payload
+
+
+def _badge_location_options(options):
+    return [{"id": item.pk, "name": item.name} for item in options]
+
+
+@csrf_exempt
+@require_POST
+@never_cache
+def kiosk_badge_location_api(request, kiosk_id):
+    """De werkplek die de vrijwilliger op het scherm koos.
+
+    Alleen nodig wanneer het rooster niets weet én er meer dan één werkplek is.
+    """
+    kiosk = _valid_badge_kiosk(kiosk_id, request)
+    if kiosk is None:
+        return JsonResponse(
+            {"ok": False, "error": "Ongeldige apparaatcredential."}, status=403
+        )
+    limited = enforce(request, BADGE_TAP, f"kiosk:{kiosk.pk}")
+    if limited:
+        return limited
+    try:
+        data = json.loads(request.body)
+        proof = AttendanceProof.objects.select_related("user", "kiosk").get(
+            pk=data["proof"],
+            kiosk=kiosk,
+            source=AttendanceProof.Source.BADGE,
+        )
+        location = Location.objects.get(pk=int(data["location"]), active=True)
+    except (
+        KeyError,
+        TypeError,
+        ValueError,
+        ValidationError,
+        AttendanceProof.DoesNotExist,
+        Location.DoesNotExist,
+    ):
+        return JsonResponse({"ok": False, "error": "Ongeldige keuze."}, status=400)
+    return _finish_badge_clock(proof, location)
+
+
+def _valid_badge_kiosk(kiosk_id, request):
+    kiosk = (
+        Kiosk.objects.select_related("location")
+        .filter(pk=kiosk_id, deleted_at__isnull=True)
+        .first()
+    )
+    if (
+        kiosk is None
+        or not kiosk.active
+        or kiosk.revoked_at
+        or not kiosk.location.active
+        or not kiosk.reads_badges
+        or not kiosk_credential_matches(kiosk, _bearer(request))
+    ):
+        return None
+    return kiosk
+
+
+def _finish_badge_clock(proof, location):
+    try:
+        entry, action = clock_with_badge(proof, location=location)
+    except ValidationError as exc:
+        return JsonResponse(
+            {"ok": False, "error": exc.messages[0]}, status=409
+        )
+    except PermissionDenied as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=403)
+    return JsonResponse(
+        _badge_feedback(entry, action, location=location, user=proof.user)
     )
 
 

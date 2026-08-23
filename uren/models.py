@@ -1523,6 +1523,7 @@ class TimeEntry(models.Model):
     class Source(models.TextChoices):
         NFC = "nfc", "NFC"
         QR = "qr", "QR-kiosk"
+        BADGE = "badge", "Pasje"
         MANUAL = "manual", "Handmatig"
 
     class Status(models.TextChoices):
@@ -1534,6 +1535,7 @@ class TimeEntry(models.Model):
     class Assurance(models.TextChoices):
         PASSKEY = "passkey", "Met passkey bevestigd"
         SESSION = "session", "Zonder passkey bevestigd"
+        BADGE = "badge", "Met pasje bevestigd"
 
     volunteer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="time_entries")
     hours_cycle = models.PositiveIntegerField(default=1, editable=False, db_index=True)
@@ -1635,6 +1637,7 @@ class TimeEntry(models.Model):
             start_label = {
                 self.Source.NFC: "NFC-sticker",
                 self.Source.QR: "QR-scherm",
+                self.Source.BADGE: "Pasje",
                 self.Source.MANUAL: "Handmatig",
             }.get(self.source, self.get_source_display())
             if not self.ended_at:
@@ -1655,6 +1658,7 @@ class TimeEntry(models.Model):
         return {
             self.Source.NFC: "NFC-sticker",
             self.Source.QR: "QR-scherm",
+            self.Source.BADGE: "Pasje",
             self.Source.MANUAL: "Zelf ingevoerd",
         }.get(self.source, self.get_source_display())
 
