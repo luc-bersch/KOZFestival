@@ -543,8 +543,9 @@ Vul eerst onder **Beheer → Platform** de rekening van de vereniging in; zonder
 naam en rekeningnummer weigert de bank het bestand.
 
 Onder **Beheer → Tegoeden → Uitbetalen** zie je wie er klaarstaat en wie niet,
-met de reden erbij: geen gegevens, nog niet gecontroleerd, afgekeurd, buiten de
-SEPA-zone of uitgesloten van tegoeden. Dat overzicht ís het concept — een ronde
+met de reden erbij: geen gegevens ingevuld, een tenaamstelling die nog op
+akkoord wacht, een geblokkeerde rekening, een rekening buiten de SEPA-zone of
+een account dat is uitgesloten van tegoeden. Dat overzicht ís het concept — een ronde
 bestaat pas als je hem vastlegt, en op dat moment gaan de bedragen van de saldi
 af. Daarna haal je het bankbestand op (`pain.001.001.03`, de versie die elke
 Nederlandse bank accepteert).
