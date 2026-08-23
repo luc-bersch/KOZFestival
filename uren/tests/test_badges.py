@@ -95,6 +95,13 @@ class BadgeAdminTests(TestCase):
         self.assertRedirects(response, reverse("admin_badges"))
         self.assertEqual(VolunteerBadge.objects.count(), 2)
 
+    def test_the_revoke_form_asks_for_a_reason(self):
+        mark_recent(self.client, self.key)
+        self.issue()
+        response = self.client.get(reverse("admin_badges"))
+        self.assertContains(response, 'name="reason"')
+        self.assertContains(response, "Reden, bijvoorbeeld")
+
     def test_revoking_needs_a_reason(self):
         mark_recent(self.client, self.key)
         self.issue()

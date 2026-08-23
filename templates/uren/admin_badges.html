@@ -25,7 +25,11 @@
             <span class="row-actions">
               {% if not pasje.revoked_at %}
                 <button class="button small secondary provision-tag" type="button" data-url="{% url 'badge_provision_link' pasje.pk %}">{% if pasje.configured_at %}Opnieuw beschrijven{% else %}Beschrijven{% endif %}</button>
-                <form method="post" action="{% url 'badge_revoke' pasje.pk %}" data-requires-passkey data-confirm="Pasje {{ pasje.label|escapejs }} intrekken?">{% csrf_token %}<input type="hidden" name="reason" value="Ingetrokken door beheer"><button class="link-danger" type="submit">Intrekken</button></form>
+                <form class="badge-revoke" method="post" action="{% url 'badge_revoke' pasje.pk %}" data-requires-passkey data-confirm="Pasje {{ pasje.label|escapejs }} intrekken? Een tap wordt daarna geweigerd.">{% csrf_token %}
+                  <label class="visually-hidden" for="reden-{{ pasje.pk }}">Reden van intrekken</label>
+                  <input id="reden-{{ pasje.pk }}" type="text" name="reason" maxlength="200" required placeholder="Reden, bijvoorbeeld: kwijtgeraakt">
+                  <button class="link-danger" type="submit">Intrekken</button>
+                </form>
               {% else %}
                 <form method="post" action="{% url 'badge_delete' pasje.pk %}" data-requires-passkey data-confirm="Pasje {{ pasje.label|escapejs }} verwijderen?">{% csrf_token %}<button class="link-danger" type="submit">Verwijderen</button></form>
               {% endif %}

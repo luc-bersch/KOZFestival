@@ -1355,6 +1355,10 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
 .qr-stage img { width: 100%; height: auto; aspect-ratio: 1; }
 .qr-stage img[hidden], .qr-unavailable[hidden] { display: none; }
 /* --- Pasjes op het leesstation ------------------------------------------- */
+/* De reden staat naast de knop: zonder reden zegt het auditlog alleen dát een
+   pasje is ingetrokken, en niet of het kwijt was of ingeleverd. */
+.badge-revoke { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.badge-revoke input { min-width: 12rem; flex: 1 1 12rem; }
 .badge-hint[hidden] { display: none; }
 .badge-hint { margin-top: 1.2rem; padding-left: .9rem; border-left: 3px solid #e2704a; color: #ffffff; font-size: clamp(1rem, 1.5vw, 1.35rem); }
 .badge-status { display: flex; align-items: center; gap: 1rem; color: #b7c1cc; font-size: clamp(.9rem, 1.2vw, 1.1rem); }

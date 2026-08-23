@@ -4889,7 +4889,6 @@ def admin_badges(request):
         {
             "form": form,
             "badges": badges,
-            "revoke_form": BadgeRevokeForm(),
         },
     )
 
