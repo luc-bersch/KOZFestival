@@ -101,7 +101,7 @@ afsluiting, pauzeberekening, het rooster met overlapcontrole, de
 risicosignalering, de reikwijdte van de bulkgoedkeuring, meldingen en
 VAPID-ondertekening, exports, auditregistratie,
 de tegoedenmotor met verbruik en bevriezing, IBAN- en naamcontrole, het
-SEPA-bankbestand,
+SEPA-bankbestand, het uitgeven en valideren van pasjes en het klokken daarmee,
 en de pagina-afhankelijke camera- en contentbeveiliging. De Playwright-suite controleert daarnaast de scanner op
 mobiel en desktop, weigering van externe QR-URL's, een geldig ondertekend
 kioskbewijs, de echte lokale decoder met QR-foto, en de drie layoutafspraken

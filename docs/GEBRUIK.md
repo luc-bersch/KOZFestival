@@ -213,6 +213,7 @@ gewone beoordelingsflow.
 | Gedeeld rekeningnummer | hoog | twee of meer accounts laten op dezelfde rekening uitbetalen |
 | Tenaamstelling wijkt af | aandacht | de naam bij de rekening lijkt niet op de accountnaam |
 | Rekening vlak vóór een uitbetaling gewijzigd | aandacht | binnen `RISK_PAYOUT_CHANGE_DAYS` (7) dagen vóór een ronde waarin die persoon meeging |
+| Pasje op twee werkplekken | hoog | twee taps van hetzelfde pasje binnen `RISK_BADGE_JUMP_MINUTES` (5) minuten op verschillende werkplekken |
 
 *Dienst zonder registratie* en *buiten het rooster* zwijgen volledig zolang er
 geen rooster is. Het venster is `RISK_LOOKBACK_DAYS` (30) dagen — behalve voor
@@ -307,6 +308,84 @@ uiterlijk en kon zij alsnog met de bulkactie meeliften.
 **Beheer → Activiteiten** filtert het auditlog op uitvoerder, soort actie,
 periode en vrije tekst, met honderd regels per pagina. Zonder filters is een
 log met een bewaartermijn van jaren onbruikbaar zodra je iets concreets zoekt.
+
+### Pasjes
+
+Voor vrijwilligers zonder smartphone. Het pasje is dezelfde chip als de
+stickers aan de muur — NTAG 424 DNA — maar in kaartformaat, en met een
+omgekeerde betekenis: de sticker bewijst een plek, het pasje bewijst een
+persoon.
+
+Dat maakt het een **toonbewijs**: wie het in handen heeft, klokt als die
+persoon. De presentieronde is het tegenwicht. Bij pasjes is die ronde dus geen
+extraatje maar het controlemiddel waar het model op leunt; instrueer de
+controleurs daarop.
+
+**Uitgeven.** Onder **Beheer → Pasjes** geef je een pasje uit aan een
+vrijwilliger. De opdruk wordt voorgesteld met het eerstvolgende vrije nummer.
+Eén geldig pasje per persoon: een vervanger vraagt eerst om het oude in te
+trekken.
+
+**Beschrijven.** Druk op *Beschrijven* en tap de kaart met de beheerapp op een
+Android-toestel, precies zoals bij een NFC-sticker. Er is geen aparte app en
+geen nieuwe versie voor nodig. Een chip kan maar één ding zijn: een kaart die
+al als klokpunt is ingesteld, wordt geweigerd.
+
+**Het leesstation.** Zet bij een QR-scherm het vinkje *Leest ook pasjes* aan
+onder **Beheer → Klokpunten**. Hetzelfde apparaat toont dan de roterende QR
+voor wie een telefoon heeft én leest pasjes voor wie er geen heeft. Druk bij
+het opstellen één keer op *Pasjeslezer starten*; daarna leest het scherm door
+zolang de pagina open staat.
+
+Dit vraagt **Chrome op Android**. Een iPad kan geen pasjes lezen; daar blijft de
+QR-code gewoon werken en zegt het scherm dat het geen pasjes leest.
+
+**Klokken.** Eén tik klokt in of uit, afhankelijk van de stand van het
+leesstation. De werkplek wordt zo bepaald:
+
+1. loopt er een dienst voor deze persoon, dan die werkplek;
+2. is er maar één actieve werkplek, dan die;
+3. anders vraagt het scherm één tik op de juiste werkplek.
+
+Uitklokken vraagt nooit iets. Zonder die afleiding zou elke pasjesregistratie
+de ingang als werkplek krijgen, en dan ziet een presentieronde bij de bar die
+mensen niet staan.
+
+Bij het inklokken toont het scherm alleen de werkplek en de tijd. Bij het
+uitklokken ook de duur, het urentotaal van deze urenperiode en het
+tegoedensaldo — voor wie geen telefoon heeft is dat scherm de enige plek waar
+hij die getallen ziet. Na acht seconden is het scherm weer leeg.
+
+Een NFC-lezer vuurt bij één kaart vaak twee keer. Binnen
+`BADGE_TAP_COOLDOWN_SECONDS` (30) telt een tweede tap daarom als dezelfde
+handeling.
+
+**Goedkeuren.** Pasje-uren keuren direct goed zolang er geen aandachtspunt is.
+Dat is dezelfde regel die al gold: beide tijdstippen komen van een apparaat op
+locatie en niemand heeft ze kunnen typen. Wordt iemand bij een presentieronde
+niet aangetroffen, dan gaat die registratie alsnog terug naar *te beoordelen* —
+goedkeuring is geen eenrichtingsdeur.
+
+**Pasje kwijt.** Trek het in met een reden. Elke volgende tap wordt geweigerd
+en vastgelegd, dus je ziet of een verloren pasje nog gebruikt wordt. Opnieuw
+uitgeven is een nieuw pasje met een nieuwe sleutel op een nieuwe kaart; een
+ingetrokken pasje komt nooit terug.
+
+Een gevonden pasje verraadt niets. Wie het tegen een telefoon houdt, krijgt een
+pagina die alleen zegt dat het bij een leesstation hoort — niet van wie het is
+of dat het geldig is. Overweeg daarom een nummer op de kaart in plaats van een
+naam: dat maakt teruggeven net zo makkelijk en misbruik moeilijker.
+
+**Accounts zonder telefoon.** Zet op het accountscherm het vinkje *Alleen met
+pasje*. Dat wist het wachtwoord: inloggen kan dan niet meer, en dat is de
+bedoeling — het account bestaat om uren aan te hangen en klokt via het
+leesstation. Een controleur of beheerder kan dit niet zijn, want die moeten wél
+kunnen inloggen. Uitzetten geeft het wachtwoord niet terug; gebruik daarvoor
+het gewone wachtwoordherstel.
+
+Zo iemand krijgt geen meldingen en kan zijn eigen urenoverzicht niet
+downloaden. Het recht op inzage verdwijnt daar niet mee: verstrek de uitdraai
+op verzoek uit de export.
 
 ### Tegoeden
 
@@ -496,7 +575,8 @@ botsen met haar eigen buren en dus ongemerkt dubbele uren kunnen opleveren.
 4. Open een kiosk-enrollmentlink één keer op de tablet. De intrekbare credential blijft alleen in de lokale browseropslag.
 5. Open voor een tag de vijf minuten geldige deep link op een Android 10+-toestel met de beheerapp en tap de fysieke tag.
 6. Publiceer uitsluitend een extern gesigneerde release-APK via de read-only mount uit `ANDROID_APK_PATH`. De signing-keystore hoort nooit in Git of het image.
-7. Wil je met tegoeden werken: maak de soorten en eventueel speciale dagen onder **Beheer → Tegoeden**, zet de regels erbij en schakel de pagina in. Betaal je in geld uit, vul dan ook de rekening van de vereniging in onder **Beheer → Platform** en vraag vrijwilligers hun uitbetaalgegevens in te vullen onder **Mijn account**.
+7. Heb je vrijwilligers zonder smartphone: zet bij één QR-scherm *Leest ook pasjes* aan, geef pasjes uit onder **Beheer → Pasjes**, beschrijf ze met de beheerapp en markeer die accounts als *Alleen met pasje*.
+8. Wil je met tegoeden werken: maak de soorten en eventueel speciale dagen onder **Beheer → Tegoeden**, zet de regels erbij en schakel de pagina in. Betaal je in geld uit, vul dan ook de rekening van de vereniging in onder **Beheer → Platform** en vraag vrijwilligers hun uitbetaalgegevens in te vullen onder **Mijn account**.
 
 De instellink uit stap 5 draagt kortlevend sleutelmateriaal. Standaard gebruikt
 hij het custom scheme `feestbouwers://`, dat een andere app op hetzelfde

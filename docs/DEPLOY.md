@@ -411,6 +411,15 @@ hieronder voor de echte productieomgeving zijn afgevinkt.
 - [ ] De pauzeregels onder **Beheer → Pauzes** zijn bewust ingesteld. Staat de
       hoofdschakelaar aan, dan is de automatische aftrek nagerekend op een
       proefregistratie.
+- [ ] Pasjes zijn bewust aan of uit. Bij aan: het leesstation draait op **Chrome
+      op Android** (een iPad kan geen pasjes lezen), er is één keer op
+      *Pasjeslezer starten* gedrukt, en er is met een **echte kaart** in- en
+      uitgeklokt op de productie-origin — het uitlezen van een NTAG 424 is het
+      enige deel dat geen enkele geautomatiseerde test kan afdekken. Controleer
+      daarbij dat de werkplek uit het rooster komt en dat de bevestiging na
+      acht seconden verdwijnt. Instrueer de controleurs dat hun presentieronde
+      bij pasjes het dragende controlemiddel is: een pasje bewijst een kaart,
+      geen mens.
 - [ ] Tegoeden zijn bewust aan of uit. Bij aan: de soorten en regels onder
       **Beheer → Tegoeden** zijn op een proefaccount nagerekend, en de tekst
       op de pagina toont geen placeholder die letterlijk is blijven staan.

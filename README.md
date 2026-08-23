@@ -2,6 +2,8 @@
 
 Nederlandstalige Django 5.2-PWA voor fraudebestendige vrijwilligersuren met NTAG 424 DNA SUN/SDM, roterende kiosk-QR's, WebAuthn-passkeys, een rooster, presentierondes, goedkeuringsflows, risicosignalering, meldingen, exports en een hash-gekoppeld auditlog.
 
+Vrijwilligers zonder smartphone klokken met een pasje op een leesstation bij de ingang — dezelfde NTAG 424 DNA-chip als de stickers, maar dan als kaart. Zie [docs/GEBRUIK.md](docs/GEBRUIK.md#pasjes).
+
 Verdiende uren zijn om te zetten in tegoeden — tickets, munten of geld — met eigen regels per tegoedsoort, speciale dagen, een grootboek voor correcties en uitkeringen, en een SEPA-batchbestand voor de bank. Zie [docs/GEBRUIK.md](docs/GEBRUIK.md#tegoeden) voor de bediening en [docs/DESIGN.md](docs/DESIGN.md#tegoeden) voor het waarom.
 
 De responsive interface volgt automatisch de lichte of donkere

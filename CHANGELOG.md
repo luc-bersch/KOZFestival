@@ -1,5 +1,57 @@
 # Changelog
 
+## [1.9.0] — 2026-08-23
+
+### Klokken met een pasje
+
+Voor vrijwilligers zonder smartphone, die anders geen enkele klokroute hebben.
+
+- **Een pasje is dezelfde chip als de stickers aan de muur** — NTAG 424 DNA met
+  SUN/SDM — maar in kaartformaat en met een omgekeerde betekenis: de sticker
+  bewijst een plek, het pasje bewijst een persoon. Daarmee is het een
+  toonbewijs: wie het in handen heeft, klokt als die persoon. Dat is de prijs,
+  en de presentieronde is het tegenwicht. Instrueer de controleurs daarop: zij
+  tellen mensen, geen kaarten.
+- **Dezelfde beheerapp beschrijft een pasje.** De app krijgt een token en een
+  SDM-URL en schrijft wat hem gegeven wordt; wat er aan de andere kant van dat
+  token hangt hoeft hij niet te weten. Geen nieuwe APK, geen
+  handtekeningcontrole, geen App Links-uitrol. Een chip kan maar één ding zijn:
+  de uid-controle kijkt in beide tabellen.
+- **Eén geldig pasje per persoon**, afgedwongen in de database. Een vervanger
+  vraagt eerst om het oude in te trekken; een tweede werkende kaart is een
+  reservesleutel waar niemand van weet.
+- **Het leesstation is een bestaand QR-scherm** met een vinkje erbij. Hetzelfde
+  apparaat bedient beide publieken: een QR voor wie een telefoon heeft, een
+  leesveld voor wie een pasje heeft.
+- **Web NFC werkt alleen in Chrome op Android.** Waar het ontbreekt valt het
+  scherm niet stil: de QR-kant werkt door en het leesstation zegt dat het geen
+  pasjes leest. De uitnodiging om een pasje aan te bieden blijft dan verborgen.
+- **De werkplek komt uit het rooster.** Eén paal bij de ingang weet niet waar
+  iemand gaat werken, en zou elke registratie de ingang als werkplek geven —
+  waarna een presentieronde bij de bar die mensen niet ziet staan. Is er geen
+  dienst en meer dan één werkplek, dan vraagt het scherm één tik. Uitklokken
+  vraagt nooit iets.
+- **Pasje-uren keuren direct goed**, met een eigen bevestigingsniveau *Met pasje
+  bevestigd*. Geen uitzondering maar dezelfde regel die al gold: beide
+  tijdstippen komen van een apparaat op locatie en niemand heeft ze kunnen
+  typen. Een presentieronde kan die goedkeuring alsnog terugdraaien.
+- **Bij het uitklokken toont het scherm** de duur, het urentotaal van deze
+  periode en het tegoedensaldo, en is het na acht seconden weer leeg. Voor wie
+  geen telefoon heeft is dat de enige plek waar hij die getallen ziet.
+- **Een koeltijd van dertig seconden op de tap.** Een NFC-lezer vuurt bij één
+  kaart vaak twee keer; zonder grens klokt de tweede puls meteen weer uit.
+- **Accounts die alleen met een pasje werken** hebben geen bruikbaar wachtwoord
+  en kunnen dus niet inloggen. Een controleur of beheerder kan dat niet zijn.
+- **Alle weigeringen geven dezelfde tekst.** Wie een gevonden pasje probeert,
+  hoort niet te leren of het onbekend is, ingetrokken, herhaald of verkeerd
+  ondertekend; het auditlog kent het verschil wel. Om dezelfde reden verraadt de
+  pagina achter de SUN-URL niets.
+- **Nieuw risicosignaal**: één pasje dat binnen enkele minuten op twee
+  werkplekken klokt. Het tweede bedachte signaal is bewust niet gebouwd — de
+  grendel van één open registratie maakt dat geval structureel onmogelijk.
+- **Verwijderen van een account maakt het pasje onbruikbaar**; de rij blijft
+  staan omdat registraties ernaar terugwijzen.
+
 ## [1.8.0] — 2026-08-18
 
 ### Tegoeden

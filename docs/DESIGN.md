@@ -99,3 +99,69 @@ bewijs van wat er is aangeboden.
 alle vrijwilligers tegelijk en wordt bij elke download opnieuw opgebouwd uit de
 vastgelegde regels — die als momentopname zijn bewaard, zodat een latere
 bankwissel de geschiedenis niet herschrijft.
+
+## Pasjes
+
+**Het pasje draait het vertrouwensmodel om.** Bij een sticker of QR bewijst het
+klokpunt de plek en de ingelogde sessie de persoon. Bij een pasje bewijst het
+leesstation de plek en de kaart de persoon. Daarmee is een pasje een
+toonbewijs: wie het in handen heeft, klokt als die persoon. Dat is de prijs
+voor vrijwilligers die zonder smartphone anders geen enkele klokroute hebben,
+en hij is bewust betaald.
+
+**De presentieronde is het tegenwicht**, niet het pasje zelf. Een controleur
+telt mensen, geen kaarten. `record_observation` zet een al goedgekeurde
+registratie terug op *te beoordelen* zodra iemand niet wordt aangetroffen; bij
+pasjes is dat het dragende controlemiddel en niet langer een extraatje.
+
+**Automatisch goedkeuren volgt de bestaande regel.** Die luidt: automatisch
+goedkeuren mag alleen als beide tijdstippen van een apparaat op locatie komen
+en niemand ze heeft kunnen typen. Een pasje in én uit op een leesstation
+voldoet daaraan, dus `CLEAN_APPROVAL_SOURCES` krijgt er een bron bij en verder
+verandert er niets aan de beoordelingslogica.
+
+**Eén controle die de stickers niet kennen:** het account achter het pasje moet
+nog actief zijn en nog vrijwilliger. Een sticker weet niet wie hem aanraakt en
+laat die vraag aan de sessie; een pasje ís de identiteit, dus die vraag hoort
+bij de tap gesteld te worden.
+
+**Alle weigeringen geven dezelfde tekst.** Wie een gevonden pasje probeert,
+hoort niet te leren of het onbekend is, ingetrokken, al gebruikt of alleen
+verkeerd ondertekend. Het auditlog kent het verschil wél, met een eigen actie
+per geval. Om dezelfde reden is de landingspagina achter de SUN-URL — die je
+ziet als je een pasje tegen een telefoon houdt — geen orakel.
+
+**Het bewijs hangt aan het leesstation**, niet aan een browsersessie.
+`kiosk_binding` gebruikt dezelfde hashvorm als `session_binding`, zodat een
+pasjesbewijs nooit per ongeluk op een browsersessie kan matchen.
+
+**Het rooster bepaalt de werkplek.** Eén leesstation bij de ingang weet niet
+waar iemand gaat werken. Zou elke pasjesregistratie de ingang als werkplek
+krijgen, dan ziet een presentieronde bij de bar die mensen niet staan —
+`_round_remaining_entries` zoekt immers op `start_location`. De werkplek komt
+daarom uit de lopende dienst; is er maar één actieve werkplek dan valt er niets
+te kiezen; alleen anders vraagt het scherm één tik.
+
+**Eén instel-URL voor stickers en pasjes.** De beheerapp krijgt een token en
+een SDM-URL en schrijft wat hem gegeven wordt. Zou een pasje een eigen eindpunt
+krijgen, dan vroeg dat een nieuwe APK, een handtekeningcontrole en een
+App Links-uitrol voor precies dezelfde handeling. Het token wijst daarom naar
+een sticker óf een pasje, en de uid-controle kijkt in beide tabellen: een
+fysieke chip kan maar één ding zijn.
+
+**Een koeltijd op de tap.** Een NFC-lezer vuurt bij één kaart vaak twee keer.
+Zonder grens klokt de tweede puls meteen weer uit en staat iemand een dienst
+lang op nul minuten.
+
+**Eén nieuw risicosignaal, niet twee.** Een pasje dat binnen enkele minuten op
+twee werkplekken klokt is de handtekening van een doorgegeven kaart. Het
+oorspronkelijk bedachte tweede signaal — een pasje dat klokt terwijl de
+eigenaar zelf inlogt — is niet gebouwd: de grendel van één open registratie per
+vrijwilliger maakt dat geval structureel onmogelijk. Wie zijn pasje uitleent
+kan zélf niet meer inklokken en meldt dat. Een signaal daarvoor zou ruis zijn.
+
+**Web NFC is een grens van het platform.** Lezen kan alleen in Chrome op
+Android. Waar het ontbreekt valt het scherm niet stil: de QR-kant werkt door en
+het leesstation zegt dat het geen pasjes leest. De uitnodiging om een pasje aan
+te bieden blijft dan verborgen — die tonen zou mensen uitnodigen voor iets wat
+niet gebeurt.
