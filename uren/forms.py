@@ -21,6 +21,7 @@ from .models import (
     PlatformSettings,
     Shift,
     SpecialDay,
+    VolunteerBadge,
     TimeEntry,
     User,
 )
@@ -667,6 +668,67 @@ class PayoutReversalForm(forms.Form):
     )
 
 
+class VolunteerBadgeForm(forms.ModelForm):
+    """Een pasje uitgeven aan een vrijwilliger."""
+
+    class Meta:
+        model = VolunteerBadge
+        fields = ("user", "label")
+        labels = {"user": "Vrijwilliger", "label": "Opdruk"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["user"].queryset = (
+            User.objects.filter(is_volunteer=True)
+            .exclude(status=User.Status.DELETED)
+            .order_by("full_name", "username")
+        )
+        self.fields["user"].empty_label = "Kies een vrijwilliger"
+        # ``_state.adding`` en niet ``pk``: het model heeft een UUID met een
+        # default, dus een nieuw exemplaar draagt al een sleutel en ``pk`` is
+        # nooit leeg.
+        if not self.is_bound and self.instance._state.adding:
+            self.initial.setdefault("label", self.suggested_label())
+
+    @staticmethod
+    def suggested_label():
+        """Het eerstvolgende vrije nummer, zodat niemand hoeft te tellen."""
+        used = set(
+            VolunteerBadge.objects.filter(
+                deleted_at__isnull=True, label__regex=r"^Pasje \d+$"
+            ).values_list("label", flat=True)
+        )
+        numbers = {int(label.split()[1]) for label in used}
+        number = 1
+        while number in numbers:
+            number += 1
+        return f"Pasje {number:03d}"
+
+    def clean_user(self):
+        account = self.cleaned_data["user"]
+        bestaand = VolunteerBadge.objects.filter(
+            user=account, revoked_at__isnull=True, deleted_at__isnull=True
+        )
+        if not self.instance._state.adding:
+            bestaand = bestaand.exclude(pk=self.instance.pk)
+        if bestaand.exists():
+            raise forms.ValidationError(
+                f"{account.get_full_name()} heeft al een geldig pasje "
+                f"(‘{bestaand.first().label}’). Trek dat eerst in."
+            )
+        return account
+
+
+class BadgeRevokeForm(forms.Form):
+    reason = forms.CharField(
+        label="Waarom wordt dit pasje ingetrokken?",
+        max_length=200,
+        widget=forms.TextInput(
+            attrs={"placeholder": "Bijvoorbeeld: kwijtgeraakt op de opbouwdag"}
+        ),
+    )
+
+
 class PlatformSettingsForm(forms.ModelForm):
     class Meta:
         model = PlatformSettings
@@ -981,6 +1043,7 @@ class AuditFilterForm(forms.Form):
         ("android", "Android-app"),
         ("attendance", "Aanwezigheidschecks"),
         ("authentication", "In- en uitloggen"),
+        ("badge", "Pasjes"),
         ("clock", "Klokken"),
         ("credits", "Tegoeden"),
         ("entry", "Urenbeoordeling"),

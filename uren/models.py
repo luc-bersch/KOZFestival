@@ -1371,6 +1371,97 @@ class Kiosk(models.Model):
         return self.name
 
 
+class VolunteerBadge(models.Model):
+    """Een pasje waarmee een vrijwilliger op locatie klokt.
+
+    Dezelfde chip als de stickers aan de muur — NTAG 424 DNA met SUN/SDM — maar
+    met een omgekeerde betekenis: de sticker bewijst een plek, dit pasje bewijst
+    een persoon. Daarmee is het een toonbewijs: wie het in handen heeft, klokt
+    als die persoon. De presentieronde is het tegenwicht, niet het pasje zelf.
+
+    Bedoeld voor vrijwilligers zonder smartphone, die anders geen enkele
+    klokroute hebben.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="badges",
+        verbose_name="vrijwilliger",
+    )
+    label = models.CharField(
+        "opdruk",
+        max_length=40,
+        help_text="Wat er op de kaart staat, bijvoorbeeld ‘Pasje 042’.",
+    )
+    uid = models.CharField(max_length=32, unique=True, null=True, blank=True)
+    encrypted_key = models.BinaryField(blank=True, default=bytes)
+    last_counter = models.PositiveBigIntegerField(default=0)
+    key_version = models.PositiveSmallIntegerField(default=1)
+    active = models.BooleanField("in gebruik", default=True)
+    configured_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_reason = models.CharField("reden van intrekken", max_length=200, blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("label", "id")
+        verbose_name = "pasje"
+        verbose_name_plural = "pasjes"
+        constraints = [
+            # Eén geldig pasje per persoon. Een tweede kaart die ook nog werkt
+            # is een reservesleutel waar niemand van weet; een vervanger hoort
+            # de oude in te trekken.
+            models.UniqueConstraint(
+                fields=("user",),
+                condition=Q(revoked_at__isnull=True, deleted_at__isnull=True),
+                name="one_active_badge_per_volunteer",
+            ),
+            # De opdruk is waar een mens het pasje aan herkent; twee kaarten met
+            # hetzelfde nummer maken teruggeven en intrekken een gok.
+            models.UniqueConstraint(
+                fields=("label",),
+                condition=Q(deleted_at__isnull=True),
+                name="unique_badge_label",
+            ),
+        ]
+
+    def __str__(self):
+        return self.label
+
+    @property
+    def usable(self):
+        return bool(
+            self.active
+            and not self.revoked_at
+            and not self.deleted_at
+            and self.uid
+            and self.encrypted_key
+        )
+
+    @property
+    def status_label(self):
+        if self.deleted_at:
+            return "Verwijderd"
+        if self.revoked_at:
+            return "Ingetrokken"
+        if not self.active:
+            return "Uitgeschakeld"
+        if not self.configured_at:
+            return "Nog niet beschreven"
+        return "In gebruik"
+
+
 class AttendanceProof(models.Model):
     class Source(models.TextChoices):
         NFC = "nfc", "NFC"
@@ -1922,6 +2013,13 @@ class AuditEvent(models.Model):
         "nfc.provisioning_started": "Instellen van NFC-sticker gestart",
         "nfc.provisioning_claimed": "NFC-sticker aangeraakt voor instelling",
         "nfc.test_tap_validated": "NFC-sticker getest en geactiveerd",
+        "badge.created": "Pasje aangemaakt",
+        "badge.updated": "Pasje aangepast",
+        "badge.revoked": "Pasje ingetrokken",
+        "badge.deleted": "Pasje verwijderd",
+        "badge.provisioning_started": "Instellen van pasje gestart",
+        "badge.provisioning_claimed": "Pasje aangeraakt voor instelling",
+        "badge.test_tap_validated": "Pasje getest en geactiveerd",
         "android.apk_downloaded": "NFC-beheerapp gedownload",
         "nfc.tap_bound": "NFC-scan geaccepteerd",
         "nfc.unknown_rejected": "Onbekende NFC-scan geweigerd",
@@ -1983,6 +2081,7 @@ class AuditEvent(models.Model):
             "uren.location": "werkplek",
             "uren.kiosk": "QR-scherm",
             "uren.nfctag": "NFC-sticker",
+            "uren.volunteerbadge": "pasje",
             "uren.creditspage": "pagina Tegoeden",
             "uren.credittype": "tegoedsoort",
             "uren.creditrule": "tegoedregel",
@@ -2031,11 +2130,40 @@ class ActionIdempotency(models.Model):
 
 
 class TagProvisioningToken(models.Model):
+    """Een instelsessie voor één chip: een sticker óf een pasje.
+
+    Bewust één model en één URL voor allebei. De beheerapp krijgt een token en
+    een SDM-URL en schrijft wat hem gegeven wordt; zou een pasje een eigen
+    eindpunt krijgen, dan vroeg dat een nieuwe APK, een handtekeningcontrole en
+    een App Links-uitrol voor precies dezelfde handeling.
+    """
+
     token_hash = models.CharField(max_length=64, unique=True)
-    tag = models.ForeignKey(NFCTag, on_delete=models.CASCADE)
+    tag = models.ForeignKey(NFCTag, null=True, blank=True, on_delete=models.CASCADE)
+    badge = models.ForeignKey(
+        "VolunteerBadge",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+    )
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     expires_at = models.DateTimeField()
     used_at = models.DateTimeField(null=True, blank=True)
     nonce = models.CharField(max_length=48, default=secrets.token_urlsafe)
     claimed_uid = models.CharField(max_length=32, blank=True)
     encrypted_new_key = models.BinaryField(blank=True, default=bytes)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(tag__isnull=False, badge__isnull=True)
+                    | Q(tag__isnull=True, badge__isnull=False)
+                ),
+                name="provisioning_token_targets_one_chip",
+            )
+        ]
+
+    @property
+    def target(self):
+        return self.tag or self.badge

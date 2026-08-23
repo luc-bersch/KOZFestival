@@ -23,6 +23,7 @@ PRIVILEGED_PAGE_NAMES = {
     "admin_dashboard",
     "admin_accounts",
     "admin_devices",
+    "admin_badges",
     "location_edit",
     "kiosk_edit",
     "tag_edit",

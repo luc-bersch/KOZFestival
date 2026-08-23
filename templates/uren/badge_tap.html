@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Pasje · {{ platform_name }}{% endblock %}
+{% block content %}
+{% comment %}
+Deze pagina verschijnt wanneer iemand een pasje tegen een telefoon houdt. Zij
+zegt bewust niets over de geldigheid, de eigenaar of de tellerstand van het
+pasje: anders zou een gevonden kaart hiermee thuis te brengen zijn.
+{% endcomment %}
+<header class="page-heading narrow">
+  <div>
+    <p class="eyebrow">Pasje</p>
+    <h1>Houd je pasje tegen het leesstation.</h1>
+    <p>Een pasje werkt bij het scherm op de locatie, niet op je telefoon. Houd de kaart tegen het leesstation bij de ingang om in of uit te klokken.</p>
+  </div>
+</header>
+<div class="reading-page">
+  <section>
+    <h2>Pasje gevonden?</h2>
+    <p>Lever het in bij de organisatie. Er staat geen naam op deze pagina en het pasje werkt alleen op een leesstation.</p>
+  </section>
+</div>
+{% endblock %}

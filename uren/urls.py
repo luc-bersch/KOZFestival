@@ -35,6 +35,7 @@ urlpatterns = [
     ),
     path("uitnodiging/<str:token>/", views.invitation_accept, name="invitation_accept"),
     path("bewijs/nfc/", views.nfc_tap, name="nfc_tap"),
+    path("bewijs/pasje/", views.badge_tap, name="badge_tap"),
     path("bewijs/qr/", views.qr_scan, name="qr_scan"),
     path("klokken/bevestigen/", views.clock_confirm, name="clock_confirm"),
     path("klokken/uitvoeren/", views.clock_action, name="clock_action"),
@@ -174,6 +175,22 @@ urlpatterns = [
     path("beheer/activiteiten/", views.admin_activity, name="admin_activity"),
     path("beheer/accounts/", views.admin_accounts, name="admin_accounts"),
     path("beheer/apparaten/", views.admin_devices, name="admin_devices"),
+    path("beheer/pasjes/", views.admin_badges, name="admin_badges"),
+    path(
+        "beheer/pasjes/<uuid:badge_id>/intrekken/",
+        views.badge_revoke,
+        name="badge_revoke",
+    ),
+    path(
+        "beheer/pasjes/<uuid:badge_id>/verwijderen/",
+        views.badge_delete,
+        name="badge_delete",
+    ),
+    path(
+        "beheer/pasjes/<uuid:badge_id>/configureren/",
+        views.badge_provision_link,
+        name="badge_provision_link",
+    ),
     path("beheer/rooster/", views.admin_shifts, name="admin_shifts"),
     path(
         "beheer/rooster/<int:shift_id>/aanpassen/",

@@ -103,9 +103,11 @@ from .forms import (
     RegistrationForm,
     RejectionForm,
     RoundStartForm,
+    BadgeRevokeForm,
     ShiftFilterForm,
     ShiftForm,
     SpecialDayForm,
+    VolunteerBadgeForm,
 )
 from .models import (
     ActionIdempotency,
@@ -139,6 +141,7 @@ from .models import (
     TimeEntry,
     TimeEntryRevision,
     User,
+    VolunteerBadge,
     WorkerHeartbeat,
 )
 from .security import (
@@ -4597,6 +4600,199 @@ def tag_provision_applink(request, token):
     return render(request, "uren/nfc_provision_applink.html")
 
 
+@admin_required
+def admin_badges(request):
+    form = VolunteerBadgeForm(request.POST or None, prefix="pasje")
+    if request.method == "POST" and form.is_valid():
+        require_recent_passkey(request)
+        badge = form.save(commit=False)
+        badge.created_by = request.user
+        badge.save()
+        record_event(
+            "badge.created",
+            target=badge,
+            details={"label": badge.label, "user": badge.user.get_full_name()},
+        )
+        messages.success(
+            request,
+            f"Pasje ‘{badge.label}’ is uitgegeven aan {badge.user.get_full_name()}. "
+            "Beschrijf de kaart met de beheerapp.",
+        )
+        return redirect("admin_badges")
+    badges = (
+        VolunteerBadge.objects.filter(deleted_at__isnull=True)
+        .select_related("user")
+        .order_by("label")
+    )
+    return render(
+        request,
+        "uren/admin_badges.html",
+        {
+            "form": form,
+            "badges": badges,
+            "revoke_form": BadgeRevokeForm(),
+        },
+    )
+
+
+@require_POST
+@admin_required
+def badge_revoke(request, badge_id):
+    require_recent_passkey(request)
+    badge = get_object_or_404(
+        VolunteerBadge, pk=badge_id, deleted_at__isnull=True
+    )
+    form = BadgeRevokeForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Vul een reden in om het pasje in te trekken.")
+        return redirect("admin_badges")
+    if badge.revoked_at:
+        messages.info(request, "Dit pasje was al ingetrokken.")
+        return redirect("admin_badges")
+    badge.revoked_at = timezone.now()
+    badge.revoked_reason = form.cleaned_data["reason"]
+    badge.active = False
+    badge.save(update_fields=("revoked_at", "revoked_reason", "active", "updated_at"))
+    record_event(
+        "badge.revoked",
+        target=badge,
+        details={"label": badge.label, "reason": badge.revoked_reason},
+    )
+    messages.success(
+        request,
+        f"Pasje ‘{badge.label}’ is ingetrokken. Een tap wordt vanaf nu geweigerd "
+        "en vastgelegd.",
+    )
+    return redirect("admin_badges")
+
+
+@require_POST
+@admin_required
+def badge_delete(request, badge_id):
+    require_recent_passkey(request)
+    badge = get_object_or_404(
+        VolunteerBadge, pk=badge_id, deleted_at__isnull=True
+    )
+    # Zacht verwijderen: de registraties die met dit pasje zijn geklokt wijzen
+    # ernaar terug, en een harde verwijdering zou die geschiedenis breken.
+    badge.deleted_at = timezone.now()
+    badge.active = False
+    badge.uid = None
+    badge.encrypted_key = b""
+    badge.save(
+        update_fields=(
+            "deleted_at",
+            "active",
+            "uid",
+            "encrypted_key",
+            "updated_at",
+        )
+    )
+    record_event("badge.deleted", target=badge, details={"label": badge.label})
+    messages.success(request, f"Pasje ‘{badge.label}’ is verwijderd.")
+    return redirect("admin_badges")
+
+
+@require_POST
+@admin_required
+def badge_provision_link(request, badge_id):
+    """Een instelsessie van vijf minuten voor de beheerapp.
+
+    Zelfde vorm, zelfde URL en zelfde antwoord als bij een sticker: de app
+    hoeft niet te weten dat dit een pasje is.
+    """
+    require_recent_passkey(request)
+    badge = get_object_or_404(
+        VolunteerBadge, pk=badge_id, deleted_at__isnull=True
+    )
+    TagProvisioningToken.objects.filter(
+        badge=badge,
+        expires_at__gt=timezone.now(),
+    ).update(expires_at=timezone.now())
+    raw = secrets.token_urlsafe(32)
+    TagProvisioningToken.objects.create(
+        token_hash=hash_token(raw),
+        badge=badge,
+        created_by=request.user,
+        expires_at=timezone.now() + timedelta(minutes=5),
+    )
+    deep_link, link_type = _provisioning_deep_link(request, raw)
+    record_event(
+        "badge.provisioning_started",
+        target=badge,
+        details={"label": badge.label, "link_type": link_type},
+    )
+    return JsonResponse({"deep_link": deep_link, "link_type": link_type})
+
+
+@require_GET
+def badge_tap(request):
+    """Landingspagina wanneer iemand een pasje tegen een telefoon houdt.
+
+    Een pasje wordt door een leesstation uitgelezen, niet door een browser.
+    Deze pagina zegt daarom niets over de geldigheid, de eigenaar of de
+    tellerstand: zij mag geen orakel worden waarmee een gevonden kaart valt
+    thuis te brengen.
+    """
+    return render(request, "uren/badge_tap.html", status=200)
+
+
+def _provisioning_lookup(token):
+    """De openstaande instelsessie voor dit token, sticker of pasje."""
+    return (
+        # ``of=("self",)``: het filter raakt twee nullable relaties, dus
+        # PostgreSQL maakt er een outer join van — en de nullable kant daarvan
+        # valt niet te vergrendelen. Alleen de tokenrij hoeft op slot.
+        TagProvisioningToken.objects.select_for_update(of=("self",))
+        .select_related("tag", "badge")
+        .filter(
+            Q(tag__isnull=False, tag__deleted_at__isnull=True)
+            | Q(badge__isnull=False, badge__deleted_at__isnull=True),
+            token_hash=hash_token(token),
+        )
+    )
+
+
+def _chip_kind(target):
+    return "badge" if isinstance(target, VolunteerBadge) else "nfc"
+
+
+def _chip_uid_taken(target, uid):
+    """Een fysieke chip kan maar één ding zijn: een klokpunt óf een pasje."""
+    tags = NFCTag.objects.filter(uid=uid)
+    badges = VolunteerBadge.objects.filter(uid=uid, deleted_at__isnull=True)
+    if isinstance(target, VolunteerBadge):
+        badges = badges.exclude(pk=target.pk)
+    else:
+        tags = tags.exclude(pk=target.pk)
+    return tags.exists() or badges.exists()
+
+
+def _provisioning_deep_link(request, raw):
+    """De link die de beheerapp opent, voor een sticker én voor een pasje.
+
+    De app krijgt alleen een token en een adres; wat er aan de andere kant van
+    dat token hangt, hoeft hij niet te weten. Daardoor werkt dezelfde APK voor
+    allebei.
+    """
+    if settings.ANDROID_APP_LINK_ENABLED and settings.ANDROID_APP_FINGERPRINTS:
+        # Geverifieerde App Link: Android levert hem uitsluitend af bij de app
+        # waarvan de handtekening in assetlinks.json staat. De app leidt het
+        # serveradres af uit de geverifieerde origin van de link zelf. Zet deze
+        # schakelaar pas om wanneer elk beheertoestel de nieuwe app heeft.
+        return (
+            request.build_absolute_uri(
+                reverse("tag_provision_applink", args=[raw])
+            ),
+            "app_link",
+        )
+    api_url = request.build_absolute_uri(reverse("tag_provision_api"))
+    return (
+        f"feestbouwers://provision?token={raw}&api={quote(api_url, safe='')}",
+        "custom_scheme",
+    )
+
+
 @require_POST
 @admin_required
 @never_cache
@@ -4614,19 +4810,7 @@ def tag_provision_link(request, tag_id):
         created_by=request.user,
         expires_at=timezone.now() + timedelta(minutes=5),
     )
-    if settings.ANDROID_APP_LINK_ENABLED and settings.ANDROID_APP_FINGERPRINTS:
-        # Geverifieerde App Link: Android levert hem uitsluitend af bij de app
-        # waarvan de handtekening in assetlinks.json staat. De app leidt het
-        # serveradres af uit de geverifieerde origin van de link zelf. Zet deze
-        # schakelaar pas om wanneer elk beheertoestel de nieuwe app heeft.
-        deep_link = request.build_absolute_uri(
-            reverse("tag_provision_applink", args=[raw])
-        )
-        link_type = "app_link"
-    else:
-        api_url = request.build_absolute_uri(reverse("tag_provision_api"))
-        deep_link = f"feestbouwers://provision?token={raw}&api={quote(api_url, safe='')}"
-        link_type = "custom_scheme"
+    deep_link, link_type = _provisioning_deep_link(request, raw)
     record_event(
         "nfc.provisioning_started",
         target=tag,
@@ -4654,22 +4838,22 @@ def tag_provision_api(request):
     except (ValueError, KeyError, TypeError):
         return JsonResponse({"error": "Ongeldige aanvraag."}, status=400)
     with transaction.atomic():
-        provisioning = TagProvisioningToken.objects.select_for_update().select_related("tag").filter(
-            token_hash=hash_token(raw_token),
+        provisioning = _provisioning_lookup(raw_token).filter(
             expires_at__gt=timezone.now(),
-            tag__deleted_at__isnull=True,
         ).first()
         if not provisioning:
             return JsonResponse({"error": "Token ongeldig of verlopen."}, status=403)
-        tag = provisioning.tag
-        if NFCTag.objects.exclude(pk=tag.pk).filter(uid=uid).exists():
+        tag = provisioning.target
+        kind = _chip_kind(tag)
+        chip = "pasje" if kind == "badge" else "sticker"
+        if _chip_uid_taken(tag, uid):
             return JsonResponse(
-                {"error": "Deze fysieke sticker hoort al bij een ander klokpunt."},
+                {"error": f"Deze fysieke {chip} hoort al bij iets anders."},
                 status=409,
             )
         if tag.uid and tag.uid != uid:
             return JsonResponse(
-                {"error": "Deze fysieke sticker hoort niet bij dit beheerrecord."},
+                {"error": f"Deze fysieke {chip} hoort niet bij dit beheerrecord."},
                 status=409,
             )
         if provisioning.used_at:
@@ -4699,7 +4883,7 @@ def tag_provision_api(request):
             tag.active = False
             tag.save(update_fields=("active", "updated_at"))
             record_event(
-                "nfc.provisioning_claimed",
+                f"{kind}.provisioning_claimed",
                 actor=provisioning.created_by,
                 target=tag,
                 details={"uid": uid},
@@ -4729,7 +4913,9 @@ def tag_provision_api(request):
             "factory_keys": not bool(
                 tag.uid and tag.encrypted_key and tag.configured_at
             ),
-            "sdm_url": request.build_absolute_uri(reverse("nfc_tap"))
+            "sdm_url": request.build_absolute_uri(
+                reverse("badge_tap" if kind == "badge" else "nfc_tap")
+            )
             + "?uid=00000000000000&ctr=000000&cmac=0000000000000000",
             "validation_url": request.build_absolute_uri(reverse("tag_validate_api")),
             "lock_ndef": True,
@@ -4756,21 +4942,14 @@ def tag_validate_api(request):
     except (ValueError, KeyError, TypeError):
         return JsonResponse({"ok": False, "error": "Ongeldige proeftap."}, status=400)
     with transaction.atomic():
-        provisioning = (
-            TagProvisioningToken.objects.select_for_update()
-            .select_related("tag")
-            .filter(
-                token_hash=hash_token(token),
-                used_at__isnull=False,
-                expires_at__gt=timezone.now(),
-                claimed_uid=uid,
-                tag__deleted_at__isnull=True,
-            )
-            .first()
-        )
+        provisioning = _provisioning_lookup(token).filter(
+            used_at__isnull=False,
+            expires_at__gt=timezone.now(),
+            claimed_uid=uid,
+        ).first()
         if not provisioning:
             return JsonResponse({"ok": False, "error": "Validatietoken ongeldig of verlopen."}, status=403)
-        tag = provisioning.tag
+        tag = provisioning.target
         if not provisioning.encrypted_new_key:
             return JsonResponse(
                 {"ok": False, "error": "De nieuwe tagsleutel ontbreekt."},
@@ -4800,20 +4979,24 @@ def tag_validate_api(request):
         tag.configured_at = timezone.now()
         tag.active = True
         tag.revoked_at = None
-        tag.save(
-            update_fields=(
-                "uid",
-                "encrypted_key",
-                "key_version",
-                "last_counter",
-                "configured_at",
-                "active",
-                "revoked_at",
-                "updated_at",
-            )
-        )
+        velden = [
+            "uid",
+            "encrypted_key",
+            "key_version",
+            "last_counter",
+            "configured_at",
+            "active",
+            "revoked_at",
+            "updated_at",
+        ]
+        if isinstance(tag, VolunteerBadge):
+            # Een pasje dat opnieuw wordt beschreven is weer in omloop; de reden
+            # van intrekken hoort dan niet als losse tekst achter te blijven.
+            tag.revoked_reason = ""
+            velden.append("revoked_reason")
+        tag.save(update_fields=tuple(velden))
         record_event(
-            "nfc.test_tap_validated",
+            f"{_chip_kind(tag)}.test_tap_validated",
             actor=provisioning.created_by,
             target=tag,
             details={"counter": counter},
