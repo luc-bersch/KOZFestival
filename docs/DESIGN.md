@@ -169,3 +169,26 @@ Android. Waar het ontbreekt valt het scherm niet stil: de QR-kant werkt door en
 het leesstation zegt dat het geen pasjes leest. De uitnodiging om een pasje aan
 te bieden blijft dan verborgen — die tonen zou mensen uitnodigen voor iets wat
 niet gebeurt.
+
+## Een rekeningnummer verplicht stellen
+
+**Uren zijn onaantastbaar.** De verplichting blokkeert nooit klokken of het
+indienen van uren. Iemand die bij de poort staat mag niet stuklopen op een
+administratieve eis, en een verloren registratie is niet meer terug te halen.
+Wat er wél op wacht is de tegoedenpagina en de eigen download — precies de
+dingen waar een rekeningnummer voor nodig is.
+
+**Beheerders worden nooit weggeleid.** Een beheerder die zelf ook vrijwilliger
+is zou anders van Beheer → Platform worden weggestuurd, en dat is de pagina
+waar de schakelaar staat. Wie hem omzet moet hem ook weer uit kunnen zetten.
+
+**De ontsnapping bestond al.** Wie geen geld aanneemt of geen rekening heeft,
+krijgt het vinkje *verdient geen tegoeden*; dat sluit de verplichting
+automatisch uit. Er is dus geen tweede uitzonderingsmechanisme bijgekomen.
+
+**Een pasje-account kan niet voldoen.** Dat account heeft geen bruikbaar
+wachtwoord en kan dus nooit zelf iets invullen. Zonder een beheerdersroute zou
+de verplichting voor die groep onvervulbaar zijn — vandaar dat een beheerder de
+gegevens namens hen vastlegt. Zijn bevestiging telt daar als de controle, want
+er is niemand anders die kan bevestigen. Dat het door beheer is ingevuld blijft
+zichtbaar: niemand heeft deze gegevens zelf opgegeven.

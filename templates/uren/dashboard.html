@@ -18,6 +18,13 @@
   </span>
 </header>
 
+{% if payout_account_missing %}
+<section class="notice-strip urgent">
+  <div><strong>Vul je rekeningnummer in</strong><span>Zonder rekeningnummer kan een tegoed in geld niet worden overgemaakt. Klokken en uren indienen blijven gewoon werken.</span></div>
+  <a class="button light" href="{% url 'passkey_manage' %}">Nu invullen</a>
+</section>
+{% endif %}
+
 {% if not has_passkey %}
 <section class="notice-strip urgent">
   <div><strong>Beveilig je account</strong><span>Gebruik voortaan de vingerafdruk, gezichtsherkenning of pincode van je toestel.</span></div>

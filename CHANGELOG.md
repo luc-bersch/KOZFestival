@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.9.1] — 2026-08-23
+
+### Een rekeningnummer verplicht stellen
+
+- **Nieuwe schakelaar onder Beheer → Platform.** Klokken en uren indienen
+  blijven altijd werken; de tegoedenpagina en de eigen downloads wachten tot
+  het is ingevuld, en op het dashboard staat een melding die pas verdwijnt als
+  het er staat. Uren zijn het enige wat je echt niet kwijt wilt.
+- **Wie is uitgesloten van tegoeden valt automatisch buiten de verplichting.**
+  Dat vinkje bestond al en is precies de ontsnapping voor wie geen geld
+  aanneemt of geen rekening heeft.
+- **Beheerders worden nooit weggeleid**, anders zouden ze niet meer bij de
+  schakelaar kunnen die ze zelf hebben omgezet.
+- **Een beheerder kan de gegevens namens iemand vastleggen.** Nodig voor
+  pasje-accounts: die kunnen niet inloggen en zouden anders nooit aan de
+  verplichting kunnen voldoen. De bevestiging van de beheerder telt daar als de
+  controle, en dat het door beheer is ingevuld blijft zichtbaar bij de status en
+  in het auditlog.
+
 ## [1.9.0] — 2026-08-23
 
 ### Klokken met een pasje

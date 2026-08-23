@@ -57,8 +57,19 @@
       </table>
     </div>
   {% else %}
-    <p class="empty-row">Dit account heeft nog geen uitbetaalgegevens ingevuld.</p>
+    <p class="empty-row">Dit account heeft nog geen uitbetaalgegevens ingevuld.{% if payout_required %} Ze zijn verplicht gesteld.{% endif %}</p>
   {% endif %}
+  <details class="creation-panel">
+    <summary>{% if payout %}Gegevens aanpassen namens deze persoon{% else %}Invullen namens deze persoon{% endif %}</summary>
+    <p class="form-help">Voor wie niet kan inloggen, bijvoorbeeld een vrijwilliger met alleen een pasje. Neem de gegevens over van een bankpas of afschrift; jouw bevestiging telt hier als de controle.</p>
+    <form method="post" class="form-panel" data-requires-passkey>
+      {% csrf_token %}
+      <input type="hidden" name="actie" value="uitbetaling_invullen">
+      {% include "uren/partials/form_fields.html" with form=admin_payout_form %}
+      <button class="button primary" type="submit">Vastleggen</button>
+      <span class="inline-feedback" aria-live="polite"></span>
+    </form>
+  </details>
 </section>
 
 <section class="data-section">

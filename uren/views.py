@@ -44,6 +44,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 from .audit import record_event
+from .middleware import payout_account_missing
 from .credits import (
     CREDIT_TABLE_MARKER,
     render_credits_content,
@@ -77,6 +78,7 @@ from .decorators import (
 from .exports import export_credits, export_queryset
 from .forms import (
     AccountEmailForm,
+    AdminPayoutAccountForm,
     AuditFilterForm,
     BreakSettingsForm,
     CreditAdjustmentForm,
@@ -920,6 +922,39 @@ def credit_balance_detail(request, user_id):
         messages.success(request, "Het uitreiken is vastgelegd.")
         return redirect("credit_balance_detail", user_id=account.pk)
 
+    if request.method == "POST" and action == "uitbetaling_invullen":
+        require_recent_passkey(request)
+        payout = getattr(account, "payout_account", None)
+        admin_payout_form = AdminPayoutAccountForm(request.POST, instance=payout)
+        if admin_payout_form.is_valid():
+            payout = admin_payout_form.save(commit=False)
+            payout.user = account
+            payout.filled_by = request.user
+            # De beheerder heeft de gegevens zelf overgenomen; die bevestiging
+            # ís hier de controle, want de vrijwilliger kan niets opgeven.
+            payout.check_status = PayoutAccount.Check.VERIFIED
+            payout.checked_by = request.user
+            payout.checked_at = timezone.now()
+            payout.save()
+            record_event(
+                "account.payout_filled_by_admin",
+                target=account,
+                details={
+                    "iban_laatste_vier": iban_tools.last_digits(payout.iban),
+                    "holder_name": payout.holder_name,
+                },
+            )
+            messages.success(
+                request,
+                f"De uitbetaalgegevens van {account.get_full_name()} zijn "
+                "vastgelegd.",
+            )
+            return redirect("credit_balance_detail", user_id=account.pk)
+    else:
+        admin_payout_form = AdminPayoutAccountForm(
+            instance=getattr(account, "payout_account", None)
+        )
+
     if request.method == "POST" and action in ("uitbetaling_goedkeuren", "uitbetaling_afkeuren"):
         require_recent_passkey(request)
         payout = getattr(account, "payout_account", None)
@@ -979,6 +1014,8 @@ def credit_balance_detail(request, user_id):
             "account": account,
             "summary": summary,
             "payout": getattr(account, "payout_account", None),
+            "admin_payout_form": admin_payout_form,
+            "payout_required": PlatformSettings.current().payout_account_required,
             "name_matches": (
                 names_look_alike(
                     account.payout_account.holder_name, account.get_full_name()
@@ -1215,6 +1252,9 @@ def platform_settings_edit(request):
         and payout_form.is_valid()
     ):
         require_recent_passkey(request)
+        required_before = PlatformSettings.objects.filter(
+            pk=1, payout_account_required=True
+        ).exists()
         platform = payout_form.save(commit=False)
         platform.updated_by = request.user
         platform.save()
@@ -1229,6 +1269,12 @@ def platform_settings_edit(request):
                 "sepa_format": platform.sepa_format,
             },
         )
+        if platform.payout_account_required != required_before:
+            record_event(
+                "platform.payout_requirement_updated",
+                target=platform,
+                details={"required": platform.payout_account_required},
+            )
         messages.success(request, "De uitbetaalrekening is opgeslagen.")
         return redirect("platform_settings_edit")
     return render(
@@ -1663,6 +1709,7 @@ def dashboard(request):
         "upcoming_shifts": upcoming_shifts,
         "admin_stats": admin_stats,
         "has_passkey": request.user.passkeys.filter(revoked_at__isnull=True).exists(),
+        "payout_account_missing": payout_account_missing(request.user),
         "hours_period": hours_period,
         "hours_period_label": hours_period_label,
         "dashboard_live_url": f"{reverse('dashboard')}?periode={hours_period}",

@@ -602,8 +602,10 @@ class PayoutSettingsForm(forms.ModelForm):
             "payout_debtor_bic",
             "payout_remittance_template",
             "sepa_format",
+            "payout_account_required",
         )
         labels = {
+            "payout_account_required": "Rekeningnummer verplicht voor vrijwilligers",
             "payout_debtor_name": "Naam op de rekening",
             "payout_debtor_iban": "Rekeningnummer (IBAN)",
             "payout_debtor_bic": "BIC (meestal niet nodig)",
@@ -727,6 +729,39 @@ class BadgeRevokeForm(forms.Form):
             attrs={"placeholder": "Bijvoorbeeld: kwijtgeraakt op de opbouwdag"}
         ),
     )
+
+
+class AdminPayoutAccountForm(forms.ModelForm):
+    """Uitbetaalgegevens die een beheerder namens iemand anders invult.
+
+    Bedoeld voor wie niet kan inloggen. De beheerder neemt de gegevens over van
+    een bankpas of afschrift en bevestigt dat; die bevestiging ís hier de
+    controle, want de vrijwilliger kan zelf niets opgeven.
+    """
+
+    confirmed = forms.BooleanField(
+        label="Ik heb deze gegevens overgenomen van een bankpas of afschrift",
+    )
+
+    class Meta:
+        model = PayoutAccount
+        fields = ("holder_name", "iban")
+        labels = {
+            "holder_name": "Tenaamstelling",
+            "iban": "Rekeningnummer (IBAN)",
+        }
+        widgets = {
+            "iban": forms.TextInput(
+                attrs={"autocomplete": "off", "placeholder": "NL91 ABNA 0417 1643 00"}
+            ),
+        }
+
+    def clean_iban(self):
+        value = self.cleaned_data.get("iban", "")
+        try:
+            return iban_tools.validate(value)
+        except iban_tools.IBANError as error:
+            raise forms.ValidationError(str(error)) from error
 
 
 class PlatformSettingsForm(forms.ModelForm):

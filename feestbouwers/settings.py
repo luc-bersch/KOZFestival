@@ -56,6 +56,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "uren.middleware.AuditContextMiddleware",
+    "uren.middleware.PayoutAccountRequiredMiddleware",
 ]
 ROOT_URLCONF = "feestbouwers.urls"
 TEMPLATES = [

@@ -927,6 +927,16 @@ class PayoutAccount(models.Model):
         related_name="+",
     )
     checked_at = models.DateTimeField(null=True, blank=True)
+    # Ingevuld door een beheerder in plaats van door de vrijwilliger zelf. Dat
+    # gebeurt voor wie niet kan inloggen, en het hoort zichtbaar te blijven:
+    # niemand heeft deze gegevens dan zelf bevestigd.
+    filled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -960,6 +970,8 @@ class PayoutAccount(models.Model):
     @property
     def status_label(self):
         if self.check_status == self.Check.VERIFIED:
+            if self.filled_by_id:
+                return "ingevuld en gecontroleerd door beheer"
             return "gecontroleerd"
         if self.check_status == self.Check.MISMATCH:
             return "naam wijkt af"
@@ -1199,6 +1211,14 @@ class PlatformSettings(models.Model):
         "omschrijving op het afschrift",
         max_length=140,
         default="Vrijwilligersvergoeding {periode} - {naam}",
+    )
+    payout_account_required = models.BooleanField(
+        "rekeningnummer verplicht voor vrijwilligers",
+        default=False,
+        help_text=(
+            "Klokken en uren indienen blijven altijd werken; de tegoedenpagina "
+            "en de downloads wachten tot het is ingevuld."
+        ),
     )
     sepa_format = models.CharField(
         "formaat van het bankbestand",
@@ -2081,6 +2101,8 @@ class AuditEvent(models.Model):
         "account.payout_verified": "Uitbetaalgegevens goedgekeurd",
         "account.payout_rejected": "Uitbetaalgegevens afgekeurd",
         "account.payout_removed": "Uitbetaalgegevens verwijderd",
+        "account.payout_filled_by_admin": "Uitbetaalgegevens ingevuld door beheer",
+        "platform.payout_requirement_updated": "Verplichting rekeningnummer aangepast",
         "credits.batch_created": "Uitbetaalronde aangemaakt",
         "credits.batch_downloaded": "Bankbestand opgehaald",
         "credits.batch_reversed": "Uitbetaalronde teruggedraaid",

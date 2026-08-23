@@ -2,6 +2,10 @@ from contextvars import ContextVar
 from ipaddress import ip_address, ip_network
 
 from django.conf import settings
+from django.contrib import messages
+from django.shortcuts import redirect
+
+from .models import PayoutAccount
 
 
 current_request = ContextVar("current_request", default=None)
@@ -122,3 +126,99 @@ def request_ip(request):
             # originating client.
             return forwarded.split(",")[-1].strip() or None
     return request.META.get("REMOTE_ADDR") or None
+
+
+# Wat bereikbaar blijft zolang het rekeningnummer ontbreekt. Uren staan
+# bovenaan: klokken en indienen zijn het enige wat je écht niet kwijt wilt, en
+# iemand die bij de poort staat mag daar nooit op stuklopen. De rest — de
+# tegoedenpagina, de downloads — wacht tot het is ingevuld.
+PAYOUT_EXEMPT_VIEWS = frozenset(
+    {
+        "dashboard",
+        "manual_entry",
+        "manual_entry_edit",
+        "manual_clock_action",
+        "clock_confirm",
+        "clock_action",
+        "nfc_tap",
+        "qr_scan",
+        "badge_tap",
+        "passkey_manage",
+        "passkey_pairing_create",
+        "passkey_pairing_finish",
+        "passkey_pairing_claim",
+        "passkey_self_revoke",
+        "passkey_recovery_request",
+        "passkey_recovery_authorize",
+        "passkey_registration_options",
+        "passkey_registration_complete",
+        "passkey_authentication_options",
+        "passkey_authentication_complete",
+        "notifications_api",
+        "notifications_mark_read",
+        "push_public_key",
+        "push_subscribe",
+        "push_unsubscribe",
+        "privacy",
+        "health",
+        "manifest",
+        "service_worker",
+        "login",
+        "logout",
+    }
+)
+
+
+def payout_account_missing(user):
+    """Moet deze vrijwilliger nog een rekeningnummer invullen?
+
+    Buiten schot blijven: wie is uitgesloten van tegoeden — dat vinkje is de
+    ontsnapping voor wie geen geld aanneemt — en wie alleen met een pasje
+    werkt, want die kan niet inloggen en dus niets invullen. Een beheerder
+    wordt nooit weggestuurd: die zou anders van de pagina worden geleid waar de
+    schakelaar staat.
+    """
+    from .models import PlatformSettings
+
+    if not getattr(user, "is_authenticated", False):
+        return False
+    if not user.is_volunteer or user.is_admin:
+        return False
+    if not user.is_active_operator:
+        return False
+    if user.credits_excluded or user.badge_only:
+        return False
+    if not PlatformSettings.current().payout_account_required:
+        return False
+    return not PayoutAccount.objects.filter(user=user).exists()
+
+
+class PayoutAccountRequiredMiddleware:
+    """Leidt naar het invulformulier zolang het rekeningnummer ontbreekt.
+
+    Alleen wanneer een beheerder de verplichting heeft aangezet, en nooit voor
+    de paden waarop uren binnenkomen.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        return response
+
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        match = request.resolver_match
+        name = match.url_name if match else None
+        if name in PAYOUT_EXEMPT_VIEWS or (name or "").startswith("kiosk"):
+            return None
+        if request.path.startswith(("/static/", "/media/")):
+            return None
+        if not payout_account_missing(getattr(request, "user", None)):
+            return None
+        messages.warning(
+            request,
+            "Vul eerst je rekeningnummer in. Klokken en uren indienen blijven "
+            "gewoon werken.",
+        )
+        return redirect("passkey_manage")

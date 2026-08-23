@@ -506,6 +506,27 @@ Elke wijziging zet de status terug op *wacht op controle*.
 Twee accounts met hetzelfde rekeningnummer en een rekening die vlak vóór een
 uitbetaalronde is aangepast leveren allebei een signaal op.
 
+**Verplicht stellen.** Onder **Beheer → Platform** kun je een rekeningnummer
+verplicht maken voor vrijwilligers. Wat er dan gebeurt:
+
+- **klokken en uren indienen blijven altijd werken.** Iemand die om zes uur bij
+  de poort staat mag daar nooit op stuklopen; uren zijn het enige wat je echt
+  niet kwijt wilt;
+- de tegoedenpagina en de eigen downloads leiden naar het invulformulier, en op
+  het dashboard staat een melding die pas verdwijnt als het is ingevuld.
+
+Buiten schot blijven, zonder dat je er iets voor hoeft te doen: wie is
+uitgesloten van tegoeden — dat vinkje is de ontsnapping voor wie geen geld
+aanneemt of geen rekening heeft — en wie alleen met een pasje werkt, want die
+kan niet inloggen. Beheerders worden nooit weggeleid; anders zouden ze niet
+meer bij de schakelaar kunnen die ze zelf hebben omgezet.
+
+**Invullen namens iemand anders.** Onder **Beheer → Tegoeden → Saldi** kun je
+per persoon de gegevens vastleggen. Dat is bedoeld voor wie niet kan inloggen.
+Neem ze over van een bankpas of afschrift en bevestig dat: jouw bevestiging is
+daar de controle, want de vrijwilliger kan zelf niets opgeven. Dat het door
+beheer is ingevuld blijft zichtbaar bij de status en staat in het auditlog.
+
 ### Geld overmaken
 
 Vul eerst onder **Beheer → Platform** de rekening van de vereniging in; zonder
