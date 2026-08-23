@@ -116,6 +116,7 @@ from .models import (
     AttendanceRound,
     AttendanceRoundParticipant,
     AuditEvent,
+    ClockMode,
     CreditCondition,
     CreditEntry,
     CreditPayoutBatch,
@@ -3971,6 +3972,7 @@ def kiosk_edit(request, kiosk_id):
             "name": kiosk.name,
             "location": kiosk.location_id,
             "clock_mode": kiosk.clock_mode,
+            "reads_badges": kiosk.reads_badges,
         }
         kiosk = form.save()
         record_event(
@@ -4656,10 +4658,13 @@ def kiosk_badge_api(request, kiosk_id):
             {"ok": False, "error": "Dit pasje werkt hier niet. Meld je bij de organisatie."},
             status=403,
         )
+    if _has_open_entry(proof.user) or kiosk.clock_mode == ClockMode.CLOCK_OUT:
+        # Uitklokken gebeurt waar je nu staat — bij het leesstation — en vraagt
+        # dus nooit iets. De werkplek waar iemand wérkte staat al op de
+        # begintijd van de registratie; die is wat een presentieronde gebruikt.
+        return _finish_badge_clock(proof, kiosk.location)
     location, options = badge_clock_location(proof.user)
-    if location is None and not _has_open_entry(proof.user):
-        # Alleen bij het inklokken valt er iets te kiezen; uitklokken gebeurt
-        # op de werkplek die al vastligt.
+    if location is None:
         return JsonResponse(
             {
                 "ok": True,
@@ -4669,22 +4674,11 @@ def kiosk_badge_api(request, kiosk_id):
                 "locations": _badge_location_options(options),
             }
         )
-    if location is None:
-        location = _open_entry_location(proof.user) or kiosk.location
     return _finish_badge_clock(proof, location)
 
 
 def _has_open_entry(user):
     return TimeEntry.objects.filter(volunteer=user, ended_at__isnull=True).exists()
-
-
-def _open_entry_location(user):
-    entry = (
-        TimeEntry.objects.filter(volunteer=user, ended_at__isnull=True)
-        .select_related("start_location")
-        .first()
-    )
-    return entry.start_location if entry else None
 
 
 def _badge_feedback(entry, action, *, location, user):

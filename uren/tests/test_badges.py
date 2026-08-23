@@ -9,9 +9,11 @@ from django.utils import timezone
 from uren.models import (
     AttendanceProof,
     AuditEvent,
+    ClockMode,
     CreditRule,
     CreditType,
     Kiosk,
+    Location,
     NFCTag,
     Shift,
     TagProvisioningToken,
@@ -755,3 +757,74 @@ class BadgeJumpSignalTests(TestCase):
         self.proof(self.gate, 60)
         self.proof(self.bar, 10)
         self.assertEqual(self.signals(), [])
+
+
+class BadgeClockOutLocationTests(TestCase):
+    """Waar een uitklokking landt.
+
+    De werkplek waar iemand wérkte staat op de begintijd; dat is wat een
+    presentieronde gebruikt. Het uitklokken gebeurt bij het leesstation, en dat
+    is wat de eindtijd hoort te zeggen.
+    """
+
+    def setUp(self):
+        self.volunteer = user(full_name="Hanna Handmatig")
+        self.entrance = location("Ingang")
+        self.bar = location("Bar")
+        self.kiosk = Kiosk.objects.create(
+            name="Leesstation",
+            location=self.entrance,
+            reads_badges=True,
+            credential_hash=hash_token("apparaatsleutel"),
+            enrolled_at=timezone.now(),
+        )
+        self.badge_key = b"\x11" * 16
+        self.badge = VolunteerBadge.objects.create(
+            user=self.volunteer,
+            label="Pasje 001",
+            uid=UID,
+            encrypted_key=encrypt_tag_key(self.badge_key, uid=UID),
+            configured_at=timezone.now(),
+        )
+        Shift.objects.create(
+            volunteer=self.volunteer,
+            location=self.bar,
+            starts_at=timezone.now() - timedelta(minutes=5),
+            ends_at=timezone.now() + timedelta(hours=6),
+        )
+        self.counter = 0
+
+    def tap(self):
+        self.counter += 1
+        mac = ntag_sdm_mac(self.badge_key, UID, self.counter).hex()
+        return self.client.post(
+            reverse("kiosk_badge_api", args=[self.kiosk.pk]),
+            data=json.dumps(
+                {"uid": UID, "ctr": f"{self.counter:06X}", "cmac": mac}
+            ),
+            content_type="application/json",
+            headers={"authorization": "Bearer apparaatsleutel"},
+        )
+
+    def test_the_start_follows_the_shift_and_the_end_the_reader(self):
+        self.tap()
+        TimeEntry.objects.filter(volunteer=self.volunteer).update(
+            started_at=timezone.now() - timedelta(hours=1)
+        )
+        out = self.tap().json()
+        self.assertEqual(out["action"], "out")
+        self.assertEqual(out["location"], "Ingang")
+        entry = TimeEntry.objects.get()
+        self.assertEqual(entry.start_location, self.bar)
+        self.assertEqual(entry.end_location, self.entrance)
+
+    def test_a_clock_out_only_reader_never_asks_for_a_location(self):
+        Location.objects.create(name="Podium")
+        self.kiosk.clock_mode = ClockMode.CLOCK_OUT
+        self.kiosk.save(update_fields=("clock_mode",))
+        Shift.objects.all().delete()
+        response = self.tap()
+        # Geen open registratie: de dienst is een fout van de vrijwilliger, geen
+        # vraag om een werkplek.
+        self.assertEqual(response.status_code, 409)
+        self.assertNotIn("needs_location", response.json())

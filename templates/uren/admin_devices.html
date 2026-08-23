@@ -57,7 +57,7 @@
     <div class="plain-list" data-progressive-list data-list-key="kiosks">
       {% for kiosk in kiosks %}
       <div class="device-row" data-progressive-item>
-        <span><strong>{{ kiosk.name }}</strong><small>{{ kiosk.location.name }} · {{ kiosk.get_clock_mode_display }} · {% if kiosk.enrolled_at %}klaar voor gebruik{% else %}nog koppelen{% endif %}</small></span>
+        <span><strong>{{ kiosk.name }}</strong><small>{{ kiosk.location.name }} · {{ kiosk.get_clock_mode_display }}{% if kiosk.reads_badges %} · leest pasjes{% endif %} · {% if kiosk.enrolled_at %}klaar voor gebruik{% else %}nog koppelen{% endif %}</small></span>
         <span class="button-group kiosk-actions">
           {% if kiosk.enrolled_at and kiosk.active %}<a class="button small secondary" href="{% url 'kiosk_display' kiosk.pk %}" target="_blank" rel="noopener">Scherm openen</a>{% endif %}
           <a class="button small secondary" href="{% url 'kiosk_edit' kiosk.pk %}">Aanpassen</a>

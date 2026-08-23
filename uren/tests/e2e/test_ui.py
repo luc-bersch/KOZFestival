@@ -1881,6 +1881,7 @@ def test_all_main_workspaces_fit_the_viewport(live_server, tmp_path, viewport):
         "/beheer/",
         "/beheer/accounts/",
         "/beheer/apparaten/",
+        "/beheer/pasjes/",
         "/beheer/activiteiten/",
         "/beheer/tegoeden/",
         "/beheer/tegoeden/soorten/",
@@ -1899,6 +1900,7 @@ def test_all_main_workspaces_fit_the_viewport(live_server, tmp_path, viewport):
         "/beheer/": "admin",
         "/beheer/accounts/": "people",
         "/beheer/apparaten/": "clock-points",
+        "/beheer/pasjes/": "badges",
         "/beheer/activiteiten/": "activity",
         "/beheer/tegoeden/": "credits-editor",
         "/beheer/tegoeden/soorten/": "credit-types",
@@ -2399,6 +2401,7 @@ def test_form_panel_submit_spans_the_panel_on_a_phone(live_server):
         "/beheer/tegoeden/regels/",
         "/beheer/tegoeden/dagen/",
         "/beheer/tegoeden/uitbetalen/",
+        "/beheer/pasjes/",
         "/beheer/rooster/",
         "/beheer/beveiliging/",
     ]

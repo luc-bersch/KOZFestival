@@ -196,7 +196,13 @@
     }
 
     async function send(url, body) {
-      if (busy) return;
+      if (busy) {
+        // Niet stilzwijgend laten vallen: bij een rij aan de ingang tikt de
+        // volgende persoon vaak al terwijl de vorige nog wordt verwerkt, en
+        // die hoort niet voor een dood scherm te staan.
+        showPanel("Even wachten", "Het vorige pasje wordt nog verwerkt.");
+        return;
+      }
       busy = true;
       try {
         const response = await fetch(url, {
