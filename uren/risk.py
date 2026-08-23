@@ -324,6 +324,54 @@ def clocked_outside_shift_signals(since):
     return signals
 
 
+def badge_jump_signals(since):
+    """Eén pasje dat te snel op twee werkplekken opduikt.
+
+    Niemand loopt binnen een paar minuten van de ene kant van het terrein naar
+    de andere. Twee taps van hetzelfde pasje op verschillende werkplekken
+    binnen dat venster is de handtekening van een kaart die is doorgegeven —
+    hetzelfde patroon als de doorgestuurde QR, maar dan voor een pasje.
+    """
+    window = timedelta(minutes=settings.RISK_BADGE_JUMP_MINUTES)
+    proofs = (
+        AttendanceProof.objects.filter(
+            source=AttendanceProof.Source.BADGE,
+            created_at__gte=since,
+            badge__isnull=False,
+        )
+        .select_related("badge__user", "location")
+        .order_by("badge_id", "created_at")
+    )
+    signals = []
+    vorige = {}
+    for proof in proofs:
+        eerder = vorige.get(proof.badge_id)
+        vorige[proof.badge_id] = proof
+        if eerder is None or eerder.location_id == proof.location_id:
+            continue
+        verschil = proof.created_at - eerder.created_at
+        if verschil > window:
+            continue
+        name = proof.badge.user.get_full_name()
+        signals.append(
+            Signal(
+                kind="pasje_op_twee_plekken",
+                severity="hoog",
+                title="Eén pasje op twee werkplekken kort na elkaar",
+                detail=(
+                    f"Pasje ‘{proof.badge.label}’ van {name} klokte om "
+                    f"{timezone.localtime(eerder.created_at):%d-%m %H:%M} bij "
+                    f"{eerder.location.name} en {int(verschil.total_seconds() // 60)} "
+                    f"minuten later bij {proof.location.name}. Dat is de "
+                    "handtekening van een doorgegeven kaart."
+                ),
+                when=proof.created_at,
+                people=[name],
+            )
+        )
+    return signals
+
+
 def payout_account_signals(since):
     """Uitbetaalgegevens die om aandacht van een beheerder vragen.
 
@@ -427,6 +475,7 @@ DETECTORS = (
     clocked_outside_shift_signals,
     payout_account_signals,
     payout_changed_before_batch_signals,
+    badge_jump_signals,
 )
 
 

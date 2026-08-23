@@ -111,6 +111,7 @@
       {% csrf_token %}
       <label><input type="checkbox" name="volunteer" {% if account.is_volunteer %}checked{% endif %}> Eigen uren</label>
       <label><input type="checkbox" name="controller" {% if account.is_controller %}checked{% endif %}> Controleren</label>
+      <label title="Voor wie geen smartphone heeft: het account kan niet inloggen en klokt met een pasje"><input type="checkbox" name="badge_only" {% if account.badge_only %}checked{% endif %}> Alleen met pasje</label>
       {% if account.pk == protected_admin_id %}
         <input type="hidden" name="admin" value="on">
         <input type="hidden" name="status" value="active">

@@ -3519,6 +3519,21 @@ def account_delete(request, user_id):
         )
         if scrubbed:
             old_access["payout_lines_anonymised"] = scrubbed
+        # Een pasje van een verwijderd account hoort nergens meer op te werken.
+        # De rij blijft staan omdat registraties ernaar terugwijzen; de chip
+        # erachter wordt onbruikbaar gemaakt.
+        badges = VolunteerBadge.objects.filter(
+            user=account, deleted_at__isnull=True
+        ).update(
+            active=False,
+            revoked_at=now,
+            revoked_reason="Account verwijderd",
+            deleted_at=now,
+            uid=None,
+            encrypted_key=b"",
+        )
+        if badges:
+            old_access["badges_revoked"] = badges
         account.passkeys.filter(revoked_at__isnull=True).update(revoked_at=now)
         PasswordResetGrant.objects.filter(
             user=account,
@@ -4197,6 +4212,14 @@ def account_activate(request, user_id):
     if requested_status not in (User.Status.ACTIVE, User.Status.BLOCKED):
         messages.error(request, "Kies een geldige accountstatus.")
         return redirect("admin_accounts")
+    badge_only = request.POST.get("badge_only") == "on"
+    if badge_only and (requested_roles["controller"] or requested_roles["admin"]):
+        messages.error(
+            request,
+            "Een controleur of beheerder moet kunnen inloggen en kan dus niet "
+            "alleen met een pasje werken.",
+        )
+        return redirect("admin_accounts")
 
     with transaction.atomic():
         # Serialiseer gelijktijdige rolwijzigingen van admins, zodat twee
@@ -4230,6 +4253,7 @@ def account_activate(request, user_id):
             "volunteer": user.is_volunteer,
             "controller": user.is_controller,
             "admin": user.is_admin,
+            "badge_only": user.badge_only,
         }
         user.status = requested_status
         user.is_active = requested_status == User.Status.ACTIVE
@@ -4247,6 +4271,15 @@ def account_activate(request, user_id):
             "is_admin",
             "is_active",
         ]
+        if badge_only != user.badge_only:
+            user.badge_only = badge_only
+            update_fields.append("badge_only")
+            if badge_only:
+                # Geen bruikbaar wachtwoord betekent: niet in te loggen. Dat is
+                # het hele punt — dit account bestaat alleen om uren aan te
+                # hangen en klokt via het leesstation.
+                user.set_unusable_password()
+                update_fields.append("password")
         if policy_cleared:
             user.passkey_requirement = User.PasskeyRequirement.INHERIT
             user.passkey_exemption_reason = ""
@@ -4267,6 +4300,12 @@ def account_activate(request, user_id):
         except ValidationError as exc:
             messages.error(request, " ".join(exc.messages))
             return redirect("admin_accounts")
+        if old["badge_only"] != user.badge_only:
+            record_event(
+                "account.badge_only_updated",
+                target=user,
+                details={"badge_only": user.badge_only},
+            )
         record_event(
             (
                 "account.activated"

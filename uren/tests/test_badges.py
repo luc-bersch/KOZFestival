@@ -19,6 +19,7 @@ from uren.models import (
     User,
     VolunteerBadge,
 )
+from uren.risk import detect_signals
 from uren.views import CLEAN_APPROVAL_SOURCES
 from uren.security import (
     decrypt_tag_key,
@@ -607,3 +608,150 @@ class BadgeReaderScreenTests(TestCase):
         self.kiosk.reads_badges = True
         self.kiosk.save(update_fields=("reads_badges",))
         self.assertNotContains(self.page(), "apparaatsleutel")
+
+
+class BadgeOnlyAccountTests(TestCase):
+    """Accounts voor vrijwilligers zonder telefoon."""
+
+    def setUp(self):
+        self.volunteer = user(full_name="Hanna Handmatig")
+        self.admin = user(
+            username="beheerder",
+            full_name="Bea Beheerder",
+            is_admin=True,
+            is_volunteer=False,
+        )
+        self.key = passkey(self.admin)
+        self.client.force_login(self.admin)
+
+    def set_roles(self, **overrides):
+        data = {"volunteer": "on", "status": "active"}
+        data.update(overrides)
+        mark_recent(self.client, self.key)
+        return self.client.post(
+            reverse("account_activate", args=[self.volunteer.pk]), data
+        )
+
+    def test_marking_an_account_badge_only_takes_away_the_password(self):
+        self.assertTrue(self.volunteer.has_usable_password())
+        self.set_roles(badge_only="on")
+        self.volunteer.refresh_from_db()
+        self.assertTrue(self.volunteer.badge_only)
+        self.assertFalse(self.volunteer.has_usable_password())
+        self.assertTrue(
+            AuditEvent.objects.filter(action="account.badge_only_updated").exists()
+        )
+
+    def test_such_an_account_cannot_log_in(self):
+        self.set_roles(badge_only="on")
+        self.client.logout()
+        self.assertFalse(
+            self.client.login(
+                username=self.volunteer.username,
+                password="een-veilig-testwachtwoord",
+            )
+        )
+
+    def test_such_an_account_still_counts_as_an_active_volunteer(self):
+        self.set_roles(badge_only="on")
+        self.volunteer.refresh_from_db()
+        self.assertTrue(self.volunteer.is_active_operator)
+        self.assertTrue(self.volunteer.is_volunteer)
+
+    def test_a_controller_or_admin_cannot_be_badge_only(self):
+        response = self.set_roles(badge_only="on", controller="on")
+        self.assertRedirects(response, reverse("admin_accounts"))
+        self.volunteer.refresh_from_db()
+        self.assertFalse(self.volunteer.badge_only)
+        self.assertTrue(self.volunteer.has_usable_password())
+
+    def test_switching_it_off_leaves_the_password_unusable(self):
+        # Bewust: er is geen wachtwoord om naar terug te keren. De beheerder
+        # gebruikt daarvoor het gewone wachtwoordherstel.
+        self.set_roles(badge_only="on")
+        self.set_roles()
+        self.volunteer.refresh_from_db()
+        self.assertFalse(self.volunteer.badge_only)
+        self.assertFalse(self.volunteer.has_usable_password())
+
+
+class BadgeCleanupTests(TestCase):
+    def setUp(self):
+        self.volunteer = user(full_name="Hanna Handmatig")
+        self.admin = user(
+            username="beheerder",
+            full_name="Bea Beheerder",
+            is_admin=True,
+            is_volunteer=False,
+        )
+        self.key = passkey(self.admin)
+        self.client.force_login(self.admin)
+        self.badge = VolunteerBadge.objects.create(
+            user=self.volunteer,
+            label="Pasje 001",
+            uid=UID,
+            encrypted_key=encrypt_tag_key(b"\x11" * 16, uid=UID),
+            configured_at=timezone.now(),
+        )
+
+    def test_deleting_an_account_makes_the_badge_useless(self):
+        mark_recent(self.client, self.key)
+        self.client.post(reverse("account_delete", args=[self.volunteer.pk]))
+        self.badge.refresh_from_db()
+        self.assertFalse(self.badge.usable)
+        self.assertIsNotNone(self.badge.deleted_at)
+        self.assertIsNone(self.badge.uid)
+        self.assertEqual(bytes(self.badge.encrypted_key), b"")
+        self.assertEqual(self.badge.revoked_reason, "Account verwijderd")
+
+
+class BadgeJumpSignalTests(TestCase):
+    def setUp(self):
+        self.volunteer = user(full_name="Hanna Handmatig")
+        self.gate = location("Ingang")
+        self.bar = location("Bar")
+        self.badge = VolunteerBadge.objects.create(
+            user=self.volunteer, label="Pasje 001", uid=UID
+        )
+
+    def proof(self, where, minutes_ago):
+        moment = timezone.now() - timedelta(minutes=minutes_ago)
+        proof = AttendanceProof.objects.create(
+            source=AttendanceProof.Source.BADGE,
+            session_key_hash="x" * 64,
+            location=where,
+            clock_mode="toggle",
+            badge=self.badge,
+            user=self.volunteer,
+            counter=minutes_ago,
+            expires_at=moment + timedelta(minutes=2),
+        )
+        AttendanceProof.objects.filter(pk=proof.pk).update(created_at=moment)
+        return proof
+
+    def signals(self):
+        return [
+            signal
+            for signal in detect_signals()
+            if signal.kind == "pasje_op_twee_plekken"
+        ]
+
+    def test_two_places_within_minutes_is_a_high_signal(self):
+        self.proof(self.gate, 10)
+        self.proof(self.bar, 8)
+        signals = self.signals()
+        self.assertEqual(len(signals), 1)
+        self.assertTrue(signals[0].is_high)
+        self.assertIn("Pasje 001", signals[0].detail)
+        self.assertIn("Ingang", signals[0].detail)
+        self.assertIn("Bar", signals[0].detail)
+
+    def test_the_same_place_twice_is_normal(self):
+        self.proof(self.gate, 10)
+        self.proof(self.gate, 9)
+        self.assertEqual(self.signals(), [])
+
+    def test_enough_time_in_between_is_normal(self):
+        self.proof(self.gate, 60)
+        self.proof(self.bar, 10)
+        self.assertEqual(self.signals(), [])

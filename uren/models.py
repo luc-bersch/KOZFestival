@@ -70,6 +70,14 @@ class User(AbstractUser):
         related_name="+",
     )
     passkey_policy_updated_at = models.DateTimeField(null=True, blank=True)
+    badge_only = models.BooleanField(
+        "werkt alleen met een pasje",
+        default=False,
+        help_text=(
+            "Voor vrijwilligers zonder smartphone. Het account kan niet "
+            "inloggen; klokken gaat uitsluitend via het leesstation."
+        ),
+    )
     credits_excluded = models.BooleanField(
         "verdient geen tegoeden",
         default=False,
@@ -2068,6 +2076,7 @@ class AuditEvent(models.Model):
         "credits.handout_recorded": "Tegoed uitgereikt",
         "credits.frozen_on_reset": "Tegoeden bevroren bij urenreset",
         "account.credits_exclusion_updated": "Uitsluiting van tegoeden aangepast",
+        "account.badge_only_updated": "Alleen-met-pasje aangepast",
         "account.payout_updated": "Uitbetaalgegevens aangepast",
         "account.payout_verified": "Uitbetaalgegevens goedgekeurd",
         "account.payout_rejected": "Uitbetaalgegevens afgekeurd",

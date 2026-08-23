@@ -212,6 +212,10 @@ RISK_IDENTICAL_DURATION_COUNT = int(
 RISK_UNPLANNED_MIN_COUNT = int(os.environ.get("RISK_UNPLANNED_MIN_COUNT", "2"))
 # Hoe kort vóór een uitbetaalronde een gewijzigd rekeningnummer opvalt.
 RISK_PAYOUT_CHANGE_DAYS = int(os.environ.get("RISK_PAYOUT_CHANGE_DAYS", "7"))
+# Hoe kort na elkaar twee pasjestaps op verschillende werkplekken
+# onmogelijk zijn. Niemand loopt binnen deze tijd van de ene naar de
+# andere kant van het terrein.
+RISK_BADGE_JUMP_MINUTES = int(os.environ.get("RISK_BADGE_JUMP_MINUTES", "5"))
 
 # Web push. Zonder VAPID-sleutel blijft de functie volledig uit; meldingen zijn
 # dan alleen in de app zichtbaar. Maak een sleutel met:
