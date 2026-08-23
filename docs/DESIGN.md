@@ -142,6 +142,10 @@ krijgen, dan ziet een presentieronde bij de bar die mensen niet staan —
 daarom uit de lopende dienst; is er maar één actieve werkplek dan valt er niets
 te kiezen; alleen anders vraagt het scherm één tik.
 
+Het uitklokken landt wél op het leesstation, want dáár staat de persoon op dat
+moment. Begin- en eindlocatie zeggen dus verschillende dingen, en dat is de
+bedoeling: de eerste is waar iemand werkte, de tweede waar hij afmeldde.
+
 **Eén instel-URL voor stickers en pasjes.** De beheerapp krijgt een token en
 een SDM-URL en schrijft wat hem gegeven wordt. Zou een pasje een eigen eindpunt
 krijgen, dan vroeg dat een nieuwe APK, een handtekeningcontrole en een

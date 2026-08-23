@@ -347,9 +347,12 @@ leesstation. De werkplek wordt zo bepaald:
 2. is er maar één actieve werkplek, dan die;
 3. anders vraagt het scherm één tik op de juiste werkplek.
 
-Uitklokken vraagt nooit iets. Zonder die afleiding zou elke pasjesregistratie
-de ingang als werkplek krijgen, en dan ziet een presentieronde bij de bar die
-mensen niet staan.
+Uitklokken vraagt nooit iets en landt op het leesstation zelf: dáár sta je op
+dat moment. De werkplek waar je gewerkt hebt staat op de begintijd, en dat is
+wat een presentieronde en de export gebruiken.
+
+Zonder die afleiding zou elke pasjesregistratie de ingang als werkplek krijgen,
+en dan ziet een presentieronde bij de bar die mensen niet staan.
 
 Bij het inklokken toont het scherm alleen de werkplek en de tijd. Bij het
 uitklokken ook de duur, het urentotaal van deze urenperiode en het
