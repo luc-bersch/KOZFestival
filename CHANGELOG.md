@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.10.0] — 2026-08-23
+
+### De verantwoordelijkheid voor een rekeningnummer ligt bij de vrijwilliger
+
+Een beheerder kan de combinatie naam en rekeningnummer niet vaststellen — daar
+is een bank voor nodig, of een document dat hij niet heeft. Dat hij er toch voor
+moest tekenen was schijnzekerheid, en het legde een verantwoordelijkheid bij
+iemand die er niets aan kon doen.
+
+- **Zelf opgegeven gegevens zijn meteen bruikbaar** voor een uitbetaling. De
+  vrijwilliger bevestigt bij het invullen dat de rekening op die naam staat en
+  is daar zelf verantwoordelijk voor.
+- **Eén geval wacht nog op een beheerder:** een tenaamstelling die afwijkt van
+  de accountnaam. Dat is geen controle van het nummer maar een besluit — maken
+  we geld over naar een ander dan de vrijwilliger? Zo'n rekening blijft buiten
+  elke uitbetaalronde tot iemand akkoord geeft.
+- **Blokkeren blijft mogelijk** als een beheerder daar reden toe heeft.
+- Vult een beheerder de gegevens namens iemand in, dan verschuift de
+  verantwoordelijkheid wél. Dat blijft zichtbaar bij de status en in het
+  auditlog.
+- Bestaande rijen die op controle stonden te wachten zijn omgezet naar zelf
+  opgegeven; ze tegenhouden had alleen tot gevolg dat er niets werd uitbetaald.
+
 ## [1.9.1] — 2026-08-23
 
 ### Een rekeningnummer verplicht stellen

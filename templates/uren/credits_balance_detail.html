@@ -36,7 +36,7 @@
 </section>
 
 <section class="data-section">
-  <div class="section-heading"><div><h2>Uitbetaalgegevens</h2><p>De naam bij een rekeningnummer is niet automatisch te controleren. Kijk of de tenaamstelling klopt voordat je goedkeurt.</p></div></div>
+  <div class="section-heading"><div><h2>Uitbetaalgegevens</h2><p>De vrijwilliger geeft ze zelf op en is er zelf verantwoordelijk voor; of een naam bij een rekeningnummer hoort is buiten een bank om niet vast te stellen. Je beoordeelt hier één ding: of we geld overmaken naar een naam die afwijkt van de accountnaam.</p></div></div>
   {% if payout %}
     <div class="table-wrap registrations-table">
       <table>
@@ -48,8 +48,11 @@
             <td data-label="Status"><span class="registration-label" aria-hidden="true">Status</span><span class="registration-value">{{ payout.status_label }}{% if payout.checked_by %}<span class="registration-reason">Door {{ payout.checked_by.get_full_name }} op {{ payout.checked_at|date:"d-m-Y H:i" }}</span>{% endif %}</span></td>
             <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value">
               <span class="row-actions">
-                <form method="post" data-requires-passkey>{% csrf_token %}<input type="hidden" name="actie" value="uitbetaling_goedkeuren"><button class="button small secondary" type="submit">Goedkeuren</button></form>
-                <form method="post" data-requires-passkey data-confirm="De uitbetaalgegevens afkeuren?">{% csrf_token %}<input type="hidden" name="actie" value="uitbetaling_afkeuren"><button class="link-danger" type="submit">Afkeuren</button></form>
+                {% if payout.check_status == "mismatch" %}
+                  <form method="post" data-requires-passkey data-confirm="Akkoord met overmaken naar {{ payout.holder_name|escapejs }}?">{% csrf_token %}<input type="hidden" name="actie" value="uitbetaling_goedkeuren"><button class="button small secondary" type="submit">Akkoord met deze naam</button></form>
+                {% else %}
+                  <form method="post" data-requires-passkey data-confirm="Deze rekening blokkeren voor uitbetaling?">{% csrf_token %}<input type="hidden" name="actie" value="uitbetaling_afkeuren"><button class="link-danger" type="submit">Blokkeren</button></form>
+                {% endif %}
               </span>
             </span></td>
           </tr>

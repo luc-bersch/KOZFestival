@@ -82,9 +82,11 @@ class PayoutAccountModelTests(TestCase):
         )
         self.assertEqual(account.iban, NL_IBAN)
         self.assertTrue(account.in_sepa)
-        self.assertEqual(account.status_label, "wacht op controle")
-        self.assertFalse(account.payable)
-        self.assertIn("nog niet gecontroleerd", account.blocking_reason)
+        self.assertEqual(account.status_label, "door de vrijwilliger opgegeven")
+        # Zelf opgegeven is genoeg: een beheerder kan de combinatie naam en
+        # rekeningnummer toch niet vaststellen.
+        self.assertTrue(account.payable)
+        self.assertEqual(account.blocking_reason, "")
 
     def test_a_number_outside_sepa_is_blocked_from_the_batch(self):
         account = PayoutAccount.objects.create(
@@ -120,7 +122,8 @@ class PayoutSelfServiceTests(TestCase):
         self.assertRedirects(response, reverse("passkey_manage"))
         account = PayoutAccount.objects.get(user=self.volunteer)
         self.assertEqual(account.iban, NL_IBAN)
-        self.assertEqual(account.check_status, PayoutAccount.Check.UNCHECKED)
+        self.assertEqual(account.check_status, PayoutAccount.Check.SELF_DECLARED)
+        self.assertTrue(account.payable)
         event = AuditEvent.objects.get(action="account.payout_updated")
         self.assertEqual(event.details["iban_laatste_vier"], "4300")
         self.assertNotIn(NL_IBAN, str(event.details))
@@ -153,7 +156,7 @@ class PayoutSelfServiceTests(TestCase):
         self.post(**{"uitbetaling-iban": BE_IBAN})
         account.refresh_from_db()
         self.assertEqual(account.iban, BE_IBAN)
-        self.assertEqual(account.check_status, PayoutAccount.Check.UNCHECKED)
+        self.assertEqual(account.check_status, PayoutAccount.Check.SELF_DECLARED)
         self.assertIsNone(account.checked_by)
 
     def test_a_volunteer_can_remove_the_payout_account(self):
@@ -195,6 +198,12 @@ class PayoutVerificationTests(TestCase):
             holder_name="Vera Vrijwilliger",
             iban=NL_IBAN,
         )
+
+    def test_a_deviating_name_waits_for_a_decision(self):
+        self.account.check_status = PayoutAccount.Check.MISMATCH
+        self.account.save(update_fields=("check_status",))
+        self.assertFalse(self.account.payable)
+        self.assertIn("wijkt af", self.account.blocking_reason)
 
     def test_an_admin_can_approve(self):
         mark_recent(self.client, self.key)

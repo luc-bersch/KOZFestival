@@ -900,9 +900,15 @@ class PayoutAccount(models.Model):
     """
 
     class Check(models.TextChoices):
-        UNCHECKED = "unchecked", "Wacht op controle"
-        VERIFIED = "verified", "Gecontroleerd"
-        MISMATCH = "mismatch", "Naam wijkt af"
+        # Het uitgangspunt. Of een naam bij een rekeningnummer hoort is
+        # buiten een bank om niet vast te stellen; die verantwoordelijkheid
+        # ligt bij degene die het opgeeft, niet bij een beheerder die het
+        # onmogelijk kan nakijken.
+        SELF_DECLARED = "self_declared", "Door de vrijwilliger opgegeven"
+        # Hier is wél iets te beoordelen: niet of het nummer klopt, maar of we
+        # geld naar een ander dan de vrijwilliger willen overmaken.
+        MISMATCH = "mismatch", "Naam wijkt af — beoordelen"
+        VERIFIED = "verified", "Akkoord door beheer"
 
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
@@ -915,9 +921,9 @@ class PayoutAccount(models.Model):
     bic = models.CharField("BIC", max_length=11, blank=True)
     in_sepa = models.BooleanField(default=True, editable=False)
     check_status = models.CharField(
-        max_length=12,
+        max_length=16,
         choices=Check.choices,
-        default=Check.UNCHECKED,
+        default=Check.SELF_DECLARED,
     )
     checked_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -971,16 +977,24 @@ class PayoutAccount(models.Model):
     def status_label(self):
         if self.check_status == self.Check.VERIFIED:
             if self.filled_by_id:
-                return "ingevuld en gecontroleerd door beheer"
-            return "gecontroleerd"
+                return "ingevuld door beheer"
+            return "akkoord door beheer"
         if self.check_status == self.Check.MISMATCH:
-            return "naam wijkt af"
-        return "wacht op controle"
+            return "naam wijkt af — beoordelen"
+        return "door de vrijwilliger opgegeven"
 
     @property
     def payable(self):
-        """Mag hier een SEPA-opdracht naartoe?"""
-        return self.in_sepa and self.check_status == self.Check.VERIFIED
+        """Mag hier een SEPA-opdracht naartoe?
+
+        Zelf opgegeven is genoeg. Alleen een tenaamstelling die afwijkt van de
+        accountnaam wacht op een beheerder, en dan gaat het niet over de vraag
+        of het nummer klopt maar of we geld naar een ander willen overmaken.
+        """
+        return self.in_sepa and self.check_status in (
+            self.Check.SELF_DECLARED,
+            self.Check.VERIFIED,
+        )
 
     @property
     def blocking_reason(self):
@@ -988,9 +1002,7 @@ class PayoutAccount(models.Model):
         if not self.in_sepa:
             return "rekening buiten de SEPA-zone; handmatig overmaken"
         if self.check_status == self.Check.MISMATCH:
-            return "tenaamstelling wijkt af en is afgekeurd"
-        if self.check_status != self.Check.VERIFIED:
-            return "nog niet gecontroleerd door een beheerder"
+            return "tenaamstelling wijkt af van de accountnaam en is nog niet beoordeeld"
         return ""
 
 

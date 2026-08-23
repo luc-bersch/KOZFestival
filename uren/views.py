@@ -965,6 +965,8 @@ def credit_balance_detail(request, user_id):
         payout.check_status = (
             PayoutAccount.Check.VERIFIED if approved else PayoutAccount.Check.MISMATCH
         )
+        if not approved:
+            payout.filled_by = None
         payout.checked_by = request.user
         payout.checked_at = timezone.now()
         payout.save(update_fields=("check_status", "checked_by", "checked_at"))
@@ -2156,8 +2158,12 @@ def passkey_manage(request):
             )
             # Elke wijziging vraagt opnieuw een controle: anders zou een
             # goedgekeurde tenaamstelling blijven gelden voor een ander nummer.
+            # Zelf opgegeven is genoeg om mee uit te betalen. Alleen een
+            # tenaamstelling die afwijkt van de accountnaam wacht op een
+            # beheerder, en die beoordeelt niet of het nummer klopt maar of we
+            # geld naar iemand anders overmaken.
             account.check_status = (
-                PayoutAccount.Check.UNCHECKED
+                PayoutAccount.Check.SELF_DECLARED
                 if matches
                 else PayoutAccount.Check.MISMATCH
             )

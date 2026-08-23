@@ -69,14 +69,27 @@ niemand op.
 
 ## Uitbetalen
 
-**De naam bij een rekeningnummer is offline niet te verifiëren.** Alleen een
-dienst als de IBAN-Naam Check weet het zeker, en die bestaat bovendien alleen
-voor Nederlandse rekeningen. Daarom drie lagen: de vrijwilliger geeft zelf op
-en bevestigt expliciet, een genormaliseerde vergelijking met de accountnaam
-levert een signaal op, en een beheerder tekent er uiteindelijk voor. Komt er
-ooit een geautomatiseerde controle bij, dan hoort die in `uren/payouts.py`
-naast `names_look_alike`; het model heeft er geen veld voor nodig, want
-`PayoutAccount.check_status` legt de uitkomst al vast.
+**De naam bij een rekeningnummer is offline niet te verifiëren**, en dus vraagt
+de app dat ook van niemand. Alleen een dienst als de IBAN-Naam Check weet het
+zeker, en die bestaat bovendien alleen voor Nederlandse rekeningen. Een
+beheerder die op *goedkeuren* drukt bevestigt iets wat hij niet kan vaststellen:
+dat is schijnzekerheid, en het verplaatst een verantwoordelijkheid naar iemand
+die er niets aan kan doen.
+
+Daarom ligt de verantwoordelijkheid bij degene die het opgeeft. Zelf opgegeven
+gegevens zijn meteen bruikbaar. Wat de app wél doet is structureel controleren
+wat structureel te controleren is — mod-97 en de landlengte — en één ding aan
+een mens voorleggen dat een mens kan beoordelen: **een tenaamstelling die
+afwijkt van de accountnaam.** Dat is geen controle van het nummer maar een
+besluit over de vraag of er geld naar een ander dan de vrijwilliger gaat.
+
+Vult een beheerder de gegevens namens iemand in — nodig voor wie niet kan
+inloggen — dan verschuift de verantwoordelijkheid wél, en dat blijft zichtbaar
+in de status en in het auditlog.
+
+Komt er ooit een geautomatiseerde controle bij, dan hoort die in
+`uren/payouts.py` naast `names_look_alike`; het model heeft er geen veld voor
+nodig, want `PayoutAccount.check_status` legt de uitkomst al vast.
 
 **De IBAN-controle zit in de repo** (`uren/iban.py`): normaliseren, de lengte
 per land en mod-97 volgens ISO 13616. Dertig regels rekenwerk wegen niet op

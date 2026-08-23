@@ -125,9 +125,7 @@ class AdminFillsInPayoutTests(TestCase):
         self.assertEqual(account.filled_by, self.admin)
         self.assertEqual(account.check_status, PayoutAccount.Check.VERIFIED)
         self.assertTrue(account.payable)
-        self.assertEqual(
-            account.status_label, "ingevuld en gecontroleerd door beheer"
-        )
+        self.assertEqual(account.status_label, "ingevuld door beheer")
 
     def test_that_it_was_the_admin_stays_visible_in_the_audit(self):
         self.fill()

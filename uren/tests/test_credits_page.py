@@ -159,7 +159,7 @@ class CreditsPageTests(TestCase):
             check_status=PayoutAccount.Check.VERIFIED,
         )
         response = self.render("<p>Status: %IBAN_STATUS.</p>")
-        self.assertContains(response, "Status: gecontroleerd.")
+        self.assertContains(response, "Status: akkoord door beheer.")
 
     def test_an_unknown_placeholder_stays_visible(self):
         response = self.render("<p>%TEGOED_BESTAATNIET en %UREN_OP_NERGENS</p>")

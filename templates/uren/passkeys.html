@@ -63,11 +63,11 @@
     {{ payout_form.non_field_errors }}
     <div class="account-email-field">
       {{ payout_form.holder_name.label_tag }}{{ payout_form.holder_name }}{{ payout_form.holder_name.errors }}
-      <p>De naam zoals die bij de bank bekend staat. Een rekening op naam van iemand anders mag, zolang de naam bij het nummer hoort.</p>
+      <p>De naam zoals die bij de bank bekend staat. Een rekening op naam van iemand anders mag, zolang de naam bij het nummer hoort — die wacht dan wel op akkoord van een beheerder.</p>
     </div>
     <div class="account-email-field">
       {{ payout_form.iban.label_tag }}{{ payout_form.iban }}{{ payout_form.iban.errors }}
-      <p>Elke wijziging vraagt opnieuw een controle door een beheerder.</p>
+      <p>Je geeft dit zelf op en bent er zelf verantwoordelijk voor: controleer het nummer goed, want een geldig maar verkeerd nummer stuurt het geld naar een vreemde. Zet je hier de naam van iemand anders neer, dan kijkt een beheerder er eerst naar.</p>
     </div>
     <div class="toggle-field">{{ payout_form.confirmed }}{{ payout_form.confirmed.label_tag }}</div>
     {{ payout_form.confirmed.errors }}

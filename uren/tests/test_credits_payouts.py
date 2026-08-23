@@ -73,6 +73,8 @@ class PayoutBatchTests(TestCase):
         self.volunteer = self.make_volunteer("vera", "Vera Vrijwilliger", NL_IBAN)
 
     def make_volunteer(self, username, full_name, iban, hours=10, verified=True):
+        """``verified=False`` zet de tenaamstelling op afwijkend; dat is nu het
+        enige dat een uitbetaling nog tegenhoudt."""
         account = user(username=username, full_name=full_name)
         TimeEntry.objects.create(
             volunteer=account,
@@ -89,7 +91,7 @@ class PayoutBatchTests(TestCase):
                 check_status=(
                     PayoutAccount.Check.VERIFIED
                     if verified
-                    else PayoutAccount.Check.UNCHECKED
+                    else PayoutAccount.Check.MISMATCH
                 ),
             )
         return account
@@ -113,7 +115,7 @@ class PayoutBatchTests(TestCase):
         self.make_volunteer("nina", "Nina Nergens", "")
         preview = payout_preview()
         reasons = {blocked.user.username: blocked.reason for blocked in preview.blocked}
-        self.assertIn("nog niet gecontroleerd", reasons["piet"])
+        self.assertIn("wijkt af", reasons["piet"])
         self.assertIn("buiten de SEPA-zone", reasons["tarik"])
         self.assertIn("geen uitbetaalgegevens", reasons["nina"])
         self.assertEqual(len(preview.candidates), 1)

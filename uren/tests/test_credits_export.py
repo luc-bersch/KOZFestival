@@ -88,7 +88,7 @@ class CreditExportTests(TestCase):
         self.assertEqual(row[headers.index("Uitgekeerd")], 5)
         self.assertEqual(row[headers.index("Saldo")], 15)
         self.assertEqual(row[headers.index("IBAN")], "NL91 ABNA 0417 1643 00")
-        self.assertEqual(row[headers.index("IBAN-status")], "gecontroleerd")
+        self.assertEqual(row[headers.index("IBAN-status")], "akkoord door beheer")
 
     def test_leaving_credits_out_leaves_the_sheet_out(self):
         response = self.client.get(

@@ -497,11 +497,20 @@ een tegoed in geld. Het rekeningnummer wordt gecontroleerd op lengte per land
 en op de controlecijfers (mod-97). De hele SEPA-zone mag; een rekening
 daarbuiten wordt wel bewaard maar gaat niet mee in een bankbestand.
 
-De naam bij een rekeningnummer is niet automatisch te controleren. Wijkt de
-tenaamstelling af van de accountnaam, dan verschijnt dat als signaal onder
-**Beheer → Signalen** en moet een beheerder er expliciet naar kijken. Een
-rekening op naam van iemand anders mag, zolang de naam bij het nummer hoort.
-Elke wijziging zet de status terug op *wacht op controle*.
+**De vrijwilliger geeft het zelf op en is er zelf verantwoordelijk voor.** Of
+een naam bij een rekeningnummer hoort is buiten een bank om niet vast te
+stellen; een beheerder die daarvoor tekent bevestigt iets wat hij niet kan
+weten. Zelf opgegeven gegevens zijn daarom meteen bruikbaar voor een
+uitbetaling.
+
+Eén geval wacht wél op een beheerder: **een tenaamstelling die afwijkt van de
+accountnaam.** Dat is geen controle van het nummer maar een besluit — maken we
+geld over naar een ander dan de vrijwilliger, bijvoorbeeld een ouder? Zo'n
+rekening verschijnt als signaal onder **Beheer → Signalen** en blijft buiten
+elke uitbetaalronde tot iemand akkoord geeft.
+
+Een beheerder kan een rekening ook blokkeren als hij daar reden toe heeft; dan
+gaat hij er weer uit.
 
 Twee accounts met hetzelfde rekeningnummer en een rekening die vlak vóór een
 uitbetaalronde is aangepast leveren allebei een signaal op.
@@ -523,9 +532,10 @@ meer bij de schakelaar kunnen die ze zelf hebben omgezet.
 
 **Invullen namens iemand anders.** Onder **Beheer → Tegoeden → Saldi** kun je
 per persoon de gegevens vastleggen. Dat is bedoeld voor wie niet kan inloggen.
-Neem ze over van een bankpas of afschrift en bevestig dat: jouw bevestiging is
-daar de controle, want de vrijwilliger kan zelf niets opgeven. Dat het door
-beheer is ingevuld blijft zichtbaar bij de status en staat in het auditlog.
+Neem ze over van een bankpas of afschrift en bevestig dat. Dat het door beheer
+is ingevuld blijft zichtbaar bij de status en staat in het auditlog — daar is
+de verantwoordelijkheid wél verschoven, en dat hoort niemand achteraf te
+hoeven raden.
 
 ### Geld overmaken
 
