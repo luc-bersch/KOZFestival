@@ -12,8 +12,21 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-PY_IMAGE="${PY_IMAGE:-python:3.13-slim@sha256:ffb752e139c0a19692a43af8d8523b274222dd68eebad5d583b45c2201c6e30a}"
-PG_IMAGE="${PG_IMAGE:-postgres:17-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73}"
+# Uit de bron gelezen in plaats van hier herhaald.
+#
+# Deze twee stonden als letterlijke digest in vier respectievelijk drie
+# bestanden, die met de hand gelijk moesten blijven. Dat gaat een keer mis, en
+# dan bouwt de poort op een ander image dan de stack — precies het verschil dat
+# niemand ziet, want beide regels zien er op zichzelf goed uit. Nu is er één
+# plek per image: het Dockerfile en compose.yaml.
+#
+# Wat overblijft is Dockerfile tegenover Dockerfile.backup; die kunnen elkaar
+# niet lezen. Stap 2 van deze poort bewaakt dat en blokkeert zodra dezelfde tag
+# er op twee verschillende digests staat.
+#
+# De omgevingsvariabelen blijven werken; ze overschrijven wat hier wordt gelezen.
+PY_IMAGE="${PY_IMAGE:-$(awk '/^FROM /{print $2; exit}' "$ROOT/Dockerfile")}"
+PG_IMAGE="${PG_IMAGE:-$(awk '/^[[:space:]]*image:[[:space:]]*postgres:/{print $2; exit}' "$ROOT/compose.yaml")}"
 PG_CONTAINER="${GATE_PG_CONTAINER:-feestbouwers-gate-pg}"
 NET="${GATE_NET:-feestbouwers-gate-net}"
 

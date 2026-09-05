@@ -75,8 +75,9 @@ iets breekt.
 
 **Stap 2 (image-digests)** meldt met een `LET OP` dat een tag naar een ander
 image is gaan wijzen. Dat is normaal — `python:3.13-slim` verschuift bij elke
-patchrelease van Python of Debian — en het **blokkeert de push niet**; alleen een
-image dat helemaal niet op een digest staat doet dat wel. Dat onderscheid kwam er
+patchrelease van Python of Debian — en het **blokkeert de push niet**. Wat wél
+blokkeert: een image zonder digest, en dezelfde tag die binnen deze repo op twee
+verschillende digests staat. Dat onderscheid kwam er
 op 5 september 2026, toen alle vier de projecten op deze host tegelijk een
 verschoven digest hadden en de poort dus overal rood stond zonder dat er iets mis
 was met de code.
@@ -90,8 +91,12 @@ docker buildx imagetools inspect python:3.13-slim --format '{{.Manifest.Digest}}
 docker run --rm python:3.13-slim@sha256:NIEUW sh -c 'python --version; cat /etc/debian_version'
 ```
 
-De digest staat op vier plekken en moet overal gelijk zijn: `Dockerfile`,
-`Dockerfile.backup`, `scripts/gate.sh` en `scripts/test.sh`.
+De digest staat nog op **twee** plekken: `Dockerfile` en `Dockerfile.backup`.
+`scripts/gate.sh` en `scripts/test.sh` lezen hem sinds kort uit het `Dockerfile`
+in plaats van hem te herhalen, en `PG_IMAGE` komt uit `compose.yaml` — dat scheelt
+vier handmatige plekken. Die twee Dockerfiles kunnen elkaar niet lezen, dus die
+blijven met de hand gelijk; stap 2 van de poort blokkeert zodra dezelfde tag er op
+twee verschillende digests staat.
 
 ## Testen
 

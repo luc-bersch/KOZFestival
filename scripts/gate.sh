@@ -25,8 +25,21 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-PY_IMAGE="python:3.13-slim@sha256:ffb752e139c0a19692a43af8d8523b274222dd68eebad5d583b45c2201c6e30a"
-PG_IMAGE="postgres:17-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73"
+# Uit de bron gelezen in plaats van hier herhaald.
+#
+# Deze twee stonden als letterlijke digest in vier respectievelijk drie
+# bestanden, die met de hand gelijk moesten blijven. Dat gaat een keer mis, en
+# dan bouwt de poort op een ander image dan de stack — precies het verschil dat
+# niemand ziet, want beide regels zien er op zichzelf goed uit. Nu is er één
+# plek per image: het Dockerfile en compose.yaml.
+#
+# Wat overblijft is Dockerfile tegenover Dockerfile.backup; die kunnen elkaar
+# niet lezen. Stap 2 van deze poort bewaakt dat en blokkeert zodra dezelfde tag
+# er op twee verschillende digests staat.
+PY_IMAGE="$(awk '/^FROM /{print $2; exit}' "$ROOT/Dockerfile")"
+PG_IMAGE="$(awk '/^[[:space:]]*image:[[:space:]]*postgres:/{print $2; exit}' "$ROOT/compose.yaml")"
+[ -n "$PY_IMAGE" ] || { echo "geen FROM-regel in Dockerfile"; exit 1; }
+[ -n "$PG_IMAGE" ] || { echo "geen postgres-image in compose.yaml"; exit 1; }
 
 # Bestanden die byte-identiek horen te zijn aan die in de genoemde buurrepo's.
 declare -A GEDEELD=(
@@ -106,7 +119,22 @@ image_refs() {
 check_digest() {
   local refs; refs="$(image_refs)"
   [ -n "$refs" ] || { echo "geen images gevonden om te controleren"; return 1; }
-  local ongepind=0 verschoven=0 ref pinned current
+  local ongepind=0 verschoven=0 tegenstrijdig=0 ref pinned current
+
+  # Eén tag, één digest. Twee bestanden die dezelfde tag op een ándere digest
+  # pinnen is geen upstream-verschuiving maar een tegenspraak binnen deze repo:
+  # dan bouwt de ene helft van de stack op iets anders dan de andere. Dat is
+  # precies het soort verschil dat niemand opmerkt, want beide regels zien er op
+  # zichzelf goed uit. Blokkeert daarom wél, in tegenstelling tot een verschoven
+  # tag.
+  local dubbel tag
+  dubbel="$(printf '%s\n' "$refs" | grep '@' | sed 's/@.*//' | sort | uniq -d)"
+  while IFS= read -r tag; do
+    [ -n "$tag" ] || continue
+    echo "  $tag: verschillende digests binnen deze repo:"
+    printf '%s\n' "$refs" | awk -v t="$tag" 'index($0, t "@") == 1' | sed 's/^/    /'
+    tegenstrijdig=1
+  done <<< "$dubbel"
   while IFS= read -r ref; do
     [ -n "$ref" ] || continue
     pinned="${ref#*@}"
@@ -127,6 +155,10 @@ check_digest() {
     fi
   done <<< "$refs"
 
+  if [ "$tegenstrijdig" -ne 0 ]; then
+    echo "Trek die digests gelijk; één tag hoort in deze repo één image te zijn."
+    return 1
+  fi
   if [ "$ongepind" -ne 0 ]; then
     echo "Zet elke image op een digest; een tag alleen zegt niets over wat je bouwt."
     return 1
