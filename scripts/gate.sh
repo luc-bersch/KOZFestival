@@ -119,7 +119,7 @@ image_refs() {
 check_digest() {
   local refs; refs="$(image_refs)"
   [ -n "$refs" ] || { echo "geen images gevonden om te controleren"; return 1; }
-  local ongepind=0 verschoven=0 tegenstrijdig=0 ref pinned current
+  local ongepind=0 verschoven=0 tegenstrijdig=0 geremd=0 ref pinned current
 
   # Eén tag, één digest. Twee bestanden die dezelfde tag op een ándere digest
   # pinnen is geen upstream-verschuiving maar een tegenspraak binnen deze repo:
@@ -143,10 +143,22 @@ check_digest() {
       ongepind=1
       continue
     fi
-    if ! current="$(timeout 60 docker buildx imagetools inspect "${ref%@*}" --format '{{.Manifest.Digest}}' 2>/dev/null)"; then
-      echo "  ${ref%@*}: registry niet bereikbaar — overgeslagen"
+    # Stderr meepakken: het verschil tussen "geen netwerk" en "je zit tegen de
+    # rate limit" staat daarin, en die twee vragen om iets heel anders. Offline
+    # is geen defect en blijft stil; een 429 hoort je wél te bereiken, want dan
+    # is de controle níét uitgevoerd terwijl de stap er groen uitziet.
+    local uitvoer
+    if ! uitvoer="$(timeout 60 docker buildx imagetools inspect "${ref%@*}" --format '{{.Manifest.Digest}}' 2>&1)"; then
+      case "$uitvoer" in
+        *429*|*"Too Many Requests"*|*toomanyrequests*)
+          echo "LET OP: ${ref%@*} is NIET gecontroleerd — Docker Hub antwoordt met 429"
+          geremd=1 ;;
+        *)
+          echo "  ${ref%@*}: registry niet bereikbaar — overgeslagen" ;;
+      esac
       continue
     fi
+    current="$uitvoer"
     if [ "$pinned" != "$current" ]; then
       echo "LET OP: ${ref%@*} is verschoven — tag staat op $current, gepind is $pinned"
       verschoven=1
@@ -166,6 +178,11 @@ check_digest() {
   if [ "$verschoven" -ne 0 ]; then
     echo "LET OP: bijwerken doe je met de FROM-regel én 'make up', zodat de repo"
     echo "LET OP: blijft zeggen wat er werkelijk draait. Geen haast; dit blokkeert niets."
+  fi
+  if [ "$geremd" -ne 0 ]; then
+    echo "LET OP: deze stap is hierboven niet volledig uitgevoerd. Wacht even, of"
+    echo "LET OP: meld je aan met 'docker login' — een overgeslagen controle ziet"
+    echo "LET OP: er precies hetzelfde uit als een geslaagde."
   fi
   return 0
 }

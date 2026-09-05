@@ -82,6 +82,13 @@ op 5 september 2026, toen alle vier de projecten op deze host tegelijk een
 verschoven digest hadden en de poort dus overal rood stond zonder dat er iets mis
 was met de code.
 
+Eén valkuil, en die is er zelf ingelopen: als Docker Hub met **429** antwoordt —
+te veel verzoeken, wat na een dag bouwen zomaar gebeurt — dan kán deze stap zijn
+werk niet doen. Vroeger sloeg hij dan stil over en zag de stap er groen uit,
+precies zoals wanneer alles klopt. Een 429 levert nu een `LET OP` op die zegt
+dat er níét gecontroleerd is; echt geen netwerk blijft wel stil, want offline is
+geen defect.
+
 Controleer bij gelegenheid of het nog is wat je verwacht en pin dan opnieuw —
 samen met opnieuw bouwen en uitrollen, want alleen de `FROM`-regel wijzigen laat
 de repo een digest noemen die niet is wat er draait:
