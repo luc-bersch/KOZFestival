@@ -73,9 +73,17 @@ uv pip compile requirements.txt --generate-hashes --python-version 3.13 \
 Draai daarna de hele poort: stap 6 is de enige die uitwijst of een majorsprong
 iets breekt.
 
-**Stap 2 (image-digests)** meldt dat een tag naar een ander image is gaan
-wijzen. Dat is normaal — `python:3.13-slim` verschuift bij elke patchrelease van
-Python of Debian. Controleer of het nog is wat je verwacht en pin dan opnieuw:
+**Stap 2 (image-digests)** meldt met een `LET OP` dat een tag naar een ander
+image is gaan wijzen. Dat is normaal — `python:3.13-slim` verschuift bij elke
+patchrelease van Python of Debian — en het **blokkeert de push niet**; alleen een
+image dat helemaal niet op een digest staat doet dat wel. Dat onderscheid kwam er
+op 5 september 2026, toen alle vier de projecten op deze host tegelijk een
+verschoven digest hadden en de poort dus overal rood stond zonder dat er iets mis
+was met de code.
+
+Controleer bij gelegenheid of het nog is wat je verwacht en pin dan opnieuw —
+samen met opnieuw bouwen en uitrollen, want alleen de `FROM`-regel wijzigen laat
+de repo een digest noemen die niet is wat er draait:
 
 ```bash
 docker buildx imagetools inspect python:3.13-slim --format '{{.Manifest.Digest}}'
