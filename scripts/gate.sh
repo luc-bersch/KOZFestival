@@ -10,7 +10,7 @@
 #
 # Stappen (een fout stopt de gate niet — alle uitkomsten worden verzameld):
 #   1. compose      compose.yaml is geldig
-#   2. digest       de gepinde image-digests horen nog bij hun tag
+#   2. digest       elke image staat op een digest (verschoven tag = opmerking)
 #   3. gedeeld      de gedeelde bestanden lopen niet uiteen met de buurrepo's
 #   4. ruff         dezelfde vastgezette versie als bij `make lint`
 #   5. django       manage.py check, check --deploy en migratiecontrole
@@ -39,12 +39,24 @@ declare -a STEPS RESULTS
 LOGDIR="$(mktemp -d)"
 say() { echo; echo "==> $*"; }
 
+# Drie uitkomsten in plaats van twee. Een stap die slaagt maar iets gezien heeft
+# wat je hoort te weten schrijft een regel die met `LET OP:` begint; die haalt de
+# push niet onderuit maar staat wel in het slotoordeel. Zonder dat onderscheid
+# moest elke waarneming kiezen tussen blokkeren en verzwijgen, en dan wordt
+# blokkeren de gewoonte — waarna je `--no-verify` gaat typen en de poort niets
+# meer bewaakt.
 run_step() {
   local name="$1"; shift
   say "$name"
   local log="$LOGDIR/${name// /_}.log"
   if "$@" >"$log" 2>&1; then
-    STEPS+=("$name"); RESULTS+=("PASS"); echo "    PASS"
+    if grep -q '^LET OP:' "$log"; then
+      STEPS+=("$name"); RESULTS+=("LET OP")
+      echo "    PASS, met opmerking:"
+      grep '^LET OP:' "$log" | sed 's/^/    | /'
+    else
+      STEPS+=("$name"); RESULTS+=("PASS"); echo "    PASS"
+    fi
   else
     STEPS+=("$name"); RESULTS+=("FAIL")
     echo "    FAIL — laatste 25 regels ($log):"
@@ -73,18 +85,34 @@ image_refs() {
 }
 
 # Een gepinde digest beschermt alleen zolang iemand hem bijwerkt. Er is geen bot
-# die dat doet, dus deze stap meldt het zodra een tag verschuift. Geen netwerk?
+# die dat doet, dus deze stap kijkt of de pin nog bij de tag hoort. Geen netwerk?
 # Dan overslaan in plaats van rood: offline is geen defect.
+#
+# Twee soorten bevinding, en het verschil bepaalt of de push doorgaat:
+#
+#   NIET GEPIND blokkeert. Dat is een fout in wat je op het punt staat te pushen:
+#   vanaf dat moment kan een herpublicatie van de tag ongemerkt iets anders
+#   bouwen, en dat is precies waar het pinnen voor is.
+#
+#   VERSCHOVEN waarschuwt. Dat is geen fout in je commit maar onderhoud dat
+#   klaarstaat: upstream heeft opnieuw gebouwd, meestal voor securitypatches.
+#   Het stond aanvankelijk op blokkeren, en dat bleek onhoudbaar — deze images
+#   worden dagelijks herbouwd, dus stond de poort op de meeste dagen rood zonder
+#   dat er iets mis was met de code. Een poort die standaard rood staat leert je
+#   hem overslaan; dan bewaakt hij ook het gepinde geval niet meer.
+#
+# Bijwerken hoort samen te gaan met opnieuw bouwen en uitrollen. Alleen de
+# FROM-regel wijzigen laat de repo een digest noemen die niet is wat er draait.
 check_digest() {
   local refs; refs="$(image_refs)"
   [ -n "$refs" ] || { echo "geen images gevonden om te controleren"; return 1; }
-  local afwijkend=0 ref pinned current
+  local ongepind=0 verschoven=0 ref pinned current
   while IFS= read -r ref; do
     [ -n "$ref" ] || continue
     pinned="${ref#*@}"
     if [ "$pinned" = "$ref" ]; then
       echo "  $ref: NIET op digest gepind"
-      afwijkend=1
+      ongepind=1
       continue
     fi
     if ! current="$(timeout 60 docker buildx imagetools inspect "${ref%@*}" --format '{{.Manifest.Digest}}' 2>/dev/null)"; then
@@ -92,16 +120,22 @@ check_digest() {
       continue
     fi
     if [ "$pinned" != "$current" ]; then
-      echo "  ${ref%@*}: de tag wijst nu naar $current, gepind staat $pinned"
-      afwijkend=1
+      echo "LET OP: ${ref%@*} is verschoven — tag staat op $current, gepind is $pinned"
+      verschoven=1
     else
       echo "  ${ref%@*}: actueel"
     fi
   done <<< "$refs"
-  [ "$afwijkend" -eq 0 ] || {
-    echo "Werk de FROM-regel of de image-regel bij als de verschuiving bedoeld is."
+
+  if [ "$ongepind" -ne 0 ]; then
+    echo "Zet elke image op een digest; een tag alleen zegt niets over wat je bouwt."
     return 1
-  }
+  fi
+  if [ "$verschoven" -ne 0 ]; then
+    echo "LET OP: bijwerken doe je met de FROM-regel én 'make up', zodat de repo"
+    echo "LET OP: blijft zeggen wat er werkelijk draait. Geen haast; dit blokkeert niets."
+  fi
+  return 0
 }
 
 # Bestanden die bewust identiek zijn aan die in een ander project op deze host.
@@ -404,13 +438,16 @@ run_step "9 kwetsbare afhankelijkheden" check_cve
 echo
 echo "================ GATE-RESULTAAT ================"
 FAILED=0
+LETOP=0
 for i in "${!STEPS[@]}"; do
   printf '  %-42s %s\n' "${STEPS[$i]}" "${RESULTS[$i]}"
   [ "${RESULTS[$i]}" = "FAIL" ] && FAILED=1
+  [ "${RESULTS[$i]}" = "LET OP" ] && LETOP=1
 done
 echo "================================================"
 if [ "$FAILED" -eq 0 ]; then
   echo "GROEN — Playwright en Android draaien hier bewust niet mee."
+  [ "$LETOP" -eq 0 ] || echo "Er staat een opmerking hierboven; die blokkeert niets."
 else
   echo "ROOD — zie de FAIL-stappen (logs in $LOGDIR)."
 fi
