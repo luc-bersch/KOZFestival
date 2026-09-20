@@ -9,6 +9,10 @@ import javax.crypto.spec.SecretKeySpec
 
 data class TestTap(val counter: Int, val cmac: String)
 
+fun interface CardChannel {
+    fun transceive(apdu: ByteArray): ByteArray
+}
+
 /**
  * NTAG 424 DNA personalization profile used by the server.
  *
@@ -16,7 +20,8 @@ data class TestTap(val counter: Int, val cmac: String)
  * never marks a tag usable. Production acceptance still requires NXP test
  * vectors and real-tag regression tests for the exact silicon revision.
  */
-class Ntag424Personalizer(private val tag: IsoDep) {
+class Ntag424Personalizer(private val tag: CardChannel) {
+    constructor(tag: IsoDep) : this(CardChannel(tag::transceive))
     fun personalize(config: TagConfiguration): TestTap {
         require(config.key.size == 16) { "NTAG 424 DNA gebruikt AES-128-sleutels." }
         require(config.currentKey.size == 16) { "De bestaande tagsleutel is ongeldig." }
@@ -65,6 +70,9 @@ class Ntag424Personalizer(private val tag: IsoDep) {
 
         val finalSession = sessionFor(managementKey, 0)
         val ndef = buildNdef(config.sdmUrl)
+        // Delivered NDEF files use Plain. Change the mode before WriteData Full
+        // (AN12196 §5.8); CAR=0 requires Full for ChangeFileSettings itself.
+        finalSession.secureCommand(tag, 0x5F, byteArrayOf(0x02), hex("0300E0"))
         writeNdef(finalSession, ndef)
         configureSdm(finalSession, ndef, config.lockNdef)
 
@@ -77,7 +85,7 @@ class Ntag424Personalizer(private val tag: IsoDep) {
             parts[0] to parts.getOrElse(1) { "" }
         }
         return TestTap(
-            query.getValue("ctr").toInt(16),
+            SdmProfile.counter(query.getValue("ctr")),
             query.getValue("cmac"),
         )
     }
@@ -142,15 +150,17 @@ class Ntag424Personalizer(private val tag: IsoDep) {
             fresh + byteArrayOf(version.toByte())
         } else {
             val xorKey = ByteArray(16) { fresh[it].toInt().xor(old[it].toInt()).toByte() }
-            xorKey + byteArrayOf(version.toByte()) + crc32(fresh)
+            xorKey + byteArrayOf(version.toByte()) + ntagCrc32(fresh)
         }
-        session.secureCommand(tag, 0xC4, byteArrayOf(number.toByte()), payload)
+        // The active key change ends authentication: bare 9100, AN12196 §5.16.2.
+        session.secureCommand(tag, 0xC4, byteArrayOf(number.toByte()), payload, responseMac = number != 0)
     }
 
     private fun writeNdef(session: Ev2Session, ndef: ByteArray) {
-        val offset = byteArrayOf(0, 0, 0)
-        val length = little3(ndef.size)
-        session.secureCommand(tag, 0x8D, byteArrayOf(0x02) + offset + length, ndef)
+        for (offset in ndef.indices step 112) {
+            val part = ndef.copyOfRange(offset, minOf(offset + 112, ndef.size))
+            session.secureCommand(tag, 0x8D, byteArrayOf(0x02) + little3(offset) + little3(part.size), part)
+        }
     }
 
     private fun configureSdm(session: Ev2Session, ndef: ByteArray, lock: Boolean) {
@@ -158,25 +168,24 @@ class Ntag424Personalizer(private val tag: IsoDep) {
         val counterOffset = indexOf(ndef, "ctr=".toByteArray()) + 4
         val macOffset = indexOf(ndef, "cmac=".toByteArray()) + 5
         check(uidOffset > 0 && counterOffset > uidOffset && macOffset > counterOffset)
-        val fileOption = 0x40.toByte() // SDM enabled, plain communication.
-        // 00E0: read remains free, while write/read-write/change require key 0.
-        val access = if (lock) hex("00E0") else hex("E0EE")
-        val sdmOptions = 0xC1.toByte() // UID + read counter + SDM MAC.
-        val sdmAccess = hex("F121") // counter key 1, meta key 2, SDM MAC key 1.
-        val settings = byteArrayOf(fileOption) + access + byteArrayOf(sdmOptions) + sdmAccess +
-            little3(uidOffset) + little3(counterOffset) + little3(macOffset) + little3(macOffset)
+        val settings = SdmProfile.settings(uidOffset, counterOffset, macOffset, lock)
         session.secureCommand(tag, 0x5F, byteArrayOf(0x02), settings)
     }
 
     private fun readDynamicNdefUrl(): String {
+        // Authenticated reads return placeholders. Selecting the DF by name
+        // ends authentication so this read actually performs SUN mirroring.
+        selectNdefApplication()
         val selectFile = tag.transceive(hex("00A4000C02E104"))
         check(selectFile.endsWith(hex("9000")))
         val result = tag.transceive(hex("00B0000000"))
         check(result.endsWith(hex("9000")))
-        return result.copyOf(result.size - 2).toString(Charsets.UTF_8)
-            .substringAfter("http")
-            .let { "http$it" }
-            .trimEnd('\u0000')
+        check(result.size >= 9) { "NDEF-antwoord is te kort." }
+        val length = ((result[0].toInt() and 0xff) shl 8) or (result[1].toInt() and 0xff)
+        check(length >= 5 && length + 2 <= result.size - 2)
+        check(result[2] == 0xD1.toByte() && result[3] == 1.toByte() && result[5] == 0x55.toByte() && result[6] == 0.toByte())
+        check((result[4].toInt() and 0xff) == length - 4)
+        return result.copyOfRange(7, length + 2).toString(Charsets.UTF_8)
     }
 
     private fun buildNdef(url: String): ByteArray {
@@ -201,10 +210,12 @@ class Ev2Session(
     private val transactionId: ByteArray,
     private val encKey: ByteArray,
     private val macKey: ByteArray,
+    initialCounter: Int = 0,
 ) {
-    private var counter = 0
+    private var counter = initialCounter
 
-    fun secureCommand(tag: IsoDep, ins: Int, header: ByteArray, plain: ByteArray) {
+    fun secureCommand(tag: CardChannel, ins: Int, header: ByteArray, plain: ByteArray, responseMac: Boolean = true) {
+        require(responseMac || (ins == 0xC4 && header.contentEquals(byteArrayOf(0))))
         val ivInput = hex("A55A") + transactionId + little2(counter) + ByteArray(8)
         val iv = aesCbc(true, encKey, ByteArray(16), ivInput)
         val padded = iso7816Pad(plain)
@@ -218,6 +229,10 @@ class Ev2Session(
             "Beveiligde NTAG-opdracht ${ins.toString(16)} geweigerd."
         }
         val responseBody = result.copyOf(result.size - 2)
+        if (!responseMac) {
+            check(responseBody.isEmpty()) { "Onverwacht antwoord op managementsleutelwijziging." }
+            return
+        }
         check(responseBody.size >= 8) { "Beveiligd NTAG-antwoord mist een MAC." }
         val responseData = responseBody.copyOf(responseBody.size - 8)
         val receivedMac = responseBody.copyOfRange(responseBody.size - 8, responseBody.size)
@@ -285,8 +300,9 @@ private fun iso7816Pad(value: ByteArray): ByteArray {
 }
 private fun little2(value: Int) = byteArrayOf(value.toByte(), (value shr 8).toByte())
 private fun little3(value: Int) = byteArrayOf(value.toByte(), (value shr 8).toByte(), (value shr 16).toByte())
-private fun crc32(value: ByteArray): ByteArray {
-    val crc = java.util.zip.CRC32().apply { update(value) }.value.toInt()
+internal fun ntagCrc32(value: ByteArray): ByteArray {
+    // NXP's CRC is the complement of java.util.zip's finalised CRC.
+    val crc = java.util.zip.CRC32().apply { update(value) }.value.toInt().inv()
     return byteArrayOf(crc.toByte(), (crc shr 8).toByte(), (crc shr 16).toByte(), (crc shr 24).toByte())
 }
 private fun hex(value: String): ByteArray = value.chunked(2).map { it.toInt(16).toByte() }.toByteArray()

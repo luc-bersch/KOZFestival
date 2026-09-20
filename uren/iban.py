@@ -10,6 +10,9 @@ een SEPA-batch, omdat zo'n overboeking een BIC, een adres en een kostenverdeling
 vraagt die dit bestand niet kent.
 """
 
+import re
+import unicodedata
+
 # De SEPA-zone: hier is een overboeking in euro's een gewone binnenlandse
 # opdracht en is een BIC sinds 2016 niet meer nodig.
 SEPA_LENGTHS = {
@@ -41,12 +44,8 @@ class IBANError(ValueError):
 
 
 def normalise(value):
-    """Hoofdletters, zonder spaties en leestekens."""
-    return "".join(
-        character
-        for character in (value or "").upper()
-        if character.isalnum()
-    )
+    """Normaliseer typografische cijfers; verwijder alleen witruimte."""
+    return "".join(unicodedata.normalize("NFKC", value or "").upper().split())
 
 
 def _mod97(iban):
@@ -63,6 +62,8 @@ def validate(value):
     iban = normalise(value)
     if not iban:
         raise IBANError("Vul een rekeningnummer in.")
+    if not re.fullmatch(r"[A-Z]{2}[0-9]{2}[A-Z0-9]+", iban, flags=re.ASCII):
+        raise IBANError("Een IBAN bevat uitsluitend Latijnse letters en cijfers, met twee landletters en twee controlecijfers.")
     if len(iban) < MIN_LENGTH or len(iban) > MAX_LENGTH:
         raise IBANError(
             f"Een IBAN heeft tussen {MIN_LENGTH} en {MAX_LENGTH} tekens; "

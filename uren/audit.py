@@ -4,8 +4,10 @@ from django.db import connection, transaction
 from django.conf import settings
 from .middleware import current_request, request_ip
 from .models import AuditChainAnchor, AuditEvent
+from .locking import serialised
 
 
+@serialised
 def record_event(action, *, actor=None, target=None, details=None):
     request = current_request.get()
     if actor is None and request is not None:

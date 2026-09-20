@@ -23,7 +23,7 @@ class NFCTapTests(TestCase):
 
     def tap(self, client, counter):
         mac = ntag_sdm_mac(self.tag_key, self.uid, counter).hex()
-        return client.get(reverse("nfc_tap"), {"uid": self.uid, "ctr": counter, "cmac": mac})
+        return client.get(reverse("nfc_tap"), {"uid": self.uid, "ctr": f"{counter:06X}", "cmac": mac})
 
     def test_valid_tap_binds_and_replay_is_rejected(self):
         client = Client()
@@ -43,7 +43,7 @@ class NFCTapTests(TestCase):
         client.force_login(self.user)
         response = client.get(
             reverse("nfc_tap"),
-            {"uid": self.uid, "ctr": 2, "cmac": "00" * 8},
+            {"uid": self.uid, "ctr": "000002", "cmac": "00" * 8},
         )
         self.assertEqual(response.status_code, 403)
         self.tag.refresh_from_db()

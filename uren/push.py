@@ -16,8 +16,7 @@ import base64
 import json
 import logging
 import time
-import urllib.error
-import urllib.request
+from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -25,6 +24,9 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from django.conf import settings
+from django.utils import timezone
+from .locking import domain_transaction
+from .push_transport import deliver, validate_endpoint
 
 
 logger = logging.getLogger(__name__)
@@ -109,7 +111,7 @@ def _vapid_headers(endpoint):
     }
 
 
-def send_wakeup(subscription, *, timeout=5):
+def send_wakeup(subscription, *, timeout=2):
     """Wek de service worker van één abonnement.
 
     Geeft (geslaagd, verwijderen) terug. ``verwijderen`` is True wanneer de
@@ -117,25 +119,17 @@ def send_wakeup(subscription, *, timeout=5):
     database te verdwijnen.
     """
     try:
+        validate_endpoint(subscription.endpoint)
         headers = _vapid_headers(subscription.endpoint)
     except (RuntimeError, ValueError) as exc:
         logger.warning("VAPID-ondertekening mislukt: %s", exc)
         return False, False
 
-    request = urllib.request.Request(  # noqa: S310 - endpoint komt van de browser-pushdienst
-        subscription.endpoint, data=b"", headers=headers, method="POST"
-    )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
-            return 200 <= response.status < 300, False
-    except urllib.error.HTTPError as exc:
-        # 404/410 betekent: dit abonnement bestaat niet meer.
-        gone = exc.code in (404, 410)
-        if not gone:
-            logger.warning("Push naar %s gaf HTTP %s", subscription.endpoint[:60], exc.code)
-        return False, gone
-    except (urllib.error.URLError, OSError) as exc:
-        logger.warning("Push onbereikbaar: %s", exc)
+        status = deliver(subscription.endpoint, headers, timeout=timeout)
+        return 200 <= status < 300, status in (404, 410)
+    except (OSError, ValueError) as exc:
+        logger.warning("Push onbereikbaar (%s)", type(exc).__name__)
         return False, False
 
 
@@ -160,14 +154,58 @@ def notify(user, *, kind, title, body, url="", push=True):
 
 
 def wake(user):
-    """Stuur een lege push naar alle toestellen van deze gebruiker."""
-    from .models import PushSubscription
+    """Queue/coalesce delivery; no network operation runs in a web request."""
+    from .models import PushDelivery, PushSubscription
+    count = 0
+    with domain_transaction():
+        for subscription in PushSubscription.objects.filter(user=user):
+            job, created = PushDelivery.objects.get_or_create(subscription=subscription)
+            if not created:
+                job.generation += 1
+                job.attempts = 0
+                job.next_attempt_at = timezone.now()
+                job.save(update_fields=("generation", "attempts", "next_attempt_at"))
+            count += 1
+    return count
 
+
+def deliver_pending(*, limit=10, now=None):
+    from .models import PushDelivery
+    from django.db.models import Q
+    now = now or timezone.now()
     delivered = 0
-    for subscription in PushSubscription.objects.filter(user=user):
+    for _ in range(limit):
+        with domain_transaction():
+            job = (PushDelivery.objects.select_for_update(of=("self",))
+                   .select_related("subscription__user")
+                   .filter(next_attempt_at__lte=now)
+                   .filter(Q(lease_until__isnull=True) | Q(lease_until__lt=now))
+                   .order_by("next_attempt_at", "pk").first())
+            if job is None:
+                break
+            if not job.subscription.user.is_active_operator:
+                job.delete()
+                continue
+            job.lease_until = now + timedelta(minutes=2)
+            job.save(update_fields=("lease_until",))
+            generation = job.generation
+            subscription = job.subscription
         ok, gone = send_wakeup(subscription)
-        if gone:
-            subscription.delete()
-        elif ok:
-            delivered += 1
+        with domain_transaction():
+            current = PushDelivery.objects.select_for_update().filter(pk=job.pk).first()
+            if current is None:
+                continue
+            if gone:
+                subscription.delete()
+            elif current.generation != generation:
+                current.lease_until = None
+                current.save(update_fields=("lease_until",))
+            elif ok or current.attempts >= 4:
+                current.delete()
+                delivered += int(ok)
+            else:
+                current.attempts += 1
+                current.lease_until = None
+                current.next_attempt_at = now + timedelta(seconds=30 * 2 ** current.attempts)
+                current.save(update_fields=("attempts", "lease_until", "next_attempt_at"))
     return delivered

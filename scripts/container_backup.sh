@@ -1,8 +1,9 @@
-#!/usr/bin/env sh
-set -eu
+#!/usr/bin/env bash
+set -euo pipefail
 umask 077
 
 backup_once() {
+  backup_dir="${BACKUP_DATA_PATH:-/backups}"
   retention_count="${BACKUP_RETENTION_COUNT:-30}"
   case "$retention_count" in
     *[!0-9]*|"")
@@ -12,7 +13,7 @@ backup_once() {
   esac
 
   timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
-  compressed="/backups/feestbouwers-$timestamp.sql.gz"
+  compressed="$backup_dir/feestbouwers-$timestamp.sql.gz"
   temporary="$compressed.partial"
   encrypted="$compressed.enc"
   remote_encrypted=""
@@ -26,7 +27,7 @@ backup_once() {
   }
   trap cleanup EXIT HUP INT TERM
 
-  PGPASSWORD="$(sed -n '1p' /run/secrets/postgres_password)"
+  PGPASSWORD="$(sed -n '1p' "${POSTGRES_PASSWORD_FILE:-/run/secrets/postgres_password}")"
   export PGPASSWORD
   pg_dump \
     --no-owner \
@@ -37,12 +38,12 @@ backup_once() {
     --dbname "${POSTGRES_DB:-feestbouwers}" \
     | gzip -9 > "$temporary"
   gzip -t "$temporary"
-  python /app/scripts/backup_crypto.py encrypt \
-    "$temporary" "$temporary.enc" /run/secrets/backup_encryption_key
+  python "$(dirname "$0")/backup_crypto.py" encrypt \
+    "$temporary" "$temporary.enc" "${BACKUP_ENCRYPTION_KEY_FILE:-/run/secrets/backup_encryption_key}"
   mv "$temporary.enc" "$encrypted"
   rm -f "$temporary"
   (
-    cd /backups
+    cd "$backup_dir"
     sha256sum "$(basename "$encrypted")" > "$(basename "$encrypted").sha256"
   )
 
@@ -63,7 +64,7 @@ backup_once() {
       echo "/remote-backups is niet beschrijfbaar voor uid $(id -u):$(id -g) — de map is van $(stat -c '%u:%g' /remote-backups) met rechten $(stat -c '%a' /remote-backups). Geef de map aan deze uid of zet BACKUP_REMOTE_ENABLED=0." >&2
       exit 2
     fi
-    local_device="$(df -P /backups | awk 'NR == 2 {print $1}')"
+    local_device="$(df -P "$backup_dir" | awk 'NR == 2 {print $1}')"
     remote_device="$(df -P /remote-backups | awk 'NR == 2 {print $1}')"
     if [ "$local_device" = "$remote_device" ]; then
       echo "De externe back-up moet op een afzonderlijk opslagapparaat of netwerkvolume staan." >&2
@@ -81,13 +82,13 @@ backup_once() {
     echo "Tweede back-upkopie gecontroleerd: $remote_encrypted"
   fi
 
-  python /app/scripts/backup_retention.py /backups "$retention_count" feestbouwers
+  python "$(dirname "$0")/backup_retention.py" "$backup_dir" "$retention_count" feestbouwers
   if [ "${BACKUP_REMOTE_ENABLED:-0}" = "1" ]; then
-    python /app/scripts/backup_retention.py /remote-backups "$retention_count" feestbouwers
+    python "$(dirname "$0")/backup_retention.py" /remote-backups "$retention_count" feestbouwers
   fi
 
-  touch /backups/.last-success
-  chmod 0600 /backups/.last-success
+  touch "$backup_dir/.last-success"
+  chmod 0600 "$backup_dir/.last-success"
   trap - EXIT HUP INT TERM
   echo "Versleutelde back-up opgeslagen: $encrypted"
 }

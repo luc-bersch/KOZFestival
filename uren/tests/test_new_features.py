@@ -1139,27 +1139,23 @@ class PushAndNotificationTests(TestCase):
         self.assertFalse(PushSubscription.objects.exists())
 
     def test_a_gone_subscription_is_cleaned_up(self):
-        import urllib.error
-
-        from uren.push import wake
+        from uren.push import wake, deliver_pending
 
         PushSubscription.objects.create(
-            user=self.volunteer, endpoint="https://push.example/verlopen"
+            user=self.volunteer, endpoint="https://fcm.googleapis.com/fcm/send/verlopen"
         )
         pem = None
         from uren.push import generate_private_key_pem
 
         pem = generate_private_key_pem()
-        error = urllib.error.HTTPError(
-            url="https://push.example/verlopen", code=410, msg="Gone", hdrs=None, fp=None
-        )
         with override_settings(
             VAPID_PRIVATE_KEY=pem,
             VAPID_PRIVATE_KEY_FILE="",
             VAPID_CONTACT="mailto:beheer@example.nl",
         ):
-            with mock.patch("urllib.request.urlopen", side_effect=error):
+            with mock.patch("uren.push.deliver", return_value=410):
                 wake(self.volunteer)
+                deliver_pending()
         self.assertFalse(PushSubscription.objects.exists())
 
     def test_a_failing_push_never_breaks_the_notification(self):

@@ -49,9 +49,9 @@
             <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value">
               <span class="row-actions">
                 {% if payout.check_status == "mismatch" %}
-                  <form method="post" data-requires-passkey data-confirm="Akkoord met overmaken naar {{ payout.holder_name|escapejs }}?">{% csrf_token %}<input type="hidden" name="actie" value="uitbetaling_goedkeuren"><button class="button small secondary" type="submit">Akkoord met deze naam</button></form>
+                  <form method="post" data-requires-passkey data-confirm="Akkoord met overmaken naar {{ payout.holder_name }}?">{% csrf_token %}<input type="hidden" name="payout_fingerprint" value="{{ payout.fingerprint }}"><input type="hidden" name="actie" value="uitbetaling_goedkeuren"><button class="button small secondary" type="submit">Akkoord met deze naam</button></form>
                 {% else %}
-                  <form method="post" data-requires-passkey data-confirm="Deze rekening blokkeren voor uitbetaling?">{% csrf_token %}<input type="hidden" name="actie" value="uitbetaling_afkeuren"><button class="link-danger" type="submit">Blokkeren</button></form>
+                  <form method="post" data-requires-passkey data-confirm="Deze rekening blokkeren voor uitbetaling?">{% csrf_token %}<input type="hidden" name="payout_fingerprint" value="{{ payout.fingerprint }}"><input type="hidden" name="actie" value="uitbetaling_afkeuren"><button class="link-danger" type="submit">Blokkeren</button></form>
                 {% endif %}
               </span>
             </span></td>
@@ -80,6 +80,7 @@
   <form method="post" class="form-panel" data-requires-passkey>
     {% csrf_token %}
     <input type="hidden" name="actie" value="correctie">
+    <input type="hidden" name="operation_id" value="{{ booking_adjustment }}">
     {% include "uren/partials/form_fields.html" with form=adjustment_form %}
     <button class="button primary" type="submit">Correctie boeken</button>
     <span class="inline-feedback" aria-live="polite"></span>
@@ -91,6 +92,7 @@
   <form method="post" class="form-panel" data-requires-passkey>
     {% csrf_token %}
     <input type="hidden" name="actie" value="uitreiken">
+    <input type="hidden" name="operation_id" value="{{ booking_handout }}">
     {% include "uren/partials/form_fields.html" with form=handout_form %}
     <button class="button primary" type="submit">Uitreiken vastleggen</button>
     <span class="inline-feedback" aria-live="polite"></span>

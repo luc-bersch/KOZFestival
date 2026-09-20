@@ -18,8 +18,8 @@ android {
         // Android weigert een update met een gelijke versionCode. Ophogen is
         // dus verplicht bij iedere APK die over een bestaande installatie
         // heen gaat. 2 = eerste versie met de App Link-intentfilter.
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
 
         val provisionOrigin = System.getenv("FEESTBOUWERS_PROVISION_ORIGIN")
             ?: "https://feestbouwers.steeghs.cc"

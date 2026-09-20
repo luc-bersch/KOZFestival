@@ -57,6 +57,7 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "uren.middleware.AuditContextMiddleware",
     "uren.middleware.PayoutAccountRequiredMiddleware",
+    "uren.locking.DomainTransactionMiddleware",
 ]
 ROOT_URLCONF = "feestbouwers.urls"
 TEMPLATES = [
@@ -121,6 +122,7 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 AUTH_USER_MODEL = "uren.User"
+AUTHENTICATION_BACKENDS = ["uren.backends.AccountBackend"]
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "dashboard"
 LOGOUT_REDIRECT_URL = "login"
@@ -137,6 +139,7 @@ STATIC_URL = "/static/"
 # `collectstatic` bij het bouwen merken hier niets van.
 STATIC_ROOT = Path(os.environ.get("STATIC_ROOT") or BASE_DIR / "staticfiles")
 STATICFILES_DIRS = [BASE_DIR / "static"]
+SEPA_SCHEMA_DIR = Path(os.environ.get("SEPA_SCHEMA_DIR", str(BASE_DIR / "uren" / "schemas")))
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {

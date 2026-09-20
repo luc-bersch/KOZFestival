@@ -20,7 +20,7 @@ class EndpointPolicy(origin: String) {
         validate(value, "/api/nfc/proeftap/")
 
     fun sdmEndpoint(value: String): String =
-        validate(value, "/bewijs/nfc/", allowQuery = true)
+        validate(value, if (URI(value).rawPath == "/bewijs/pasje/") "/bewijs/pasje/" else "/bewijs/nfc/", allowQuery = true)
 
     private fun validate(value: String, expectedPath: String, allowQuery: Boolean = false): String {
         val candidate = URI(value)

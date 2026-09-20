@@ -24,6 +24,10 @@ De algemene uitnodigingslink is de scherpere variant van datzelfde risico: die m
 
 ## Tegoeden
 
+De historische waardering, financiële retentie en transactieregels zijn uitgebreid.
+Zie [AUDIT_FIXES.md](AUDIT_FIXES.md) voor het actuele snapshotmodel, de betekenis
+van regelgeldigheid en verschilboekingen na correcties van afgesloten perioden.
+
 Tegoeden worden **berekend, niet opgeslagen** — met één uitzondering. De regels
 worden bij elke weergave losgelaten op de goedgekeurde uren van de huidige
 urenperiode, zodat de tegoedenpagina, het beheerscherm en de export nooit uit
@@ -114,6 +118,11 @@ vastgelegde regels — die als momentopname zijn bewaard, zodat een latere
 bankwissel de geschiedenis niet herschrijft.
 
 ## Pasjes
+
+Het actuele personalisatieprofiel en de officiële NXP-protocolverwijzingen staan
+in [AUDIT_FIXES.md](AUDIT_FIXES.md). ASCII-counterweergave is MSB-first; de
+binaire invoer voor cryptografie is LSB-first. Counterhergebruik wordt per
+niet-wrappende sleutelgeneratie gecontroleerd.
 
 **Het pasje draait het vertrouwensmodel om.** Bij een sticker of QR bewijst het
 klokpunt de plek en de ingelogde sessie de persoon. Bij een pasje bewijst het

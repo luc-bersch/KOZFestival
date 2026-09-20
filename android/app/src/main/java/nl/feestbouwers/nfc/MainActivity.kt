@@ -21,12 +21,15 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : Activity(), NfcAdapter.ReaderCallback {
     private val executor = Executors.newSingleThreadExecutor()
     private var token: String? = null
     private var apiUrl: String? = null
     private var authorized = false
+    private val processing = AtomicBoolean(false)
+    private var intentGeneration = 0
     private lateinit var status: TextView
     private lateinit var action: Button
     private val adapter by lazy { NfcAdapter.getDefaultAdapter(this) }
@@ -55,6 +58,10 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
     }
 
     private fun consumeIntent(intent: Intent) {
+        if (processing.get()) {
+            showStatus("Rond eerst de huidige chipinstelling af en open daarna de nieuwe link.")
+            return
+        }
         val uri = intent.data
         val isAppLink = uri?.scheme == "https" &&
             uri.path?.startsWith(APP_LINK_PREFIX) == true
@@ -97,6 +104,7 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
             token = receivedToken
             apiUrl = safeApi
             authorized = false
+            intentGeneration += 1
             updateReadyState()
             confirmDeviceOwner()
         } catch (error: IllegalArgumentException) {
@@ -112,6 +120,7 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
     }
 
     private fun confirmDeviceOwner() {
+        val generation = intentGeneration
         val keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
         if (!keyguard.isDeviceSecure) {
             showStatus("Stel eerst een pincode, patroon of wachtwoord in op dit toestel.")
@@ -136,6 +145,7 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
                 override fun onAuthenticationSucceeded(
                     result: BiometricPrompt.AuthenticationResult,
                 ) {
+                    if (generation != intentGeneration || token == null) return
                     authorized = true
                     updateReadyState()
                     enableReaderIfReady()
@@ -200,6 +210,7 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
             showStatus("Deze sticker wordt niet ondersteund. Gebruik uitsluitend een NTAG 424 DNA.")
             return
         }
+        if (!processing.compareAndSet(false, true)) return
         showStatus("Sticker gevonden. Beveiligde configuratie wordt uitgevoerd…")
         executor.execute {
             try {
@@ -214,14 +225,10 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
                         receivedConfig.validationUrl,
                     ),
                 )
-                val result = Ntag424Personalizer(isoDep).personalize(config)
-                server.validate(
-                    config.validationUrl,
-                    provisioningToken,
-                    uid,
-                    result.counter,
-                    result.cmac,
-                )
+                if (!config.completed) {
+                    val result = Ntag424Personalizer(isoDep).personalize(config)
+                    server.validate(config.validationUrl, provisioningToken, uid, result.counter, result.cmac)
+                }
                 token = null
                 apiUrl = null
                 authorized = false
@@ -235,6 +242,7 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
                         "De sticker is niet vrijgegeven. Houd hem opnieuw tegen het toestel om veilig te hervatten.",
                 )
             } finally {
+                processing.set(false)
                 try {
                     isoDep.close()
                 } catch (_: Exception) {

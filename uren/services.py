@@ -5,6 +5,7 @@ from django.db import IntegrityError, connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 from .audit import record_event
+from .locking import domain_transaction, serialised
 from .models import (
     ActionIdempotency,
     AttendanceObservation,
@@ -70,7 +71,7 @@ def _passkey_id(passkey):
 
 def bind_nfc_tap(request, *, uid, counter, mac):
     try:
-        with transaction.atomic():
+        with domain_transaction():
             try:
                 tag = NFCTag.objects.select_for_update().select_related("location").get(uid=uid.upper())
             except NFCTag.DoesNotExist as exc:
@@ -114,6 +115,7 @@ def bind_nfc_tap(request, *, uid, counter, mac):
                 clock_mode=tag.clock_mode,
                 tag=tag,
                 counter=counter,
+                key_generation=tag.key_generation,
                 user=request.user if request.user.is_authenticated else None,
                 expires_at=proof_expiry(),
             )
@@ -151,7 +153,7 @@ def bind_badge_tap(kiosk, *, uid, counter, mac):
     pasje handelt het apparaat, niet de persoon.
     """
     try:
-        with transaction.atomic():
+        with domain_transaction():
             try:
                 badge = (
                     VolunteerBadge.objects.select_for_update()
@@ -202,6 +204,7 @@ def bind_badge_tap(kiosk, *, uid, counter, mac):
                 kiosk=kiosk,
                 badge=badge,
                 counter=counter,
+                key_generation=badge.key_generation,
                 user=badge.user,
                 expires_at=proof_expiry(),
             )
@@ -224,6 +227,7 @@ def bind_badge_tap(kiosk, *, uid, counter, mac):
         raise PermissionDenied(str(exc)) from exc
 
 
+@serialised
 def bind_qr_scan(request, *, token):
     now = timezone.now()
     payload = verify_qr_payload(token, now=now)
@@ -307,6 +311,7 @@ def _shared_lock(model, pk):
     return model.objects.get(pk=pk)
 
 
+@serialised
 def clock_with_proof(request, *, proof_id, passkey, idempotency_key):
     now = timezone.now()
     with transaction.atomic():
@@ -364,6 +369,8 @@ def clock_with_proof(request, *, proof_id, passkey, idempotency_key):
             raise PermissionDenied("Deze werkplek is niet beschikbaar.")
         if tag and (not tag.active or tag.revoked_at or tag.deleted_at):
             raise PermissionDenied("Deze NFC-tag is inmiddels ingetrokken.")
+        if tag and proof.key_generation != tag.key_generation:
+            raise PermissionDenied("Deze NFC-tag is opnieuw ingesteld. Scan opnieuw.")
         if kiosk and (not kiosk.active or kiosk.revoked_at or kiosk.deleted_at):
             raise PermissionDenied("Deze kiosk is inmiddels ingetrokken.")
         if proof.user_id not in (None, request.user.pk):
@@ -491,6 +498,7 @@ def _recent_badge_clock(user, now):
     )
 
 
+@serialised
 def clock_with_badge(proof, *, location, now=None):
     """Klok in of uit op grond van een pasjesbewijs.
 
@@ -510,6 +518,13 @@ def clock_with_badge(proof, *, location, now=None):
             raise PermissionDenied("Dit bewijs komt niet van een pasje.")
         if not proof.usable:
             raise PermissionDenied("Deze pasjestap is verlopen of al gebruikt.")
+        badge = VolunteerBadge.objects.select_for_update().get(pk=proof.badge_id)
+        if (
+            not user.is_active_operator or not user.is_volunteer
+            or not badge.usable or badge.user_id != user.pk
+            or proof.key_generation != badge.key_generation
+        ):
+            raise PermissionDenied("Dit pasje of account is inmiddels ingetrokken.")
         werkplek = _shared_lock(Location, location.pk)
         if not werkplek.active:
             raise PermissionDenied("Deze werkplek is niet beschikbaar.")
@@ -582,6 +597,7 @@ def clock_with_badge(proof, *, location, now=None):
         return entry, action
 
 
+@serialised
 def clock_manually(
     *,
     user,
@@ -731,6 +747,7 @@ def validate_manual_interval(
         raise ValidationError(" ".join(issues))
 
 
+@serialised
 def submit_manual_entry(
     *,
     user,
@@ -856,6 +873,7 @@ def submit_manual_entry(
         return entry
 
 
+@serialised
 def record_observation(*, round_obj, volunteer, outcome, note, clock_out=False):
     now = timezone.now()
     with transaction.atomic():
@@ -900,7 +918,8 @@ def record_observation(*, round_obj, volunteer, outcome, note, clock_out=False):
                     entry.approved_by = None
                     entry.approved_at = None
                     update_fields.extend(("status", "approved_by", "approved_at"))
-                entry.save(update_fields=update_fields)
+                entry.save(update_fields=update_fields, financial_actor=locked_round.controller,
+                           financial_reason="Niet aangetroffen bij een late aanwezigheidscontrole")
         if clock_out:
             entry.ended_at = now
             apply_automatic_break(entry)
@@ -949,6 +968,7 @@ def record_observation(*, round_obj, volunteer, outcome, note, clock_out=False):
         return observation
 
 
+@serialised
 def auto_close_stale_entries(now=None):
     now = now or timezone.now()
     cutoff = now - timedelta(hours=settings.AUTO_CLOSE_HOURS)

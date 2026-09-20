@@ -1,7 +1,4 @@
-from pathlib import Path
-
 import pytest
-from django.conf import settings
 from django.core.management import call_command
 
 
@@ -17,6 +14,6 @@ def collected_staticfiles():
     een ValueError, waardoor de suite alleen slaagde op een machine waar ooit
     handmatig ``collectstatic`` was gedraaid.
     """
-    manifest = Path(settings.STATIC_ROOT) / "staticfiles.json"
-    if not manifest.exists():
-        call_command("collectstatic", "--noinput", verbosity=0)
+    # A reused test directory may contain an older kiosk.js despite an existing
+    # manifest. Browser regressions must always exercise this source tree.
+    call_command("collectstatic", "--noinput", verbosity=0)

@@ -11,7 +11,13 @@ De app:
 4. selecteert de NTAG 424 DNA NDEF-applicatie, voert EV2-authenticatie uit, vervangt fabrieks- of bestaande sleutels, schrijft de NDEF-URL, configureert UID/counter/SDMMAC-mirroring en vergrendelt de configuratie;
 5. leest een dynamische proeftap en laat UID, teller en CMAC door de server valideren.
 
-De server bewaart de bestaande tagsleutel totdat de proeftap slaagt. Een mislukte of gedeeltelijke flow activeert de tag niet. Houd dezelfde tag binnen de geldigheidsduur opnieuw tegen het toestel; de app detecteert per sleutel of de overgang al was uitgevoerd en hervat veilig.
+De server bewaart een duurzame sleuteltransitie totdat de proeftap slaagt. Een
+mislukte of gedeeltelijke flow activeert de tag niet. De app detecteert per
+sleutel of de overgang al is uitgevoerd. Ook na het verlopen van de tijdelijke
+autorisatie kan beheer een nieuwe instellink maken die dezelfde onafgemaakte
+transitie hervat. Na succesvolle serverafronding wordt bij een retry niet opnieuw
+gepersonaliseerd. Zie `docs/AUDIT_FIXES.md` voor de officiële protocolbronnen,
+countergeneraties en de nog benodigde hardwareacceptatie.
 
 De provisioning-API vervoert tagsleutels en accepteert daarom uitsluitend HTTPS. Bij gebruik via een server-IP moet het TLS-certificaat dat IP-adres als Subject Alternative Name bevatten en door het Android-toestel worden vertrouwd.
 

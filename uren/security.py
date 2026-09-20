@@ -6,6 +6,7 @@ import json
 import os
 import secrets
 import time
+import re
 from datetime import timedelta
 from pathlib import Path
 from cryptography.hazmat.primitives.ciphers import algorithms
@@ -89,6 +90,13 @@ def verify_ntag_sdm(tag, counter, supplied_mac):
     except (InvalidTag, ValueError, TypeError):
         return False
     return hmac.compare_digest(expected, supplied)
+
+
+def parse_sdm_counter(value):
+    """NT4H2421Gx §9.3.1: ASCII counter is MSB first; crypto uses LSB first."""
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9a-fA-F]{6}", value):
+        raise ValueError("Ongeldige NFC-teller: verwacht drie hexbytes.")
+    return int(value, 16)
 
 
 def session_binding(request):

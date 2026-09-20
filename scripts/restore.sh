@@ -1,5 +1,5 @@
-#!/usr/bin/env sh
-set -eu
+#!/usr/bin/env bash
+set -euo pipefail
 umask 077
 
 if [ "$#" -lt 2 ]; then
@@ -68,5 +68,5 @@ esac
 
 gzip -t "$temporary"
 gzip -dc "$temporary" | docker compose exec -T db \
-  psql -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-feestbouwers}" -d "$target_database"
+  psql --single-transaction -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-feestbouwers}" -d "$target_database"
 echo "Back-up hersteld in database: $target_database"

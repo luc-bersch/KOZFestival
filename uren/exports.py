@@ -270,7 +270,7 @@ def export_queryset(
         for (_, name, username), minutes in sorted(
             per_user.items(), key=lambda item: (item[0][1], item[0][2])
         ):
-            totals.append([name, username, minutes, round(minutes / 60, 2)])
+            totals.append([safe_spreadsheet_value(name), safe_spreadsheet_value(username), minutes, round(minutes / 60, 2)])
         if include_credits:
             _write_credit_sheet(
                 workbook,

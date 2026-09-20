@@ -5,6 +5,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .audit import record_event
+from .locking import serialised
 from .models import (
     AttendanceObservation,
     AttendanceProof,
@@ -136,6 +137,7 @@ def _prune_audit_prefix(cutoff):
     return count
 
 
+@serialised
 def enforce_retention(now=None):
     """Apply configured privacy retention while preserving audit verification."""
 
@@ -168,6 +170,8 @@ def enforce_retention(now=None):
         )
         entry_ids = list(expired_entries.values_list("pk", flat=True))
         if entry_ids:
+            from .accounting import retain_financial_inputs
+            retain_financial_inputs(list(expired_entries.select_related("volunteer")))
             proof_ids = {
                 value
                 for pair in expired_entries.values_list(
@@ -249,7 +253,8 @@ def enforce_retention(now=None):
         expired_credit_entries = CreditEntry.objects.filter(
             created_at__lt=cutoffs["hours"]
         )
-        counts["credit_entries"], _ = expired_credit_entries.delete()
+        from .accounting import compact_ledger
+        counts["credit_entries"] = compact_ledger(expired_credit_entries)
 
         # Een uitbetaalronde bewaart naam en rekeningnummer als momentopname.
         # Die horen niet langer te blijven staan dan de uren waar ze uit
@@ -261,7 +266,7 @@ def enforce_retention(now=None):
         batch_ids = list(expired_batches.values_list("pk", flat=True))
         if batch_ids:
             trailing = CreditEntry.objects.filter(batch_line__batch_id__in=batch_ids)
-            removed, _ = trailing.delete()
+            removed = compact_ledger(trailing)
             counts["credit_entries"] += removed
             counts["payout_batches"], _ = expired_batches.delete()
 

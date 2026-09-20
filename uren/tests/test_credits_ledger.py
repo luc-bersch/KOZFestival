@@ -187,6 +187,7 @@ class BalanceScreenTests(LedgerBase):
             reverse("credit_balance_detail", args=[self.volunteer.pk]),
             {
                 "actie": "correctie",
+                "operation_id": "853b5d4a-7355-412f-94cc-c2ca3a8b60e1",
                 "correctie-credit_type": self.tokens.pk,
                 "correctie-amount": "-4",
                 "correctie-reason": "Munt teruggegeven",
@@ -220,6 +221,7 @@ class BalanceScreenTests(LedgerBase):
             reverse("credit_balance_detail", args=[self.volunteer.pk]),
             {
                 "actie": "uitreiken",
+                "operation_id": "853b5d4a-7355-412f-94cc-c2ca3a8b60e2",
                 "uitreiken-credit_type": self.tokens.pk,
                 "uitreiken-amount": "20",
                 "uitreiken-reason": "Opgehaald bij de balie",

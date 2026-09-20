@@ -39,10 +39,12 @@ staticfiles/
 playwright-report/
 test-results/
 private/
-certs/*.crt
-certs/*.key
+# Exclude private directories themselves; Git must not traverse their contents.
+certs/
+secrets/
 android/.gradle/
 android/**/build/
 android/keystore.properties
 android/*.jks
 android/*.keystore
+uren/schemas/

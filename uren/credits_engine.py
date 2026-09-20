@@ -17,8 +17,8 @@ gewoon munten op. Moet dat niet, dan zet een regel de speciale dag op zijn
 uitsluitlijst.
 """
 
-from dataclasses import dataclass, field
-from datetime import timedelta
+from dataclasses import dataclass, field, replace
+from datetime import datetime, time, timedelta
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 
 from django.db.models import Sum
@@ -32,6 +32,7 @@ from .models import (
     SpecialDay,
     TimeEntry,
 )
+from .locking import serialised
 
 
 MINUTES_PER_HOUR = Decimal(60)
@@ -46,13 +47,28 @@ def hours_label(minutes):
 
 @dataclass
 class _EntryHours:
-    """Eén goedgekeurde registratie, met wat er nog van over is."""
+    """A span over one original cumulative whole-minute allocation.
+
+Clipping changes the visible span and its counted minutes, never the original
+allocation basis. Otherwise each intersecting window rounds the pause again.
+"""
 
     started_at: object
     ended_at: object
     gross_minutes: int
     counted_minutes: int
     remaining: int
+    allocation_started_at: object = None
+    allocation_ended_at: object = None
+    allocation_minutes: int = None
+
+    def __post_init__(self):
+        if self.allocation_started_at is None:
+            self.allocation_started_at = self.started_at
+        if self.allocation_ended_at is None:
+            self.allocation_ended_at = self.ended_at
+        if self.allocation_minutes is None:
+            self.allocation_minutes = self.counted_minutes
 
 
 @dataclass
@@ -162,12 +178,11 @@ def _day_minutes(entry, day):
     kan de som van de dagdelen groter worden dan de duur die daadwerkelijk
     meetelt, en dan betaalt een dagregel meer uren uit dan er gewerkt zijn.
     """
-    overlap = day.overlap_minutes(entry.started_at, entry.ended_at)
-    if overlap <= 0 or entry.gross_minutes <= 0:
+    start = max(entry.started_at, day.starts_at)
+    end = min(entry.ended_at, day.ends_at)
+    if end <= start:
         return 0
-    if overlap >= entry.gross_minutes:
-        return entry.counted_minutes
-    return int(entry.counted_minutes * overlap // entry.gross_minutes)
+    return HourPot._minutes(entry, start, end)
 
 
 class HourPot:
@@ -179,43 +194,72 @@ class HourPot:
     """
 
     def __init__(self, entries):
-        self.entries = [
-            _EntryHours(
-                started_at=entry.started_at,
-                ended_at=entry.ended_at,
-                gross_minutes=entry.gross_minutes,
-                counted_minutes=entry.counted_minutes,
-                remaining=entry.counted_minutes,
-            )
-            for entry in entries
-        ]
+        self.entries = [replace(entry, remaining=entry.counted_minutes) for entry in entries]
+        self.spans = [[(entry.started_at, entry.ended_at)] for entry in self.entries]
 
-    def _entry_available(self, entry, day, excluded):
-        base = entry.remaining
-        if day is not None:
-            base = min(base, _day_minutes(entry, day))
-        for excluded_day in excluded:
-            base -= _day_minutes(entry, excluded_day)
-        return max(0, base)
+    @staticmethod
+    def _subtract(spans, start, end):
+        result = []
+        for left, right in spans:
+            if end <= left or start >= right:
+                result.append((left, right))
+            else:
+                if left < start:
+                    result.append((left, start))
+                if end < right:
+                    result.append((end, right))
+        return result
+
+    def _eligible(self, index, day, excluded):
+        spans = self.spans[index]
+        if day:
+            spans = [(max(a, day.starts_at), min(b, day.ends_at))
+                     for a, b in spans if a < day.ends_at and b > day.starts_at]
+        for window in excluded:
+            spans = self._subtract(spans, window.starts_at, window.ends_at)
+        return spans
+
+    @staticmethod
+    def _microseconds(delta):
+        return ((delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds)
+
+    @classmethod
+    def _cumulative(cls, entry, moment):
+        duration = cls._microseconds(entry.allocation_ended_at - entry.allocation_started_at)
+        elapsed = cls._microseconds(moment - entry.allocation_started_at)
+        return entry.allocation_minutes * elapsed // duration
+
+    @classmethod
+    def _minutes(cls, entry, start, end):
+        return cls._cumulative(entry, end) - cls._cumulative(entry, start)
 
     def available(self, day=None, excluded=()):
         return sum(
-            self._entry_available(entry, day, excluded) for entry in self.entries
+            self._minutes(entry, start, end)
+            for index, entry in enumerate(self.entries)
+            for start, end in self._eligible(index, day, excluded)
         )
 
     def consume(self, minutes, day=None, excluded=()):
         """Haal hoogstens ``minutes`` minuten uit de pot en geef terug hoeveel."""
         taken = 0
-        for entry in self.entries:
-            if taken >= minutes:
-                break
-            share = min(
-                self._entry_available(entry, day, excluded), minutes - taken
-            )
-            if share <= 0:
-                continue
-            entry.remaining -= share
-            taken += share
+        for index, entry in enumerate(self.entries):
+            for start, end in self._eligible(index, day, excluded):
+                if taken >= minutes:
+                    return taken
+                available = self._minutes(entry, start, end)
+                share = min(available, minutes - taken)
+                if share <= 0:
+                    continue
+                if share < available:
+                    # End at the first microsecond whose cumulative allocation
+                    # reaches this whole-minute threshold.
+                    base = self._cumulative(entry, start)
+                    micros = self._microseconds(entry.allocation_ended_at - entry.allocation_started_at)
+                    target = (micros * (base + share) + entry.allocation_minutes - 1) // entry.allocation_minutes
+                    end = entry.allocation_started_at + timedelta(microseconds=target)
+                self.spans[index] = self._subtract(self.spans[index], start, end)
+                taken += share
         return taken
 
 
@@ -227,6 +271,7 @@ class _WorkFacts:
     day_minutes: dict
     day_first_start: dict
     day_last_end: dict
+    retained_conditions: dict = field(default_factory=dict)
 
 
 def _collect_entries(user, cycle):
@@ -236,7 +281,7 @@ def _collect_entries(user, cycle):
             hours_cycle=cycle,
             status=TimeEntry.Status.APPROVED,
             ended_at__isnull=False,
-        ).only("started_at", "ended_at", "break_minutes", "stored_duration_minutes")
+        ).only("started_at", "ended_at", "break_minutes", "stored_duration_minutes").order_by("started_at", "pk")
     )
     collected = []
     for entry in entries:
@@ -294,6 +339,8 @@ def _condition_met(condition, facts):
     if condition.kind in CreditCondition.HOUR_KINDS:
         threshold = Decimal(condition.threshold_hours) * MINUTES_PER_HOUR
         return Decimal(_condition_minutes(condition, facts)) >= threshold
+    if facts.retained_conditions.get(str(condition.pk)):
+        return True
     if condition.kind == CreditCondition.Kind.CLOCK_IN_BEFORE:
         start = facts.day_first_start.get(condition.special_day_id)
         return start is not None and start <= condition.moment
@@ -319,6 +366,8 @@ def _scope_label(rule):
 def _evaluate_rule(rule, pot, facts, credit_type):
     """Wat levert deze regel op? ``None`` als hij niets uitkeert."""
     conditions = list(rule.conditions.all())
+    if facts.approved_minutes <= 0:
+        return None
     if conditions:
         met = [_condition_met(condition, facts) for condition in conditions]
         satisfied = (
@@ -421,15 +470,19 @@ class EngineContext:
     credit_types: list
     rules_by_type: dict
     days: dict
+    # None means the full type universe; a supplied list is an explicit filter.
+    selected_type_ids: frozenset | None = None
 
 
 def build_context(*, now=None, credit_types=None):
     now = now or timezone.now()
+    filtered = credit_types is not None
     if credit_types is None:
-        credit_types = list(CreditType.objects.filter(active=True))
+        # Inactive types can still have outstanding historical claims.
+        credit_types = list(CreditType.objects.all())
     rules_by_type = {credit_type.pk: [] for credit_type in credit_types}
     rules = (
-        CreditRule.objects.filter(credit_type__in=credit_types, active=True)
+        CreditRule.objects.filter(credit_type__in=credit_types, credit_type__active=True, active=True)
         .select_related("credit_type", "hours_special_day")
         .prefetch_related("conditions__special_day", "excluded_special_days")
         .order_by("order", "id")
@@ -438,8 +491,6 @@ def build_context(*, now=None, credit_types=None):
     # placeholder %UREN_OP_<dag> hoort te werken zodra de dag bestaat.
     days = {day.pk: day for day in SpecialDay.objects.filter(active=True)}
     for rule in rules:
-        if not rule.applies_on(now):
-            continue
         rules_by_type[rule.credit_type_id].append(rule)
         if rule.hours_special_day_id:
             days[rule.hours_special_day_id] = rule.hours_special_day
@@ -452,23 +503,59 @@ def build_context(*, now=None, credit_types=None):
         credit_types=credit_types,
         rules_by_type=rules_by_type,
         days=days,
+        selected_type_ids=frozenset(item.pk for item in credit_types) if filtered else None,
     )
 
 
-def summarise(user, *, now=None, credit_types=None, context=None, with_pending=True):
+@serialised
+def summarise(user, *, now=None, credit_types=None, context=None, with_pending=True,
+              cycle=None, ledger=True, historical=False):
     """Alle tegoeden van deze vrijwilliger in de huidige urenperiode."""
     now = now or timezone.now()
-    cycle = user.current_hours_cycle
+    from .models import User
+    user = User.objects.get(pk=user.pk)
+    cycle = cycle or user.current_hours_cycle
     entries = _collect_entries(user, cycle)
+
+    from .accounting import period_context
+    stored_context, retained, retained_conditions, historical_exclusion = period_context(user, cycle)
+    entries.extend(retained)
+    entries.sort(key=lambda entry: (entry.started_at, entry.ended_at))
 
     if context is None:
         context = build_context(now=now, credit_types=credit_types)
+    if stored_context is not None:
+        # Terms determine historical earning, not which ledger accounts exist.
+        # A type added after pinning may carry corrections or payouts even
+        # though no rule for that type belongs to this historical period.
+        current_types = {item.pk: item for item in context.credit_types}
+        selection = context.selected_type_ids
+        if credit_types is not None:
+            selection = frozenset(item.pk for item in credit_types)
+        if selection is None:
+            # Reused unfiltered contexts may predate an added ledger type.
+            # Refresh the account universe, but never add its new live rules to
+            # a pinned period's earning calculation.
+            current_types.update({item.pk: item for item in CreditType.objects.exclude(pk__in=current_types)})
+        snapshot_types = {item.pk: item for item in stored_context.credit_types}
+        combined_types = {**current_types, **snapshot_types}
+        selected = set(combined_types) if selection is None else selection
+        context = EngineContext(
+            [item for pk, item in combined_types.items() if pk in selected],
+            {pk: stored_context.rules_by_type.get(pk, []) for pk in selected},
+            stored_context.days,
+            selected_type_ids=selection,
+        )
     credit_types = context.credit_types
     rules_by_type = context.rules_by_type
     days = context.days
 
     facts = _build_facts(entries, list(days.values()))
-    excluded_from_credits = getattr(user, "credits_excluded", False)
+    facts.retained_conditions = retained_conditions
+    excluded_from_credits = (
+        historical_exclusion if historical and historical_exclusion is not None
+        else user.credits_excluded
+    )
 
     results = []
     for credit_type in credit_types:
@@ -481,8 +568,11 @@ def summarise(user, *, now=None, credit_types=None, context=None, with_pending=T
                 # volledige pot. Verbruik heeft hier per definitie geen betekenis.
                 candidates = []
                 for rule in type_rules:
+                    scoped = _validity_entries(entries, rule)
+                    rule_facts = _build_facts(scoped, list(days.values()))
+                    rule_facts.retained_conditions = retained_conditions
                     outcome = _evaluate_rule(
-                        rule, HourPot(entries), facts, credit_type
+                        rule, HourPot(scoped), rule_facts, credit_type
                     )
                     if outcome:
                         candidates.append(outcome)
@@ -493,8 +583,17 @@ def summarise(user, *, now=None, credit_types=None, context=None, with_pending=T
             else:
                 pot = HourPot(entries)
                 for rule in type_rules:
-                    outcome = _evaluate_rule(rule, pot, facts, credit_type)
+                    scoped = _validity_entries(entries, rule)
+                    rule_facts = _build_facts(scoped, list(days.values()))
+                    rule_facts.retained_conditions = retained_conditions
+                    # A validity window is an additional exclusion from the
+                    # shared pot; consuming still applies to the same intervals.
+                    original_exclusions = list(rule.excluded_special_days.all())
+                    exclusions = original_exclusions + _validity_exclusions(rule)
+                    rule._prefetched_objects_cache["excluded_special_days"] = exclusions
+                    outcome = _evaluate_rule(rule, pot, rule_facts, credit_type)
                     if not outcome:
+                        rule._prefetched_objects_cache["excluded_special_days"] = original_exclusions
                         continue
                     if rule.consumes_hours:
                         day = (
@@ -509,6 +608,7 @@ def summarise(user, *, now=None, credit_types=None, context=None, with_pending=T
                         )
                     outcomes.append(outcome)
                     earned += outcome.amount
+                    rule._prefetched_objects_cache["excluded_special_days"] = original_exclusions
         exists, reached, to_go = _milestone_state(type_rules, facts)
         results.append(
             CreditResult(
@@ -522,7 +622,8 @@ def summarise(user, *, now=None, credit_types=None, context=None, with_pending=T
             )
         )
 
-    _apply_ledger(user, results)
+    if ledger:
+        _apply_ledger(user, results)
 
     pending_minutes = 0
     if with_pending:
@@ -571,6 +672,7 @@ def _apply_ledger(user, results):
         result.paid = -(per_kind.get(CreditEntry.Kind.PAYOUT) or Decimal(0))
 
 
+@serialised
 def freeze_for(user, *, actor=None, now=None):
     """Zet het verdiende tegoed van de aflopende urenperiode vast.
 
@@ -582,7 +684,10 @@ def freeze_for(user, *, actor=None, now=None):
     Correcties en uitkeringen staan al in het grootboek en blijven daar; alleen
     het berekende deel wordt vastgelegd.
     """
-    summary = summarise(user, now=now)
+    from .accounting import close_period
+    summary = close_period(user, now=now)
+    if summary is None:
+        return []
     frozen = []
     for result in summary.results:
         if result.earned <= 0:
@@ -601,6 +706,40 @@ def freeze_for(user, *, actor=None, now=None):
     for entry in frozen:
         entry.save()
     return frozen
+
+
+def _validity_exclusions(rule):
+    if hasattr(rule, "_historical_validity_exclusions"):
+        return rule._historical_validity_exclusions
+    from datetime import UTC
+    from types import SimpleNamespace
+    result = []
+    if rule.valid_from:
+        result.append(SimpleNamespace(
+            starts_at=datetime(1, 1, 1, tzinfo=UTC),
+            ends_at=timezone.make_aware(datetime.combine(rule.valid_from, time.min)),
+        ))
+    if rule.valid_through:
+        result.append(SimpleNamespace(
+            starts_at=timezone.make_aware(datetime.combine(rule.valid_through + timedelta(days=1), time.min)),
+            ends_at=datetime(9999, 1, 1, tzinfo=UTC),
+        ))
+    return result
+
+
+def _validity_entries(entries, rule):
+    result = []
+    for entry in entries:
+        spans = [(entry.started_at, entry.ended_at)]
+        for window in _validity_exclusions(rule):
+            spans = HourPot._subtract(spans, window.starts_at, window.ends_at)
+        for start, end in spans:
+            minutes = HourPot._minutes(entry, start, end)
+            if minutes:
+                result.append(replace(entry, started_at=start, ended_at=end,
+                    gross_minutes=max(1, HourPot._microseconds(end-start)//60_000_000),
+                    counted_minutes=minutes, remaining=minutes))
+    return result
 
 
 def dashboard_special_days(user, summary, *, now=None, limit=4):
@@ -660,6 +799,7 @@ def dashboard_special_days(user, summary, *, now=None, limit=4):
     return rows
 
 
+@serialised
 def notify_new_awards(user, *, push=True, now=None):
     """Meld regels die deze urenperiode voor het eerst zijn gehaald.
 
@@ -671,11 +811,15 @@ def notify_new_awards(user, *, push=True, now=None):
     from .push import notify
 
     summary = summarise(user, now=now)
+    user = summary.user
     already = set(
         CreditAwardNotice.objects.filter(
             user=user, hours_cycle=user.current_hours_cycle
-        ).values_list("rule_id", flat=True)
+        ).values_list("rule_identity", flat=True)
     )
+    live_rule_ids = set(CreditRule.objects.filter(pk__in=[
+        outcome.rule.pk for result in summary.results for outcome in result.outcomes
+    ]).values_list("pk", flat=True))
     sent = []
     for result in summary.results:
         for outcome in result.outcomes:
@@ -684,8 +828,9 @@ def notify_new_awards(user, *, push=True, now=None):
                 continue
             created = CreditAwardNotice.objects.get_or_create(
                 user=user,
-                rule=rule,
+                rule_identity=rule.pk,
                 hours_cycle=user.current_hours_cycle,
+                defaults={"rule_id": rule.pk if rule.pk in live_rule_ids else None},
             )[1]
             if not created:
                 continue

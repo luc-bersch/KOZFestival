@@ -60,12 +60,15 @@ done
 # read-only bind mount en is dus niet aan te maken.
 docker run --rm --network "$NET" -v "$ROOT":/src:ro -w /src \
   --tmpfs /var/tmp/staticfiles:rw,mode=1777 \
+  --tmpfs /var/tmp/sepa-schemas:rw,mode=1777 \
+  -e SEPA_SCHEMA_DIR=/var/tmp/sepa-schemas \
   -e STATIC_ROOT=/var/tmp/staticfiles \
   -e DATABASE_URL="postgresql://feestbouwers:gate-only-password@$PG_CONTAINER:5432/feestbouwers_gate" \
   -e DJANGO_SECRET_KEY=gate-only-django-secret-key-with-sufficient-length \
   -e NFC_MASTER_KEY=0000000000000000000000000000000000000000000000000000000000000000 \
   "$PY_IMAGE" sh -ec '
     pip install -q --require-hashes -r requirements-dev.lock
+    python scripts/fetch_sepa_schemas.py "$SEPA_SCHEMA_DIR"
     python manage.py migrate --noinput
     python manage.py verify_audit
     python -m pytest -q -p no:cacheprovider'

@@ -209,7 +209,7 @@ class PayoutVerificationTests(TestCase):
         mark_recent(self.client, self.key)
         response = self.client.post(
             reverse("credit_balance_detail", args=[self.volunteer.pk]),
-            {"actie": "uitbetaling_goedkeuren"},
+            {"actie": "uitbetaling_goedkeuren", "payout_fingerprint": self.account.fingerprint},
         )
         self.assertRedirects(
             response, reverse("credit_balance_detail", args=[self.volunteer.pk])
@@ -226,7 +226,7 @@ class PayoutVerificationTests(TestCase):
         mark_recent(self.client, self.key)
         self.client.post(
             reverse("credit_balance_detail", args=[self.volunteer.pk]),
-            {"actie": "uitbetaling_afkeuren"},
+            {"actie": "uitbetaling_afkeuren", "payout_fingerprint": self.account.fingerprint},
         )
         self.account.refresh_from_db()
         self.assertEqual(self.account.check_status, PayoutAccount.Check.MISMATCH)

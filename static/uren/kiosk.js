@@ -31,6 +31,7 @@
   function makeUnavailable(message) {
     payload = null;
     deadline = 0;
+    lastWindow = null;
     image.removeAttribute("src");
     image.hidden = true;
     unavailable.hidden = false;
@@ -67,7 +68,8 @@
     try {
       const response = await fetch(`/api/kiosk/${kioskId}/qr/`, {
         headers: {Authorization: `Bearer ${credential}`},
-        cache: "no-store"
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000)
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "QR-scherm niet beschikbaar.");
@@ -141,13 +143,26 @@
     const CLEAR_AFTER_MS = 8000;
     let clearTimer = null;
     let busy = false;
+    let generation = 0;
 
     function hidePanel() {
+      window.clearTimeout(clearTimer);
       panel.hidden = true;
+      title.textContent = "";
+      detail.textContent = "";
       choices.hidden = true;
       creditList.hidden = true;
       creditList.textContent = "";
       choiceButtons.textContent = "";
+    }
+
+    function invalidatePresentation() {
+      // Even an unreadable card or a scan while HTTP is busy can belong to a
+      // different person. Invalidate callbacks and pending responses *before*
+      // parsing the new card or deciding whether another request may be sent.
+      generation += 1;
+      hidePanel();
+      return generation;
     }
 
     function showPanel(headline, description, {sticky = false} = {}) {
@@ -176,7 +191,7 @@
       }
     }
 
-    function askLocation(payload) {
+    function askLocation(payload, owner) {
       showPanel(`Hallo ${payload.name}`, "", {sticky: true});
       choices.hidden = false;
       payload.locations.forEach(plek => {
@@ -185,24 +200,28 @@
         button.className = "button light";
         button.textContent = plek.name;
         button.addEventListener("click", () => {
+          if (owner !== generation || busy) return;
           choices.hidden = true;
-          send(badgeLocationUrl, {proof: payload.proof, location: plek.id});
+          send(badgeLocationUrl, {proof: payload.proof, location: plek.id}, owner);
         });
         choiceButtons.append(button);
       });
       // Blijft de keuze uit, dan verdwijnt het paneel alsnog: de volgende
       // persoon hoort niet tegen andermans naam aan te kijken.
-      clearTimer = window.setTimeout(hidePanel, CLEAR_AFTER_MS * 3);
+      clearTimer = window.setTimeout(invalidatePresentation, CLEAR_AFTER_MS * 3);
     }
 
-    async function send(url, body) {
+    async function send(url, body, owner) {
+      if (owner !== generation) return;
       if (busy) {
         // Niet stilzwijgend laten vallen: bij een rij aan de ingang tikt de
         // volgende persoon vaak al terwijl de vorige nog wordt verwerkt, en
         // die hoort niet voor een dood scherm te staan.
-        showPanel("Even wachten", "Het vorige pasje wordt nog verwerkt.");
+        showPanel("Even wachten", "Het vorige verzoek wordt nog verwerkt. Deze nieuwe scan is niet verstuurd; bied het pasje opnieuw aan zodra de lezer klaar is.");
         return;
       }
+      const current = generation;
+      hidePanel();
       busy = true;
       try {
         const response = await fetch(url, {
@@ -212,19 +231,22 @@
             Authorization: `Bearer ${credential}`,
           },
           body: JSON.stringify(body),
+          signal: AbortSignal.timeout(8000),
         });
         const payload = await response.json();
+        if (current !== generation) return;
         if (!payload.ok) {
           showPanel("Dat lukte niet", payload.error || "Probeer het opnieuw.");
         } else if (payload.needs_location) {
-          askLocation(payload);
+          askLocation(payload, current);
         } else {
           showResult(payload);
         }
       } catch (_) {
-        showPanel("Geen verbinding", "Probeer het zo nog eens.");
+        if (current === generation) showPanel("Geen verbinding", "De uitkomst is onzeker. Controleer je klokstatus voordat je opnieuw klokt.");
       } finally {
         busy = false;
+        state.textContent = "Pasjeslezer actief.";
       }
     }
 
@@ -250,6 +272,7 @@
       state.textContent = "Dit scherm kan geen pasjes lezen; gebruik Chrome op Android.";
     } else {
       startButton.addEventListener("click", async () => {
+        startButton.disabled = true;
         try {
           const reader = new NDEFReader();
           await reader.scan();
@@ -257,20 +280,27 @@
           state.textContent = "Pasjeslezer actief.";
           if (hint) hint.hidden = false;
           reader.addEventListener("readingerror", () => {
+            invalidatePresentation();
             showPanel("Kaart niet gelezen", "Houd het pasje even stil tegen het scherm.");
           });
           reader.addEventListener("reading", event => {
-            for (const record of event.message.records) {
-              const parameters = readParameters(record);
-              if (parameters) {
-                send(badgeTapUrl, parameters);
-                return;
+            const owner = invalidatePresentation();
+            try {
+              for (const record of event.message?.records || []) {
+                const parameters = readParameters(record);
+                if (parameters) {
+                  send(badgeTapUrl, parameters, owner);
+                  return;
+                }
               }
-            }
+            } catch (_) { /* An invalid NFC record is an unreadable presentation. */ }
             showPanel("Onbekende kaart", "Dit is geen pasje van dit evenement.");
           });
         } catch (_) {
+          invalidatePresentation();
           state.textContent = "Geen toegang tot NFC. Sta het toe in de browser.";
+        } finally {
+          startButton.disabled = false;
         }
       });
     }

@@ -1,5 +1,5 @@
-#!/usr/bin/env sh
-set -eu
+#!/usr/bin/env bash
+set -euo pipefail
 umask 077
 
 if [ "$#" -ne 1 ]; then
@@ -49,6 +49,7 @@ createdb \
   --username "$user" \
   "$database"
 gzip -dc "$temporary" | psql \
+  --single-transaction \
   -v ON_ERROR_STOP=1 \
   --host "${POSTGRES_HOST:-db}" \
   --port "${POSTGRES_PORT:-5432}" \

@@ -858,6 +858,7 @@ class CreditEntry(models.Model):
         related_name="+",
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    operation_id = models.UUIDField(null=True, blank=True, unique=True)
 
     class Meta:
         ordering = ("-created_at", "-id")
@@ -1005,6 +1006,52 @@ class PayoutAccount(models.Model):
             return "tenaamstelling wijkt af van de accountnaam en is nog niet beoordeeld"
         return ""
 
+    @property
+    def fingerprint(self):
+        import hashlib
+        import json
+        return hashlib.sha256(json.dumps(
+            [self.pk, self.holder_name, self.iban, self.updated_at.isoformat()],
+            separators=(",", ":"),
+        ).encode()).hexdigest()
+
+
+class FinancialPolicyVersion(models.Model):
+    """Immutable calculation terms, independent of editable administration."""
+
+    digest = models.CharField(max_length=64, unique=True)
+    terms = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValidationError("Een historische waardering is onveranderbaar.")
+        return super().save(*args, **kwargs)
+
+
+class FinancialPolicyCreditType(models.Model):
+    policy = models.ForeignKey(FinancialPolicyVersion, on_delete=models.CASCADE)
+    credit_type = models.ForeignKey(CreditType, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("policy", "credit_type"), name="unique_policy_credit_type")]
+
+
+class FinancialPeriod(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    hours_cycle = models.PositiveIntegerField()
+    policy = models.ForeignKey(FinancialPolicyVersion, null=True, on_delete=models.PROTECT)
+    earned = models.JSONField(default=dict)
+    retained_inputs = models.JSONField(default=dict)
+    credits_excluded = models.BooleanField(default=False)
+    closed_at = models.DateTimeField(null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("user", "hours_cycle"), name="unique_financial_period",
+        )]
+
 
 class CreditPayoutBatch(models.Model):
     """Eén uitbetaalronde: het bestand dat naar de bank gaat.
@@ -1018,6 +1065,7 @@ class CreditPayoutBatch(models.Model):
     class Status(models.TextChoices):
         FINAL = "final", "Definitief"
         REVERSED = "reversed", "Teruggedraaid"
+        SETTLED = "settled", "Door de bank uitgevoerd"
 
     reference = models.CharField("kenmerk", max_length=35, unique=True)
     # Het bankbestand eist een unieke MsgId van hoogstens 35 tekens.
@@ -1051,6 +1099,7 @@ class CreditPayoutBatch(models.Model):
         related_name="+",
     )
     reversal_reason = models.TextField(blank=True)
+    settled_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ("-created_at", "-id")
@@ -1135,16 +1184,21 @@ class CreditAwardNotice(models.Model):
     )
     rule = models.ForeignKey(
         CreditRule,
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
         related_name="award_notices",
     )
+    # Immutable logical identity from the policy snapshot. The optional live
+    # relation may disappear, but deduplication must survive rule deletion.
+    rule_identity = models.PositiveBigIntegerField()
     hours_cycle = models.PositiveIntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=("user", "rule", "hours_cycle"),
+                fields=("user", "rule_identity", "hours_cycle"),
                 name="unique_credit_award_notice",
             )
         ]
@@ -1384,6 +1438,7 @@ class NFCTag(models.Model):
     encrypted_key = models.BinaryField(blank=True, default=bytes)
     last_counter = models.PositiveBigIntegerField(default=0)
     key_version = models.PositiveSmallIntegerField(default=1)
+    key_generation = models.PositiveBigIntegerField(default=1)
     active = models.BooleanField(default=True)
     configured_at = models.DateTimeField(null=True, blank=True)
     revoked_at = models.DateTimeField(null=True, blank=True)
@@ -1446,6 +1501,7 @@ class VolunteerBadge(models.Model):
     encrypted_key = models.BinaryField(blank=True, default=bytes)
     last_counter = models.PositiveBigIntegerField(default=0)
     key_version = models.PositiveSmallIntegerField(default=1)
+    key_generation = models.PositiveBigIntegerField(default=1)
     active = models.BooleanField("in gebruik", default=True)
     configured_at = models.DateTimeField(null=True, blank=True)
     revoked_at = models.DateTimeField(null=True, blank=True)
@@ -1526,6 +1582,7 @@ class AttendanceProof(models.Model):
         VolunteerBadge, null=True, blank=True, on_delete=models.PROTECT
     )
     counter = models.PositiveBigIntegerField(null=True, blank=True)
+    key_generation = models.PositiveBigIntegerField(default=1)
     window = models.PositiveBigIntegerField(null=True, blank=True)
     nonce = models.CharField(max_length=64, blank=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
@@ -1541,14 +1598,14 @@ class AttendanceProof(models.Model):
                 name="unique_qr_window_per_user",
             ),
             models.UniqueConstraint(
-                fields=("tag", "counter"),
+                fields=("tag", "key_generation", "counter"),
                 condition=Q(source="nfc"),
                 name="unique_nfc_counter",
             ),
             # Zelfde bescherming als bij een sticker: één tellerstand van een
             # pasje kan maar één keer een bewijs opleveren.
             models.UniqueConstraint(
-                fields=("badge", "counter"),
+                fields=("badge", "key_generation", "counter"),
                 condition=Q(source="badge"),
                 name="unique_badge_counter",
             ),
@@ -1717,7 +1774,7 @@ class TimeEntry(models.Model):
         if self.ended_at and self.ended_at <= self.started_at:
             raise ValidationError("De eindtijd moet na de begintijd liggen.")
 
-    def save(self, *args, **kwargs):
+    def save(self, *args, financial_actor=None, financial_reason="", **kwargs):
         # Houd de opgeslagen duur altijd synchroon met de tijden, ook wanneer
         # een aanroeper alleen ``ended_at`` in ``update_fields`` opneemt.
         self.stored_duration_minutes = 0 if self.ended_at is None else self.duration_minutes
@@ -1739,7 +1796,29 @@ class TimeEntry(models.Model):
                     .get(pk=self.volunteer_id)
                 )
                 return super().save(*args, **kwargs)
-        return super().save(*args, **kwargs)
+        from .locking import domain_transaction
+        with domain_transaction():
+            financial_fields = {"started_at", "ended_at", "break_minutes", "status"}
+            written = financial_fields if update_fields is None else financial_fields & set(update_fields)
+            previous = type(self).objects.filter(pk=self.pk).values(
+                "volunteer_id", "hours_cycle", *financial_fields,
+            ).first()
+            if previous and (previous["volunteer_id"] != self.volunteer_id or previous["hours_cycle"] != self.hours_cycle):
+                raise ValidationError("De eigenaar en urenperiode van bestaande uren mogen niet wijzigen.")
+            changed = previous and any(previous[name] != getattr(self, name) for name in written)
+            result = super().save(*args, **kwargs)
+            if changed and self.hours_cycle != User.objects.values_list("current_hours_cycle", flat=True).get(pk=self.volunteer_id):
+                # Also cover late attendance observations and re-approvals, not
+                # only the administrator's time-edit form. Discard a potentially
+                # pre-reset cached owner before historical revaluation.
+                self._state.fields_cache.pop("volunteer", None)
+                from .accounting import correct_closed_period
+                from .middleware import current_request
+                request = current_request.get()
+                actor = financial_actor or (getattr(request, "user", None) if request else None)
+                correct_closed_period(self, actor=actor,
+                    reason=financial_reason or "Beoordeling of tijden van afgesloten uren aangepast")
+            return result
 
 
 class Notification(models.Model):
@@ -1796,6 +1875,14 @@ class PushSubscription(models.Model):
 
     def __str__(self):
         return self.endpoint[:60]
+
+
+class PushDelivery(models.Model):
+    subscription = models.OneToOneField(PushSubscription, on_delete=models.CASCADE)
+    generation = models.PositiveIntegerField(default=1)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    next_attempt_at = models.DateTimeField(default=timezone.now, db_index=True)
+    lease_until = models.DateTimeField(null=True)
 
 
 class Shift(models.Model):
@@ -2118,6 +2205,7 @@ class AuditEvent(models.Model):
         "credits.batch_created": "Uitbetaalronde aangemaakt",
         "credits.batch_downloaded": "Bankbestand opgehaald",
         "credits.batch_reversed": "Uitbetaalronde teruggedraaid",
+        "credits.batch_settled": "Bankuitvoering van uitbetaalronde bevestigd",
         "credits.specialday_created": "Speciale dag toegevoegd",
         "credits.specialday_updated": "Speciale dag aangepast",
         "credits.specialday_deleted": "Speciale dag verwijderd",
@@ -2223,6 +2311,7 @@ class TagProvisioningToken(models.Model):
     nonce = models.CharField(max_length=48, default=secrets.token_urlsafe)
     claimed_uid = models.CharField(max_length=32, blank=True)
     encrypted_new_key = models.BinaryField(blank=True, default=bytes)
+    transition = models.ForeignKey("TagKeyTransition", null=True, blank=True, on_delete=models.PROTECT)
 
     class Meta:
         constraints = [
@@ -2238,3 +2327,27 @@ class TagProvisioningToken(models.Model):
     @property
     def target(self):
         return self.tag or self.badge
+
+
+class TagKeyTransition(models.Model):
+    """Persistent physical key transition; short-lived tokens only authorise it."""
+
+    tag = models.ForeignKey(NFCTag, null=True, on_delete=models.PROTECT)
+    badge = models.ForeignKey(VolunteerBadge, null=True, on_delete=models.PROTECT)
+    uid = models.CharField(max_length=14)
+    encrypted_old_key = models.BinaryField()
+    encrypted_new_key = models.BinaryField()
+    factory_keys = models.BooleanField()
+    key_version = models.PositiveSmallIntegerField()
+    key_generation = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True)
+    validated_counter = models.PositiveBigIntegerField(null=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=(Q(tag__isnull=False, badge__isnull=True) | Q(tag__isnull=True, badge__isnull=False)), name="transition_one_chip"),
+            models.UniqueConstraint(fields=("tag",), condition=Q(completed_at__isnull=True), name="one_pending_tag_transition"),
+            models.UniqueConstraint(fields=("badge",), condition=Q(completed_at__isnull=True), name="one_pending_badge_transition"),
+            models.UniqueConstraint(fields=("uid",), condition=Q(completed_at__isnull=True), name="one_pending_physical_transition"),
+        ]

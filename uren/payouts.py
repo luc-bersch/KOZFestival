@@ -22,11 +22,13 @@ from django.utils import timezone
 
 from . import iban as iban_tools
 from .credits_engine import build_context, summarise
+from .locking import serialised
 from .models import (
     CreditEntry,
     CreditPayoutBatch,
     CreditPayoutBatchLine,
     CreditType,
+    FinancialPeriod,
     TimeEntry,
     User,
 )
@@ -150,7 +152,7 @@ def remittance_for(template, *, user, reference):
 def accounts_with_credits():
     """Iedereen die iets kan hebben openstaan.
 
-    Uren in de huidige periode óf een regel in het grootboek. Dat tweede is
+    Uren of behouden financiële input in de huidige periode, óf een regel in het grootboek. Dat laatste is
     nodig voor wie na een urenreset alleen nog een bevroren tegoed heeft: die
     heeft deze periode geen uren en zou anders uit beeld verdwijnen.
     """
@@ -160,14 +162,20 @@ def accounts_with_credits():
         hours_cycle=F("volunteer__current_hours_cycle"),
     ).values_list("volunteer_id", flat=True)
     with_ledger = CreditEntry.objects.values_list("user_id", flat=True)
+    with_retained_hours = FinancialPeriod.objects.filter(
+        hours_cycle=F("user__current_hours_cycle"),
+        policy__isnull=False,
+        retained_inputs__buckets__0__isnull=False,
+    ).values_list("user_id", flat=True)
     return (
-        User.objects.filter(pk__in=set(with_hours) | set(with_ledger))
+        User.objects.filter(pk__in=set(with_hours) | set(with_ledger) | set(with_retained_hours))
         .exclude(status=User.Status.DELETED)
         .select_related("payout_account")
         .order_by("full_name", "username")
     )
 
 
+@serialised
 def payout_preview(*, reference="", template=""):
     """Wie er in een uitbetaalronde zou komen, en wie niet en waarom."""
     payable_types = list(CreditType.objects.filter(active=True, payable=True))
@@ -234,6 +242,7 @@ def next_reference(now):
     return f"UITB-{now.year}-{number:04d}"
 
 
+@serialised
 def create_batch(*, actor, execution_date, platform, now=None):
     """Leg de ronde vast en haal de bedragen van de saldi af.
 
@@ -251,6 +260,9 @@ def create_batch(*, actor, execution_date, platform, now=None):
             with connection.cursor() as cursor:
                 cursor.execute("SELECT pg_advisory_xact_lock(%s)", [PAYOUT_LOCK])
         reference = next_reference(now)
+        from .accounting import pin_period
+        for account in accounts_with_credits():
+            pin_period(account)
         preview = payout_preview(
             reference=reference,
             template=platform.payout_remittance_template,
@@ -288,9 +300,13 @@ def create_batch(*, actor, execution_date, platform, now=None):
                 batch_line=line,
                 created_by=actor,
             )
+        from .sepa import build_credit_transfer
+        # Validate the complete instruction before debiting anyone permanently.
+        build_credit_transfer(batch, list(batch.lines.all()), created_at=batch.created_at)
     return batch, preview
 
 
+@serialised
 def reverse_batch(batch, *, actor, reason):
     """Draai een ronde terug met tegenboekingen; verwijder niets.
 

@@ -89,6 +89,9 @@ fi
 # --- 2. backup -------------------------------------------------------------
 if [ -z "$NO_BACKUP" ]; then
   say "2/5 back-up vóór de migratie"
+  # Gebruik de backupcode uit deze release, niet een oudere image die
+  # dumpfouten mogelijk nog niet correct afhandelt.
+  docker compose build backup || die "backupimage bouwen mislukt"
   # `run --rm` en niet `exec`: bij een stack die stilstaat is er geen container
   # om in te exec'en, en dan faalt de deploy op "service backup is not running"
   # — precies bij een koude start, waar een back-up vóór de migratie het hardst

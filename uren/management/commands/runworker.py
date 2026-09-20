@@ -73,6 +73,8 @@ class Command(BaseCommand):
                 cleanup_read_notifications()
                 cleanup_expired_action_keys()
                 cleanup_expired_runtime_state()
+                from uren.push import deliver_pending
+                deliver_pending(limit=10)
                 update_values = {
                     "last_seen_at": timezone.now(),
                     "last_success_at": timezone.now(),
@@ -99,7 +101,7 @@ class Command(BaseCommand):
             except Exception as exc:
                 WorkerHeartbeat.objects.filter(name="periodic").update(
                     last_seen_at=timezone.now(),
-                    last_error=str(exc)[:1000],
+                    last_error=str(exc)[:500],
                 )
                 self.stderr.write(self.style.ERROR(f"Workerfout: {exc}"))
                 if not failure_was_already_reported:

@@ -1,9 +1,7 @@
 """Het bankbestand voor een uitbetaalronde: SEPA credit transfer, ISO 20022.
 
-Standaard ``pain.001.001.03``. Dat is de versie die elke Nederlandse bank
-accepteert; ``pain.001.001.09`` staat als keuze klaar voor wie de nieuwere
-versie al gebruikt. De structuur van beide is voor een gewone SEPA-opdracht
-gelijk; alleen de naamruimte verschilt.
+De twee ondersteunde ISO 20022-versies hebben ieder hun eigen datumkeuze en
+BIC-element. Beide varianten worden offline tegen het officiële schema getest.
 
 Het bestand wordt bij elke download opnieuw opgebouwd uit de vastgelegde
 regels van de ronde. Het staat dus nergens op schijf: het bevat de
@@ -11,8 +9,14 @@ rekeningnummers van alle vrijwilligers tegelijk.
 """
 
 import unicodedata
+import re
+from functools import lru_cache
+from pathlib import Path
+from django.conf import settings
+from lxml import etree
 from decimal import Decimal
 from xml.etree import ElementTree
+from .iban import validate as validate_iban
 
 # De tekenset die banken voor SEPA accepteren. Alles daarbuiten wordt
 # omgezet of vervangen; weigeren zou betekenen dat iemand met een accent in
@@ -62,7 +66,8 @@ def _amount(value):
 
 
 def _element(parent, tag, text=None, **attributes):
-    node = ElementTree.SubElement(parent, tag, attributes)
+    namespace = parent.tag.partition("}")[0] + "}"
+    node = ElementTree.SubElement(parent, namespace + tag, attributes)
     if text is not None:
         node.text = text
     return node
@@ -70,6 +75,18 @@ def _element(parent, tag, text=None, **attributes):
 
 def build_credit_transfer(batch, lines, *, created_at):
     """Het complete XML-bestand voor deze ronde, als bytes."""
+    if batch.sepa_format not in {"pain.001.001.03", "pain.001.001.09"}:
+        raise ValueError("Onbekend bankformaat.")
+    modern = batch.sepa_format == "pain.001.001.09"
+    if not lines or not sepa_text(batch.debtor_name):
+        raise ValueError("Bankopdracht mist regels of een bruikbare betalersnaam.")
+    validate_iban(batch.debtor_iban)
+    if batch.debtor_bic and not re.fullmatch(r"[A-Z]{6}[A-Z2-9][A-NP-Z0-9](?:[A-Z0-9]{3})?", batch.debtor_bic):
+        raise ValueError("Ongeldige BIC.")
+    for line in lines:
+        validate_iban(line.iban)
+        if not sepa_text(line.holder_name) or not sepa_text(line.remittance_info) or line.amount <= 0:
+            raise ValueError("Bankregel mist een bruikbare naam, omschrijving of positief bedrag.")
     namespace = f"urn:iso:std:iso:20022:tech:xsd:{batch.sepa_format}"
     ElementTree.register_namespace("", namespace)
     document = ElementTree.Element(f"{{{namespace}}}Document")
@@ -93,13 +110,17 @@ def build_credit_transfer(batch, lines, *, created_at):
     _element(payment, "CtrlSum", _amount(total))
     service = _element(_element(payment, "PmtTpInf"), "SvcLvl")
     _element(service, "Cd", "SEPA")
-    _element(payment, "ReqdExctnDt", batch.execution_date.strftime("%Y-%m-%d"))
+    execution = _element(payment, "ReqdExctnDt")
+    if modern:
+        _element(execution, "Dt", batch.execution_date.strftime("%Y-%m-%d"))
+    else:
+        execution.text = batch.execution_date.strftime("%Y-%m-%d")
     _element(_element(payment, "Dbtr"), "Nm", sepa_text(batch.debtor_name))
     debtor_account = _element(_element(payment, "DbtrAcct"), "Id")
     _element(debtor_account, "IBAN", batch.debtor_iban)
     debtor_agent = _element(_element(payment, "DbtrAgt"), "FinInstnId")
     if batch.debtor_bic:
-        _element(debtor_agent, "BIC", batch.debtor_bic)
+        _element(debtor_agent, "BICFI" if modern else "BIC", batch.debtor_bic)
     else:
         # Zonder BIC eist het schema toch een instelling; NOTPROVIDED is de
         # afgesproken invulling en laat de bank hem zelf afleiden uit de IBAN.
@@ -129,8 +150,22 @@ def build_credit_transfer(batch, lines, *, created_at):
         )
 
     ElementTree.indent(document)
-    return ElementTree.tostring(
+    payload = ElementTree.tostring(
         document,
         encoding="UTF-8",
         xml_declaration=True,
     )
+    try:
+        _schema(str(settings.SEPA_SCHEMA_DIR), batch.sepa_format).assertValid(
+            etree.fromstring(payload, parser=etree.XMLParser(resolve_entities=False, no_network=True))
+        )
+    except etree.DocumentInvalid as exc:
+        raise ValueError("De bankopdracht voldoet niet aan het ISO-schema.") from exc
+    return payload
+
+
+@lru_cache(maxsize=4)
+def _schema(directory, version):
+    path = Path(directory) / f"{version}.xsd"
+    parser = etree.XMLParser(resolve_entities=False, no_network=True)
+    return etree.XMLSchema(etree.parse(str(path), parser=parser))

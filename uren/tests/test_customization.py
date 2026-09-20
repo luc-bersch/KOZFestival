@@ -114,7 +114,8 @@ class PlatformCustomizationTests(TestCase):
             {"name": "Niet opslaan", "slogan": "Geen bevestiging"},
         )
         self.assertEqual(response.status_code, 403)
-        platform = PlatformSettings.objects.get(pk=1)
+        self.assertFalse(PlatformSettings.objects.exists())
+        platform = PlatformSettings.current()
         self.assertEqual(platform.name, "FeestBouwers")
         self.assertEqual(platform.slogan, "We gaan een feestje bouwen!")
 

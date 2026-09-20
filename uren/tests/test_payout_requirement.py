@@ -75,7 +75,9 @@ class RequirementExemptionTests(RequirementBase):
         # Die kan niet inloggen en dus niets invullen.
         self.volunteer.badge_only = True
         self.volunteer.save(update_fields=("badge_only",))
-        self.check_exempt()
+        from uren.middleware import payout_account_missing
+        self.assertFalse(payout_account_missing(self.volunteer))
+        self.assertRedirects(self.client.get(reverse("credits")), "/inloggen/?next=/tegoeden/")
 
     def test_an_admin_is_never_sent_away(self):
         # Anders leidt de app een beheerder weg van de pagina waar de

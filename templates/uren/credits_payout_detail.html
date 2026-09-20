@@ -9,7 +9,8 @@
   </div>
   <div class="button-group">
     <a class="button secondary" href="{% url 'credit_payouts' %}">Terug naar uitbetalen</a>
-    <a class="button primary" href="{% url 'credit_payout_file' batch.pk %}">Bankbestand ophalen</a>
+    <button class="button primary" type="button" data-passkey-confirm data-passkey-success-url="{% url 'credit_payout_file' batch.pk %}">Bankbestand ophalen</button>
+    <span class="inline-feedback" aria-live="polite"></span>
   </div>
 </header>
 
@@ -45,7 +46,15 @@
   </div>
 </section>
 
-{% if not batch.reversed %}
+{% if batch.status == "final" %}
+<section class="data-section">
+  <h2>Bankuitvoering vastleggen</h2>
+  <form method="post" class="form-panel" data-requires-passkey data-confirm="Heeft de bank alle opdrachten in deze ronde uitgevoerd?">
+    {% csrf_token %}<input type="hidden" name="actie" value="bank_uitgevoerd">
+    <button class="button primary" type="submit">Alle opdrachten zijn uitgevoerd</button>
+    <span class="inline-feedback" aria-live="polite"></span>
+  </form>
+</section>
 <section class="data-section">
   <div class="section-heading"><div><h2>Ronde terugdraaien</h2><p>Voor als de bank het bestand weigert of de opdracht is ingetrokken. Er wordt niets verwijderd; de bedragen komen als tegenboeking terug.</p></div></div>
   <form method="post" action="{% url 'credit_payout_reverse' batch.pk %}" class="form-panel" data-requires-passkey data-confirm="Deze ronde terugdraaien? De saldi komen terug bij de vrijwilligers.">

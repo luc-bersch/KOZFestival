@@ -149,7 +149,6 @@ from .models import (
 )
 from .security import (
     decrypt_tag_key,
-    encrypt_tag_key,
     hash_token,
     issue_qr_payload,
     kiosk_credential_matches,
@@ -184,6 +183,7 @@ from .services import (
     validate_manual_interval,
 )
 from . import webauthn as passkey_service
+from .security import parse_sdm_counter
 
 
 def health(request):
@@ -329,8 +329,14 @@ def push_subscribe(request):
         endpoint = str(json.loads(request.body)["endpoint"])
     except (KeyError, ValueError, TypeError):
         return JsonResponse({"ok": False, "error": "Ongeldige aanvraag."}, status=400)
-    if not endpoint.startswith("https://") or len(endpoint) > 500:
-        return JsonResponse({"ok": False, "error": "Ongeldig endpoint."}, status=400)
+    from .push_transport import validate_endpoint
+    try:
+        validate_endpoint(endpoint)
+    except ValueError:
+        return JsonResponse({"ok": False, "error": "Onbekende pushdienst of ongeldig endpoint."}, status=400)
+    if (not PushSubscription.objects.filter(user=request.user, endpoint=endpoint).exists()
+            and PushSubscription.objects.filter(user=request.user).count() >= 5):
+        return JsonResponse({"ok": False, "error": "Maximaal vijf pushtoestellen per account."}, status=409)
     PushSubscription.objects.update_or_create(
         endpoint=endpoint,
         defaults={
@@ -855,6 +861,19 @@ def credit_balances(request):
     )
 
 
+def _booking_operation(request, account, kind, credit_type, amount, reason):
+    try:
+        operation_id = uuid.UUID(request.POST.get("operation_id", ""))
+    except ValueError as exc:
+        raise PermissionDenied("De boekingsidentiteit ontbreekt. Open het formulier opnieuw.") from exc
+    previous = CreditEntry.objects.filter(operation_id=operation_id).first()
+    if previous and (previous.user_id != account.pk or previous.kind != kind
+                     or previous.credit_type_id != credit_type.pk or previous.amount != amount
+                     or previous.reason != reason):
+        raise PermissionDenied("Deze boekingsidentiteit hoort bij andere gegevens. Open een nieuw formulier.")
+    return operation_id, previous is not None
+
+
 @admin_required
 def credit_balance_detail(request, user_id):
     account = get_object_or_404(
@@ -875,7 +894,12 @@ def credit_balance_detail(request, user_id):
 
     if request.method == "POST" and action == "correctie" and adjustment_form.is_valid():
         require_recent_passkey(request)
+        operation_id, repeated = _booking_operation(request, account, CreditEntry.Kind.ADJUSTMENT,
+            adjustment_form.cleaned_data["credit_type"], adjustment_form.cleaned_data["amount"], adjustment_form.cleaned_data["reason"])
+        if repeated:
+            return redirect("credit_balance_detail", user_id=account.pk)
         entry = CreditEntry.objects.create(
+            operation_id=operation_id,
             user=account,
             credit_type=adjustment_form.cleaned_data["credit_type"],
             kind=CreditEntry.Kind.ADJUSTMENT,
@@ -899,7 +923,12 @@ def credit_balance_detail(request, user_id):
 
     if request.method == "POST" and action == "uitreiken" and handout_form.is_valid():
         require_recent_passkey(request)
+        operation_id, repeated = _booking_operation(request, account, CreditEntry.Kind.PAYOUT,
+            handout_form.cleaned_data["credit_type"], -handout_form.cleaned_data["amount"], handout_form.cleaned_data["reason"])
+        if repeated:
+            return redirect("credit_balance_detail", user_id=account.pk)
         entry = CreditEntry.objects.create(
+            operation_id=operation_id,
             user=account,
             credit_type=handout_form.cleaned_data["credit_type"],
             kind=CreditEntry.Kind.PAYOUT,
@@ -961,6 +990,9 @@ def credit_balance_detail(request, user_id):
         if payout is None:
             messages.error(request, "Dit account heeft geen uitbetaalgegevens.")
             return redirect("credit_balance_detail", user_id=account.pk)
+        if not secrets.compare_digest(request.POST.get("payout_fingerprint", ""), payout.fingerprint):
+            messages.error(request, "De uitbetaalgegevens zijn gewijzigd. Beoordeel de actuele gegevens opnieuw.")
+            return redirect("credit_balance_detail", user_id=account.pk)
         approved = action == "uitbetaling_goedkeuren"
         payout.check_status = (
             PayoutAccount.Check.VERIFIED if approved else PayoutAccount.Check.MISMATCH
@@ -969,7 +1001,7 @@ def credit_balance_detail(request, user_id):
             payout.filled_by = None
         payout.checked_by = request.user
         payout.checked_at = timezone.now()
-        payout.save(update_fields=("check_status", "checked_by", "checked_at"))
+        payout.save(update_fields=("check_status", "checked_by", "checked_at", "filled_by", "updated_at"))
         record_event(
             "account.payout_verified" if approved else "account.payout_rejected",
             target=account,
@@ -1015,6 +1047,8 @@ def credit_balance_detail(request, user_id):
         {
             "account": account,
             "summary": summary,
+            "booking_adjustment": str(uuid.uuid4()),
+            "booking_handout": str(uuid.uuid4()),
             "payout": getattr(account, "payout_account", None),
             "admin_payout_form": admin_payout_form,
             "payout_required": PlatformSettings.current().payout_account_required,
@@ -1055,10 +1089,10 @@ def credit_payouts(request):
                 execution_date=form.cleaned_data["execution_date"],
                 platform=platform,
             )
-        except IntegrityError:
+        except (IntegrityError, ValueError) as exc:
             messages.error(
                 request,
-                "Er werd tegelijk een andere ronde aangemaakt. Probeer het opnieuw.",
+                f"De uitbetaalronde kon niet worden vastgelegd: {exc}",
             )
             return redirect("credit_payouts")
         if batch is None:
@@ -1103,6 +1137,14 @@ def credit_payout_detail(request, batch_id):
     batch = get_object_or_404(
         CreditPayoutBatch.objects.prefetch_related("lines__user"), pk=batch_id
     )
+    if request.method == "POST" and request.POST.get("actie") == "bank_uitgevoerd":
+        require_recent_passkey(request)
+        if batch.status == CreditPayoutBatch.Status.FINAL:
+            batch.status = CreditPayoutBatch.Status.SETTLED
+            batch.settled_at = timezone.now()
+            batch.save(update_fields=("status", "settled_at"))
+            record_event("credits.batch_settled", target=batch)
+        return redirect("credit_payout_detail", batch_id=batch.pk)
     return render(
         request,
         "uren/credits_payout_detail.html",
@@ -1135,7 +1177,9 @@ def credit_payout_file(request, batch_id):
         )
         return redirect("credit_payout_detail", batch_id=batch.pk)
     lines = list(batch.lines.all())
-    payload = build_credit_transfer(batch, lines, created_at=timezone.now())
+    if any(not line.iban for line in lines):
+        return HttpResponse("Deze ronde is geanonimiseerd en is geen uitvoerbare bankopdracht meer.", status=410)
+    payload = build_credit_transfer(batch, lines, created_at=batch.created_at)
     record_event(
         "credits.batch_downloaded",
         target=batch,
@@ -1756,7 +1800,7 @@ def nfc_tap(request):
         return limited
     try:
         # NTAG 424 mirrors the three counter bytes as six hexadecimal digits.
-        counter = int(request.GET.get("ctr", ""), 16)
+        counter = parse_sdm_counter(request.GET.get("ctr", ""))
         proof = bind_nfc_tap(
             request,
             uid=request.GET.get("uid", "").upper(),
@@ -2402,6 +2446,9 @@ def passkey_recovery_request(request):
     limited = enforce(request, PUBLIC_FORM, f"ip:{ip_identity(request)}")
     if limited:
         return limited
+    request.user.passkey_recoveries.filter(
+        status=PasskeyRecovery.Status.APPROVED, expires_at__lte=timezone.now(),
+    ).update(status=PasskeyRecovery.Status.REJECTED, token_hash="")
     existing = request.user.passkey_recoveries.filter(
         status__in=(PasskeyRecovery.Status.PENDING, PasskeyRecovery.Status.APPROVED)
     ).first()
@@ -3169,7 +3216,8 @@ def admin_entry_edit(request, entry_id):
                 locked.approved_by = request.user
                 locked.approved_at = timezone.now()
                 locked.rejection_reason = ""
-                locked.save()
+                locked.save(financial_actor=request.user,
+                    financial_reason=form.cleaned_data.get("override_reason", "").strip() or "Correctie door beheerder")
                 new = {
                     "started_at": locked.started_at.isoformat(),
                     "ended_at": locked.ended_at.isoformat(),
@@ -3520,6 +3568,9 @@ def account_delete(request, user_id):
         if account.status == User.Status.DELETED:
             messages.info(request, "Dit account was al verwijderd.")
             return redirect("admin_accounts")
+        if CreditPayoutBatchLine.objects.filter(user=account, batch__status=CreditPayoutBatch.Status.FINAL).exists():
+            messages.error(request, "Rond eerst de openstaande bankopdracht af of draai deze terug voordat je dit account verwijdert.")
+            return redirect("admin_accounts")
         if TimeEntry.objects.select_for_update().filter(
             volunteer=account,
             ended_at__isnull=True,
@@ -3570,6 +3621,7 @@ def account_delete(request, user_id):
         scrubbed = CreditPayoutBatchLine.objects.filter(user=account).update(
             holder_name=account.full_name,
             iban="",
+            remittance_info="Geanonimiseerde uitbetaling",
         )
         if scrubbed:
             old_access["payout_lines_anonymised"] = scrubbed
@@ -3625,7 +3677,7 @@ def admin_password_reset_confirm(request, token):
         )
         .first()
     )
-    if not grant:
+    if not grant or grant.user.badge_only:
         return render(
             request,
             "uren/proof_error.html",
@@ -3646,7 +3698,7 @@ def admin_password_reset_confirm(request, token):
                 )
                 .first()
             )
-            if not locked:
+            if not locked or locked.user.badge_only:
                 return render(
                     request,
                     "uren/proof_error.html",
@@ -4227,6 +4279,7 @@ def tag_revoke(request, tag_id):
     tag.active = False
     tag.revoked_at = timezone.now()
     tag.save(update_fields=("active", "revoked_at", "updated_at"))
+    TagProvisioningToken.objects.filter(tag=tag).update(expires_at=timezone.now())
     record_event("nfc.tag_revoked", target=tag)
     messages.success(request, "De NFC-sticker is uitgeschakeld.")
     return redirect("admin_devices")
@@ -4335,6 +4388,7 @@ def account_activate(request, user_id):
                 # hangen en klokt via het leesstation.
                 user.set_unusable_password()
                 update_fields.append("password")
+                PasswordResetGrant.objects.filter(user=user, used_at__isnull=True).update(used_at=timezone.now())
         if policy_cleared:
             user.passkey_requirement = User.PasskeyRequirement.INHERIT
             user.passkey_exemption_reason = ""
@@ -4697,7 +4751,7 @@ def kiosk_badge_api(request, kiosk_id):
         bytes.fromhex(uid)
         # De NTAG spiegelt de teller als zes hexadecimale tekens, net als in de
         # URL die een telefoon zou openen.
-        counter = int(str(data["ctr"]), 16)
+        counter = parse_sdm_counter(data["ctr"])
         mac = str(data["cmac"])
     except (KeyError, TypeError, ValueError):
         return JsonResponse({"ok": False, "error": "Ongeldige pasjestap."}, status=400)
@@ -4964,6 +5018,7 @@ def badge_revoke(request, badge_id):
     badge.revoked_reason = form.cleaned_data["reason"]
     badge.active = False
     badge.save(update_fields=("revoked_at", "revoked_reason", "active", "updated_at"))
+    TagProvisioningToken.objects.filter(badge=badge).update(expires_at=timezone.now())
     record_event(
         "badge.revoked",
         target=badge,
@@ -5060,6 +5115,9 @@ def _provisioning_lookup(token):
             Q(tag__isnull=False, tag__deleted_at__isnull=True)
             | Q(badge__isnull=False, badge__deleted_at__isnull=True),
             token_hash=hash_token(token),
+            created_by__is_admin=True,
+            created_by__is_active=True,
+            created_by__status=User.Status.ACTIVE,
         )
     )
 
@@ -5167,6 +5225,11 @@ def tag_provision_api(request):
                 {"error": f"Deze fysieke {chip} hoort niet bij dit beheerrecord."},
                 status=409,
             )
+        from .provisioning import transition_for
+        try:
+            transition = transition_for(provisioning, tag, uid)
+        except ValidationError as exc:
+            return JsonResponse({"error": exc.messages[0]}, status=409)
         if provisioning.used_at:
             if provisioning.claimed_uid != uid or not provisioning.encrypted_new_key:
                 return JsonResponse(
@@ -5184,9 +5247,9 @@ def tag_provision_api(request):
                     status=409,
                 )
         else:
-            tag_key = secrets.token_bytes(16)
+            tag_key = decrypt_tag_key(transition.encrypted_new_key, uid=uid)
             provisioning.claimed_uid = uid
-            provisioning.encrypted_new_key = encrypt_tag_key(tag_key, uid=uid)
+            provisioning.encrypted_new_key = transition.encrypted_new_key
             provisioning.used_at = timezone.now()
             provisioning.save(
                 update_fields=("claimed_uid", "encrypted_new_key", "used_at")
@@ -5200,11 +5263,7 @@ def tag_provision_api(request):
                 details={"uid": uid},
             )
         try:
-            current_key = (
-                decrypt_tag_key(tag.encrypted_key, uid=tag.uid)
-                if tag.uid and tag.encrypted_key
-                else bytes(16)
-            )
+            current_key = decrypt_tag_key(transition.encrypted_old_key, uid=uid)
         except (InvalidTag, ValueError):
             return JsonResponse(
                 {
@@ -5220,10 +5279,9 @@ def tag_provision_api(request):
             "tag_id": str(tag.pk),
             "key": base64.b64encode(tag_key).decode(),
             "current_key": base64.b64encode(current_key).decode(),
-            "key_version": (tag.key_version + 1) % 256,
-            "factory_keys": not bool(
-                tag.uid and tag.encrypted_key and tag.configured_at
-            ),
+            "key_version": transition.key_version,
+            "factory_keys": transition.factory_keys,
+            "completed": bool(transition.completed_at),
             "sdm_url": request.build_absolute_uri(
                 reverse("badge_tap" if kind == "badge" else "nfc_tap")
             )
@@ -5249,6 +5307,8 @@ def tag_validate_api(request):
             raise ValueError
         bytes.fromhex(uid)
         counter = int(data["counter"])
+        if not 0 <= counter <= 0xFFFFFF:
+            raise ValueError
         supplied = bytes.fromhex(data["cmac"])
     except (ValueError, KeyError, TypeError):
         return JsonResponse({"ok": False, "error": "Ongeldige proeftap."}, status=400)
@@ -5281,11 +5341,17 @@ def tag_validate_api(request):
             uid,
             counter,
         )
-        if not secrets.compare_digest(expected, supplied) or counter <= tag.last_counter:
+        transition = provisioning.transition
+        if transition and transition.completed_at:
+            if secrets.compare_digest(expected, supplied) and counter == transition.validated_counter:
+                return JsonResponse({"ok": True, "tag_id": str(tag.pk)})
+            return JsonResponse({"ok": False, "error": "Deze instelling is al afgerond."}, status=409)
+        if not secrets.compare_digest(expected, supplied) or counter <= 0:
             return JsonResponse({"ok": False, "error": "SUN/SDM-validatie mislukt."}, status=403)
         tag.uid = uid
         tag.encrypted_key = provisioning.encrypted_new_key
-        tag.key_version = (tag.key_version + 1) % 256
+        tag.key_version = transition.key_version if transition else (tag.key_version + 1) % 256
+        tag.key_generation = transition.key_generation if transition else tag.key_generation + 1
         tag.last_counter = counter
         tag.configured_at = timezone.now()
         tag.active = True
@@ -5294,6 +5360,7 @@ def tag_validate_api(request):
             "uid",
             "encrypted_key",
             "key_version",
+            "key_generation",
             "last_counter",
             "configured_at",
             "active",
@@ -5306,6 +5373,10 @@ def tag_validate_api(request):
             tag.revoked_reason = ""
             velden.append("revoked_reason")
         tag.save(update_fields=tuple(velden))
+        if transition:
+            transition.completed_at = timezone.now()
+            transition.validated_counter = counter
+            transition.save(update_fields=("completed_at", "validated_counter"))
         record_event(
             f"{_chip_kind(tag)}.test_tap_validated",
             actor=provisioning.created_by,

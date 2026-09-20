@@ -13,6 +13,7 @@ data class TagConfiguration(
     val sdmUrl: String,
     val validationUrl: String,
     val lockNdef: Boolean,
+    val completed: Boolean = false,
 )
 
 class ProvisioningApi(private val endpoint: String) {
@@ -26,6 +27,7 @@ class ProvisioningApi(private val endpoint: String) {
             response.getString("sdm_url"),
             response.getString("validation_url"),
             response.getBoolean("lock_ndef"),
+            response.optBoolean("completed", false),
         )
     }
 
@@ -43,6 +45,7 @@ class ProvisioningApi(private val endpoint: String) {
 
     private fun post(url: String, body: JSONObject): JSONObject {
         val connection = URL(url).openConnection() as HttpURLConnection
+        connection.instanceFollowRedirects = false
         connection.requestMethod = "POST"
         connection.connectTimeout = 8000
         connection.readTimeout = 8000

@@ -82,7 +82,7 @@ def prepare_users(count):
         )
         session = SessionStore()
         session[SESSION_KEY] = str(account.pk)
-        session[BACKEND_SESSION_KEY] = "django.contrib.auth.backends.ModelBackend"
+        session[BACKEND_SESSION_KEY] = settings.AUTHENTICATION_BACKENDS[0]
         session[HASH_SESSION_KEY] = account.get_session_auth_hash()
         session["proof_binding"] = proof_binding
         session["pending_proof"] = str(proof.pk)
