@@ -1,5 +1,58 @@
 # Releaseverificatie
 
+## 27 september 2026 — 1.10.1 daadwerkelijk live uitgerold
+
+De centrale uitrol is uitgevoerd vanaf applicatiecommit `4b3cc3d`, na de
+onafhankelijke review. Web, worker en backupcontainer zijn vervangen en melden
+`healthy`, met nul restarts bij de nacontrole. Er zijn geen nieuwe migraties boven
+`uren.0048_snapshot_award_notices` en geen gegevens gereset.
+
+Voor de herstart is `feestbouwers-20260927T123544Z.sql.gz.enc` gemaakt en op de
+tweede schijf gecontroleerd. De echte versleutelde kopie is met
+`container_verify_restore.sh` in een tijdelijke database hersteld: 66 migraties,
+één account en nul urenregistraties. De tijdelijke database is opgeruimd; dezelfde
+account-/registratieaantallen zijn na uitrol bevestigd.
+
+Uitgevoerd:
+
+```sh
+bash scripts/deploy.sh --yes
+make swag
+docker compose exec -T backup /app/scripts/container_verify_restore.sh /backups/feestbouwers-20260927T123544Z.sql.gz.enc
+docker compose exec -T web python manage.py healthcheck --target web --require-worker
+docker compose exec -T web python manage.py migrate --check
+docker compose exec -T web python manage.py verify_audit
+docker compose exec -T web python manage.py check --deploy
+docker compose exec -T web python -m pip check
+docker compose exec -T backup python3 /app/scripts/production_preflight.py --from-environment
+```
+
+Alle controles slagen; de bestaande auditketen van zeven gebeurtenissen is
+geldig. De nieuwe SWAG-route-, TLS- en logprofielen zijn geïnstalleerd, met
+geslaagde `nginx -t` en reload. Via de echte lokale SWAG-TLS-poort, met normale
+certificaat- en hostnaamcontrole, zijn login (200), een beschermde bankdownload
+zonder sessie (302), een ongeldige uitnodiging (403) en de publiek afgeschermde
+healthroute (404) gecontroleerd. Dynamische applicatieantwoorden bevatten
+`private, no-store`. Een echte financiële export is niet tegen productie
+aangemaakt; die flow is in de geïsoleerde suite getest.
+
+Een synthetisch token in pad/query en Referer verschijnt niet in de nieuwe
+applicatie- of proxylogs. De HTTP-redirect is binnen SWAG gecontroleerd; de host
+publiceert uitsluitend poort 443. Oude logs zijn niet verwijderd. De vorige
+proxyconfiguratie is vóór installatie bewaard buiten de repository.
+
+Uitgerolde image-ID's:
+
+- Web: `sha256:2b06f469a7437c98860a79c21c3fc0f7592d164231ea938b6095e21cf86796e5`
+- Worker: `sha256:b63a8edaf9de8b995fa42de1dc7f68f0fb19206cf06977e0b65c9d0f1cf48ae3`
+- Backup: `sha256:3f061f6f3b3a46c5900ecaa0a3ec5c5d2918f57c867e55f9d0bd96d781d1e164`
+
+De vorige runtime-images zijn lokaal behouden onder de betreffende
+containernamen met tag `pre-audit-20260927`. Uitrolbewijs en hersteluitvoer staan
+onder `/tmp/opencode/live-release-20260927`. Er is niet gepusht. Android is voor
+deze release ongewijzigd; fysieke NFC-, bank- en pushacceptatie blijven buiten
+deze nieuwe productiecontrole.
+
 ## 27 september 2026 — FB-1 t/m FB-5, geïsoleerd geverifieerd
 
 Release 1.10.1 is voorbereid in `/data/FeestBouwers`. Er is uitsluitend aan deze
