@@ -11,6 +11,13 @@
   hercontroleert het token onder dezelfde transactievergrendeling als
   beheerherstel, zodat gelijktijdige resets elkaar niet kunnen overschrijven.
 
+### Alleen deelnemers aan een bankronde krijgen een snapshot
+
+- Een lege of mislukte uitbetaalronde zet geen waarderingsbeleid vast. Bij een
+  geslaagde ronde worden alleen werkelijk betaalde accounts vastgezet.
+- Geblokkeerde accounts worden niet uitbetaald. Hun aanspraken blijven bestaan,
+  en niet-betaalde accounts blijven actuele waarderingsregels volgen.
+
 ## [1.10.0] — 2026-08-23
 
 ### De verantwoordelijkheid voor een rekeningnummer ligt bij de vrijwilliger

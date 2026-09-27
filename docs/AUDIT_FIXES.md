@@ -27,6 +27,24 @@ intrekking van de uitgever tegenover grantgebruik. De tweede schrijver wordt
 daadwerkelijk als wachtend op een databasevergrendeling waargenomen. Alle
 regressies slagen na herstel. Er is geen nieuwe schemamigratie nodig.
 
+### FB-2 — alleen een werkelijke uitbetaling zet de periode vast
+
+`create_batch` berekent de preview vóór het vastleggen van waarderingsbeleid.
+Alleen accounts met een uitbetalingsregel krijgen een snapshot, onder dezelfde
+domeinlock en in dezelfde transactie als bankronde en afboeking. Mislukt de
+SEPA-validatie, dan worden ook de snapshots teruggedraaid. Een no-op, nulsaldo,
+ontbrekende uitbetaalbare soort of onbruikbare bankrekening zet niets vast.
+
+Aanvulling op de audit: de preview controleerde ook de actieve gebruikersstatus
+niet. Een geblokkeerd account met geldige bankgegevens werd daadwerkelijk
+meegenomen; de regressie gaf €10 in plaats van €5. Zulke accounts staan nu bij
+de geweigerde kandidaten en krijgen geen snapshot. Hun aanspraak blijft wel
+bestaan. `test_payout_snapshot_scope.py` bewijst bovendien dat een latere
+tariefwijziging voor niet-betaalde accounts doorwerkt, terwijl een betaalde
+deelnemer op saldo nul blijft en niet dubbel wordt betaald. De bestaande vier
+financiële PostgreSQL-interleavings blijven groen. Bestaande snapshots worden
+niet verwijderd: zij kunnen een geldige eerdere financiële afsluiting vastleggen.
+
 ## Eerdere audit: 22 punten en vijf reviewblockers
 
 De latere productie-uitrol, echte back-up-/migratieproeven en ondertekende

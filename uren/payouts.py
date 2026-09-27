@@ -191,6 +191,12 @@ def payout_preview(*, reference="", template=""):
             amount = result.balance
             if amount <= 0:
                 continue
+            if not account.is_active_operator:
+                blocked.append(PayoutBlocked(
+                    user=account, credit_type=result.credit_type, amount=amount,
+                    reason="dit account is niet actief",
+                ))
+                continue
             if account.credits_excluded:
                 blocked.append(
                     PayoutBlocked(
@@ -260,15 +266,19 @@ def create_batch(*, actor, execution_date, platform, now=None):
             with connection.cursor() as cursor:
                 cursor.execute("SELECT pg_advisory_xact_lock(%s)", [PAYOUT_LOCK])
         reference = next_reference(now)
-        from .accounting import pin_period
-        for account in accounts_with_credits():
-            pin_period(account)
         preview = payout_preview(
             reference=reference,
             template=platform.payout_remittance_template,
         )
         if not preview.candidates:
             return None, preview
+        # De domeinlock houdt regels, uren en saldi stabiel tussen preview en
+        # boeking. Alleen deelnemers krijgen een snapshot; een no-op en een
+        # niet-uitbetaalbaar account houden hun actuele waardering.
+        from .accounting import pin_period
+        participants = {candidate.user.pk: candidate.user for candidate in preview.candidates}
+        for account in participants.values():
+            pin_period(account)
         batch = CreditPayoutBatch.objects.create(
             reference=reference,
             message_id=f"{reference}-{secrets.token_hex(4).upper()}",
