@@ -4,6 +4,7 @@ from ipaddress import ip_address, ip_network
 from django.conf import settings
 from django.contrib import messages
 from django.shortcuts import redirect
+from django.utils.cache import add_never_cache_headers
 
 from .models import PayoutAccount
 
@@ -71,6 +72,13 @@ class SecurityHeadersMiddleware:
         )
         response["Cross-Origin-Resource-Policy"] = "same-origin"
         response["X-Permitted-Cross-Domain-Policies"] = "none"
+        # Downloads, redirects en fouten kunnen ook persoons- of tokengegevens
+        # bevatten. Alleen expliciet publieke infrastructuur blijft cachebaar.
+        match = getattr(request, "resolver_match", None)
+        public = match and match.url_name in {"assetlinks", "manifest", "service_worker", "health"}
+        static = request.path_info.startswith(settings.STATIC_URL) and response.status_code == 200
+        if not public and not static:
+            add_never_cache_headers(response)
         return response
 
 

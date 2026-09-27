@@ -1,4 +1,96 @@
-# Productie-uitrol en verificatie van 19 september 2026
+# Releaseverificatie
+
+## 27 september 2026 — FB-1 t/m FB-5, geïsoleerd geverifieerd
+
+Release 1.10.1 is voorbereid in `/data/FeestBouwers`. Er is uitsluitend aan deze
+repository gewerkt. Testdata, credentials, TLS-certificaten en databases zijn
+synthetisch. Er is niet gedeployed of gepusht; productiecontainers, `.env`,
+databases, secrets en SWAG-configuratie zijn niet gebruikt of gewijzigd.
+
+De opstelling onder `/tmp/opencode/fix20260927-feest` gebruikt een eigen
+Docker-netwerk, een PostgreSQL 17-container met tmpfs-opslag en testcontainers
+van maximaal 2 CPU/2 GiB met proceslimieten. De wrapper mount uitsluitend
+expliciete bronmappen en configuratiebestanden read-only, nooit de repositorywortel.
+Statische testbestanden staan op tmpfs. PostgreSQL gebruikt de gepinde digest uit
+Compose; de testimage installeert `requirements-dev.lock` met hashcontrole.
+Chromium en Ruff 0.14.0 zitten in die afzonderlijke testimage.
+
+| Controle | Echt resultaat |
+|---|---|
+| Volledige Django/PostgreSQL-suite | **668 passed, 82 subtests passed**, 62 browsertests apart; 255,56 s |
+| Volledige Chromium/Playwright-suite | **62 passed**, 187,33 s |
+| Concurrency | Vier reset-/intrekkingsinterleavings en vier bestaande financiële interleavings; echte PostgreSQL-lockwacht waargenomen; inbegrepen in de volledige suite |
+| Gunicorn/Django-logredactie | Subprocess met acht tokenroutes; na aanvullende broncontrole uitgebreid met worker-500 en HTTP-parserfout, afzonderlijk opnieuw groen: **1 passed** |
+| SWAG/nginx | Twee geïsoleerde runs van de echte snippets: `nginx -t`, TLS, HTTP-redirect, 200/301/404/429/502; geen canary in enig testlog |
+| Django | `check`, veilige `check --deploy`, `makemigrations --check --dry-run`, `migrate --check`: groen; geen nieuwe migraties |
+| Schone database | Alle bestaande migraties t/m `uren.0048_snapshot_award_notices` toegepast; `verify_audit` groen (lege synthetische auditketen) |
+| Lint/configuratie | Ruff, shellsyntax, `git diff --check`, Compose-configuratie zonder env-resolutie en `make -n swag`: groen |
+| Dependencies/build | `pip check` groen; nieuwe runtime-image gebouwd, officiële SEPA-schemahashes gecontroleerd, 140 statische bestanden verzameld |
+
+De eerste regressieruns waren bewust rood: oude autorisaties bleven geldig,
+e-mailherstel liet beheergrants toe, snapshots verschenen bij no-ops,
+geblokkeerde accounts werden betaald, Gunicorn logde canaries en exports misten
+cacheheaders. Twee testopstellingsproblemen zijn tijdens ontwikkeling hersteld:
+methodbinding bij het interleavingcheckpoint en consistente `serialized_rollback`
+bij de nieuwe transactionele tests. Die mislukte opstellingen gelden niet als
+bewijs van applicatiefouten. De volledige groene runs zijn daarna uitgevoerd.
+
+### Exacte commando's en artefacten
+
+Vanuit `/data/FeestBouwers`, met de bewaarde `run.sh`, `test_settings.py` en
+`Dockerfile.test` onder de tijdelijke werkmap:
+
+```bash
+docker build --memory=2g --cpu-quota=200000 -f /tmp/opencode/fix20260927-feest/Dockerfile.test -t fix20260927-feest-test .
+docker network create --label fix.owner=fix20260927-feest fix20260927-feest
+docker run -d --name fix20260927-feest-pg --label fix.owner=fix20260927-feest --network fix20260927-feest --cpus 2 --memory 2g --pids-limit 128 --tmpfs /var/lib/postgresql/data:rw,size=1g -e POSTGRES_USER=fix -e POSTGRES_DB=fix -e POSTGRES_PASSWORD=synthetic-only postgres:17-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
+
+bash /tmp/opencode/fix20260927-feest/run.sh python -m pytest --ds=test_settings -p no:cacheprovider --basetemp=/work/backend-tests --junitxml=/work/backend.xml
+bash /tmp/opencode/fix20260927-feest/run.sh python -m pytest --ds=test_settings -p no:cacheprovider -m e2e --basetemp=/work/browser-tests --junitxml=/work/browser.xml uren/tests/e2e
+bash /tmp/opencode/fix20260927-feest/run.sh python -m pytest --ds=test_settings -p no:cacheprovider --basetemp=/work/log-final --junitxml=/work/log-final.xml uren/tests/test_request_logging.py
+bash /tmp/opencode/fix20260927-feest/run.sh sh -ec 'ruff check --no-cache uren feestbouwers scripts; python manage.py check; python manage.py makemigrations --check --dry-run; python manage.py migrate --noinput; python manage.py migrate --check; python manage.py verify_audit; pip check; SECURE_COOKIES=1 SECURE_HSTS_SECONDS=31536000 SECURE_SSL_REDIRECT=1 ALLOWED_HOSTS=feestbouwers.example PASSKEY_ORIGIN=https://feestbouwers.example PASSKEY_RP_ID=feestbouwers.example python manage.py check --deploy'
+python3 scripts/test_proxy_logging.py --work-dir /tmp/opencode/fix20260927-feest
+python3 scripts/test_proxy_logging.py --work-dir /tmp/opencode/fix20260927-feest --image lscr.io/linuxserver/swag:latest
+docker compose --env-file /dev/null --project-directory /tmp/opencode/fix20260927-feest -f /data/FeestBouwers/compose.yaml config --no-env-resolution --quiet
+bash -n scripts/*.sh
+make -n swag
+git diff --check
+docker build --memory=2g --cpu-quota=200000 -t fix20260927-feest-runtime .
+```
+
+`backend.xml`, `browser.xml` en `log-final.xml` bewaren het nieuwe testbewijs.
+De proxybewijzen staan in `proxy-10iv2fey` (nginx) en `proxy-hzk71mi1` (SWAG).
+De tests hebben alleen hun eigen proxycontainers/netwerken opgeruimd; ook de
+eigen PostgreSQL-container en het eigen testnetwerk worden na afronding verwijderd.
+Voor herhaling kunnen bovenstaande twee aanmaakcommando's opnieuw worden gebruikt.
+
+Gebouwde runtime-image: `fix20260927-feest-runtime`,
+`sha256:74e7feeaa802e912621757aa00dac60e5be47a144cb12a1e3a1c5f6c94b7ce1a`.
+De volledige bestaande pushgate is niet ongewijzigd gestart: die leest de lokale
+Compose-omgeving en gebruikt vaste opruimnamen zonder deze resourcegrenzen.
+De relevante Django-, test-, lint- en configuratiecontroles zijn hierboven
+veilig geïsoleerd uitgevoerd. Een nieuwe online advisoryscan, backup/restoreproef
+en Android-build horen niet bij het hier vermelde bewijs.
+
+### Overdracht voor uitrol
+
+1. De centrale agent kan de normale `scripts/deploy.sh`-route gebruiken voor
+   actuele backup, imagebuild, herstart en healthverificatie. Er zijn **geen
+   nieuwe schema- of datamigraties** bovenop 0048 nodig en geen datareset.
+2. Werk ook de drie SWAG-profielen bij met `make swag`: proxy, TLS en het nieuwe
+   logprofiel. Controleer `nginx -t`, de geselecteerde HTTP/TLS-serverblokken en
+   de afwezigheid van een concurrerende auto-proxyconfiguratie. Alleen een
+   applicatieherstart verhelpt proxylogging niet.
+3. Verifieer na uitrol met synthetische tokens dat zowel Gunicorn- als SWAG-logs
+   tokenvrij blijven en dat een echte export `private, no-store` teruggeeft.
+   Controleer web/worker-health, `migrate --check` en `verify_audit`.
+
+Er is geen nieuwe hardware- of capaciteitsclaim. De containerlimieten bewijzen
+geen piekcapaciteit op productiehardware. Fysieke NTAG/NFC-interactie, installatie
+op telefoons, echte bankimport, SMTP-aflevering en pushdiensten zijn in deze
+herstelronde niet beproefd. De bestaande Androidrelease is niet gewijzigd.
+
+## Historisch: productie-uitrol van 19 september 2026
 
 ## Uitgevoerde uitrol
 

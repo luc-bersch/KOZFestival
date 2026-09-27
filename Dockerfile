@@ -24,4 +24,4 @@ RUN mkdir -p /app/staticfiles && \
 
 USER app
 EXPOSE 8000
-CMD ["gunicorn", "feestbouwers.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--access-logfile", "-", "--error-logfile", "-"]
+CMD ["gunicorn", "feestbouwers.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--logger-class", "feestbouwers.request_logging.RouteLogger", "--access-logfile", "-", "--error-logfile", "-"]

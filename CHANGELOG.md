@@ -18,6 +18,16 @@
 - Geblokkeerde accounts worden niet uitbetaald. Hun aanspraken blijven bestaan,
   en niet-betaalde accounts blijven actuele waarderingsregels volgen.
 
+### Tokens uit logs en gevoelige downloads uit caches
+
+- Gunicorn en Django loggen vaste route-identiteiten in plaats van token-URL's.
+  Ook parserfouten en Gunicorns eigen foutafhandeling worden geredigeerd.
+- De SWAG-profielen bewaren routegroep, status en duur voor HTTP en HTTPS,
+  zonder querystrings, tokens of bezoekersheaders. `make swag` installeert nu
+  ook het logprofiel; dit hoort bij de uitrol van deze release.
+- Bankbestanden, uren-/tegoedexports en overige dynamische responses krijgen
+  `private, no-store`, inclusief redirects en foutresponses.
+
 ## [1.10.0] — 2026-08-23
 
 ### De verantwoordelijkheid voor een rekeningnummer ligt bij de vrijwilliger

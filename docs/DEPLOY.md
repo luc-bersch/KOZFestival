@@ -125,17 +125,37 @@ leg certificaat en sleutel in `certs/tls.crt` en `certs/tls.key`, zet
 `TRUST_PROXY_HEADERS=0`, en voeg in `compose.yaml` weer een `ports:`-regel toe.
 Dat pad blijft ondersteund maar is niet de standaard.
 
-### Optionele handgeschreven SWAG-conf
+### Handgeschreven SWAG-conf en tokenveilige logs
 
-De labels zijn genoeg om de site te serveren. Wil je er nginx-rate-limits en een
-afgeschermde healthcheck bovenop, gebruik dan het voorbeeld
-[`deploy/swag/feestbouwers.subdomain.conf.example`](deploy/swag/feestbouwers.subdomain.conf.example).
-Het spreekt de container op hostnaam `feestbouwers:8000` aan — geen LAN-IP meer.
-Kopieer het naar de `nginx/proxy-confs`-map van SWAG zonder de extensie
-`.example`. Handiger is `make swag`, dat de conf én het TLS-profiel plaatst,
-`nginx -t` draait en pas daarna herlaadt. Kopieer ook
-`deploy/swag/feestbouwers.ssl.conf` naar `/config/nginx/feestbouwers.ssl.conf`;
-dit per-siteprofiel voorkomt dubbele headers en houdt framing op `DENY`.
+De handgeschreven configuratie is leidend; `swag=disable` voorkomt een tweede,
+eerder geladen auto-proxyserver. Gebruik
+[`feestbouwers.subdomain.conf`](../deploy/swag/feestbouwers.subdomain.conf).
+De upstream is `feestbouwers:8000`. `make swag` plaatst dit bestand in
+`nginx/proxy-confs` en plaatst zowel `feestbouwers.ssl.conf` als
+`feestbouwers.logging.conf` rechtstreeks in `nginx/`. Daarna volgt `nginx -t`
+en alleen bij succes een reload. Het TLS-profiel voorkomt dubbele headers en
+houdt framing op `DENY`; het logprofiel wordt eenmaal in de http-context geladen.
+
+Het eigen HTTP-redirectserverblok en het TLS-serverblok gebruiken beide
+`feestbouwers_safe`. Dit bewaart methode, vaste routegroep, status, duur en
+upstreamstatus in `/config/log/nginx/feestbouwers_access.log`. Ruwe paden,
+querystrings, Referer en User-Agent worden niet opgeslagen, ook niet bij een
+onbekende route of een rate-limitweigering. nginx kan zijn foutlog niet
+redigeren: de per-site `error_log` gaat daarom naar `/dev/null`. De veilige
+statuslogs blijven beschikbaar voor 4xx/5xx-diagnose; configuratiefouten blijven
+zichtbaar bij `nginx -t`. Controleer dat er geen andere server voor dezelfde
+hostnaam vóór deze configuratie wordt geladen.
+
+Gunicorn gebruikt in zowel Dockerfile als Compose de `RouteLogger`. De app logt
+route-identiteit, methode, status en duur; Django-requestfouten behouden ook het
+exceptiontype, maar geen ruwe request- of exceptiontekst. Dynamische responses,
+waaronder bankbestanden en uren-/tegoedexports, krijgen `private, no-store`.
+Statische bestanden en expliciet publieke infrastructuur behouden hun cachebeleid.
+
+De geïsoleerde proxycontrole is herhaalbaar met
+`python3 scripts/test_proxy_logging.py --work-dir /tmp/opencode/fix20260927-feest`.
+Die map moet bestaan. De proef gebruikt eigen certificaten, containers en netwerk,
+maximaal 2 CPU/2 GiB per container en bewaart de synthetische logs in die map.
 
 Het voorbeeld bevat ruime IP-limieten voor een team op één gedeeld wifi-adres,
 en een bodylimiet van 1 MB. De upstreamtimeouts komen uit SWAGs

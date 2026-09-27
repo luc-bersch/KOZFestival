@@ -59,7 +59,7 @@ maar ze doen niets meer.
 Installeren of bijwerken na een wijziging:
 
 ```bash
-make swag     # kopieert de conf + het TLS-profiel, draait nginx -t, herlaadt
+make swag     # kopieert proxy-, TLS- en logprofiel, draait nginx -t, herlaadt
 ```
 
 Dat draait eerst `nginx -t` en herlaadt pas als die slaagt, zodat een fout in de

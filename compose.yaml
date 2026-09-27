@@ -122,7 +122,7 @@ services:
                test -f /run/tls/tls.crt && test -f /run/tls/tls.key;
                tls_args='--certfile /run/tls/tls.crt --keyfile /run/tls/tls.key';
              fi;
-             exec gunicorn feestbouwers.wsgi:application --bind 0.0.0.0:8000 --workers \"$${WEB_WORKERS:-3}\" --threads \"$${WEB_THREADS:-2}\" --timeout 30 --access-logfile - --error-logfile - $$tls_args"
+             exec gunicorn feestbouwers.wsgi:application --bind 0.0.0.0:8000 --workers \"$${WEB_WORKERS:-3}\" --threads \"$${WEB_THREADS:-2}\" --timeout 30 --logger-class feestbouwers.request_logging.RouteLogger --access-logfile - --error-logfile - $$tls_args"
     healthcheck:
       # Een kale TCP-connect blijft slagen terwijl de database weg is of de
       # worker stilstaat. Deze check doet een echt HTTP-verzoek naar /healthz,

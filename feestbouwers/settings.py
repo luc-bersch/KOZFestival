@@ -60,6 +60,15 @@ MIDDLEWARE = [
     "uren.locking.DomainTransactionMiddleware",
 ]
 ROOT_URLCONF = "feestbouwers.urls"
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "filters": {"request_redaction": {"()": "feestbouwers.request_logging.RequestLogFilter"}},
+    "handlers": {"safe_console": {
+        "class": "logging.StreamHandler", "filters": ["request_redaction"],
+    }},
+    "loggers": {"django": {"handlers": ["safe_console"], "level": "INFO", "propagate": False}},
+}
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",

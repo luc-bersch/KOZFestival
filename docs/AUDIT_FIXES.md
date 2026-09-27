@@ -45,6 +45,33 @@ deelnemer op saldo nul blijft en niet dubbel wordt betaald. De bestaande vier
 financiële PostgreSQL-interleavings blijven groen. Bestaande snapshots worden
 niet verwijderd: zij kunnen een geldige eerdere financiële afsluiting vastleggen.
 
+### FB-4 en FB-5 — logs en HTTP-caches
+
+De oorspronkelijke Gunicorn-start is daadwerkelijk met synthetische token-URL's
+aangeroepen; de canary verscheen in paden, querystrings, Referer en User-Agent.
+Dockerfile en Compose gebruiken nu dezelfde `RouteLogger`, met vaste
+Django-routenamen en een veilige fallback voor onbekende paden. Django-requestlogs
+worden eveneens geredigeerd. De subprocessregressie controleert ook een
+misvormde HTTP-header en een geforceerde fout buiten Django, zodat Gunicorns
+eigen warning- en exceptionpaden niet alsnog tokens loggen.
+
+De echte SWAG-snippets gebruiken vaste routegroepen voor HTTP-redirects en TLS.
+Het niet-redigeerbare nginx-foutlog wordt per site onderdrukt; veilige
+accesslogs bewaren ook 4xx/5xx en upstreamstatussen. `make swag` kopieert het
+nieuwe logprofiel mee. `scripts/test_proxy_logging.py` draait deze configuratie
+in een eigen container met synthetische TLS/upstream, controleert `nginx -t` en
+test acht tokenroutes plus 200/301/404/429/502. Zowel het lokale nginx-image als
+het lokale SWAG-image slaagden; de overgeërfde combined-accesslog bleef leeg.
+
+De centrale headermiddleware geeft alle dynamische responses
+`private, no-store, no-cache, max-age=0`, met alleen expliciet publieke
+infrastructuur en statische bestanden als uitzondering. De regressies
+reproduceerden ontbrekende headers bij bank-XML, acht combinaties van
+eigen/beheer-uren/tegoedexports in CSV/XLSX, en weigeringen/foutpaden. Alle
+slagen na herstel. De volledige actuele resultaten en uitrolstappen staan
+bovenaan `RELEASE_VERIFICATION.md`; de historische resultaten hieronder zijn
+geen nieuwe productie- of hardwareacceptatie.
+
 ## Eerdere audit: 22 punten en vijf reviewblockers
 
 De latere productie-uitrol, echte back-up-/migratieproeven en ondertekende

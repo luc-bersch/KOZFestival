@@ -93,6 +93,7 @@ swag: ## Proxy-conf naar SWAG kopiëren, testen en herladen
 	@test -d "$(SWAG_DIR)/nginx/proxy-confs" || { echo "SWAG_DIR klopt niet: $(SWAG_DIR)"; exit 1; }
 	cp deploy/swag/feestbouwers.subdomain.conf "$(SWAG_DIR)/nginx/proxy-confs/"
 	cp deploy/swag/feestbouwers.ssl.conf "$(SWAG_DIR)/nginx/feestbouwers.ssl.conf"
+	cp deploy/swag/feestbouwers.logging.conf "$(SWAG_DIR)/nginx/feestbouwers.logging.conf"
 	docker exec swag nginx -t
 	docker exec swag nginx -s reload
 	@echo "SWAG bijgewerkt en herladen."
