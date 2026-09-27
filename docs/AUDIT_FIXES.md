@@ -1,4 +1,33 @@
-# Afhandeling van de 22 auditpunten
+# Afhandeling van de audits
+
+## Vervolgaudit van 27 september 2026
+
+### FB-1 en FB-3 — uitgegeven autorisaties en wachtwoordherstel
+
+Uitnodigingen en beheerresetgrants controleren bij gebruik de actuele
+beheerrechten en actieve status van hun uitgever. Resetgrants controleren ook
+de actieve status en badge-onlybeperking van de ontvanger. `User.save` trekt
+uitgegeven uitnodigingen, resetgrants en NFC-insteltokens atomair in zodra de
+uitgever geen actieve beheerder meer is. Een latere deblokkering of promotie
+herstelt die autorisaties niet. Ook bij het reactiveren van een al vóór deze
+release inactieve uitgever worden diens oude autorisaties gesloten.
+
+Iedere opgeslagen wachtwoordwijziging trekt open resetgrants voor het account
+in. De gewone Django-e-mailreset gebruikt nu dezelfde domeintransactie als
+beheerherstel en controleert het token opnieuw op de actuele, vergrendelde
+gebruiker. Daardoor kan een aanvraag die al vóór een concurrerende reset was
+gevalideerd niet alsnog het nieuwe wachtwoord overschrijven. Een geweigerde
+reset verandert het wachtwoord niet; rollback herstelt ook de grantstatus.
+
+`test_authorisation_revocation.py` reproduceerde blokkeren/deblokkeren,
+degraderen/promoveren, accountverwijdering, ontbrekende issuer-checks en een
+e-mailreset waarna een losse grant nog werkte. PostgreSQL-interleavings
+controleren beide volgorden van e-mail-/grantreset, twee e-mailresets en
+intrekking van de uitgever tegenover grantgebruik. De tweede schrijver wordt
+daadwerkelijk als wachtend op een databasevergrendeling waargenomen. Alle
+regressies slagen na herstel. Er is geen nieuwe schemamigratie nodig.
+
+## Eerdere audit: 22 punten en vijf reviewblockers
 
 De latere productie-uitrol, echte back-up-/migratieproeven en ondertekende
 Androidrelease zijn vastgelegd in `RELEASE_VERIFICATION.md`. Onderstaande

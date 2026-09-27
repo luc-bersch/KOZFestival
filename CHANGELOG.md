@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.10.1] — 2026-09-27
+
+### Autorisaties blijven ingetrokken
+
+- Uitnodigingen, beheerresetlinks en NFC-insteltokens verliezen blijvend hun
+  geldigheid als hun uitgever wordt geblokkeerd, gedegradeerd of verwijderd.
+  Deblokkeren of opnieuw promoveren laat oude links niet herleven.
+- Alle wachtwoordwijzigingen trekken losse resetgrants atomair in. E-mailherstel
+  hercontroleert het token onder dezelfde transactievergrendeling als
+  beheerherstel, zodat gelijktijdige resets elkaar niet kunnen overschrijven.
+
 ## [1.10.0] — 2026-08-23
 
 ### De verantwoordelijkheid voor een rekeningnummer ligt bij de vrijwilliger
@@ -610,4 +621,3 @@ deployment. Wat er in dit project veranderde:
 - **`TRUSTED_PROXY_IPS`** wijst nu naar het adres van SWAG op het gedeelde
   netwerk in plaats van de gateway van de eigen bridge; anders telde Django het
   proxy-IP als client-IP en viel iedereen in dezelfde rate-limit-bucket.
-

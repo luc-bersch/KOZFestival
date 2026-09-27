@@ -1,4 +1,9 @@
-from django.contrib.auth.views import LoginView, PasswordResetView
+from django.contrib.auth.views import (
+    INTERNAL_RESET_SESSION_TOKEN, LoginView, PasswordResetConfirmView, PasswordResetView,
+)
+
+from .locking import domain_transaction
+from .models import User
 
 from .rate_limits import (
     LOGIN_ACCOUNT,
@@ -58,3 +63,23 @@ class RateLimitedPasswordResetView(PasswordResetView):
         if response:
             return response
         return super().post(request, *args, **kwargs)
+
+
+class RevokingPasswordResetConfirmView(PasswordResetConfirmView):
+    """Hercontroleer de e-maillink onder dezelfde lock als beheerherstel.
+
+    Django controleert het token bij dispatch, vóór de formulierverwerking.
+    Een andere reset of toegangsintrekking kan daarna al gecommit zijn.
+    User.save trekt alle losse resetgrants in dezelfde transactie in.
+    """
+
+    def form_valid(self, form):
+        with domain_transaction():
+            self.user = User.objects.select_for_update().get(pk=self.user.pk)
+            token = self.request.session.get(INTERNAL_RESET_SESSION_TOKEN)
+            if (not self.user.is_active_operator or self.user.badge_only or
+                not self.token_generator.check_token(self.user, token)):
+                self.validlink = False
+                return self.render_to_response(self.get_context_data())
+            form.user = self.user
+            return super().form_valid(form)

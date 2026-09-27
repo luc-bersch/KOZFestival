@@ -1583,7 +1583,7 @@ def invitation_accept(request, token):
         revoked_at__isnull=True,
         expires_at__gt=timezone.now(),
     ).first()
-    if not invitation:
+    if not invitation or not invitation.usable:
         return render(
             request,
             "uren/proof_error.html",
@@ -3677,7 +3677,7 @@ def admin_password_reset_confirm(request, token):
         )
         .first()
     )
-    if not grant or grant.user.badge_only:
+    if not grant or not grant.usable:
         return render(
             request,
             "uren/proof_error.html",
@@ -3698,7 +3698,7 @@ def admin_password_reset_confirm(request, token):
                 )
                 .first()
             )
-            if not locked or locked.user.badge_only:
+            if not locked or not locked.usable:
                 return render(
                     request,
                     "uren/proof_error.html",

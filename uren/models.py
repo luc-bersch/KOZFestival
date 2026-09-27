@@ -11,6 +11,7 @@ from django.db.models.functions import Lower
 from django.utils import timezone
 
 from . import iban as iban_tools
+from .locking import serialised
 
 
 class OptionalEmailUserManager(UserManager):
@@ -130,7 +131,9 @@ class User(AbstractUser):
         super().clean()
         self._protect_last_active_admin()
 
+    @serialised
     def save(self, *args, **kwargs):
+        previous = type(self).objects.filter(pk=self.pk).first() if self.pk else None
         self._protect_last_active_admin()
         self.email = self.email.strip().casefold() if self.email else None
         if self.status in (self.Status.BLOCKED, self.Status.DELETED):
@@ -153,7 +156,22 @@ class User(AbstractUser):
             and "status" in kwargs["update_fields"]
         ):
             kwargs["update_fields"] = set(kwargs["update_fields"]) | {"is_active"}
-        return super().save(*args, **kwargs)
+        result = super().save(*args, **kwargs)
+        if previous is not None:
+            # Gebruik de opgeslagen waarden: update_fields kan bewust maar een
+            # deel van een (mogelijk verouderd) object opslaan. Ook een oude,
+            # al geblokkeerde uitgever mag bij promoveren niets laten herleven.
+            current = type(self).objects.get(pk=self.pk)
+            now = timezone.now()
+            if not previous.is_active_admin or not current.is_active_admin:
+                Invitation.objects.filter(created_by=self, revoked_at__isnull=True).update(revoked_at=now)
+                PasswordResetGrant.objects.filter(created_by=self, used_at__isnull=True).update(used_at=now)
+                TagProvisioningToken.objects.filter(created_by=self, expires_at__gt=now).update(expires_at=now)
+            if (previous.password != current.password or
+                not previous.is_active_operator or not current.is_active_operator or
+                previous.badge_only or current.badge_only):
+                PasswordResetGrant.objects.filter(user=self, used_at__isnull=True).update(used_at=now)
+        return result
 
     class Meta:
         constraints = [
@@ -1374,7 +1392,13 @@ class PasswordResetGrant(models.Model):
 
     @property
     def usable(self):
-        return self.used_at is None and self.expires_at > timezone.now()
+        return (
+            self.used_at is None and self.expires_at > timezone.now()
+            and User.objects.filter(pk=self.created_by_id, is_admin=True,
+                status=User.Status.ACTIVE, is_active=True).exists()
+            and User.objects.filter(pk=self.user_id, status=User.Status.ACTIVE,
+                is_active=True, badge_only=False).exists()
+        )
 
 
 class Invitation(models.Model):
@@ -1404,6 +1428,8 @@ class Invitation(models.Model):
             and self.revoked_at is None
             and self.expires_at > timezone.now()
             and (self.max_uses is None or self.use_count < self.max_uses)
+            and User.objects.filter(pk=self.created_by_id, is_admin=True,
+                status=User.Status.ACTIVE, is_active=True).exists()
         )
 
     @property

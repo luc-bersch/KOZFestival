@@ -3,7 +3,7 @@ from django.contrib.auth import views as auth_views
 from django.conf import settings
 from django.urls import include, path
 from django.contrib.staticfiles.urls import staticfiles_urlpatterns
-from uren.auth_views import RateLimitedLoginView, RateLimitedPasswordResetView
+from uren.auth_views import RateLimitedLoginView, RateLimitedPasswordResetView, RevokingPasswordResetConfirmView
 
 
 # Toont de huisstijl wanneer dat kan en valt terug op de statische pagina
@@ -43,7 +43,7 @@ if settings.EMAIL_HOST:
         ),
         path(
             "wachtwoord/nieuw/<uidb64>/<token>/",
-            auth_views.PasswordResetConfirmView.as_view(
+            RevokingPasswordResetConfirmView.as_view(
                 template_name="registration/password_reset_confirm.html",
                 success_url="/inloggen/",
             ),

@@ -77,7 +77,7 @@ class FinancialInterleavingTests(TransactionTestCase):
             finally:
                 connections.close_all()
 
-        with patch.object(module, name, side_effect=checkpoint), ThreadPoolExecutor(max_workers=2) as pool:
+        with patch.object(module, name, new=checkpoint), ThreadPoolExecutor(max_workers=2) as pool:
             one = pool.submit(run, first, True)
             two = None
             try:
