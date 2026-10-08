@@ -13,7 +13,44 @@ Hoe FeestBouwers fraudebestendigheid bereikt en waarom die keuzes zo zijn.
 - Controle: ‘niet aangetroffen’ markeert risico zonder automatisch uitklokken. Expliciet uitklokken door een controleur gaat altijd naar beoordeling.
 - Functiescheiding: niemand keurt zijn eigen uren goed, ook een beheerder niet. Uren met een aandachtspunt en alle handmatige uren van een beheerder gaan naar *te beoordelen*; `entry_approve`, de bulkactie en `admin_entry_edit` weigeren eigen uren zolang er een andere actieve beheerder is. Alleen de enige actieve beheerder kan het toch, met een verplichte reden, een auditregel (`entry.self_approved`) en een hoog risicosignaal. Uren lopen door naar tegoeden en SEPA-uitbetalingen; zonder deze grens stelde een beheerder zijn eigen uitbetaling vast, ook nadat een controleur hem als niet aangetroffen had gemarkeerd. Een schone klokregistratie keurt automatisch goed zoals bij iedereen: dat is de regel van de app, geen goedkeuring door de eigenaar.
 - Signalering: patronen in de al vastgelegde gegevens worden zichtbaar gemaakt onder **Beheer → Signalen**, waaronder meerdere accounts op hetzelfde kiosktijdvenster. Een signaal verandert nooit zelf een registratie.
-- Audit: applicatiegebeurtenissen vormen een SHA-256-keten. PostgreSQL-triggers blokkeren wijzigingen en ongecontroleerde verwijderingen van auditregels, waarnemingen en revisies. Alleen de bewaartermijnopruiming mag in één afgeschermde transactie oude ketenprefixen verwijderen en verankert daarbij de laatste verwijderde hash. De volgorde van de keten is de kolom `sequence`, uniek afgedwongen door de database en toegekend onder een advisory lock; `occurred_at` is daarvoor ongeschikt omdat twee gebeurtenissen dezelfde microseconde kunnen delen. Om diezelfde reden snoeit de bewaartermijn op ketenpositie en niet op tijd: alleen zo blijft het verwijderde deel gegarandeerd een prefix.
+- Audit: applicatiegebeurtenissen vormen een SHA-256-keten. PostgreSQL-triggers blokkeren wijzigingen en ongecontroleerde verwijderingen van auditregels, waarnemingen en revisies. Alleen de bewaartermijnopruiming mag oude ketenprefixen verwijderen en verankert daarbij de laatste verwijderde hash; sinds 1.11.0 kan dat op PostgreSQL uitsluitend via de SECURITY DEFINER-functie `uren_prune_audit_prefix`, die alleen een prefix van minstens een jaar oud weghaalt. De volgorde van de keten is de kolom `sequence`, uniek afgedwongen door de database en toegekend onder een advisory lock; `occurred_at` is daarvoor ongeschikt omdat twee gebeurtenissen dezelfde microseconde kunnen delen. Om diezelfde reden snoeit de bewaartermijn op ketenpositie en niet op tijd: alleen zo blijft het verwijderde deel gegarandeerd een prefix.
+
+### Auditketen: wat de keten wel en niet bewijst
+
+De audit van oktober 2026 liet zien dat een geldige keten weinig zei. De hash
+dekte het tijdstip niet, de laatste gebeurtenissen konden weg zonder dat iets
+het merkte, elke sessie van de app kon de retentievlag zetten, en de app
+verbond als superuser en kon de triggers dus uitschakelen. Sindsdien:
+
+- **Hashversie 2** neemt ketenpositie en tijdstip mee. Bestaande regels zijn
+  niet herschreven — dat zou de append-only-belofte breken — maar migratie
+  `0050` heeft hun tijdstippen per blok van 500 posities verzegeld in één
+  gebeurtenis `audit.chain_upgraded`. Een regel van versie 1 ná versie 2 is
+  een breuk.
+- **Een extern ankerpunt.** De worker controleert de keten elk uur en legt het
+  hoofd (positie en hash) vast in een bestand op een mount die alleen hij ziet.
+  Een korter hoofd of een andere hash op een eerder vastgelegde positie is
+  tail-truncatie of herschrijving, en wordt gemeld via de webhook, de logs,
+  `/healthz` en een rode balk in beheer.
+- **Een eigen databaserol** voor web en worker, zonder superuser of
+  eigendom: op de audittabel alleen lezen en toevoegen. De triggers zijn met die
+  rol niet uit te schakelen, en snoeien kan alleen via de databasefunctie met
+  haar ondergrens van een jaar. Een DELETE die geen prefix is, wordt ook voor
+  de eigenaar geweigerd.
+
+**Restrisico's.** Een hashketen zonder geheime sleutel bewijst volgorde en
+volledigheid ten opzichte van het ankerpunt, geen herkomst: wie mag toevoegen,
+kan ook een verzonnen gebeurtenis toevoegen. Wie code draait in de worker, kan
+zowel de keten als het ankerpunt aanpassen; alleen `AUDIT_HEAD_WEBHOOK_URL`
+legt het hoofd buiten de host vast. Wie de eigenaarsrol heeft (de
+migrate-, init- en back-upcontainers, of het wachtwoordbestand), kan de
+triggers uitschakelen; het ankerpunt vangt dat achteraf, niet vooraf. Tussen
+twee controles (standaard een uur) kan de staart onopgemerkt wijzigen tot de
+volgende controle. Regels van versie 1 in een blok dat de bewaartermijn deels
+heeft gesnoeid, zijn op tijdstip niet meer te controleren; `verify_audit` meldt
+hoeveel.
+
+## Restrisico's bij het klokken
 
 Het uitlenen van een ontgrendelde telefoon en afwezigheid tussen presentierondes blijven organisatorische restrisico's. Een binnen 20 seconden doorgestuurde kiosk-QR blijft technisch mogelijk, maar wordt wel zichtbaar: zie **Beheer → Signalen** hieronder.
 

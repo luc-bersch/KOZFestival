@@ -9,6 +9,13 @@ from django.contrib.sessions.models import Session
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
+from uren.audit import (
+    AuditChainError,
+    compare_with_checkpoint,
+    load_checkpoint,
+    verify_chain,
+    write_checkpoint,
+)
 from uren.models import RequestRateLimit, WorkerHeartbeat
 from uren.retention import enforce_retention
 from uren.services import (
@@ -28,17 +35,75 @@ def cleanup_expired_runtime_state():
 def alert_worker(message):
     if not settings.ALERT_WEBHOOK_URL:
         return
-    payload = json.dumps(
-        {"service": "feestbouwers-worker", "message": str(message)[:1000]}
-    ).encode()
-    outgoing = urllib_request.Request(
+    post_json(
         settings.ALERT_WEBHOOK_URL,
-        data=payload,
+        {"service": "feestbouwers-worker", "message": str(message)[:1000]},
+    )
+
+
+def post_json(url, payload):
+    outgoing = urllib_request.Request(
+        url,
+        data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
     with urllib_request.urlopen(outgoing, timeout=5):
         pass
+
+
+def verify_audit_chain():
+    """Controleer de keten en het externe ankerpunt; schuif het anker op.
+
+    Het anker gaat alleen vooruit na een geslaagde controle. Bij een breuk
+    blijft het laatste goede hoofd staan, zodat de volgende controle opnieuw
+    faalt in plaats van de manipulatie als nieuw uitgangspunt te nemen.
+    """
+    head = verify_chain()
+    compare_with_checkpoint(head, load_checkpoint())
+    write_checkpoint(head)
+    if settings.AUDIT_HEAD_WEBHOOK_URL:
+        # Een tweede, echt externe kopie van het hoofd. Mislukt dit, dan is de
+        # keten nog steeds in orde; dat hoort geen auditfout te worden.
+        try:
+            post_json(
+                settings.AUDIT_HEAD_WEBHOOK_URL,
+                {
+                    "service": "feestbouwers-audit",
+                    "sequence": head.sequence,
+                    "hash": head.event_hash,
+                    "stored": head.stored,
+                    "pruned": head.pruned,
+                },
+            )
+        except Exception:  # noqa: S110 - best effort, de controle zelf slaagde
+            pass
+    return head
+
+
+def run_audit_check(heartbeat, now, stderr):
+    """Eén periodieke auditcontrole; meldt een breuk één keer per toestand."""
+    due = heartbeat.last_audit_check_at is None or heartbeat.last_audit_check_at <= now - timedelta(
+        minutes=max(1, settings.AUDIT_VERIFY_INTERVAL_MINUTES)
+    )
+    if not due:
+        return None
+    error = ""
+    try:
+        verify_audit_chain()
+    except (AuditChainError, OSError) as exc:
+        error = str(exc)[:500] or exc.__class__.__name__
+    WorkerHeartbeat.objects.filter(name=heartbeat.name).update(
+        last_audit_check_at=now, audit_error=error
+    )
+    if error:
+        stderr.write(f"AUDITKETEN GEBROKEN: {error}")
+        if error != heartbeat.audit_error:
+            try:
+                alert_worker(f"Auditketen gebroken: {error}")
+            except Exception as alert_exc:
+                stderr.write(f"Waarschuwing kon niet worden verstuurd: {alert_exc}")
+    return error
 
 
 class Command(BaseCommand):
@@ -94,6 +159,10 @@ class Command(BaseCommand):
                 WorkerHeartbeat.objects.filter(name="periodic").update(
                     **update_values,
                 )
+                # Los van de rest gemeld: een gebroken keten is een
+                # beveiligingsincident, geen haperende worker. De hartslag blijft
+                # gezond en /healthz noemt de keten apart.
+                run_audit_check(heartbeat, now, self.stderr)
                 if count:
                     self.stdout.write(
                         self.style.SUCCESS(f"{count} registratie(s) afgesloten.")

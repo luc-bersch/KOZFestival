@@ -1377,6 +1377,9 @@ class WorkerHeartbeat(models.Model):
     last_success_at = models.DateTimeField(null=True, blank=True)
     last_retention_at = models.DateTimeField(null=True, blank=True)
     last_error = models.CharField(max_length=500, blank=True)
+    # Periodieke controle van de auditketen tegen het externe ankerpunt.
+    last_audit_check_at = models.DateTimeField(null=True, blank=True)
+    audit_error = models.CharField(max_length=500, blank=True)
 
 
 class PasswordResetGrant(models.Model):
@@ -2097,7 +2100,10 @@ class AttendanceObservation(models.Model):
 
 class AuditEvent(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    occurred_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    # Geen ``auto_now_add``: ``record_event`` zet het tijdstip zelf, omdat het
+    # vanaf hashversie 2 in de hash zit. ``auto_now_add`` zou die waarde bij het
+    # opslaan stil overschrijven.
+    occurred_at = models.DateTimeField(default=timezone.now, db_index=True)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
     action = models.CharField(max_length=80, db_index=True)
     target_type = models.CharField(max_length=80, blank=True)
@@ -2114,6 +2120,9 @@ class AuditEvent(models.Model):
     # Geen ``db_index``: de unieke constraint hieronder levert de index al, en
     # twee indexen op dezelfde kolom is werk bij elke schrijfactie zonder winst.
     sequence = models.BigIntegerField(default=0, editable=False)
+    # 1: hash over voorganger, actie, actor, doel en details.
+    # 2: daarbovenop ketenpositie en tijdstip (FB-003, audit 2026-10-08).
+    hash_version = models.PositiveSmallIntegerField(default=2, editable=False)
 
     class Meta:
         # De ketenpositie is de enige betrouwbare volgorde: ``occurred_at`` kan
@@ -2248,6 +2257,8 @@ class AuditEvent(models.Model):
         "platform.breaks_updated": "Pauzeregels aangepast",
         "platform.payout_updated": "Uitbetaalrekening aangepast",
         "privacy.retention_enforced": "Bewaartermijn toegepast",
+        "audit.chain_upgraded": "Auditketen naar hashversie 2 met tijdstippen",
+        "audit.checkpoint_reset": "Ankerpunt van de auditketen opnieuw gezet",
         "shift.created": "Dienst ingepland",
         "shift.updated": "Dienst aangepast",
         "shift.cancelled": "Dienst geannuleerd",

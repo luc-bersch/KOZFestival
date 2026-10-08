@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.utils.functional import SimpleLazyObject
 
-from .models import CreditsPage, PlatformSettings
+from .models import CreditsPage, PlatformSettings, WorkerHeartbeat
 from .security import passkey_required, recent_passkey
 
 
@@ -102,6 +102,16 @@ def navigation(request):
             return []
         return list(user.notifications.filter(read_at__isnull=True)[:5])
 
+    def audit_chain_error():
+        if not (authenticated and user.is_admin):
+            return ""
+        return (
+            WorkerHeartbeat.objects.filter(name="periodic")
+            .values_list("audit_error", flat=True)
+            .first()
+            or ""
+        )
+
     def has_active_passkey():
         return bool(
             authenticated
@@ -124,6 +134,7 @@ def navigation(request):
         "password_reset_enabled": bool(settings.EMAIL_HOST),
         "public_registration_enabled": bool(settings.PUBLIC_REGISTRATION),
         "has_active_passkey_global": SimpleLazyObject(has_active_passkey),
+        "audit_chain_error": SimpleLazyObject(audit_chain_error),
         "platform_passkey_policy": platform.passkey_policy,
         "platform_passkeys_disabled": (
             platform.passkey_policy == PlatformSettings.PasskeyPolicy.DISABLED

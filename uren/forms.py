@@ -1094,6 +1094,7 @@ class AuditFilterForm(forms.Form):
         ("account", "Accounts"),
         ("android", "Android-app"),
         ("attendance", "Aanwezigheidschecks"),
+        ("audit", "Auditketen"),
         ("authentication", "In- en uitloggen"),
         ("badge", "Pasjes"),
         ("clock", "Klokken"),

@@ -70,3 +70,9 @@ gzip -t "$temporary"
 gzip -dc "$temporary" | docker compose exec -T db \
   psql --single-transaction -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-feestbouwers}" -d "$target_database"
 echo "Back-up hersteld in database: $target_database"
+# Een dump bevat bewust geen rechten (--no-privileges). De applicatierol kan na
+# een herstel dus nog niets; `migrate` zet die rechten opnieuw goed. Het
+# externe ankerpunt van de auditketen kent nog het hoofd van vóór het herstel
+# en slaat terecht alarm: zet het na controle bewust opnieuw.
+echo "Daarna:  docker compose run --rm migrate"
+echo "         docker compose run --rm --no-deps worker python manage.py verify_audit --reset-checkpoint"

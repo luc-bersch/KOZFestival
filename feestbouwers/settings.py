@@ -311,6 +311,19 @@ WORKER_HEARTBEAT_MAX_AGE_SECONDS = int(
     os.environ.get("WORKER_HEARTBEAT_MAX_AGE_SECONDS", "180")
 )
 ALERT_WEBHOOK_URL = os.environ.get("ALERT_WEBHOOK_URL", "")
+# Extern ankerpunt van de auditketen (FB-003). De worker legt na elke geslaagde
+# controle het ketenhoofd (positie en hash) vast in dit bestand, op een mount
+# die alleen de worker ziet. Een volgende controle die een korter of ander
+# hoofd vindt, slaat alarm via ALERT_WEBHOOK_URL. Leeg = uit.
+AUDIT_CHECKPOINT_PATH = os.environ.get("AUDIT_CHECKPOINT_PATH", "")
+AUDIT_VERIFY_INTERVAL_MINUTES = int(os.environ.get("AUDIT_VERIFY_INTERVAL_MINUTES", "60"))
+# Optioneel: stuur het ketenhoofd na elke geslaagde controle ook naar een
+# externe ontvanger, zodat er een kopie buiten deze host bestaat.
+AUDIT_HEAD_WEBHOOK_URL = os.environ.get("AUDIT_HEAD_WEBHOOK_URL", "")
+# De niet-superuser-rol waarmee web en worker verbinden. Als deze is gezet,
+# geeft `migrate` (dat als eigenaar draait) die rol na afloop precies de
+# rechten die de app nodig heeft; zie uren/db_roles.py.
+DATABASE_APP_ROLE = os.environ.get("DATABASE_APP_ROLE", "")
 AUDIT_STORE_IP = os.environ.get("AUDIT_STORE_IP", "0") == "1"
 AUDIT_STORE_USER_AGENT = (
     os.environ.get("AUDIT_STORE_USER_AGENT", "0") == "1"

@@ -151,6 +151,7 @@ grn "    ok"
 # --- 2. plan ---------------------------------------------------------------
 say "2/6 dit wordt gewist"
 echo "    ./data/postgres   $(grootte ./data/postgres)   de complete database"
+echo "    ./state/audit     het ankerpunt van de auditketen (hoort bij die database)"
 if [ -n "$WITH_BACKUPS" ]; then
   echo "    ./backups         $(grootte ./backups)   de lokale back-ups (--with-backups)"
 else
@@ -202,6 +203,11 @@ grn "    niets houdt ./data meer open"
 say "5/6 wissen"
 wis_pad ./data/postgres
 grn "    database weg"
+# Het ankerpunt kent het ketenhoofd van de database die net is gewist. Bleef
+# het staan, dan meldde de worker van de verse instantie meteen een ingekorte
+# auditketen. De map zelf blijft (uid 10001), alleen de inhoud gaat weg.
+leeg_map "${AUDIT_CHECKPOINT_DIR:-./state/audit}"
+grn "    ankerpunt van de auditketen weg"
 if [ -n "$WITH_BACKUPS" ]; then
   leeg_map ./backups
   grn "    lokale back-ups weg"

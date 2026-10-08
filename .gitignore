@@ -48,3 +48,4 @@ android/keystore.properties
 android/*.jks
 android/*.keystore
 uren/schemas/
+state/

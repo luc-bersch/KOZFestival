@@ -58,6 +58,12 @@
       <a href="{% url 'passkey_policy_settings' %}">Beleid herstellen</a>
     </div>
   {% endif %}
+  {% if user.is_authenticated and nav_is_admin and audit_chain_error %}
+    <div class="security-ribbon emergency" role="alert">
+      <span>Auditketen gebroken: {{ audit_chain_error }} Behandel dit als beveiligingsincident.</span>
+      <a href="{% url 'admin_activity' %}">Activiteiten</a>
+    </div>
+  {% endif %}
   {% if user.is_authenticated and user.is_active_operator and privileged_action_page and privileged_passkey_required and not has_active_passkey_global %}
     {% if nav_is_admin or nav_is_controller %}
     <div class="security-ribbon">

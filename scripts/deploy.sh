@@ -72,6 +72,25 @@ if [ -n "$swag_ip" ]; then
   esac
 fi
 
+# Sinds 1.11.0 verbinden web en worker als een eigen databaserol zonder
+# superuser (FB-003). Zolang die niet is ingesteld blijft alles werken, maar
+# beschermen de append-only-triggers niets. Niet blokkerend: de omzetting is
+# een bewuste stap uit docs/DEPLOY.md, "Databaserollen".
+app_user="$(sed -n 's/^POSTGRES_APP_USER=//p' .env | head -n1)"
+if [ -z "$app_user" ]; then
+  red "    LET OP: POSTGRES_APP_USER is leeg — web en worker verbinden als databaseeigenaar."
+  red "            Zie docs/DEPLOY.md, 'Databaserollen'."
+fi
+# Het ankerpunt van de auditketen. Bestaat de map niet, dan maakt Docker hem
+# als root aan en kan de worker (uid 10001) er niet in schrijven: elke
+# controle meldt dan een fout in plaats van het ketenhoofd vast te leggen.
+checkpoint_dir="$(sed -n 's/^AUDIT_CHECKPOINT_DIR=//p' .env | head -n1)"
+checkpoint_dir="${checkpoint_dir:-./state/audit}"
+if [ ! -d "$checkpoint_dir" ]; then
+  red "    LET OP: $checkpoint_dir bestaat niet. Eenmalig:"
+  red "            sudo install -d -o 10001 -g 10001 -m 0700 $checkpoint_dir"
+fi
+
 if [ -z "$ASSUME_YES" ]; then
   # Zonder terminal valt er niets te bevestigen. Dit expliciet zeggen, want
   # onder `set -e` gaf `read` bij EOF een kale exit 1 terug: het script stierf

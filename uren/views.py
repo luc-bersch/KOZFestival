@@ -207,6 +207,13 @@ def health(request):
         "status": "ok" if worker_ok else "degraded",
         "database": "ok",
         "worker": "ok" if worker_ok else "stale",
+        # Apart van de status: een gebroken auditketen is een incident voor een
+        # mens, geen reden om de containers ongezond te verklaren (FB-003).
+        "audit": (
+            "broken" if heartbeat and heartbeat.audit_error
+            else "ok" if heartbeat and heartbeat.last_audit_check_at
+            else "unchecked"
+        ),
     }
     if heartbeat and heartbeat.last_success_at:
         payload["worker_last_success"] = heartbeat.last_success_at.isoformat()

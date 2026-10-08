@@ -20,6 +20,11 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-feestbouwers}
       POSTGRES_USER: ${POSTGRES_USER:-feestbouwers}
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      # De niet-superuser-rol voor web en worker (FB-003). De init-scripts
+      # maken hem bij een lege database aan; op een bestaande database met
+      #   docker compose exec -T db sh /docker-entrypoint-initdb.d/10-app-role.sh
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-}
+      POSTGRES_APP_PASSWORD_FILE: /run/secrets/postgres_app_password
     networks:
       - intern
     volumes:
@@ -29,6 +34,14 @@ services:
       - type: bind
         source: ${SECRETS_PATH:-./secrets}/postgres_password
         target: /run/secrets/postgres_password
+        read_only: true
+      - type: bind
+        source: ${POSTGRES_APP_PASSWORD_PATH:-./deploy/secrets/empty}
+        target: /run/secrets/postgres_app_password
+        read_only: true
+      - type: bind
+        source: ./deploy/postgres/initdb
+        target: /docker-entrypoint-initdb.d
         read_only: true
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-feestbouwers} -d ${POSTGRES_DB:-feestbouwers}"]
@@ -54,10 +67,13 @@ services:
     env_file: ${ENV_FILE:-.env}
     environment:
       POSTGRES_HOST: db
+      # Web verbindt als de applicatierol, niet als de eigenaar/superuser uit
+      # het postgres-image (FB-003). Zolang POSTGRES_APP_USER leeg is, blijft
+      # het de eigenaar — zie docs/DEPLOY.md, "Databaserollen".
+      POSTGRES_USER: ${POSTGRES_APP_USER:-${POSTGRES_USER:-feestbouwers}}
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
       DJANGO_SECRET_KEY_FILE: /run/secrets/django_secret_key
       NFC_MASTER_KEY_FILE: /run/secrets/nfc_master_key
-      INITIAL_ADMIN_PASSWORD_FILE: /run/secrets/initial_admin_password
     # `intern` voor de database, `swag` (= data_default) zodat SWAG deze
     # container op hostnaam `feestbouwers` bereikt. Er wordt bewust geen poort
     # meer naar de host gepubliceerd: SWAG termineert TLS en is het enige pad
@@ -80,7 +96,7 @@ services:
       - swag_url=feestbouwers.*
     volumes:
       - type: bind
-        source: ${SECRETS_PATH:-./secrets}/postgres_password
+        source: ${POSTGRES_APP_PASSWORD_PATH:-${SECRETS_PATH:-./secrets}/postgres_password}
         target: /run/secrets/postgres_password
         read_only: true
       - type: bind
@@ -90,10 +106,6 @@ services:
       - type: bind
         source: ${SECRETS_PATH:-./secrets}/nfc_master_key
         target: /run/secrets/nfc_master_key
-        read_only: true
-      - type: bind
-        source: ${SECRETS_PATH:-./secrets}/initial_admin_password
-        target: /run/secrets/initial_admin_password
         read_only: true
       - type: bind
         source: ${SMTP_PASSWORD_PATH:-./deploy/secrets/empty}
@@ -114,10 +126,12 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      # Migraties en de bootstrap draaien als eigenaar in een eigen
+      # eenmalige service; web heeft daar de rechten niet meer voor.
+      migrate:
+        condition: service_completed_successfully
     command: >
-      sh -ec "python manage.py migrate --noinput;
-             python manage.py ensure_initial_admin;
-             tls_args='';
+      sh -ec "tls_args='';
              if [ \"$${WEB_TLS_ENABLED:-0}\" = '1' ]; then
                test -f /run/tls/tls.crt && test -f /run/tls/tls.key;
                tls_args='--certfile /run/tls/tls.crt --keyfile /run/tls/tls.key';
@@ -146,13 +160,21 @@ services:
       - intern
     environment:
       POSTGRES_HOST: db
+      POSTGRES_USER: ${POSTGRES_APP_USER:-${POSTGRES_USER:-feestbouwers}}
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
       DJANGO_SECRET_KEY_FILE: /run/secrets/django_secret_key
+      # Het externe ankerpunt van de auditketen (FB-003). Alleen de worker
+      # ziet deze map; web en de database kunnen hem niet aanraken.
+      AUDIT_CHECKPOINT_PATH: /var/lib/feestbouwers/audit/checkpoint.json
     volumes:
       - type: bind
-        source: ${SECRETS_PATH:-./secrets}/postgres_password
+        source: ${POSTGRES_APP_PASSWORD_PATH:-${SECRETS_PATH:-./secrets}/postgres_password}
         target: /run/secrets/postgres_password
         read_only: true
+      # Eenmalig: `sudo install -d -o 10001 -g 10001 -m 0700 ./state/audit`.
+      - type: bind
+        source: ${AUDIT_CHECKPOINT_DIR:-./state/audit}
+        target: /var/lib/feestbouwers/audit
       - type: bind
         source: ${SECRETS_PATH:-./secrets}/django_secret_key
         target: /run/secrets/django_secret_key
@@ -166,6 +188,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       web:
         condition: service_healthy
     command: ["python", "manage.py", "runworker", "--interval", "60"]
@@ -177,6 +201,47 @@ services:
       timeout: 10s
       retries: 3
       start_period: 120s
+    logging: *service-logging
+
+  # Eenmalig bij elke start: migraties en de eerste beheerder, als EIGENAAR van
+  # de tabellen. Daarna geeft `migrate` de applicatierol (POSTGRES_APP_USER)
+  # precies de rechten die web en worker nodig hebben (uren/db_roles.py).
+  # Dit is de enige applicatiecontainer met het eigenaarswachtwoord.
+  migrate:
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    build: .
+    restart: "no"
+    env_file: ${ENV_FILE:-.env}
+    networks:
+      - intern
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      DJANGO_SECRET_KEY_FILE: /run/secrets/django_secret_key
+      INITIAL_ADMIN_PASSWORD_FILE: /run/secrets/initial_admin_password
+      DATABASE_APP_ROLE: ${POSTGRES_APP_USER:-}
+    volumes:
+      - type: bind
+        source: ${SECRETS_PATH:-./secrets}/postgres_password
+        target: /run/secrets/postgres_password
+        read_only: true
+      - type: bind
+        source: ${SECRETS_PATH:-./secrets}/django_secret_key
+        target: /run/secrets/django_secret_key
+        read_only: true
+      - type: bind
+        source: ${SECRETS_PATH:-./secrets}/initial_admin_password
+        target: /run/secrets/initial_admin_password
+        read_only: true
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -ec "python manage.py migrate --noinput;
+              python manage.py ensure_initial_admin"
     logging: *service-logging
 
   backup:
@@ -254,6 +319,7 @@ services:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
       DJANGO_SECRET_KEY_FILE: /run/secrets/django_secret_key
       INITIAL_ADMIN_PASSWORD_FILE: /run/secrets/initial_admin_password
+      DATABASE_APP_ROLE: ${POSTGRES_APP_USER:-}
     volumes:
       - type: bind
         source: ${SECRETS_PATH:-./secrets}/postgres_password

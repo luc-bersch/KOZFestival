@@ -13,8 +13,8 @@ docker compose build
 docker compose up -d
 ```
 
-De `web`-service draait bij elke start eerst `migrate` en daarna
-`ensure_initial_admin`. De bootstrap maakt de beheerder alleen aan wanneer er
+De eenmalige `migrate`-service draait bij elke start eerst `migrate` en daarna
+`ensure_initial_admin`; `web` en `worker` starten pas als die geslaagd is. De bootstrap maakt de beheerder alleen aan wanneer er
 nog geen enkel actief adminaccount bestaat; de waarden komen uit
 `INITIAL_ADMIN_*` in `.env` en het wachtwoord uit
 `secrets/initial_admin_password`. Zodra er één actieve beheerder is, slaat de
@@ -45,8 +45,9 @@ docker compose exec web python manage.py createsuperuser
 
 `createsuperuser` hoeft maar één keer te worden uitgevoerd en maakt direct een actief account met de applicatierol admin. De services zijn:
 
-- `web`: migraties, Gunicorn op poort 8000 binnen het netwerk (geen publicatie naar de host) en een protocolonafhankelijke healthcheck;
-- `worker`: automatische afsluiting na standaard 16 uur en periodieke uitvoering van de ingestelde privacybewaartermijnen;
+- `migrate`: eenmalig bij elke start; migraties, de eerste beheerder en de rechten van de applicatierol, als eigenaar van de tabellen;
+- `web`: Gunicorn op poort 8000 binnen het netwerk (geen publicatie naar de host) en een protocolonafhankelijke healthcheck, als applicatierol;
+- `worker`: automatische afsluiting na standaard 16 uur, periodieke uitvoering van de ingestelde privacybewaartermijnen en de periodieke controle van de auditketen, als applicatierol;
 - `backup`: geïsoleerde dagelijkse AES-256-GCM-back-up naar een host-bind-mount;
 - `db`: PostgreSQL 17 met een configureerbare host-bind-mount en `pg_isready`-healthcheck.
 
@@ -194,10 +195,55 @@ iedere wijziging binnen hetzelfde venster vereist geen nieuwe bevestiging.
 
 ### Migraties
 
+Migraties draaien als eigenaar van de tabellen, in de eigen `migrate`-service.
+`web` en `worker` hebben die rechten niet meer.
+
 ```bash
-docker compose run --rm web python manage.py migrate
-docker compose run --rm web python manage.py showmigrations
+docker compose run --rm migrate
+docker compose run --rm migrate python manage.py showmigrations
 ```
+
+### Databaserollen
+
+Tot en met 1.10.1 verbonden `web` en `worker` als de `POSTGRES_USER` die het
+officiële postgres-image als **superuser** aanmaakt. Dan beschermen de
+append-only-triggers niets: die rol kan ze uitschakelen, de audittabel
+leegmaken en tijdstippen verzetten (FB-003). Sinds 1.11.0 zijn er twee rollen:
+
+| Rol | Wie | Rechten |
+|---|---|---|
+| eigenaar (`POSTGRES_USER`) | `migrate`, `init`, `backup`, `db` | eigenaar van alle tabellen; in het image superuser |
+| applicatie (`POSTGRES_APP_USER`) | `web`, `worker` | DML op de app-tabellen; op `uren_auditevent` alleen `SELECT`/`INSERT`; op het ketenanker en `django_migrations` alleen `SELECT`; geen `TRUNCATE`; `EXECUTE` op `uren_prune_audit_prefix` |
+
+De rechten van de applicatierol staan in `uren/db_roles.py` en worden na elke
+`migrate` opnieuw gezet, zodat een nieuwe tabel meteen goed staat. Handmatig:
+`docker compose run --rm migrate python manage.py apply_db_grants`.
+`verify_audit` meldt het met een `Let op` als de app nog als superuser of
+eigenaar verbindt.
+
+**Nieuwe installatie.** Zet `POSTGRES_APP_USER` en
+`POSTGRES_APP_PASSWORD_PATH` in `.env` en maak het wachtwoordbestand vóór de
+eerste start (`openssl rand -base64 32`). Het init-script
+`deploy/postgres/initdb/10-app-role.sh` maakt de rol bij een lege database aan.
+
+**Bestaande installatie omzetten.** In deze volgorde; de stappen staan met
+verificatie en terugrollen in het runbook bij de release.
+
+1. Wachtwoordbestand maken, eigendom 10001 en `0400`, naast `postgres_password`.
+2. `POSTGRES_APP_USER` en `POSTGRES_APP_PASSWORD_PATH` in `.env` zetten.
+3. `docker compose up -d db` — de db-container krijgt de nieuwe mounts.
+4. `docker compose exec -T db sh /docker-entrypoint-initdb.d/10-app-role.sh` —
+   maakt de rol (idempotent).
+5. `docker compose run --rm migrate` — zet de rechten.
+6. `docker compose up -d` — web en worker verbinden nu als applicatierol.
+7. `docker compose exec web python manage.py verify_audit` mag geen `Let op`
+   over de databaserol meer geven.
+
+Terugrollen kan door `POSTGRES_APP_USER` leeg te maken en `docker compose up
+-d`: web en worker verbinden dan weer als eigenaar. De rol mag blijven staan.
+
+Na een **herstel uit een back-up** zijn de rechten van de applicatierol weg
+(de dump bevat bewust geen rechten): draai `docker compose run --rm migrate`.
 
 ### Healthchecks
 
@@ -238,7 +284,12 @@ docker compose exec web python manage.py verify_audit
 ```
 
 Bij het verwijderen van een oud auditprefix blijft de laatste verwijderde hash
-als ketenanker bewaard, zodat de resterende keten verifieerbaar blijft. Stel
+als ketenanker bewaard, zodat de resterende keten verifieerbaar blijft. Op
+PostgreSQL gebeurt dat sinds 1.11.0 uitsluitend in de database-functie
+`uren_prune_audit_prefix` (SECURITY DEFINER, uit migratie `0050`). Die weigert
+alles wat jonger is dan een jaar en kan alleen een prefix weghalen; de oude
+sessievlag `feestbouwers.retention_cleanup` werkt voor de audittabel niet meer.
+Een `PRIVACY_AUDIT_RETENTION_YEARS` van 1 is daardoor ook het minimum. Stel
 `PRIVACY_HOURS_RETENTION_YEARS` en `PRIVACY_AUDIT_RETENTION_YEARS` uitsluitend
 volgens het vastgestelde organisatiebeleid in.
 
@@ -474,9 +525,40 @@ hieronder voor de echte productieomgeving zijn afgevinkt.
 4. Een rode melding **Noodstand actief** is altijd een incident: herstel het
    normale passkeybeleid of leg vast wie de storing behandelt.
 
+## Auditketen
+
+De worker controleert de keten elk uur (`AUDIT_VERIFY_INTERVAL_MINUTES`) en
+legt daarna het ketenhoofd — positie en hash — vast in
+`AUDIT_CHECKPOINT_DIR/checkpoint.json`. Die map is alleen in de worker
+gekoppeld; web en de database kunnen hem niet aanraken. Vindt een volgende
+controle een korter hoofd of een andere hash op dezelfde positie, dan is de
+keten ingekort of herschreven. Dat komt:
+
+- via `ALERT_WEBHOOK_URL` (één keer per nieuwe breuk);
+- in de workerlogs als `AUDITKETEN GEBROKEN`;
+- op `/healthz` als `"audit": "broken"` (de status blijft 200: een gebroken
+  keten is een incident voor een mens, geen reden om de containers te
+  herstarten);
+- als rode balk bovenaan elke beheerpagina.
+
+Het ankerpunt schuift alleen op na een geslaagde controle. Behandel een breuk
+als beveiligingsincident: maak een forensische back-up, zet het ankerpunt niet
+opnieuw en vergelijk met de laatste back-up. Alleen na een **bewust herstel**
+uit een back-up is het verwachte gedrag dat de controle faalt; zet het
+ankerpunt dan opnieuw met
+`docker compose run --rm --no-deps worker python manage.py verify_audit --reset-checkpoint`
+(dat komt als `audit.checkpoint_reset` in het auditlog).
+
+`AUDIT_HEAD_WEBHOOK_URL` stuurt het hoofd na elke geslaagde controle ook naar
+een ontvanger buiten deze host. Zonder die tweede kopie kan iemand die code in
+de worker draait zowel de keten als het ankerpunt aanpassen; zie de
+restrisico's in DESIGN.md.
+
 ## Wekelijkse controle
 
-1. Voer `docker compose exec web python manage.py verify_audit` uit.
+1. Voer `docker compose exec web python manage.py verify_audit` uit, of kijk op
+   `/healthz` of `"audit"` op `ok` staat; de worker doet dezelfde controle elk
+   uur.
 2. Controleer schijfruimte, containerherstarts en loggroei.
 3. Test één kiosk op slaapstand, netwerkverlies, intrekken en opnieuw koppelen.
 4. Beoordeel geblokkeerde/verwijderde accounts en ingetrokken toestellen.
@@ -512,7 +594,7 @@ docker compose run --rm --no-deps \
   -e BACKUP_REMOTE_PATH=/remote-backups \
   backup python /app/scripts/production_preflight.py --from-environment
 docker compose run --rm web python manage.py check --deploy
-docker compose run --rm web python manage.py migrate --plan
+docker compose run --rm migrate python manage.py migrate --plan
 docker compose up -d
 docker compose ps
 docker compose exec web python manage.py healthcheck --target web

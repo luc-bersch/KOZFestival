@@ -1,0 +1,99 @@
+"""Rechten van de applicatierol in PostgreSQL (FB-003).
+
+Web en worker verbonden als de ``POSTGRES_USER`` die het officiële image als
+superuser aanmaakt. Dan beschermt geen enkele trigger iets: die rol kan ze
+uitschakelen, de audittabel leegmaken en tijdstippen verzetten. De app krijgt
+daarom een eigen rol zonder superuser, zonder eigendom van de tabellen en met
+alleen de rechten die zij nodig heeft:
+
+* gewone DML op de tabellen van de app;
+* op ``uren_auditevent`` alleen SELECT en INSERT — wijzigen en verwijderen kan
+  niet, ook niet met de oude sessievlag;
+* op ``uren_auditchainanchor`` alleen SELECT; het anker beweegt via de
+  SECURITY DEFINER-functie ``uren_prune_audit_prefix``, die als eigenaar draait
+  en alleen een prefix van minstens een jaar oud weghaalt;
+* geen TRUNCATE, REFERENCES of TRIGGER, en geen schrijfrechten op
+  ``django_migrations``.
+
+Migraties draaien als eigenaar (de ``migrate``-service). Daarna past
+``apply_app_role_grants`` deze rechten opnieuw toe, zodat een nieuwe tabel
+meteen goed staat en de beperkingen op de audittabellen niet kunnen wegzakken.
+"""
+
+from django.db import connection, transaction
+
+# Tabellen waar de app alleen mag lezen en toevoegen.
+APPEND_ONLY_FOR_APP = ("uren_auditevent",)
+# Tabellen waar de app alleen mag lezen.
+READ_ONLY_FOR_APP = ("uren_auditchainanchor", "django_migrations")
+
+
+def apply_app_role_grants(role, using_connection=None):
+    """Zet de rechten van ``role`` goed. Idempotent; draait als eigenaar."""
+    conn = using_connection or connection
+    if conn.vendor != "postgresql" or not role:
+        return False
+    quote = conn.ops.quote_name
+    target = quote(role)
+    with transaction.atomic(using=conn.alias), conn.cursor() as cursor:
+        cursor.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [role])
+        if cursor.fetchone() is None:
+            raise RuntimeError(
+                f"De databaserol {role!r} bestaat niet. Maak hem eerst aan; zie "
+                "deploy/postgres/initdb/10-app-role.sh."
+            )
+        cursor.execute(
+            "SELECT rolsuper FROM pg_roles WHERE rolname = %s", [role]
+        )
+        if cursor.fetchone()[0]:
+            raise RuntimeError(
+                f"De databaserol {role!r} is superuser; dan beschermen de triggers niets."
+            )
+        cursor.execute(
+            "SELECT tablename FROM pg_tables WHERE schemaname = current_schema()"
+        )
+        tables = [row[0] for row in cursor.fetchall()]
+        statements = [
+            f"GRANT USAGE ON SCHEMA public TO {target}",
+            f"REVOKE CREATE ON SCHEMA public FROM {target}",
+            f"GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO {target}",
+            # Nieuwe tabellen en reeksen van de eigenaar krijgen deze rechten
+            # vanzelf; ``post_migrate`` haalt de uitzonderingen er weer af.
+            f"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {target}",
+            f"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO {target}",
+        ]
+        for table in tables:
+            name = quote(table)
+            statements.append(f"REVOKE ALL ON TABLE {name} FROM {target}")
+            if table in APPEND_ONLY_FOR_APP:
+                statements.append(f"GRANT SELECT, INSERT ON TABLE {name} TO {target}")
+            elif table in READ_ONLY_FOR_APP:
+                statements.append(f"GRANT SELECT ON TABLE {name} TO {target}")
+            else:
+                statements.append(
+                    f"GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE {name} TO {target}"
+                )
+        cursor.execute(
+            "SELECT 1 FROM pg_proc WHERE proname = 'uren_prune_audit_prefix'"
+        )
+        if cursor.fetchone() is not None:
+            # Een dump zonder rechten (``--no-privileges``) zet na een herstel
+            # de standaard-EXECUTE voor PUBLIC terug; daarom elke keer opnieuw.
+            statements.append(
+                "REVOKE ALL ON FUNCTION uren_prune_audit_prefix(timestamptz) FROM PUBLIC"
+            )
+            statements.append(
+                f"GRANT EXECUTE ON FUNCTION uren_prune_audit_prefix(timestamptz) TO {target}"
+            )
+        for statement in statements:
+            cursor.execute(statement)
+    return True
+
+
+def apply_grants_after_migrate(sender, using="default", **kwargs):
+    from django.conf import settings
+    from django.db import connections
+
+    role = getattr(settings, "DATABASE_APP_ROLE", "")
+    if role:
+        apply_app_role_grants(role, connections[using])

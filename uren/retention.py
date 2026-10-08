@@ -114,6 +114,15 @@ def _prune_audit_prefix(cutoff):
     # Anchor on the highest chain sequence in the pruned prefix so the first
     # surviving event keeps a verifiable predecessor hash and the sequence stays
     # monotonic even once every stored event has been removed.
+    if connection.vendor == "postgresql":
+        # FB-003: op PostgreSQL alleen via de SECURITY DEFINER-functie uit
+        # migratie 0050. Die snoeit dezelfde prefix en verzet het anker in één
+        # handeling, maar weigert alles wat jonger is dan een jaar. De rol van
+        # de applicatie heeft zelf geen DELETE op de audittabel, en de oude
+        # sessievlag werkt voor die tabel niet meer.
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT uren_prune_audit_prefix(%s)", [cutoff])
+            return int(cursor.fetchone()[0])
     last_expired, expired = _expired_audit_prefix(cutoff)
     if not last_expired:
         return 0

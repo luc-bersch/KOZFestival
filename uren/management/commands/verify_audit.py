@@ -1,37 +1,86 @@
-import hashlib
-import json
+from pathlib import Path
+
 from django.core.management.base import BaseCommand, CommandError
-from uren.models import AuditChainAnchor, AuditEvent
+
+from uren.audit import (
+    AuditChainError,
+    checkpoint_path,
+    compare_with_checkpoint,
+    database_role_is_privileged,
+    load_checkpoint,
+    record_event,
+    verify_chain,
+    write_checkpoint,
+)
 
 
 class Command(BaseCommand):
-    help = "Controleert de cryptografische hashketen van het auditlog."
+    help = (
+        "Controleert de cryptografische hashketen van het auditlog, en het "
+        "ketenhoofd tegen het externe ankerpunt (AUDIT_CHECKPOINT_PATH)."
+    )
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--checkpoint",
+            help="Pad naar het ankerpunt; standaard AUDIT_CHECKPOINT_PATH.",
+        )
+        parser.add_argument(
+            "--write-checkpoint",
+            action="store_true",
+            help="Leg na een geslaagde controle het huidige ketenhoofd vast.",
+        )
+        parser.add_argument(
+            "--reset-checkpoint",
+            action="store_true",
+            help=(
+                "Negeer het bestaande ankerpunt en leg het huidige hoofd vast. "
+                "Alleen na een bewust herstel uit een back-up; komt in het auditlog."
+            ),
+        )
 
     def handle(self, *args, **options):
-        anchor = AuditChainAnchor.objects.filter(pk=1).first()
-        previous = anchor.previous_hash if anchor else ""
-        count = 0
-        for event in AuditEvent.objects.order_by("sequence"):
-            body = json.dumps(
-                {
-                    "previous": previous,
-                    "action": event.action,
-                    "actor": event.actor_id,
-                    "target_type": event.target_type,
-                    "target_id": event.target_id,
-                    "details": event.details,
-                },
-                sort_keys=True,
-                separators=(",", ":"),
-                default=str,
+        path = Path(options["checkpoint"]) if options["checkpoint"] else checkpoint_path()
+        try:
+            head = verify_chain()
+            if not options["reset_checkpoint"]:
+                compare_with_checkpoint(head, load_checkpoint(path))
+        except AuditChainError as exc:
+            raise CommandError(str(exc)) from exc
+
+        if options["reset_checkpoint"]:
+            if path is None:
+                raise CommandError("Er is geen ankerpunt ingesteld (AUDIT_CHECKPOINT_PATH).")
+            previous = None
+            try:
+                previous = load_checkpoint(path)
+            except AuditChainError:
+                previous = {"onleesbaar": True}
+            record_event(
+                "audit.checkpoint_reset",
+                details={"previous": previous, "head_sequence": head.sequence},
             )
-            expected = hashlib.sha256(body.encode()).hexdigest()
-            if event.previous_hash != previous or event.event_hash != expected:
-                raise CommandError(f"Auditketen ongeldig bij gebeurtenis {event.pk}.")
-            previous = event.event_hash
-            count += 1
-        pruned_count = anchor.pruned_count if anchor else 0
-        message = f"Auditketen geldig: {count} bewaarde gebeurtenis(s)"
-        if pruned_count:
-            message += f", {pruned_count} volgens bewaarbeleid verwijderd"
+            head = verify_chain()
+        if (options["write_checkpoint"] or options["reset_checkpoint"]) and path is not None:
+            write_checkpoint(head, path)
+
+        message = f"Auditketen geldig: {head.stored} bewaarde gebeurtenis(s)"
+        if head.pruned:
+            message += f", {head.pruned} volgens bewaarbeleid verwijderd"
         self.stdout.write(self.style.SUCCESS(f"{message}."))
+        if head.unsealed_v1:
+            self.stdout.write(
+                f"Let op: van {head.unsealed_v1} regel(s) van vóór hashversie 2 is het "
+                "tijdstip niet (meer) te controleren."
+            )
+        if path is None:
+            self.stdout.write(
+                "Let op: er is geen extern ankerpunt ingesteld; het weghalen van de "
+                "laatste gebeurtenissen valt zo niet op."
+            )
+        if database_role_is_privileged():
+            self.stdout.write(
+                "Let op: de app verbindt als superuser of als eigenaar van de "
+                "audittabel. Dan kunnen de triggers worden uitgeschakeld; zie "
+                "docs/DEPLOY.md, 'Databaserollen'."
+            )
