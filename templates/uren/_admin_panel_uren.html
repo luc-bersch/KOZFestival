@@ -17,7 +17,7 @@
         <span role="cell">{{ item.pending_label }}</span>
         <span role="cell">
           {% if item.last_entry %}
-            {{ item.last_entry.started_at|date:"d M Y" }}
+            {{ item.last_entry.started_at|date:"j b Y" }}
             <small>{{ item.last_entry.status_label }}</small>
             {% if item.last_entry.assurance == "session" %}<small class="assurance-warning">Zonder passkey</small>{% endif %}
           {% else %}

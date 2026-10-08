@@ -91,7 +91,7 @@
       <tbody data-progressive-list data-list-key="my-hours" data-initial-items="8" data-step="8">
       {% for entry in recent_entries %}
         <tr data-progressive-item>
-          <td data-label="Datum"><span class="registration-label" aria-hidden="true">Datum</span><span class="registration-value">{{ entry.started_at|date:"d M Y" }}</span></td>
+          <td data-label="Datum"><span class="registration-label" aria-hidden="true">Datum</span><span class="registration-value">{{ entry.started_at|date:"j b Y" }}</span></td>
           <td data-label="Tijd"><span class="registration-label" aria-hidden="true">Tijd</span><span class="registration-value">{{ entry.started_at|date:"H:i" }}–{% if entry.ended_at %}{{ entry.ended_at|date:"H:i" }}{% else %}nu{% endif %}</span></td>
           <td data-label="Duur"><span class="registration-label" aria-hidden="true">Duur</span><span class="registration-value">{{ entry.duration_label }}</span></td>
           <td data-label="Ingevoerd via"><span class="registration-label" aria-hidden="true">Ingevoerd via</span><span class="registration-value">{{ entry.source_label }}</span></td>

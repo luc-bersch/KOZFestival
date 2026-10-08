@@ -26,7 +26,7 @@
   <aside class="context-note">
     <strong>Huidige dienst</strong>
     <p>{{ shift.volunteer.get_full_name }} · {{ shift.location.name }}<br>
-       {{ shift.starts_at|date:"d M Y H:i" }}–{{ shift.ends_at|date:"H:i" }} ({{ shift.duration_label }})</p>
+       {{ shift.starts_at|date:"j b Y H:i" }}–{{ shift.ends_at|date:"H:i" }} ({{ shift.duration_label }})</p>
     <p>Status: {{ shift.state_label }}.</p>
     <p>Een dienst wordt nooit verwijderd maar geannuleerd, zodat het rooster achteraf te reconstrueren blijft.</p>
   </aside>

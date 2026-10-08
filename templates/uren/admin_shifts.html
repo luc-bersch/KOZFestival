@@ -54,7 +54,7 @@
       <tbody data-progressive-list data-list-key="shifts">
       {% for shift in shifts %}
         <tr data-progressive-item{% if shift.cancelled %} class="is-cancelled"{% endif %}>
-          <td data-label="Wanneer"><span class="registration-label" aria-hidden="true">Wanneer</span><span class="registration-value">{{ shift.starts_at|date:"d M H:i" }}–{{ shift.ends_at|date:"H:i" }}</span></td>
+          <td data-label="Wanneer"><span class="registration-label" aria-hidden="true">Wanneer</span><span class="registration-value">{{ shift.starts_at|date:"j b H:i" }}–{{ shift.ends_at|date:"H:i" }}</span></td>
           <td data-label="Vrijwilliger"><span class="registration-label" aria-hidden="true">Vrijwilliger</span><span class="registration-value"><strong>{{ shift.volunteer.get_full_name }}</strong></span></td>
           <td data-label="Werkplek"><span class="registration-label" aria-hidden="true">Werkplek</span><span class="registration-value">{{ shift.location.name }}</span></td>
           <td data-label="Duur"><span class="registration-label" aria-hidden="true">Duur</span><span class="registration-value">{{ shift.duration_label }}</span></td>
@@ -63,7 +63,7 @@
             {% if not shift.cancelled %}
               <span class="row-actions">
                 <a class="button small secondary" href="{% url 'shift_edit' shift.pk %}">Aanpassen</a>
-                <form method="post" action="{% url 'shift_cancel' shift.pk %}" data-requires-passkey data-confirm="De dienst van {{ shift.volunteer.get_full_name }} op {{ shift.starts_at|date:'d M H:i' }} annuleren?">{% csrf_token %}<button class="link-danger" type="submit">Annuleren</button></form>
+                <form method="post" action="{% url 'shift_cancel' shift.pk %}" data-requires-passkey data-confirm="De dienst van {{ shift.volunteer.get_full_name }} op {{ shift.starts_at|date:'j b H:i' }} annuleren?">{% csrf_token %}<button class="link-danger" type="submit">Annuleren</button></form>
               </span>
             {% endif %}
           </span></td>

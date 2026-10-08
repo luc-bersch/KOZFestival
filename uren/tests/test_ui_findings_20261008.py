@@ -105,3 +105,29 @@ class LabelTargetTests(TestCase):
         self.assertEqual(len(brand), 1)
         self.assertNotIn("aria-label", brand[0])
         self.assertIn('<small aria-hidden="true">', html)
+
+
+class DutchDateTests(TestCase):
+    """FB-017: "07 Okt 2026" werd "7 okt 2026"."""
+
+    def test_no_template_uses_a_capitalised_month_abbreviation(self):
+        offenders = [
+            str(path.relative_to(TEMPLATES))
+            for path in TEMPLATES.rglob("*.html")
+            if re.search(r"""date:["']d M""", path.read_text(encoding="utf-8"))
+        ]
+        self.assertEqual(offenders, [])
+
+    def test_the_dashboard_writes_dates_the_dutch_way(self):
+        from datetime import datetime
+
+        from uren.models import TimeEntry
+
+        volunteer = user(username="vera")
+        self.client.force_login(volunteer)
+        start = timezone.make_aware(datetime(2026, 10, 7, 9, 0))
+        TimeEntry.objects.create(volunteer=volunteer, started_at=start, ended_at=start + timedelta(hours=2),
+                                 source=TimeEntry.Source.MANUAL, status=TimeEntry.Status.PENDING)
+        html = self.client.get(reverse("dashboard")).content.decode()
+        self.assertIn("7 okt 2026", html)
+        self.assertNotIn("07 Okt", html)

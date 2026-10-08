@@ -22,7 +22,7 @@
       <div data-progressive-item>
         <span>
           <strong>{{ open_round.location.name }}</strong>
-          <small>Gestart {{ open_round.started_at|date:"d M" }} om {{ open_round.started_at|date:"H:i" }}</small>
+          <small>Gestart {{ open_round.started_at|date:"j b" }} om {{ open_round.started_at|date:"H:i" }}</small>
         </span>
         <span class="button-group">
           <a class="button small primary" href="{% url 'round_detail' open_round.pk %}">Verdergaan</a>

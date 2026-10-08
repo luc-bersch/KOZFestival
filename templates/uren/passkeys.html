@@ -121,7 +121,7 @@
         <rect x="25.5" y="14.5" width="10" height="18" rx="2.5"></rect>
         <path d="M29 29.5h3"></path>
       </svg>
-      <div><strong>{{ passkey.name }}</strong><span>Toegevoegd {{ passkey.created_at|date:"d M Y" }}{% if passkey.last_used_at %} · laatst gebruikt {{ passkey.last_used_at|date:"d M H:i" }}{% endif %}</span></div>
+      <div><strong>{{ passkey.name }}</strong><span>Toegevoegd {{ passkey.created_at|date:"j b Y" }}{% if passkey.last_used_at %} · laatst gebruikt {{ passkey.last_used_at|date:"j b H:i" }}{% endif %}</span></div>
       <div class="key-actions">
         <span class="status {% if passkey.active %}status-approved{% else %}status-rejected{% endif %}">{% if passkey.active %}Actief{% else %}Ingetrokken{% endif %}</span>
         {% if passkey.active and active_passkey_count <= 1 %}

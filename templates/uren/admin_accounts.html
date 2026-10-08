@@ -38,7 +38,7 @@
       <div data-progressive-item>
         <span>
           <strong>{% if invitation.multi_use %}{{ invitation.label }}{% else %}{{ invitation.email|default:"Zonder vast e-mailadres" }}{% endif %}</strong>
-          <small>{% if invitation.multi_use %}Algemene link · {{ invitation.use_count }} account{{ invitation.use_count|pluralize:"s" }} aangemaakt{% if invitation.remaining_uses is not None %}, nog {{ invitation.remaining_uses }} te gaan{% else %}, zonder bovengrens{% endif %}{% else %}Eenmalig{% endif %} · {{ invitation.role_labels|join:", " }} · geldig tot {{ invitation.expires_at|date:"d M H:i" }}</small>
+          <small>{% if invitation.multi_use %}Algemene link · {{ invitation.use_count }} account{{ invitation.use_count|pluralize:"s" }} aangemaakt{% if invitation.remaining_uses is not None %}, nog {{ invitation.remaining_uses }} te gaan{% else %}, zonder bovengrens{% endif %}{% else %}Eenmalig{% endif %} · {{ invitation.role_labels|join:", " }} · geldig tot {{ invitation.expires_at|date:"j b H:i" }}</small>
         </span>
         <form method="post" action="{% url 'invitation_revoke' invitation.pk %}" data-requires-passkey>
           {% csrf_token %}
@@ -54,7 +54,7 @@
 <section class="data-section"><div class="section-heading"><div><h2>Herstelverzoeken</h2><p>Verzoeken om een nieuw toestel te koppelen.</p></div><span>{{ recoveries|length }} open</span></div><div class="plain-list" data-progressive-list data-list-key="recovery-requests">
   {% for recovery in recoveries %}
     <div data-progressive-item>
-      <span><strong>{{ recovery.user.get_full_name }}</strong><small>Aangevraagd {{ recovery.requested_at|date:"d M H:i" }}</small></span>
+      <span><strong>{{ recovery.user.get_full_name }}</strong><small>Aangevraagd {{ recovery.requested_at|date:"j b H:i" }}</small></span>
       <span class="button-group">
         <form method="post" action="{% url 'passkey_recovery_approve' recovery.pk %}" data-requires-passkey>
           {% csrf_token %}
@@ -159,7 +159,7 @@
           <strong>Urenperiode</strong>
           <p>
             {% if account.hours_cycle_started_at %}
-              Huidige teller gestart op {{ account.hours_cycle_started_at|date:"d M Y H:i" }}.
+              Huidige teller gestart op {{ account.hours_cycle_started_at|date:"j b Y H:i" }}.
             {% else %}
               De urenteller is nog niet eerder gereset.
             {% endif %}
