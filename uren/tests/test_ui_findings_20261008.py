@@ -81,3 +81,27 @@ class StylePolicyTests(TestCase):
     def test_htmx_does_not_inject_its_indicator_styles(self):
         response = self.client.get(reverse("login"))
         self.assertContains(response, '"includeIndicatorStyles": false')
+
+
+class LabelTargetTests(TestCase):
+    """FB-015 en FB-016: labels en namen wijzen naar het goede element."""
+
+    def setUp(self):
+        self.admin = user(username="beheer", full_name="Bea Beheer", is_admin=True)
+        self.client.force_login(self.admin)
+
+    def test_the_shift_page_has_unique_ids_and_filter_labels_point_to_the_filter(self):
+        html = self.client.get(reverse("admin_shifts")).content.decode()
+        ids = [attrs["id"] for _, attrs in elements(html) if "id" in attrs]
+        self.assertEqual(len(ids), len(set(ids)), sorted({i for i in ids if ids.count(i) > 1}))
+        self.assertIn('for="filter_volunteer"', html)
+        self.assertIn('id="filter_volunteer"', html)
+        # De filter werkt nog met dezelfde parameternamen.
+        self.assertEqual(self.client.get(reverse("admin_shifts"), {"volunteer": self.admin.pk}).status_code, 200)
+
+    def test_the_brand_link_is_named_by_its_visible_text(self):
+        html = self.client.get(reverse("dashboard"), follow=True).content.decode()
+        brand = [attrs for tag, attrs in elements(html) if tag == "a" and attrs.get("class") == "brand"]
+        self.assertEqual(len(brand), 1)
+        self.assertNotIn("aria-label", brand[0])
+        self.assertIn('<small aria-hidden="true">', html)

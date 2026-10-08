@@ -4036,7 +4036,11 @@ def admin_shifts(request):
         )
         return redirect(f"{reverse('admin_shifts')}?{request.GET.urlencode()}")
 
-    filter_form = ShiftFilterForm(request.GET or None)
+    # Eigen id's: het nieuwe-dienstformulier op dezelfde pagina heeft ook
+    # `id_volunteer` en `id_location`, en dan wezen de labels van dit formulier
+    # naar de velden van het andere (FB-015). Geen prefix: dat zou de namen in
+    # de querystring veranderen en bestaande filterlinks breken.
+    filter_form = ShiftFilterForm(request.GET or None, auto_id="filter_%s")
     filters = filter_form.cleaned_data if filter_form.is_valid() else {}
     shifts = _shift_queryset(filters)
     total = shifts.count()

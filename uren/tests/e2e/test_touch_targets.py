@@ -1,10 +1,15 @@
-"""Ieder bedienbaar element haalt 44×44 CSS-pixels op een telefoon (FB-013).
+"""Afspraken die voor élke pagina gelden, gemeten in een echte browser.
 
-De README belooft dat voor elke pagina; de eerdere controles keken per pagina
-naar één knop. Deze test loopt alle pagina's van een vrijwilliger en een
-beheerder af op 390×844 en meet elk zichtbaar bedienbaar element. Bij een
-aankruisvakje of keuzerondje telt het label waar het in staat: daar tikt je
-vinger op.
+Eén rondgang langs alle pagina's van een anonieme bezoeker, een vrijwilliger
+en een beheerder op 390×844, met drie controles:
+
+* ieder bedienbaar element haalt 44×44 CSS-pixels (FB-013). De README belooft
+  dat; de eerdere controles keken per pagina naar één knop. Bij een
+  aankruisvakje of keuzerondje telt het label: daar tikt je vinger op;
+* geen dubbele id's: dan wijst een label naar het veld van een ander
+  formulier (FB-015);
+* de toegankelijke naam bevat de zichtbare tekst, zodat spraakbediening
+  ("klik …") het element vindt (WCAG 2.5.3, FB-016).
 """
 
 from datetime import timedelta
@@ -26,6 +31,40 @@ from uren.models import (
 )
 
 PASSWORD = "Touch-target-password-42"
+
+DUPLICATE_IDS = """
+() => {
+  const counts = {};
+  for (const el of document.querySelectorAll("[id]")) counts[el.id] = (counts[el.id] || 0) + 1;
+  return Object.entries(counts).filter(([, n]) => n > 1).map(([id, n]) => `${id} ×${n}`);
+}
+"""
+
+NAME_MISMATCH = """
+() => {
+  const norm = text => (text || "").toLowerCase().replace(/\\s+/g, " ").replace(/[^\\p{L}\\p{N} ]/gu, "").trim();
+  const wrong = [];
+  // Alleen bedieningselementen die hun naam uit hun inhoud halen; voor een
+  // nav of section met een aria-label geldt WCAG 2.5.3 niet.
+  const widgets = "a[aria-label], button[aria-label], summary[aria-label], [role=button][aria-label], [role=link][aria-label], [role=tab][aria-label]";
+  for (const el of document.querySelectorAll(widgets)) {
+    const box = el.getBoundingClientRect();
+    if (!box.width || !box.height) continue;
+    // Alleen tekst die echt te zien is, zonder delen die voor hulpmiddelen
+    // verborgen zijn.
+    const clone = el.cloneNode(true);
+    clone.querySelectorAll("[aria-hidden=true]").forEach(node => node.remove());
+    const visible = norm(clone.textContent);
+    // Eén teken (B, I, U, ×) is een symbool, geen leesbaar label; axe slaat
+    // dat om dezelfde reden over.
+    if (visible.replace(/ /g, "").length <= 1) continue;
+    if (!norm(el.getAttribute("aria-label")).includes(visible)) {
+      wrong.push(`${el.tagName.toLowerCase()} aria-label="${el.getAttribute("aria-label")}" toont "${clone.textContent.trim().slice(0, 40)}"`);
+    }
+  }
+  return wrong;
+}
+"""
 
 MEASURE = """
 () => {
@@ -72,9 +111,8 @@ def login(page, base, username):
     page.wait_for_url(f"{base}/")
 
 
-@pytest.mark.e2e
-@pytest.mark.django_db(transaction=True)
-def test_every_control_is_at_least_44_by_44_on_a_phone(live_server):
+def walk(live_server, script):
+    """Draai ``script`` op elke pagina; geef per pagina wat het vond."""
     admin = User.objects.create_user(username="touch-admin", password=PASSWORD, full_name="Toon Beheer",
                                      status="active", is_admin=True, is_controller=True)
     volunteer = User.objects.create_user(username="touch-vrijwilliger", password=PASSWORD,
@@ -104,7 +142,7 @@ def test_every_control_is_at_least_44_by_44_on_a_phone(live_server):
         "/beheer/tegoeden/uitbetalen/", "/beheer/platform/", "/beheer/pauzes/",
         "/beheer/beveiliging/", "/controle/rondes/starten/",
     ]
-    problems = {}
+    found = {}
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         for account, pages in ((None, ["/inloggen/", "/wachtwoord/hulp/", "/privacy/"]),
@@ -117,9 +155,34 @@ def test_every_control_is_at_least_44_by_44_on_a_phone(live_server):
                 page.goto(f"{live_server.url}{path}")
                 # Gevouwen panelen tellen ook: open ze, zodat hun inhoud meetelt.
                 page.evaluate("() => document.querySelectorAll('details').forEach(d => d.open = true)")
-                small = page.evaluate(MEASURE)
-                if small:
-                    problems[f"{account.username if account else 'anoniem'} {path}"] = small
+                result = page.evaluate(script)
+                if result:
+                    found[f"{account.username if account else 'anoniem'} {path}"] = result
             context.close()
         browser.close()
-    assert problems == {}, "\n".join(f"{where}: {items}" for where, items in problems.items())
+    return found
+
+
+def report(found):
+    return "\n".join(f"{where}: {items}" for where, items in found.items())
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_every_control_is_at_least_44_by_44_on_a_phone(live_server):
+    found = walk(live_server, MEASURE)
+    assert found == {}, report(found)
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_no_page_has_duplicate_ids(live_server):
+    found = walk(live_server, DUPLICATE_IDS)
+    assert found == {}, report(found)
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_accessible_names_contain_the_visible_text(live_server):
+    found = walk(live_server, NAME_MISMATCH)
+    assert found == {}, report(found)
