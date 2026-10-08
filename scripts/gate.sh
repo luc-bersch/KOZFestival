@@ -471,7 +471,37 @@ check_cve() {
       else
         echo "$uitvoer"
       fi
-    done'
+    done
+    # Django kondigt securityreleases aan in zijn release-notes, en de
+    # advisorydatabase loopt daar soms dagen op achter. Op 8 oktober 2026 stond
+    # deze stap groen terwijl 5.2.18 al twee dagen uit was. Daarom ook kijken of
+    # er in dezelfde reeks een nieuwere patch is; dat is een opmerking, geen
+    # blokkade, want het kan net zo goed een gewone bugfix zijn.
+    python3 - <<"PY"
+import json, re, urllib.request
+pin = None
+for regel in open("requirements.txt", encoding="utf-8"):
+    m = re.match(r"(?i)django==(\d+)\.(\d+)\.(\d+)\s*$", regel.strip())
+    if m:
+        pin = tuple(int(x) for x in m.groups())
+if pin is None:
+    raise SystemExit(0)
+try:
+    with urllib.request.urlopen("https://pypi.org/pypi/Django/json", timeout=20) as r:
+        releases = json.load(r)["releases"]
+except Exception as exc:  # offline is geen defect
+    print(f"   PyPI niet bereikbaar ({exc.__class__.__name__}) — patchcontrole overgeslagen")
+    raise SystemExit(0)
+reeks = [tuple(int(x) for x in v.split(".")) for v in releases
+         if re.fullmatch(r"\d+\.\d+\.\d+", v) and v.startswith(f"{pin[0]}.{pin[1]}.")]
+nieuwste = max(reeks, default=pin)
+if nieuwste > pin:
+    print("LET OP: Django " + ".".join(map(str, pin)) + " is gepind, maar "
+          + ".".join(map(str, nieuwste)) + " staat op PyPI. Lees de release-notes:"
+          " een securitypatch staat daar eerder dan in de advisorydatabase.")
+else:
+    print("   Django " + ".".join(map(str, pin)) + " is de nieuwste patch in deze reeks")
+PY'
 }
 
 run_step "1 compose-config" check_compose

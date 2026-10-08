@@ -48,7 +48,14 @@ opduikt. De versies staan in `requirements.txt`, `requirements-dev.txt` en
 `requirements-backup.in`; de drie `.lock`-bestanden ernaast zijn de door `uv`
 opgeloste, hash-vastgezette sluiting daarvan. Werk de bovenste bij en
 hercompileer alle drie in één keer, zodat een gedeelde afhankelijkheid niet in
-de ene lock vooruit en in de andere achter blijft:
+de ene lock vooruit en in de andere achter blijft.
+
+Dezelfde stap kijkt daarnaast op PyPI of er in de gepinde Django-reeks een
+nieuwere patch is, en schrijft dan een `LET OP`. Django zet een securityrelease
+eerst in zijn release-notes; de advisorydatabase volgt soms pas dagen later. Op
+8 oktober 2026 stond de poort daardoor groen terwijl 5.2.18 al uit was. De
+opmerking blokkeert niets, want het kan ook een gewone bugfix zijn: lees de
+release-notes en beslis.
 
 ```bash
 docker run --rm -v "$PWD":/src -w /src -u "$(id -u):$(id -g)" -e HOME=/tmp \
