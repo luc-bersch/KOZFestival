@@ -88,8 +88,14 @@ docker compose logs -f web
 
 ### Capaciteit en passkeys
 
-`WEB_BIND_IP` en `WEB_PORT` worden niet meer gebruikt: er wordt niets naar de
-host gepubliceerd. Intern luistert Gunicorn altijd op poort 8000.
+`WEB_BIND_IP` en `WEB_PORT` bestaan niet meer: er wordt niets naar de host
+gepubliceerd. Staan ze nog in je `.env`, haal ze dan weg. Intern luistert
+Gunicorn altijd op poort 8000.
+
+Elke container heeft een geheugen-, CPU- en procesgrens (`*_MEM_LIMIT`,
+`*_CPUS`, `*_PIDS_LIMIT` in `.env`), en `web`, `worker` en `migrate` draaien met
+een alleen-lezen bestandssysteem met alleen `/tmp` als tmpfs. De back-upcontainer
+heeft geen enkele capability.
 `WEB_WORKERS` en `WEB_THREADS` bepalen hoeveel verzoeken gelijktijdig kunnen
 worden verwerkt. De standaard `3 × 2` is geschikt voor een kleine installatie;
 controleer CPU-, geheugen- en databasegebruik met een representatieve piektest

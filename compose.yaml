@@ -14,6 +14,11 @@ services:
   db:
     security_opt:
       - no-new-privileges:true
+    # Grenzen per container (FB-011): een op hol geslagen proces mag de host
+    # niet meenemen. Ruim genoeg voor ~80 vrijwilligers; aan te passen in .env.
+    mem_limit: ${DB_MEM_LIMIT:-1g}
+    cpus: ${DB_CPUS:-2}
+    pids_limit: ${DB_PIDS_LIMIT:-256}
     image: postgres:17-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
     restart: unless-stopped
     environment:
@@ -59,6 +64,15 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # Alleen-lezen root (FB-011). /app was al a-w; nu kan ook de rest van het
+    # bestandssysteem niet worden beschreven. Gunicorn heeft /tmp nodig voor
+    # zijn heartbeatbestanden.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    mem_limit: ${WEB_MEM_LIMIT:-1g}
+    cpus: ${WEB_CPUS:-2}
+    pids_limit: ${WEB_PIDS_LIMIT:-256}
     build: .
     # Vaste naam: SWAG spreekt de container op deze hostnaam aan (swag_address).
     container_name: feestbouwers
@@ -136,7 +150,7 @@ services:
                test -f /run/tls/tls.crt && test -f /run/tls/tls.key;
                tls_args='--certfile /run/tls/tls.crt --keyfile /run/tls/tls.key';
              fi;
-             exec gunicorn feestbouwers.wsgi:application --bind 0.0.0.0:8000 --workers \"$${WEB_WORKERS:-3}\" --threads \"$${WEB_THREADS:-2}\" --timeout 30 --logger-class feestbouwers.request_logging.RouteLogger --access-logfile - --error-logfile - $$tls_args"
+             exec gunicorn feestbouwers.wsgi:application --bind 0.0.0.0:8000 --workers \"$${WEB_WORKERS:-3}\" --threads \"$${WEB_THREADS:-2}\" --timeout 30 --logger-class feestbouwers.request_logging.RouteLogger --access-logfile - --error-logfile - --no-control-socket $$tls_args"
     healthcheck:
       # Een kale TCP-connect blijft slagen terwijl de database weg is of de
       # worker stilstaat. Deze check doet een echt HTTP-verzoek naar /healthz,
@@ -153,6 +167,12 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    mem_limit: ${WORKER_MEM_LIMIT:-512m}
+    cpus: ${WORKER_CPUS:-1}
+    pids_limit: ${WORKER_PIDS_LIMIT:-128}
     build: .
     restart: unless-stopped
     env_file: ${ENV_FILE:-.env}
@@ -212,6 +232,11 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    mem_limit: ${MIGRATE_MEM_LIMIT:-512m}
+    pids_limit: ${MIGRATE_PIDS_LIMIT:-128}
     build: .
     restart: "no"
     env_file: ${ENV_FILE:-.env}
@@ -247,6 +272,13 @@ services:
   backup:
     security_opt:
       - no-new-privileges:true
+    # pg_dump, versleutelen en kopiëren hebben geen enkele capability nodig
+    # (FB-011).
+    cap_drop:
+      - ALL
+    mem_limit: ${BACKUP_MEM_LIMIT:-512m}
+    cpus: ${BACKUP_CPUS:-1}
+    pids_limit: ${BACKUP_PIDS_LIMIT:-128}
     build:
       context: .
       dockerfile: Dockerfile.backup
@@ -308,6 +340,11 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    mem_limit: ${MIGRATE_MEM_LIMIT:-512m}
+    pids_limit: ${MIGRATE_PIDS_LIMIT:-128}
     profiles: ["bootstrap"]
     build: .
     restart: "no"
