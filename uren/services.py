@@ -39,6 +39,38 @@ class NFCValidationError(PermissionDenied):
         self.details = details or {}
 
 
+def other_active_admin_exists(user):
+    """Is er naast ``user`` nog een actieve beheerder die kan beoordelen?"""
+    return (
+        User.objects.filter(is_admin=True, status=User.Status.ACTIVE, is_active=True)
+        .exclude(pk=user.pk)
+        .exists()
+    )
+
+
+def self_approval_override(actor, entry, reason):
+    """Functiescheiding: niemand keurt zijn eigen uren goed.
+
+    Geeft ``None`` terug als het niet om eigen uren gaat. Gaat het wél om eigen
+    uren, dan is er een andere actieve beheerder nodig; alleen wie de enige
+    actieve beheerder is mag het met een vastgelegde reden toch doen. Die reden
+    komt terug in het auditlog en als signaal onder Beheer → Signalen.
+    """
+    if entry.volunteer_id != actor.pk:
+        return None
+    if other_active_admin_exists(actor):
+        raise PermissionDenied(
+            "Je eigen uren worden door een andere beheerder beoordeeld."
+        )
+    reason = (reason or "").strip()
+    if not reason:
+        raise PermissionDenied(
+            "Je bent de enige actieve beheerder. Je eigen uren goedkeuren kan "
+            "alleen met een reden; die komt in het auditlog en als signaal."
+        )
+    return reason
+
+
 def apply_automatic_break(entry):
     """Vul de automatische pauzeaftrek in bij het afsluiten.
 
@@ -405,15 +437,17 @@ def clock_with_proof(request, *, proof_id, passkey, idempotency_key):
             apply_automatic_break(entry)
             if passkey is None:
                 entry.assurance = TimeEntry.Assurance.SESSION
-            direct_approval = bool(request.user.is_admin)
+            # Ook voor een beheerder: een aandachtspunt gaat naar beoordeling
+            # door iemand anders. Vroeger keurde een beheerder hier zijn eigen
+            # registratie goed, zelfs na "niet aangetroffen" (FB-002).
             entry.status = (
                 TimeEntry.Status.PENDING
-                if entry.risks and not direct_approval
+                if entry.risks
                 else TimeEntry.Status.APPROVED
             )
             if entry.status == TimeEntry.Status.APPROVED:
                 entry.approved_at = now
-                entry.approved_by = request.user if entry.risks else None
+                entry.approved_by = None
             entry.save(
                 update_fields=(
                     "ended_at",
@@ -633,7 +667,9 @@ def clock_manually(
                 "Je klokstatus is intussen gewijzigd. Vernieuw het overzicht en probeer opnieuw."
             )
 
-        direct_approval = bool(user.is_admin)
+        # Handmatig geklokte uren gaan altijd naar beoordeling, ook die van een
+        # beheerder: niemand keurt zijn eigen uren goed (FB-002).
+        direct_approval = False
         if action == "in":
             entry = TimeEntry.objects.create(
                 volunteer=user,
@@ -771,7 +807,9 @@ def submit_manual_entry(
         raise PermissionDenied(
             "Alleen een beheerder kan met een vastgelegde reden een afwijking toestaan."
         )
-    direct_approval = bool(user.is_admin)
+    # Zelf ingevoerde uren gaan altijd naar beoordeling, ook die van een
+    # beheerder: niemand keurt zijn eigen uren goed (FB-002).
+    direct_approval = False
     now = timezone.now()
     with transaction.atomic():
         locked_user = User.objects.select_for_update().get(pk=user.pk)
@@ -925,6 +963,7 @@ def record_observation(*, round_obj, volunteer, outcome, note, clock_out=False):
             apply_automatic_break(entry)
             direct_approval = bool(
                 locked_round.controller.is_admin
+                and locked_round.controller_id != entry.volunteer_id
                 and outcome != AttendanceObservation.Outcome.NOT_FOUND
                 and not had_risks_before_check
             )

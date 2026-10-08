@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 from django.conf import settings
-from django.db.models import Count
+from django.db.models import Count, F
 from django.utils import timezone
 
 from .models import (
@@ -467,7 +467,46 @@ def payout_changed_before_batch_signals(since):
     return signals
 
 
+def self_approved_signals(since):
+    """Uren die door hun eigen eigenaar zijn goedgekeurd.
+
+    Normaal kan dat niet meer: een beheerder keurt zijn eigen uren niet goed.
+    De enige uitzondering is de enige actieve beheerder, met een reden. Dat
+    blijft een afwijking van de functiescheiding, en dus hoort een tweede paar
+    ogen het te zien zodra dat er wel is (FB-002).
+    """
+    entries = (
+        TimeEntry.objects.filter(
+            approved_by_id=F("volunteer_id"),
+            status=TimeEntry.Status.APPROVED,
+            approved_at__gte=since,
+        )
+        .select_related("volunteer")
+        .order_by("-approved_at")[:100]
+    )
+    signals = []
+    for entry in entries:
+        name = entry.volunteer.get_full_name()
+        signals.append(
+            Signal(
+                kind="zelf_goedgekeurd",
+                severity="hoog",
+                title="Eigen uren zelf goedgekeurd",
+                detail=(
+                    f"{name} keurde op "
+                    f"{timezone.localtime(entry.approved_at):%d-%m %H:%M} de eigen "
+                    f"registratie van {timezone.localtime(entry.started_at):%d-%m %H:%M} "
+                    f"goed ({entry.duration_label}). De reden staat in het auditlog."
+                ),
+                when=entry.approved_at,
+                people=[name],
+            )
+        )
+    return signals
+
+
 DETECTORS = (
+    self_approved_signals,
     shared_qr_window_signals,
     excessive_daily_hours_signals,
     repeated_identical_duration_signals,

@@ -119,7 +119,7 @@ class EndpointSmokeTests(TestCase):
         self.assertContains(response, "Uitzondering op de tijdcontrole")
         self.assertContains(
             response,
-            "Uren die je als beheerder invoert en correcties die je als beheerder doet, worden altijd direct",
+            "Je eigen uren keur je nooit zelf goed: die gaan naar een andere beheerder.",
         )
         self.assertContains(response, "overlappen met een bestaande registratie")
         self.assertContains(response, "duurt langer dan 24 uur")

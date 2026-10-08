@@ -75,7 +75,9 @@ class ManualAndApprovalTests(TestCase):
         )
         self.assertNotIn("passkey_id", client.session)
 
-    def test_admin_manual_hours_are_approved_without_second_admin(self):
+    def test_admin_manual_hours_go_to_review_like_everyone_elses(self):
+        # FB-002 (audit 2026-10-08): eerder keurde een beheerder zijn eigen
+        # handmatige uren direct goed. Functiescheiding gaat voor gemak.
         start = timezone.now() - timedelta(hours=2)
         entry = submit_manual_entry(
             user=self.admin,
@@ -84,9 +86,9 @@ class ManualAndApprovalTests(TestCase):
             note="Beheerwerk",
             passkey=self.admin_key,
         )
-        self.assertEqual(entry.status, TimeEntry.Status.APPROVED)
-        self.assertEqual(entry.approved_by, self.admin)
-        self.assertIsNotNone(entry.approved_at)
+        self.assertEqual(entry.status, TimeEntry.Status.PENDING)
+        self.assertIsNone(entry.approved_by)
+        self.assertIsNone(entry.approved_at)
 
         submit_manual_entry(
             user=self.admin,
@@ -97,8 +99,8 @@ class ManualAndApprovalTests(TestCase):
             entry=entry,
         )
         entry.refresh_from_db()
-        self.assertEqual(entry.status, TimeEntry.Status.APPROVED)
-        self.assertEqual(entry.approved_by, self.admin)
+        self.assertEqual(entry.status, TimeEntry.Status.PENDING)
+        self.assertIsNone(entry.approved_by)
         self.assertEqual(TimeEntryRevision.objects.filter(entry=entry).count(), 1)
 
     def test_admin_can_publish_text_only_credits_page(self):

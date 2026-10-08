@@ -214,6 +214,7 @@ gewone beoordelingsflow.
 | Tenaamstelling wijkt af | aandacht | de naam bij de rekening lijkt niet op de accountnaam |
 | Rekening vlak vóór een uitbetaling gewijzigd | aandacht | binnen `RISK_PAYOUT_CHANGE_DAYS` (7) dagen vóór een ronde waarin die persoon meeging |
 | Pasje op twee werkplekken | hoog | twee taps van hetzelfde pasje binnen `RISK_BADGE_JUMP_MINUTES` (5) minuten op verschillende werkplekken |
+| Eigen uren zelf goedgekeurd | hoog | een registratie waarvan goedkeurder en eigenaar dezelfde zijn — alleen mogelijk voor de enige actieve beheerder, met een reden |
 
 *Dienst zonder registratie* en *buiten het rooster* zwijgen volledig zolang er
 geen rooster is. Het venster is `RISK_LOOKBACK_DAYS` (30) dagen — behalve voor
@@ -297,6 +298,20 @@ Registraties mét een aandachtspunt — handmatig geklokt, achteraf zelf aangepa
 niet aangetroffen, automatisch afgesloten of uitgeklokt door een controleur —
 blijven er eveneens buiten: juist die horen stuk voor stuk te worden bekeken.
 De bulkactie levert één auditregel op met de betrokken registraties.
+
+**Niemand keurt zijn eigen uren goed.** Dat geldt ook voor beheerders. Hun
+zelf ingevoerde of handmatig geklokte uren, en een klokregistratie met een
+aandachtspunt (zoals *niet aangetroffen*), gaan naar *te beoordelen* zoals bij
+iedereen. In die lijst staan bij je eigen registraties geen knoppen *Goedkeuren* en
+*Aanpassen*; een andere beheerder doet dat. De bulkactie slaat je eigen uren
+over. Je eigen uren pas je aan via je eigen urenoverzicht, en dan gaan ze
+opnieuw naar beoordeling.
+Ben je de enige actieve beheerder, dan kun je je eigen uren toch goedkeuren,
+maar alleen met een reden. Die reden komt in het auditlog
+(`entry.self_approved`) en de registratie verschijnt als hoog signaal onder
+**Beheer → Signalen**, zodat een tweede beheerder het later terugziet. Een
+schone klokregistratie (in én uit op een klokpunt, zonder aandachtspunt) keurt
+voor een beheerder op dezelfde manier automatisch goed als voor iedereen.
 
 Past een vrijwilliger een reeds geklokte registratie achteraf aan, dan krijgt
 zij het aandachtspunt **tijden achteraf zelf aangepast**. Zonder die markering

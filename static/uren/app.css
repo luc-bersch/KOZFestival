@@ -1050,6 +1050,7 @@ tr.is-cancelled { opacity: .6; }
 .assurance-warning { margin-top: .25rem; color: var(--warning-text) !important; font-weight: 750; }
 .review-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .review-actions form { margin: 0; }
+.own-entry-note { color: var(--ink-soft); font-size: .85rem; }
 details { position: relative; }
 summary { list-style: none; }
 summary::-webkit-details-marker { display: none; }

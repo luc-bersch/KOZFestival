@@ -32,12 +32,28 @@
         {% if entry.assurance == "session" %}<small class="assurance-warning">Zonder passkey bevestigd</small>{% endif %}
       </div>
       <div class="review-actions">
+        {% if entry.volunteer_id == request.user.pk %}
+          {% if self_review_blocked %}
+            <small class="own-entry-note">Je eigen uren: een andere beheerder keurt ze goed.</small>
+          {% else %}
+            <details data-dismiss-on-outside>
+              <summary class="button small secondary">Zelf goedkeuren</summary>
+              <form method="post" action="{% url 'entry_approve' entry.pk %}" class="popover-form" data-requires-passkey>
+                {% csrf_token %}
+                <label>Reden (je bent de enige actieve beheerder)<input name="self_approval_reason" required maxlength="300"></label>
+                <button class="button small primary">Goedkeuren met reden</button>
+                <span class="inline-feedback" aria-live="polite"></span>
+              </form>
+            </details>
+          {% endif %}
+        {% else %}
         <a class="button small secondary" href="{% url 'admin_entry_edit' entry.pk %}">Aanpassen</a>
         <form method="post" action="{% url 'entry_approve' entry.pk %}" hx-post="{% url 'entry_approve' entry.pk %}" hx-target="closest article" hx-swap="outerHTML" hx-disabled-elt="button" data-requires-passkey>
           {% csrf_token %}
           <button class="button small primary">Goedkeuren</button>
           <span class="inline-feedback" aria-live="polite"></span>
         </form>
+        {% endif %}
         <details data-dismiss-on-outside>
           <summary class="button small secondary">Afwijzen</summary>
           <form method="post" action="{% url 'entry_reject' entry.pk %}" class="popover-form" data-requires-passkey>

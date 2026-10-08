@@ -2169,6 +2169,8 @@ class AuditEvent(models.Model):
         "manual.submitted": "Uren toegevoegd",
         "manual.updated": "Uren aangepast",
         "entry.approved": "Uren goedgekeurd",
+        "entry.self_approved": "Eigen uren goedgekeurd (enige beheerder, met reden)",
+        "entry.self_approval_refused": "Eigen uren goedkeuren geweigerd",
         "entry.bulk_approved": "Uren in bulk goedgekeurd",
         "entry.rejected": "Uren afgewezen",
         "entry.admin_corrected": "Uren gecorrigeerd",

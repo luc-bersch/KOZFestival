@@ -181,7 +181,9 @@ from .services import (
     bind_qr_scan,
     clock_manually,
     clock_with_proof,
+    other_active_admin_exists,
     record_observation,
+    self_approval_override,
     submit_manual_entry,
     validate_manual_interval,
 )
@@ -2962,9 +2964,12 @@ def admin_dashboard(request):
         )[:PENDING_PANEL_LIMIT]
         context["pending_limit"] = PENDING_PANEL_LIMIT
         context["pending_truncated"] = context["pending_count"] > PENDING_PANEL_LIMIT
+        # Eigen uren gaan nooit mee in de bulk (FB-002): die beoordeelt een
+        # andere beheerder, of — als er geen is — deze beheerder met een reden.
         context["clean_pending_count"] = _clean_pending_entries(
-            pending_queryset
+            pending_queryset.exclude(volunteer=request.user)
         ).count()
+        context["self_review_blocked"] = other_active_admin_exists(request.user)
     elif panel == "uren":
         context["volunteer_overview"] = _volunteer_hours_overview()
     elif panel == "werk":
@@ -3114,7 +3119,10 @@ def entries_approve_clean(request):
                 _current_hours_entries(
                     TimeEntry.objects.select_for_update(of=("self",))
                 )
-            ).select_related("volunteer")
+            )
+            # Functiescheiding (FB-002): eigen uren nooit in de bulk.
+            .exclude(volunteer=request.user)
+            .select_related("volunteer")
         )
         if not entries:
             messages.info(
@@ -3180,12 +3188,33 @@ def entry_approve(request, entry_id):
             status=TimeEntry.Status.PENDING,
             ended_at__isnull=False,
         )
+        try:
+            self_reason = self_approval_override(
+                request.user, entry, request.POST.get("self_approval_reason", "")
+            )
+        except PermissionDenied as exc:
+            record_event(
+                "entry.self_approval_refused",
+                target=entry,
+                details={"route": "entry_approve"},
+            )
+            if request.headers.get("HX-Request") == "true":
+                return HttpResponse(str(exc), status=403)
+            messages.error(request, str(exc))
+            return redirect(f"{reverse('admin_dashboard')}?deel=beoordelen")
         entry.status = TimeEntry.Status.APPROVED
         entry.approved_by = request.user
         entry.approved_at = timezone.now()
         entry.rejection_reason = ""
         entry.save(update_fields=("status", "approved_by", "approved_at", "rejection_reason", "updated_at"))
-        record_event("entry.approved", target=entry)
+        if self_reason is None:
+            record_event("entry.approved", target=entry)
+        else:
+            record_event(
+                "entry.self_approved",
+                target=entry,
+                details={"reason": self_reason, "route": "entry_approve"},
+            )
     # Buiten de transactie: ``notify`` doet per pushabonnement een synchrone
     # HTTPS-aanroep met timeout. Binnen de transactie hield dat de vergrendeling
     # op deze registratie seconden vast per toestel van de vrijwilliger.
@@ -3257,6 +3286,33 @@ def admin_entry_edit(request, entry_id):
     )
     if request.method == "POST" and form.is_valid():
         require_recent_passkey(request)
+        # Een beheercorrectie keurt direct goed. Op eigen uren is dat zelf
+        # goedkeuren, en dat mag alleen als er geen andere actieve beheerder is
+        # — met een reden (FB-002). Vóór de transactie, zodat de weigering in
+        # het auditlog blijft staan; de eigenaar van een registratie wijzigt
+        # nooit, dus de controle verschuift niet onder de lock.
+        try:
+            self_reason = self_approval_override(
+                request.user, entry, form.cleaned_data.get("override_reason", "")
+            )
+        except PermissionDenied as exc:
+            record_event(
+                "entry.self_approval_refused",
+                target=entry,
+                details={"route": "admin_entry_edit"},
+            )
+            form.add_error(None, str(exc))
+            return render(
+                request,
+                "uren/admin_entry_edit.html",
+                {
+                    "entry": entry,
+                    "form": form,
+                    "own_entry": True,
+                    "self_review_blocked": other_active_admin_exists(request.user),
+                },
+                status=403,
+            )
         try:
             with transaction.atomic():
                 locked = TimeEntry.objects.select_for_update().get(pk=entry.pk)
@@ -3323,6 +3379,12 @@ def admin_entry_edit(request, entry_id):
                         ).strip(),
                     },
                 )
+                if self_reason is not None:
+                    record_event(
+                        "entry.self_approved",
+                        target=locked,
+                        details={"reason": self_reason, "route": "admin_entry_edit"},
+                    )
         except (PermissionDenied, ValidationError) as exc:
             message = "; ".join(exc.messages) if hasattr(exc, "messages") else str(exc)
             form.add_error(None, message)
@@ -3332,7 +3394,12 @@ def admin_entry_edit(request, entry_id):
     return render(
         request,
         "uren/admin_entry_edit.html",
-        {"entry": entry, "form": form},
+        {
+            "entry": entry,
+            "form": form,
+            "own_entry": entry.volunteer_id == request.user.pk,
+            "self_review_blocked": other_active_admin_exists(request.user),
+        },
     )
 
 
