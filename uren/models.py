@@ -1784,11 +1784,13 @@ class TimeEntry(models.Model):
             if not self.ended_at:
                 return f"{start_label} gestart"
             if self.end_proof_id:
-                end_label = (
-                    "NFC-sticker"
-                    if self.end_proof.source == AttendanceProof.Source.NFC
-                    else "QR-scherm"
-                )
+                # Elke bron een eigen label. Een pasje viel hier eerder onder
+                # "QR-scherm", tot in de export toe (FB-008).
+                end_label = {
+                    AttendanceProof.Source.NFC: "NFC-sticker",
+                    AttendanceProof.Source.QR: "QR-scherm",
+                    AttendanceProof.Source.BADGE: "Pasje",
+                }.get(self.end_proof.source, self.end_proof.get_source_display())
             elif "uitgeklokt_door_controleur" in self.risks:
                 end_label = "controleur"
             elif "automatisch_afgesloten" in self.risks:
