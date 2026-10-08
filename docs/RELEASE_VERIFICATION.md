@@ -1,5 +1,16 @@
 # Releaseverificatie
 
+## 8 oktober 2026 — basisimages bijgewerkt
+
+Commit `73c78bb` zet `python:3.13-slim` (web, worker, backup) en
+`postgres:17-alpine` op hun huidige upstream-digests. In de commitmessage staat
+dat er nog niet gebouwd of getest was; dat gold op het moment van committen
+(Docker Hub-limiet). Daarna is de gate op die commit volledig groen geworden (alle
+negen stappen PASS) en is `bash scripts/deploy.sh --yes` uitgevoerd, met vooraf
+een back-up. De database bleef PostgreSQL 17.11 (zelfde versie, nieuwe
+Alpine-basis). Alle containers `healthy`; web en worker verbinden nog als
+`feestbouwers_app`, `verify_audit` geldig, `healthcheck --require-worker` ok.
+
 ## 8 oktober 2026 — 1.11.0 live uitgerold (audit van 8 oktober)
 
 De uitrol volgt de fixes FB-001 t/m FB-020 uit `docs/AUDIT_20261008.md`
