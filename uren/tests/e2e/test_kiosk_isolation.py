@@ -1,3 +1,5 @@
+import time
+
 import pytest
 from playwright.sync_api import sync_playwright, expect
 
@@ -147,6 +149,23 @@ def review_payload(kind, place):
             "period_total": "80 u", "credits": [{"name": "Alice-saldo", "balance": "500 euro"}]}
 
 
+def wait_until(page, expression, timeout=5.0):
+    """Poll vanuit Python in plaats van met `page.wait_for_function`.
+
+    Een string-predicaat in `wait_for_function` wordt bij pollen met
+    `new Function` geëvalueerd, en de CSP (`script-src 'self'`) blokkeert dat.
+    Of de test dan slaagt hing af van de timing: was de waarde er bij de eerste
+    controle al, dan was er geen polling nodig (FB-009). `page.evaluate` loopt
+    via het DevTools-protocol en valt niet onder de CSP.
+    """
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if page.evaluate(expression):
+            return
+        page.wait_for_timeout(25)
+    raise AssertionError(f"{expression} werd niet waar binnen {timeout} s")
+
+
 def assert_no_previous_person(page):
     text = page.locator("[data-badge-panel]").text_content()
     assert "Alice" not in text
@@ -175,7 +194,7 @@ def test_presentation_during_fetch_suppresses_the_previous_response(reviewed_rea
         page.evaluate("tap('unknown')" if presentation == "unknown" else "tap('Bob')")
     assert_no_previous_person(page)
     pending[0].fulfill(json=review_payload(kind, place))
-    page.wait_for_function("processedResponses.includes('Alice')")
+    wait_until(page, "processedResponses.includes('Alice')")
     assert_no_previous_person(page)
     # B was not queued as an unnoticed clock action while A was still running.
     assert page.evaluate("fetchCalls.filter(url => url.endsWith('/pasje/')).length") == 1
@@ -190,7 +209,7 @@ def test_unreadable_presentation_wipes_content_and_invalidates_old_callbacks(rev
     page.route(f"**/api/kiosk/{kiosk.pk}/pasje/", lambda route: route.fulfill(json=review_payload(kind, place)))
     page.route(f"**/api/kiosk/{kiosk.pk}/pasje/werkplek/", lambda route: route.fulfill(json={"ok": False, "error": "Old callback"}))
     page.evaluate("tap('Alice')")
-    page.wait_for_function("processedResponses.includes('Alice')")
+    wait_until(page, "processedResponses.includes('Alice')")
     assert "Alice" in page.locator("[data-badge-panel]").text_content()
     page.evaluate("window.oldChoice = document.querySelector('[data-badge-choice-buttons] button')")
     if presentation == "reading_error":

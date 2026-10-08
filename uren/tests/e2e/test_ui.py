@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from datetime import timedelta
 from decimal import Decimal
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from types import SimpleNamespace
 from unittest.mock import patch
 from django.test import override_settings
@@ -2502,9 +2502,9 @@ def test_badge_reader_falls_back_where_web_nfc_is_missing(live_server, tmp_path)
         # niets mee kan.
         assert page.locator("[data-badge-hint]").is_hidden()
         # De QR-kant blijft gewoon draaien.
-        page.wait_for_function(
-            "() => document.querySelector('.qr-stage img')?.getAttribute('src')"
-        )
+        # Geen `wait_for_function`: dat pollt met `new Function`, en de CSP
+        # blokkeert eval (FB-009). Een locator wacht via Playwright zelf.
+        expect(page.locator(".qr-stage img").first).to_have_attribute("src", re.compile(r".+"))
         assert page.locator("[data-badge-panel]").is_hidden()
         page.screenshot(
             path=screenshot_path("kiosk-badge-fallback.png", tmp_path),
