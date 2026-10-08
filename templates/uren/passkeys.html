@@ -127,7 +127,7 @@
         {% if passkey.active and active_passkey_count <= 1 %}
           <p class="form-help">Dit is je enige actieve toestel. Koppel eerst een ander toestel voordat je dit loskoppelt.</p>
         {% elif passkey.active %}
-          <form method="post" action="{% url 'passkey_self_revoke' passkey.pk %}" data-requires-passkey data-passkey-purpose="passkey_management" data-confirm="‘{{ passkey.name|escapejs }}’ loskoppelen? Je kunt dit toestel daarna niet meer gebruiken om acties te bevestigen.">
+          <form method="post" action="{% url 'passkey_self_revoke' passkey.pk %}" data-requires-passkey data-passkey-purpose="passkey_management" data-confirm="‘{{ passkey.name }}’ loskoppelen? Je kunt dit toestel daarna niet meer gebruiken om acties te bevestigen.">
             {% csrf_token %}
             <button class="link-button danger-link" type="submit">Loskoppelen</button>
             <span class="inline-feedback" aria-live="polite"></span>

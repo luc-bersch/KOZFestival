@@ -38,7 +38,7 @@
           <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value">
             <span class="row-actions">
               <a class="button small secondary" href="{% url 'credit_type_edit' soort.pk %}">Aanpassen</a>
-              <form method="post" action="{% url 'credit_type_delete' soort.pk %}" data-requires-passkey data-confirm="Tegoedsoort {{ soort.name|escapejs }} verwijderen?">{% csrf_token %}<button class="link-danger" type="submit">Verwijderen</button></form>
+              <form method="post" action="{% url 'credit_type_delete' soort.pk %}" data-requires-passkey data-confirm="Tegoedsoort {{ soort.name }} verwijderen?">{% csrf_token %}<button class="link-danger" type="submit">Verwijderen</button></form>
             </span>
           </span></td>
         </tr>

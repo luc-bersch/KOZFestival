@@ -38,7 +38,7 @@
           <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value">
             <span class="row-actions">
               <a class="button small secondary" href="{% url 'credit_rule_edit' regel.pk %}">Aanpassen</a>
-              <form method="post" action="{% url 'credit_rule_delete' regel.pk %}" data-requires-passkey data-confirm="Regel {{ regel.name|escapejs }} verwijderen?">{% csrf_token %}<button class="link-danger" type="submit">Verwijderen</button></form>
+              <form method="post" action="{% url 'credit_rule_delete' regel.pk %}" data-requires-passkey data-confirm="Regel {{ regel.name }} verwijderen?">{% csrf_token %}<button class="link-danger" type="submit">Verwijderen</button></form>
             </span>
           </span></td>
         </tr>

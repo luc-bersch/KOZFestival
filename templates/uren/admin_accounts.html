@@ -61,7 +61,7 @@
           <button class="button small primary">Goedkeuren</button>
           <span class="inline-feedback" aria-live="polite"></span>
         </form>
-        <form method="post" action="{% url 'passkey_recovery_reject' recovery.pk %}" data-requires-passkey data-confirm="Het herstelverzoek van {{ recovery.user.get_full_name|escapejs }} afwijzen?">
+        <form method="post" action="{% url 'passkey_recovery_reject' recovery.pk %}" data-requires-passkey data-confirm="Het herstelverzoek van {{ recovery.user.get_full_name }} afwijzen?">
           {% csrf_token %}
           <button class="button small secondary">Afwijzen</button>
           <span class="inline-feedback" aria-live="polite"></span>
@@ -171,7 +171,7 @@
               method="post"
               action="{% url 'account_hours_reset' account.pk %}"
               data-requires-passkey
-              data-confirm="De urenteller van {{ account.get_full_name|escapejs }} op nul zetten? Eerdere uren blijven bewaard en kunnen later nog worden geëxporteerd."
+              data-confirm="De urenteller van {{ account.get_full_name }} op nul zetten? Eerdere uren blijven bewaard en kunnen later nog worden geëxporteerd."
             >
               {% csrf_token %}
               <button class="button small secondary" type="submit">Uren op nul zetten</button>
@@ -189,7 +189,7 @@
               method="post"
               action="{% url 'account_delete' account.pk %}"
               data-requires-passkey
-              data-confirm="Het account van {{ account.get_full_name|escapejs }} verwijderen? Inloggen is daarna niet meer mogelijk. Historische uren en activiteiten blijven bewaard."
+              data-confirm="Het account van {{ account.get_full_name }} verwijderen? Inloggen is daarna niet meer mogelijk. Historische uren en activiteiten blijven bewaard."
             >
               {% csrf_token %}
               <button class="button small danger" type="submit">Account verwijderen</button>

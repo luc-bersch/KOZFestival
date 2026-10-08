@@ -43,7 +43,7 @@
               {% if tag.active %}
               <form method="post" action="{% url 'tag_revoke' tag.pk %}" data-requires-passkey>{% csrf_token %}<button class="button small secondary">Uitschakelen</button><span class="inline-feedback" aria-live="polite"></span></form>
               {% endif %}
-              <form method="post" action="{% url 'tag_delete' tag.pk %}" data-requires-passkey data-confirm="NFC-sticker ‘{{ tag.name|escapejs }}’ verwijderen? Historische uren blijven bewaard.">{% csrf_token %}<button class="button small danger">Verwijderen</button><span class="inline-feedback" aria-live="polite"></span></form>
+              <form method="post" action="{% url 'tag_delete' tag.pk %}" data-requires-passkey data-confirm="NFC-sticker ‘{{ tag.name }}’ verwijderen? Historische uren blijven bewaard.">{% csrf_token %}<button class="button small danger">Verwijderen</button><span class="inline-feedback" aria-live="polite"></span></form>
             </div>
           </details>
         </span>
@@ -61,9 +61,9 @@
         <span class="button-group kiosk-actions">
           {% if kiosk.enrolled_at and kiosk.active %}<a class="button small secondary" href="{% url 'kiosk_display' kiosk.pk %}" target="_blank" rel="noopener">Scherm openen</a>{% endif %}
           <a class="button small secondary" href="{% url 'kiosk_edit' kiosk.pk %}">Aanpassen</a>
-          <form method="post" action="{% url 'kiosk_reenroll' kiosk.pk %}" data-requires-passkey{% if kiosk.enrolled_at %} data-confirm="Een nieuwe koppellink maken? De huidige koppeling van ‘{{ kiosk.name|escapejs }}’ stopt direct."{% endif %}>{% csrf_token %}<button class="button small secondary">Nieuwe koppellink</button><span class="inline-feedback" aria-live="polite"></span></form>
+          <form method="post" action="{% url 'kiosk_reenroll' kiosk.pk %}" data-requires-passkey{% if kiosk.enrolled_at %} data-confirm="Een nieuwe koppellink maken? De huidige koppeling van ‘{{ kiosk.name }}’ stopt direct."{% endif %}>{% csrf_token %}<button class="button small secondary">Nieuwe koppellink</button><span class="inline-feedback" aria-live="polite"></span></form>
           {% if kiosk.active %}<form method="post" action="{% url 'kiosk_revoke' kiosk.pk %}" data-requires-passkey>{% csrf_token %}<button class="button small secondary">Uitschakelen</button><span class="inline-feedback" aria-live="polite"></span></form>{% endif %}
-          <form method="post" action="{% url 'kiosk_delete' kiosk.pk %}" data-requires-passkey data-confirm="QR-scherm ‘{{ kiosk.name|escapejs }}’ verwijderen? Historische uren blijven bewaard.">{% csrf_token %}<button class="button small danger">Verwijderen</button><span class="inline-feedback" aria-live="polite"></span></form>
+          <form method="post" action="{% url 'kiosk_delete' kiosk.pk %}" data-requires-passkey data-confirm="QR-scherm ‘{{ kiosk.name }}’ verwijderen? Historische uren blijven bewaard.">{% csrf_token %}<button class="button small danger">Verwijderen</button><span class="inline-feedback" aria-live="polite"></span></form>
           {% if not kiosk.active %}<span class="status status-rejected">Uitgeschakeld</span>{% endif %}
         </span>
       </div>
