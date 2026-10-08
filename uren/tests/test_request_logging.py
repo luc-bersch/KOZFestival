@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import socket
 import subprocess
+import sys
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -17,6 +18,11 @@ def test_gunicorn_and_django_do_not_log_request_secrets(tmp_path):
     dockerfile = (Path(settings.BASE_DIR) / "Dockerfile").read_text()
     command = json.loads(next(line[4:] for line in dockerfile.splitlines() if line.startswith("CMD ")))
     command[1] = "uren.tests.logging_wsgi:application"
+    # De Gunicorn uit dezelfde Python als de tests, niet die op PATH. In een
+    # niet-geactiveerd venv stond er geen `gunicorn` op PATH en faalde de test
+    # op FileNotFoundError, los van wat hij controleert (FB-019).
+    assert command[0] == "gunicorn"
+    command[:1] = [sys.executable, "-m", "gunicorn"]
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
