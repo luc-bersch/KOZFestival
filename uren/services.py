@@ -39,6 +39,35 @@ class NFCValidationError(PermissionDenied):
         self.details = details or {}
 
 
+def nfc_proof_may_be_stale(proof):
+    """Kan deze NFC-URL al lang vóór het openen zijn uitgelezen?
+
+    Een SUN-URL draagt geen tijdstip. Het enige wat de server weet is hoe lang
+    de sticker vóór deze tap stillag: zo lang kan een uitgelezen URL hooguit
+    hebben klaargelegen. Daarboven vertrouwt de app het tijdstip niet meer
+    blind (FB-004).
+    """
+    if proof is None or proof.source != AttendanceProof.Source.NFC:
+        return False
+    limit = settings.NFC_TAP_FRESH_MINUTES
+    return bool(limit and proof.idle_seconds is not None and proof.idle_seconds > limit * 60)
+
+
+def _sticker_to_sticker_without_check(entry, end_proof):
+    """In én uit via een NFC-sticker, zonder presentiecontrole ertussen.
+
+    Een SUN-URL is over te dragen: wie de sticker uitlas, kan de URL later of
+    door een ander laten openen. Twee stickertaps samen bewijzen dus minder dan
+    twee QR-scans van twintig seconden. Zonder een controleur die de persoon
+    heeft gezien, wacht zo'n registratie op een beheerder (FB-004).
+    """
+    if end_proof.source != AttendanceProof.Source.NFC or entry.source != TimeEntry.Source.NFC:
+        return False
+    return not AttendanceObservation.objects.filter(
+        entry=entry, outcome=AttendanceObservation.Outcome.PRESENT
+    ).exists()
+
+
 def other_active_admin_exists(user):
     """Is er naast ``user`` nog een actieve beheerder die kan beoordelen?"""
     return (
@@ -138,8 +167,16 @@ def bind_nfc_tap(request, *, uid, counter, mac):
                     tag=tag,
                     details={"counter": counter},
                 )
+            now = timezone.now()
+            idle_seconds = (
+                max(0, int((now - tag.last_tap_at).total_seconds()))
+                if tag.last_tap_at
+                else None
+            )
+            counter_gap = counter - tag.last_counter
             tag.last_counter = counter
-            tag.save(update_fields=("last_counter", "updated_at"))
+            tag.last_tap_at = now
+            tag.save(update_fields=("last_counter", "last_tap_at", "updated_at"))
             proof = AttendanceProof.objects.create(
                 source=AttendanceProof.Source.NFC,
                 session_key_hash=session_binding(request),
@@ -147,6 +184,8 @@ def bind_nfc_tap(request, *, uid, counter, mac):
                 clock_mode=tag.clock_mode,
                 tag=tag,
                 counter=counter,
+                idle_seconds=idle_seconds,
+                counter_gap=counter_gap,
                 key_generation=tag.key_generation,
                 user=request.user if request.user.is_authenticated else None,
                 expires_at=proof_expiry(),
@@ -154,7 +193,12 @@ def bind_nfc_tap(request, *, uid, counter, mac):
             record_event(
                 "nfc.tap_bound",
                 target=proof,
-                details={"tag": str(tag.pk), "counter": counter},
+                details={
+                    "tag": str(tag.pk),
+                    "counter": counter,
+                    "idle_seconds": idle_seconds,
+                    "counter_gap": counter_gap,
+                },
             )
             return proof
     except NFCValidationError as exc:
@@ -428,6 +472,7 @@ def clock_with_proof(request, *, proof_id, passkey, idempotency_key):
                 start_proof=proof,
                 assurance=_assurance_for(passkey),
                 submitted_by_passkey=passkey,
+                risks=["nfc_na_stilte"] if nfc_proof_may_be_stale(proof) else [],
             )
         else:
             entry = open_entry
@@ -437,12 +482,14 @@ def clock_with_proof(request, *, proof_id, passkey, idempotency_key):
             apply_automatic_break(entry)
             if passkey is None:
                 entry.assurance = TimeEntry.Assurance.SESSION
+            if nfc_proof_may_be_stale(proof) and "nfc_na_stilte" not in entry.risks:
+                entry.risks = [*entry.risks, "nfc_na_stilte"]
             # Ook voor een beheerder: een aandachtspunt gaat naar beoordeling
             # door iemand anders. Vroeger keurde een beheerder hier zijn eigen
             # registratie goed, zelfs na "niet aangetroffen" (FB-002).
             entry.status = (
                 TimeEntry.Status.PENDING
-                if entry.risks
+                if entry.risks or _sticker_to_sticker_without_check(entry, proof)
                 else TimeEntry.Status.APPROVED
             )
             if entry.status == TimeEntry.Status.APPROVED:
@@ -455,6 +502,7 @@ def clock_with_proof(request, *, proof_id, passkey, idempotency_key):
                     "end_proof",
                     "break_minutes",
                     "assurance",
+                    "risks",
                     "status",
                     "approved_by",
                     "approved_at",

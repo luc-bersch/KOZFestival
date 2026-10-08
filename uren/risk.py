@@ -467,6 +467,118 @@ def payout_changed_before_batch_signals(since):
     return signals
 
 
+def nfc_after_silence_signals(since):
+    """NFC-taps die volgden op een lange stilte op die sticker.
+
+    Een SUN-URL draagt geen tijdstip. Lag de sticker uren stil, dan kan de
+    URL al die tijd hebben klaargelegen: uitgelezen met een NFC-app en later,
+    thuis of door een ander, geopend (FB-004). Sprong de teller bovendien meer
+    dan één stand, dan heeft iemand de sticker aantoonbaar uitgelezen zonder
+    de URL meteen te openen; dat maakt het signaal hoog.
+    """
+    limit = settings.NFC_TAP_FRESH_MINUTES
+    if not limit:
+        return []
+    proofs = (
+        AttendanceProof.objects.filter(
+            source=AttendanceProof.Source.NFC,
+            created_at__gte=since,
+            user__isnull=False,
+            idle_seconds__gt=limit * 60,
+        )
+        .select_related("user", "tag", "location")
+        .order_by("-created_at")[:100]
+    )
+    signals = []
+    for proof in proofs:
+        name = proof.user.get_full_name()
+        hours = proof.idle_seconds // 3600
+        minutes = (proof.idle_seconds % 3600) // 60
+        skipped = (proof.counter_gap or 1) - 1
+        detail = (
+            f"{name} opende om {timezone.localtime(proof.created_at):%d-%m %H:%M} een URL "
+            f"van sticker ‘{proof.tag.name}’ bij {proof.location.name}, nadat die "
+            f"{hours} uur en {minutes} minuten stil had gelegen. Een uitgelezen URL kan "
+            "zo lang hebben klaargelegen."
+        )
+        if skipped:
+            detail += (
+                f" Tussen de vorige geaccepteerde tap en deze zijn {skipped} tellerstand(en) "
+                "uitgelezen zonder dat de URL is geopend."
+            )
+        signals.append(
+            Signal(
+                kind="nfc_na_stilte",
+                severity="hoog" if skipped else "aandacht",
+                title="NFC-tap na een lange stilte",
+                detail=detail,
+                when=proof.created_at,
+                people=[name],
+            )
+        )
+    return signals
+
+
+def nfc_rapid_accounts_signals(since):
+    """Verschillende accounts op opeenvolgende tellerstanden, vlak na elkaar.
+
+    Twee mensen kunnen niet binnen een paar seconden na elkaar dezelfde
+    sticker tappen én hun telefoon de pagina laten openen. Opeenvolgende
+    tellerstanden die zo snel door verschillende accounts worden gebruikt,
+    passen bij URL's die vooraf zijn uitgelezen en doorgestuurd (FB-004).
+    """
+    window = timedelta(seconds=settings.RISK_NFC_RAPID_SECONDS)
+    proofs = (
+        AttendanceProof.objects.filter(
+            source=AttendanceProof.Source.NFC,
+            created_at__gte=since,
+            user__isnull=False,
+            tag__isnull=False,
+        )
+        .select_related("user", "tag")
+        .order_by("tag_id", "counter")
+    )
+    groups = []
+    current = []
+    for proof in proofs:
+        if (
+            current
+            and current[-1].tag_id == proof.tag_id
+            and proof.counter == current[-1].counter + 1
+            and proof.created_at - current[-1].created_at <= window
+        ):
+            current.append(proof)
+            continue
+        if current:
+            groups.append(current)
+        current = [proof]
+    if current:
+        groups.append(current)
+    signals = []
+    for group in groups:
+        accounts = {proof.user_id for proof in group}
+        if len(accounts) < 2:
+            continue
+        names = list(dict.fromkeys(proof.user.get_full_name() for proof in group))
+        signals.append(
+            Signal(
+                kind="nfc_snel_meerdere_accounts",
+                severity="hoog" if len(accounts) >= settings.RISK_SHARED_QR_ACCOUNTS else "aandacht",
+                title=f"{len(accounts)} accounts vlak na elkaar op één sticker",
+                detail=(
+                    f"Sticker ‘{group[0].tag.name}’ gaf tellerstanden {group[0].counter} tot en "
+                    f"met {group[-1].counter} aan {len(accounts)} verschillende accounts, telkens "
+                    f"binnen {settings.RISK_NFC_RAPID_SECONDS} seconden. Dat is sneller dan "
+                    "mensen na elkaar kunnen tappen en past bij vooraf uitgelezen, "
+                    "doorgestuurde URL's."
+                ),
+                when=group[0].created_at,
+                people=names,
+            )
+        )
+    return signals
+
+
 def self_approved_signals(since):
     """Uren die door hun eigen eigenaar zijn goedgekeurd.
 
@@ -508,6 +620,8 @@ def self_approved_signals(since):
 DETECTORS = (
     self_approved_signals,
     shared_qr_window_signals,
+    nfc_after_silence_signals,
+    nfc_rapid_accounts_signals,
     excessive_daily_hours_signals,
     repeated_identical_duration_signals,
     no_show_signals,

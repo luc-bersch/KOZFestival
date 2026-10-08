@@ -14,7 +14,7 @@
       {% csrf_token %}
       <div>
         <strong>{{ clean_pending_count }} bewezen</strong>
-        <span>Gestart bij een klokpunt en door een controleur ter plekke uitgeklokt. Handmatig geklokt of aangepast, niet aangetroffen en automatisch afgesloten blijven staan voor beoordeling.</span>
+        <span>Gestart bij een klokpunt en door een controleur ter plekke uitgeklokt, of in én uit op een NFC-sticker zonder presentiecontrole ertussen. Handmatig geklokt of aangepast, niet aangetroffen, automatisch afgesloten en een NFC-tap na een lange stilte blijven staan voor beoordeling.</span>
       </div>
       <span class="button-group">
         <button class="button secondary" type="submit">Alle {{ clean_pending_count }} goedkeuren</button>

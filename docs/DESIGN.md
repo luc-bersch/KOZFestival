@@ -54,6 +54,37 @@ hoeveel.
 
 Het uitlenen van een ontgrendelde telefoon en afwezigheid tussen presentierondes blijven organisatorische restrisico's. Een binnen 20 seconden doorgestuurde kiosk-QR blijft technisch mogelijk, maar wordt wel zichtbaar: zie **Beheer → Signalen** hieronder.
 
+**Een NFC-URL is over te dragen en kent geen tijd.** Het enige versheidsanker
+van een SUN-bewijs is de oplopende teller. Wie een sticker uitleest met een
+NFC-app zonder de URL te openen, houdt een URL over die geldig blijft tot
+iemand anders die sticker opnieuw tapt — en die URL kan op elk moment en door
+elk account worden geopend; het bewijs hangt aan de sessie die hem opent. Dat
+is een eigenschap van SUN en niet weg te nemen zonder een andere tagstrategie
+(FB-004, audit van oktober 2026). Wat de app wel doet:
+
+- Zodra de server een tellerstand ziet, is die verbruikt en heeft het bewijs
+  twee minuten om te worden afgerond — een geopende URL is dus kort geldig. De
+  tijd tussen uitlezen en openen kan de server niet zien. Wel weet hij hoe lang
+  de sticker vóór deze tap stillag (`NFCTag.last_tap_at`): zo lang kan een
+  URL hooguit hebben klaargelegen. Is dat langer dan `NFC_TAP_FRESH_MINUTES`
+  (120), dan krijgt de registratie het aandachtspunt *NFC-tap na een lange
+  stilte* en keurt zij niet automatisch goed. Op een stille sticker valt ook
+  de eerste echte tap van de ochtend hieronder; dat is de prijs.
+- In én uit via een sticker keurt alleen nog automatisch goed als een
+  presentieronde de persoon tussendoor heeft gezien. Anders wacht de
+  registratie, zonder aandachtspunt, zodat de bulkactie *bewezen* hem in één
+  klik kan goedkeuren — maar er heeft dan wel een mens naar gekeken.
+- Twee signalen onder **Beheer → Signalen**: een tap na een lange stilte (hoog
+  als de teller tussendoor sprong, want dan is de sticker aantoonbaar uitgelezen
+  zonder te openen), en meerdere accounts op opeenvolgende tellerstanden van
+  één sticker binnen `RISK_NFC_RAPID_SECONDS` (10) seconden — sneller dan mensen
+  na elkaar kunnen tappen.
+
+**Restrisico.** Op een drukke sticker is het venster klein — de volgende tap
+maakt een uitgelezen URL ongeldig — maar binnen dat venster is een doorgestuurde
+URL niet van een echte tap te onderscheiden. Waar dat telt, zet een kiosk-QR
+naast of in plaats van de sticker: die code leeft twintig seconden.
+
 ## Openbare registratie
 
 `PUBLIC_REGISTRATION` staat standaard op `0`. De registratiepagina geeft dan 404 en het inlogscherm verwijst naar een uitnodiging. Op een installatie die vanaf internet bereikbaar is, is dat de aanbevolen stand: zonder die grendel kan iedereen ongelimiteerd wachtende accounts aanmaken die een beheerder handmatig moet opruimen. Zet hem op `1` als je bewust open aanmelding wilt, bijvoorbeeld op een afgeschermd LAN.

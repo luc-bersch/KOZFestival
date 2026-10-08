@@ -229,6 +229,16 @@ RISK_PAYOUT_CHANGE_DAYS = int(os.environ.get("RISK_PAYOUT_CHANGE_DAYS", "7"))
 # onmogelijk zijn. Niemand loopt binnen deze tijd van de ene naar de
 # andere kant van het terrein.
 RISK_BADGE_JUMP_MINUTES = int(os.environ.get("RISK_BADGE_JUMP_MINUTES", "5"))
+# Een SUN-URL van een NFC-sticker is niet aan een tijdstip gebonden: wie de
+# sticker uitleest zonder de URL te openen, kan hem later of door een ander
+# laten gebruiken, tot iemand anders de sticker opnieuw tapt (FB-004). Lag de
+# sticker vóór een tap langer stil dan dit, dan kan de URL zo oud zijn; die
+# registratie wordt dan niet automatisch goedgekeurd. 0 schakelt dit uit.
+NFC_TAP_FRESH_MINUTES = int(os.environ.get("NFC_TAP_FRESH_MINUTES", "120"))
+# Twee accounts die binnen zoveel seconden opeenvolgende tellerstanden van één
+# sticker gebruiken: dat is sneller dan twee mensen na elkaar kunnen tappen en
+# hun telefoon laten openen.
+RISK_NFC_RAPID_SECONDS = int(os.environ.get("RISK_NFC_RAPID_SECONDS", "10"))
 
 # Web push. Zonder VAPID-sleutel blijft de functie volledig uit; meldingen zijn
 # dan alleen in de app zichtbaar. Maak een sleutel met:

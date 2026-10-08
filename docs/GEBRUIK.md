@@ -214,6 +214,8 @@ gewone beoordelingsflow.
 | Tenaamstelling wijkt af | aandacht | de naam bij de rekening lijkt niet op de accountnaam |
 | Rekening vlak vóór een uitbetaling gewijzigd | aandacht | binnen `RISK_PAYOUT_CHANGE_DAYS` (7) dagen vóór een ronde waarin die persoon meeging |
 | Pasje op twee werkplekken | hoog | twee taps van hetzelfde pasje binnen `RISK_BADGE_JUMP_MINUTES` (5) minuten op verschillende werkplekken |
+| NFC-tap na een lange stilte | aandacht, hoog bij een tellersprong | een URL van een sticker die langer dan `NFC_TAP_FRESH_MINUTES` (120) minuten stillag; zo lang kan een uitgelezen URL hebben klaargelegen |
+| Meerdere accounts vlak na elkaar op één sticker | aandacht, hoog vanaf 3 accounts | opeenvolgende tellerstanden van één sticker door verschillende accounts binnen `RISK_NFC_RAPID_SECONDS` (10) seconden |
 | Eigen uren zelf goedgekeurd | hoog | een registratie waarvan goedkeurder en eigenaar dezelfde zijn — alleen mogelijk voor de enige actieve beheerder, met een reden |
 
 *Dienst zonder registratie* en *buiten het rooster* zwijgen volledig zolang er
@@ -221,6 +223,15 @@ geen rooster is. Het venster is `RISK_LOOKBACK_DAYS` (30) dagen — behalve voor
 de twee rekeningsignalen, die naar de huidige stand kijken: een gedeeld
 rekeningnummer is vandaag een probleem, ook als het maanden geleden is
 ingevuld.
+
+De twee NFC-signalen horen bij een eigenschap van de stickers: een URL die met
+een NFC-app is uitgelezen maar niet geopend, blijft geldig tot iemand anders de
+sticker tapt, en kan dan op elk moment en door elk account worden geopend. Een
+registratie met *NFC-tap na een lange stilte* wacht daarom op beoordeling, en
+in én uit via een sticker zonder presentiecontrole ertussen ook — die laatste
+zonder aandachtspunt, dus de bulkactie *bewezen* neemt hem mee. Een
+presentieronde tussendoor maakt automatisch goedkeuren weer mogelijk. Waar dit
+risico zwaar weegt, is een kiosk-QR beter: die code leeft twintig seconden.
 
 Het signaal *doorgestuurde QR* verdient toelichting. Een kioskcode leeft twintig
 seconden en `AttendanceProof` legt kiosk, tijdvenster en gebruiker vast; de

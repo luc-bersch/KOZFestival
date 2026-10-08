@@ -1471,6 +1471,10 @@ class NFCTag(models.Model):
     uid = models.CharField(max_length=32, unique=True, null=True, blank=True)
     encrypted_key = models.BinaryField(blank=True, default=bytes)
     last_counter = models.PositiveBigIntegerField(default=0)
+    # Wanneer de server de vorige tap van deze sticker accepteerde. Een SUN-URL
+    # is niet aan een tijdstip gebonden; hoe lang de sticker stil lag is de
+    # enige maat voor hoe oud een geopende URL hooguit kan zijn (FB-004).
+    last_tap_at = models.DateTimeField(null=True, blank=True)
     key_version = models.PositiveSmallIntegerField(default=1)
     key_generation = models.PositiveBigIntegerField(default=1)
     active = models.BooleanField(default=True)
@@ -1616,6 +1620,12 @@ class AttendanceProof(models.Model):
         VolunteerBadge, null=True, blank=True, on_delete=models.PROTECT
     )
     counter = models.PositiveBigIntegerField(null=True, blank=True)
+    # Alleen bij NFC: hoe lang de sticker stillag vóór deze tap, en hoeveel
+    # tellerstanden er tussen de vorige geaccepteerde tap en deze zitten. Een
+    # sprong groter dan één betekent dat iemand de sticker uitlas zonder de URL
+    # (meteen) te openen.
+    idle_seconds = models.PositiveBigIntegerField(null=True, blank=True)
+    counter_gap = models.PositiveBigIntegerField(null=True, blank=True)
     key_generation = models.PositiveBigIntegerField(default=1)
     window = models.PositiveBigIntegerField(null=True, blank=True)
     nonce = models.CharField(max_length=64, blank=True)
@@ -1801,6 +1811,7 @@ class TimeEntry(models.Model):
             "niet_aangetroffen": "niet gevonden bij aanwezigheidscheck",
             "uitgeklokt_door_controleur": "uitgeklokt tijdens aanwezigheidscheck",
             "automatisch_afgesloten": "automatisch afgesloten",
+            "nfc_na_stilte": "NFC-tap na een lange stilte op die sticker",
         }
         return [labels.get(risk, risk.replace("_", " ")) for risk in self.risks]
 
