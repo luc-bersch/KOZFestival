@@ -1,5 +1,92 @@
 # Changelog
 
+## [1.11.0] — 2026-10-08
+
+Afhandeling van de code-audit van 8 oktober 2026 (FB-001 t/m FB-020). Details
+per bevinding en de tests staan in [docs/AUDIT_FIXES.md](docs/AUDIT_FIXES.md).
+Deze release vraagt productie-ingrepen; zie *Uitrollen* onderaan.
+
+### Geen dubbele uitbetaling na terugdraaien
+
+- Een teruggedraaide uitbetaalronde levert geen pain.001 meer op, ook niet
+  via de URL; de poging komt in het auditlog. Als bewijs is er een
+  CSV-overzicht dat bij geen bank in te dienen is (alleen de laatste cijfers
+  van elk rekeningnummer).
+- Het eerste ophalen van het bankbestand wordt op de ronde vastgelegd. Is het
+  bestand al opgehaald, dan vraagt terugdraaien de bevestiging dat de bank het
+  heeft geweigerd. Migratie `0049` vult dat moment aan uit het auditlog.
+
+### Niemand keurt zijn eigen uren goed
+
+- Ook een beheerder niet: uren met een aandachtspunt en alle handmatige uren
+  van een beheerder gaan naar beoordeling. Goedkeuren, de bulkactie en
+  *Aanpassen* weigeren eigen uren zolang er een andere actieve beheerder is.
+- De enige actieve beheerder kan het met een verplichte reden; dat komt in het
+  auditlog en als hoog signaal *Eigen uren zelf goedgekeurd*.
+
+### Auditketen
+
+- Hashversie 2 neemt ketenpositie en tijdstip mee. Bestaande regels worden niet
+  herschreven; migratie `0050` verzegelt hun tijdstippen in één gebeurtenis.
+- Web en worker verbinden als eigen databaserol zonder superuser; op de
+  audittabel alleen lezen en toevoegen. Migraties draaien als eigenaar in de
+  nieuwe eenmalige service `migrate`.
+- Snoeien kan alleen nog via een databasefunctie die minstens een jaar oude
+  prefixen weghaalt; de oude sessievlag werkt voor de audittabel niet meer.
+- De worker controleert de keten elk uur tegen een extern ankerpunt en meldt
+  een ingekorte of herschreven keten via de webhook, de logs, `/healthz` en een
+  rode balk in beheer.
+
+### NFC-stickers
+
+- Lag een sticker langer dan `NFC_TAP_FRESH_MINUTES` (120) stil, dan krijgt de
+  registratie het aandachtspunt *NFC-tap na een lange stilte*: een uitgelezen
+  URL kan zo lang hebben klaargelegen.
+- In én uit via een sticker keurt alleen nog automatisch goed met een
+  presentieronde ertussen; anders wacht hij zonder aandachtspunt op de
+  bulkactie.
+- Twee nieuwe signalen. Het restrisico staat in DESIGN.md.
+
+### Afhankelijkheden en build
+
+- Django 5.2.18 (securityrelease van 6 oktober). De poort meldt voortaan ook
+  een nieuwere Django-patch die nog niet in de advisorydatabase staat.
+- Android: Kotlin-plugin 2.4.21 (CVE-2026-53914), AGP 9.4.1, Gradle 9.8.0,
+  core-ktx 1.19.1 (compileSdk 37, targetSdk blijft 35), een Gradle-wrapper met
+  checksum, afhankelijkhedenverificatie en een gecontroleerde
+  commandline-tools-zip. Geen nieuwe gesigneerde APK; versionCode blijft 3.
+- Containers hebben geheugen-, CPU- en procesgrenzen; web, worker en migrate
+  draaien alleen-lezen; de back-upcontainer heeft geen capabilities. Gunicorn
+  start zonder beheersocket.
+- Een optionele off-site kopie van de back-up met rclone, uit tot er een
+  bestemming is gekozen.
+
+### Kleinere punten
+
+- Exports beschermen ook tegen tab, CR en volle-breedtetekens als
+  formulevoorvoegsel.
+- De CSP staat geen inline stijlen meer toe; tekstkleuren zijn classes met een
+  eigen variant in het donkere thema.
+- Bevestigingsvragen tonen namen als "Anne-Marie van 't Hof" gewoon.
+- Uitklokken met een pasje na handmatig inklokken heet "Pasje", niet
+  "QR-scherm".
+- Elk bedienbaar element haalt 44×44 op een telefoon; contrast op de kiosk en
+  in de badge *Lopend* haalt AA; het rooster heeft geen dubbele id's meer; de
+  merklink heet zoals hij eruitziet.
+- Datums als "7 okt 2026"; geen meldingenstrook boven de klokactie en op
+  foutpagina's.
+- Twee timingafhankelijke browsertests en een test die `gunicorn` op PATH
+  verwachtte, zijn stabiel.
+
+### Uitrollen
+
+Niet alleen `make up`. In deze volgorde, met de stappen uit DEPLOY.md:
+databaserol aanmaken en rechten zetten (*Databaserollen*), de map voor het
+ankerpunt van de auditketen maken (*Auditketen*), `POSTGRES_APP_USER`,
+`POSTGRES_APP_PASSWORD_PATH` en `AUDIT_CHECKPOINT_DIR` in `.env` zetten en
+`WEB_BIND_IP`/`WEB_PORT` eruit halen. Migraties `0049`–`0051` zijn
+achterwaarts te draaien.
+
 ## [1.10.1] — 2026-09-27
 
 ### Autorisaties blijven ingetrokken

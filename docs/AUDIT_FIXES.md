@@ -1,5 +1,39 @@
 # Afhandeling van de audits
 
+## Audit van 8 oktober 2026
+
+Twintig bevindingen (FB-001 t/m FB-020): vijf middel, elf laag, vier info. Alle
+twintig zijn afgehandeld; de vier reproducties uit de audit zijn
+regressietests geworden. Per bevinding één commit (FB-015 en FB-016 samen),
+met het bevindings-ID in de commitbody.
+
+| ID | Afhandeling | Tests |
+|---|---|---|
+| FB-001 | Teruggedraaide ronde: geen pain.001 meer (server-side, gelogd), wel een niet-indienbaar CSV-overzicht. Eerste download vastgelegd onder dezelfde rijvergrendeling als terugdraaien; daarna vraagt terugdraaien een bankweigering. Migratie `0049` vult bestaande downloads aan uit het auditlog. | `test_payout_reversal_file.py`, interleaving in `test_financial_interleavings.py`, migratie in `test_financial_migration.py` |
+| FB-002 | Functiescheiding in klokken, handmatige uren, controleur-uitklok, `entry_approve`, bulk en `admin_entry_edit`; alleen de enige actieve beheerder met reden, auditregel en hoog signaal. | `test_admin_self_approval.py` |
+| FB-003 | Hashversie 2 (positie + tijdstip), verzegeling van versie-1-tijdstippen in migratie `0050`, databasewachters (alleen prefix, alleen via SECURITY DEFINER-functie met ondergrens van een jaar, anker alleen via die functie), aparte applicatierol, `migrate`-service, extern ankerpunt met periodieke controle en melding. | `test_audit_chain_integrity.py` (met een echte PostgreSQL-rol) |
+| FB-004 | Stilte per sticker vastgelegd; tap na lange stilte → aandachtspunt; sticker-in/sticker-uit zonder presentiecontrole → beoordeling; twee signalen; restrisico in DESIGN.md. | `test_nfc_freshness.py` |
+| FB-005 | Django 5.2.18, locks opnieuw gecompileerd; poortstap 9 meldt nieuwere Django-patches. | `test_dependency_floor.py` |
+| FB-006 | `escapejs` uit alle `data-confirm`-attributen. | `test_ui_findings_20261008.py` |
+| FB-007 | Formulevoorvoegsels: tab, CR, volle breedte, met spaties ervoor. | `test_export_formula_prefixes.py` |
+| FB-008 | Eindlabel "Pasje". | `test_source_labels.py` |
+| FB-009 | Pollen vanuit Python in plaats van `wait_for_function` onder de CSP. | e2e `test_kiosk_isolation.py`, 3× achter elkaar groen |
+| FB-010 | Kotlin 2.4.21, AGP 9.4.1, Gradle 9.8.0 met wrapperchecksum, verificatiemetadata, core-ktx 1.19.1, gecontroleerde SDK-zip. | 11 Android-unittests en debugbuild in een buildcontainer met lege cache |
+| FB-011 | Grenzen, `read_only` + tmpfs, `cap_drop` voor backup, geen Gunicorn-beheersocket, dode `.env`-sleutels weg. | `test_compose_hardening.py`, plus het echte image alleen-lezen gestart |
+| FB-012 | Kleuren als classes, htmx zonder inline stijlen, `style-src 'self'`. | `test_customization.py`, `test_ui_findings_20261008.py`, e2e `test_csp_styles.py` |
+| FB-013 | 44×44 voor merklink, footer, tekstlinks, checkboxlabels en inline links. | e2e `test_touch_targets.py` over 29 pagina's |
+| FB-014 | Kiosk-eyebrow #ff9b76 (6,4:1), badge *Lopend* #9a3a1e (5,6:1). | e2e `test_contrast.py` |
+| FB-015 | Eigen `auto_id` voor het filter op het rooster. | `test_ui_findings_20261008.py`, e2e duplicate-id-rondgang |
+| FB-016 | Merklink zonder `aria-label`, slogan `aria-hidden`; lijstknop hernoemd. | idem, e2e naamcontrole |
+| FB-017 | `j b` in plaats van `d M`. | `test_ui_findings_20261008.py` |
+| FB-018 | Optionele off-site kopie met rclone, uit tot ingesteld; luide fout, healthcheck en preflight. | `test_backup_offsite.py`, plus het echte back-upimage tegen rclone's local-backend |
+| FB-019 | `sys.executable -m gunicorn`. | `test_request_logging.py` zonder venv op PATH |
+| FB-020 | Meldingenstrook als templateblok, leeg op klokbevestiging en foutpagina's. | `test_ui_findings_20261008.py` |
+
+Wat in productie moet gebeuren — databaserol, rechten, de map voor het
+ankerpunt, `.env` — staat in DEPLOY.md onder *Databaserollen* en
+*Auditketen*. De off-site bestemming (FB-018) is een open keuze.
+
 ## Vervolgaudit van 27 september 2026
 
 ### FB-1 en FB-3 — uitgegeven autorisaties en wachtwoordherstel
