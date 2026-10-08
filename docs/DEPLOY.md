@@ -334,7 +334,29 @@ aan wanneer `BACKUP_REMOTE_PATH` naar een schrijfbare, aangekoppelde tweede
 opslag wijst.
 Een tweede schijf in dezelfde server beschermt tegen een defecte systeemschijf,
 maar is geen offsite-back-up tegen diefstal, brand of een defect van de hele
-server. De systemd-voorbeelden onder `deploy/systemd/` zijn alleen
+server.
+
+**Off-site kopie.** Daarvoor is er een derde, optionele bestemming buiten de
+host. De back-upcontainer stuurt het al versleutelde bestand en zijn checksum
+met `rclone` naar `BACKUP_OFFSITE_TARGET` (elke rclone-backend: S3, B2, SFTP,
+WebDAV/Nextcloud, …), haalt het terug om de SHA-256 na te rekenen en bewaart
+daar de nieuwste `BACKUP_OFFSITE_RETENTION_COUNT` (standaard gelijk aan
+`BACKUP_RETENTION_COUNT`). Inschakelen:
+
+1. Kies een bestemming en maak met `rclone config` een remote, bijvoorbeeld
+   `offsite`. Bewaar de `rclone.conf` als secret (eigendom 10001, `0600`) en
+   wijs `BACKUP_OFFSITE_RCLONE_CONFIG_PATH` ernaar.
+2. Zet `BACKUP_OFFSITE_TARGET=offsite:feestbouwers` en
+   `BACKUP_OFFSITE_ENABLED=1`, en herstart de back-upservice.
+3. Controleer: `docker compose run --rm backup /app/scripts/container_backup.sh`
+   eindigt met `Off-site kopie gecontroleerd`, en `make preflight` slaagt.
+
+Een mislukte off-site kopie laat de lokale back-up bewust staan — anders zou
+de herstartlus van de container steeds een nieuwe back-up maken — maar is wel
+luid: `/backups/.offsite-error` bevat de reden, de container wordt ongezond en
+`make preflight` meldt het. Bewaar de `backup_encryption_key` óók buiten de
+host, maar nooit op dezelfde off-site plek als de back-ups. Zolang de off-site
+kopie uit staat, noemt `make preflight` dat als opmerking. De systemd-voorbeelden onder `deploy/systemd/` zijn alleen
 een alternatief voor installaties die de Compose-service bewust uitschakelen.
 Test herstel periodiek met `verify_restore.sh`; dit gebruikt een tijdelijke
 database, controleert de inhoud en verwijdert die na de controle. Als de

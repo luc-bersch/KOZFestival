@@ -11,6 +11,8 @@ backup_encryption_key   exact 32 willekeurige bytes (64 hextekens); apart van da
 initial_admin_password  sterk wachtwoord voor uitsluitend de eerste start
 smtp_password           optioneel; wijs SMTP_PASSWORD_PATH naar dit bestand
 vapid_private_key       optioneel; PEM voor web push, wijs VAPID_KEY_PATH hierheen
+postgres_app_password   wachtwoord van de applicatierol (POSTGRES_APP_USER); wijs POSTGRES_APP_PASSWORD_PATH hierheen
+rclone.conf             optioneel; rclone-remote voor de off-site back-up, wijs BACKUP_OFFSITE_RCLONE_CONFIG_PATH hierheen
 android-signing/        afzonderlijke map voor de Android-release-identiteit
   android_release_keystore.jks
   android_keystore_password

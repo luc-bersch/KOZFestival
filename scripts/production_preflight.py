@@ -150,6 +150,29 @@ def run(
             f"De laatste hersteltest is ouder dan {restore_max_age_days} dagen."
         )
 
+    # Off-site kopie (FB-018). Uit is een bewuste keuze die nog openstaat, geen
+    # fout; aan betekent dat hij ook écht recent gelukt moet zijn.
+    if values.get("BACKUP_OFFSITE_ENABLED") == "1":
+        if not values.get("BACKUP_OFFSITE_TARGET", "").strip():
+            errors.append("BACKUP_OFFSITE_ENABLED=1 maar BACKUP_OFFSITE_TARGET is leeg.")
+        if local_readable:
+            offsite_error = local_path / ".offsite-error"
+            offsite_marker = local_path / ".last-offsite-success"
+            if offsite_error.is_file():
+                errors.append(
+                    "De laatste off-site kopie is mislukt: "
+                    + offsite_error.read_text(errors="replace").strip()[:300]
+                )
+            elif not offsite_marker.is_file():
+                errors.append("Er is nog geen geslaagde off-site kopie.")
+            elif time.time() - offsite_marker.stat().st_mtime > 26 * 3600:
+                errors.append("De laatste geslaagde off-site kopie is ouder dan 26 uur.")
+    else:
+        print(
+            "Let op: er is geen off-site kopie ingesteld (BACKUP_OFFSITE_ENABLED). "
+            "Beide back-upkopieën staan op deze host."
+        )
+
     if not values.get("ALERT_WEBHOOK_URL") and values.get(
         "EXTERNAL_MONITORING_CONFIRMED"
     ) != "1":

@@ -319,6 +319,11 @@ services:
       - type: bind
         source: ${BACKUP_REMOTE_PATH:-./backups}
         target: /remote-backups
+      # Off-site kopie met rclone (FB-018); staat uit tot BACKUP_OFFSITE_ENABLED=1.
+      - type: bind
+        source: ${BACKUP_OFFSITE_RCLONE_CONFIG_PATH:-./deploy/secrets/empty}
+        target: /run/secrets/rclone.conf
+        read_only: true
     depends_on:
       db:
         condition: service_healthy
@@ -327,7 +332,7 @@ services:
       test:
         [
           "CMD-SHELL",
-          "test -f /backups/.last-success && find /backups/.last-success -mmin -${BACKUP_HEALTH_MAX_AGE_MINUTES:-1560} -print -quit | grep -q .",
+          "test -f /backups/.last-success && find /backups/.last-success -mmin -${BACKUP_HEALTH_MAX_AGE_MINUTES:-1560} -print -quit | grep -q . && { [ \"${BACKUP_OFFSITE_ENABLED:-0}\" != 1 ] || { test ! -f /backups/.offsite-error && find /backups/.last-offsite-success -mmin -${BACKUP_HEALTH_MAX_AGE_MINUTES:-1560} -print -quit 2>/dev/null | grep -q .; }; }",
         ]
       interval: 5m
       timeout: 10s
