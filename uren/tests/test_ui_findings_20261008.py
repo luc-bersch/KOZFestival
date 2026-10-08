@@ -59,3 +59,25 @@ class ConfirmTextTests(TestCase):
         self.assertEqual(len(texts), 1)
         self.assertIn("Anne-Marie van 't Hof", texts[0])
         self.assertNotIn("\\u", texts[0])
+
+
+class StylePolicyTests(TestCase):
+    """FB-012: geen `style-src 'unsafe-inline'` meer, en geen inline stijlen."""
+
+    def test_the_csp_does_not_allow_inline_styles(self):
+        response = self.client.get(reverse("login"))
+        policy = response["Content-Security-Policy"]
+        self.assertIn("style-src 'self'", policy)
+        self.assertNotIn("unsafe-inline", policy)
+
+    def test_no_template_uses_a_style_attribute_or_element(self):
+        offenders = [
+            str(path.relative_to(TEMPLATES))
+            for path in TEMPLATES.rglob("*.html")
+            if re.search(r"\sstyle=|<style[\s>]", path.read_text(encoding="utf-8"))
+        ]
+        self.assertEqual(offenders, [])
+
+    def test_htmx_does_not_inject_its_indicator_styles(self):
+        response = self.client.get(reverse("login"))
+        self.assertContains(response, '"includeIndicatorStyles": false')

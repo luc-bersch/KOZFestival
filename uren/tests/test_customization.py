@@ -32,10 +32,24 @@ class RichTextSanitizerTests(TestCase):
             '<span style="position:fixed;color:red">Niet toegestaan</span>'
         )
         self.assertIn("<p>Eerste regel</p>", sanitized)
-        self.assertIn('<span style="color: #bc4826">Oranje</span>', sanitized)
-        self.assertIn('<span style="color: #247154">Groen</span>', sanitized)
+        # Kleuren als class, niet als style-attribuut: de CSP staat geen
+        # inline stijlen meer toe (FB-012). Oude opgeslagen tekst wordt omgezet.
+        self.assertIn('<span class="rt-color-orange">Oranje</span>', sanitized)
+        self.assertIn('<span class="rt-color-green">Groen</span>', sanitized)
         self.assertIn("<span>Niet toegestaan</span>", sanitized)
         self.assertNotIn("position", sanitized)
+        self.assertNotIn("style=", sanitized)
+
+    def test_editor_color_classes_survive_and_unknown_classes_do_not(self):
+        sanitized = sanitize_credits_html(
+            '<span class="rt-color-red">Rood</span><span class="evil rt-color-ink">Blauw</span>'
+            '<span class="position-fixed">Weg</span>'
+        )
+        self.assertEqual(
+            sanitized,
+            '<span class="rt-color-red">Rood</span><span class="rt-color-ink">Blauw</span>'
+            "<span>Weg</span>",
+        )
 
     def test_unknown_elements_and_attributes_cannot_break_out(self):
         sanitized = sanitize_credits_html(

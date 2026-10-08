@@ -23,12 +23,18 @@ ALLOWED_TAGS = {
 }
 VOID_TAGS = {"br"}
 SUPPRESSED_TAGS = {"script", "style", "iframe", "object", "embed"}
-SAFE_COLORS = {
-    "#17324d",
-    "#bc4826",
-    "#247154",
-    "#a33c39",
+# Kleur via een vaste class in plaats van ``style="color: …"``. Zo kan de CSP
+# ``style-src 'self'`` zonder ``'unsafe-inline'`` (FB-012), en krijgt elke kleur
+# een eigen variant in het donkere thema. Eerder opgeslagen tekst met een
+# style-attribuut wordt bij het tonen omgezet.
+COLOR_CLASSES = {
+    "#17324d": "rt-color-ink",
+    "#bc4826": "rt-color-orange",
+    "#247154": "rt-color-green",
+    "#a33c39": "rt-color-red",
 }
+SAFE_COLORS = set(COLOR_CLASSES)
+CLASS_COLORS = {value: key for key, value in COLOR_CLASSES.items()}
 RGB_COLORS = {
     "rgb(23, 50, 77)": "#17324d",
     "rgb(188, 72, 38)": "#bc4826",
@@ -81,17 +87,20 @@ class _SafeRichTextParser(HTMLParser):
             if href:
                 safe_attrs.extend((("href", href), ("rel", "noopener noreferrer")))
         elif output_tag == "span":
-            color = attrs.get("color", "")
-            style_match = COLOR_PATTERN.fullmatch(attrs.get("style", ""))
+            color = attrs.get("color") or ""
+            style_match = COLOR_PATTERN.fullmatch(attrs.get("style") or "")
             if style_match:
                 color = style_match.group(1)
+            for name in (attrs.get("class") or "").split():
+                if name in CLASS_COLORS:
+                    color = CLASS_COLORS[name]
             color = color.lower()
             rgb_match = RGB_PATTERN.fullmatch(color)
             if rgb_match:
                 color = f"rgb({', '.join(rgb_match.groups())})"
             color = RGB_COLORS.get(color, color)
             if color in SAFE_COLORS:
-                safe_attrs.append(("style", f"color: {color}"))
+                safe_attrs.append(("class", COLOR_CLASSES[color]))
 
         serialized_attrs = "".join(
             f' {name}="{html.escape(value, quote=True)}"'

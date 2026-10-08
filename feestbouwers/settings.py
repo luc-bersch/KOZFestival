@@ -357,7 +357,7 @@ CONTENT_SECURITY_POLICY = os.environ.get(
     (
         "default-src 'self'; base-uri 'self'; object-src 'none'; "
         "frame-ancestors 'none'; form-action 'self'; "
-        "script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "script-src 'self'; style-src 'self'; "
         "img-src 'self' data:; font-src 'self' data:; "
         "connect-src 'self'; manifest-src 'self'; worker-src 'self'"
     ),

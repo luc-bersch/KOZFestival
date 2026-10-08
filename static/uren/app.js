@@ -230,8 +230,7 @@
     if (range.collapsed) return range;
     const wrapper = document.createElement(tagName);
     Object.entries(attributes).forEach(([name, value]) => {
-      if (name === "styleColor") wrapper.style.color = value;
-      else wrapper.setAttribute(name, value);
+      wrapper.setAttribute(name, value);
     });
     wrapper.append(range.extractContents());
     range.insertNode(wrapper);
@@ -346,11 +345,13 @@
       }
       if (block) range = replaceEditorBlock(editor, range, block);
       if (color) {
+        // Een vaste class in plaats van style="color: …": de CSP staat geen
+        // inline stijlen toe (FB-012), en zo heeft elke kleur een donkere variant.
         range = wrapEditorSelection(
           editor,
           range,
           "span",
-          {styleColor: color},
+          {class: color},
         );
       }
       if (placeholder) {
