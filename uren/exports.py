@@ -32,8 +32,21 @@ HEADERS = [
 ]
 
 
+# Tekens waarmee een spreadsheet een cel als formule kan lezen. Naast de vier
+# bekende ook tab en carriage return (OWASP: sommige importinstellingen slaan
+# die over en evalueren wat erna komt) en de volle-breedtevarianten, die een
+# spreadsheet met Aziatische invoerinstellingen als gewone operator leest
+# (FB-007).
+FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\uff1d", "\uff0b", "\uff0d", "\uff20")
+
+
 def safe_spreadsheet_value(value):
-    if isinstance(value, str) and value.startswith(("=", "+", "-", "@")):
+    """Zet een apostrof voor tekst die een spreadsheet als formule kan lezen.
+
+    Ook als er spaties voor staan: een import die spaties wegknipt, houdt
+    anders alsnog een formule over.
+    """
+    if isinstance(value, str) and value.lstrip(" ").startswith(FORMULA_PREFIXES):
         return "'" + value
     return value
 
