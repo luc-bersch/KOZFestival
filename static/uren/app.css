@@ -77,7 +77,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   top: 0;
   z-index: 30;
 }
-.brand { display: flex; align-items: center; gap: .8rem; text-decoration: none; }
+.brand { min-height: 44px; display: flex; align-items: center; gap: .8rem; text-decoration: none; }
 .brand-mark {
   width: 36px; height: 36px; border-radius: 8px;
   display: block;
@@ -150,7 +150,7 @@ html.nav-is-open .nav-scrim { display: block; }
   color: var(--ink-soft);
   font-size: .76rem;
 }
-.site-footer a { color: inherit; }
+.site-footer a { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; color: inherit; }
 .reading-page { max-width: 760px; }
 .reading-page section { padding: 1.1rem 0; border-top: 1px solid var(--line); }
 .reading-page h2 { margin: 0 0 .45rem; font-size: 1.15rem; }
@@ -163,7 +163,7 @@ html.nav-is-open .nav-scrim { display: block; }
 .message-close:hover, .message-close:focus-visible { opacity: 1; }
 .message.is-leaving { animation: message-out .2s ease forwards; }
 .security-ribbon { padding: .7rem clamp(1.25rem, 5vw, 5rem); display: flex; justify-content: flex-end; align-items: center; gap: 1rem; background: var(--strong-surface); color: var(--on-strong); font-size: .76rem; }
-.security-ribbon button, .security-ribbon a { padding: 0; border: 0; background: none; color: #ff9b76; font-weight: 780; text-decoration: underline; cursor: pointer; }
+.security-ribbon button, .security-ribbon a { min-height: 44px; padding: 0; display: inline-flex; align-items: center; border: 0; background: none; color: #ff9b76; font-weight: 780; text-decoration: underline; cursor: pointer; }
 .security-ribbon .inline-feedback { margin: 0; color: #ffb3a8; }
 .security-ribbon.emergency { background: var(--danger-surface); }
 .security-ribbon.emergency a { color: var(--on-strong); }
@@ -187,7 +187,7 @@ h2 { letter-spacing: -.025em; }
 .button.small { min-height: 44px; padding: .6rem .8rem; font-size: .76rem; }
 .button.full { width: 100%; }
 .button-group { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
-.text-link { font-weight: 750; color: var(--accent-text); }
+.text-link { min-height: 44px; display: inline-flex; align-items: center; font-weight: 750; color: var(--accent-text); }
 
 .page-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 1.5rem; margin-bottom: clamp(1.5rem, 3vw, 2.2rem); }
 .page-heading h1 { margin-bottom: .45rem; font-size: clamp(2rem, 3.2vw, 2.8rem); }
@@ -394,7 +394,7 @@ h2 { letter-spacing: -.025em; }
 .toggle-field { margin-bottom: 1.25rem; display: flex; align-items: center; gap: .65rem; }
 /* Minimaal 24x24 CSS-pixels; zie WCAG 2.2 SC 2.5.8. */
 .toggle-field input { width: 24px; height: 24px; flex: 0 0 24px; margin: 0; accent-color: var(--accent); }
-.toggle-field label, .form-panel .toggle-field label { margin: 0; line-height: 24px; font-weight: 760; }
+.toggle-field label, .form-panel .toggle-field label { min-height: 44px; margin: 0; display: inline-flex; align-items: center; line-height: 24px; font-weight: 760; }
 .choice-field { margin: 0 0 1.25rem; padding: 0; border: 0; }
 .choice-field legend { margin-bottom: .35rem; padding: 0; font-size: .75rem; font-weight: 750; color: var(--ink-soft); }
 .choice-field label { display: flex; align-items: center; gap: .65rem; min-height: 44px; margin: 0; font-weight: 400; }
@@ -638,6 +638,21 @@ tr.is-cancelled { opacity: .6; }
 .bulk-approve span { color: var(--ink-soft); font-size: .78rem; line-height: 1.45; }
 .own-export { margin: 0 0 1rem; color: var(--ink-soft); font-size: .78rem; }
 .own-export a { color: var(--accent-text); }
+/* Links in lopende tekst: de README belooft 44×44 voor elk bedienbaar
+   element (FB-013). Verticale padding met een even grote negatieve marge laat
+   de regelafstand ongemoeid en maakt het raakvlak toch hoog genoeg; korte
+   woorden als "CSV" krijgen een minimale breedte. */
+.own-export a,
+.form-help a,
+main p a:not([class]) {
+  min-width: 44px;
+  min-height: 44px;
+  padding-block: 14px;
+  margin-block: -14px;
+  display: inline-block;
+  box-sizing: border-box;
+  text-align: center;
+}
 .filter-grid { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
 .pagination {
   margin-top: 1.25rem;
@@ -1077,7 +1092,7 @@ summary::-webkit-details-marker { display: none; }
    24px kwamen -- zichtbaar op tabletformaat. */
 .role-form { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .85rem; min-width: 0; font-size: .76rem; }
 .account-row > * { min-width: 0; }
-.role-form label { display: inline-flex; align-items: center; gap: .4rem; margin: 0; white-space: nowrap; line-height: 1.2; }
+.role-form label { min-height: 44px; display: inline-flex; align-items: center; gap: .4rem; margin: 0; white-space: nowrap; line-height: 1.2; }
 /* Minimaal 24x24 CSS-pixels; zie WCAG 2.2 SC 2.5.8. */
 .role-form input[type="checkbox"] { width: 24px; height: 24px; flex: 0 0 24px; margin: 0; accent-color: var(--accent-action); }
 .role-form select { min-height: 44px; margin-left: .15rem; padding: .35rem .5rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
@@ -1207,7 +1222,7 @@ summary::-webkit-details-marker { display: none; }
 .invitation-option h2 { margin-bottom: .35rem; font-size: 1.2rem; }
 .invitation-option > div:first-child > p:last-child { min-height: 2.5rem; margin-bottom: 0; color: var(--ink-soft); font-size: .78rem; line-height: 1.45; }
 .invitation-option > label { width: 100%; color: var(--ink-soft); font-size: .75rem; font-weight: 750; }
-.invitation-option input[type=email], .invitation-option input[type=text] { width: 100%; min-height: 46px; margin: .35rem 0 0; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
+.invitation-option input[type=email], .invitation-option input[type=text], .invitation-option input[type=number] { width: 100%; min-height: 46px; margin: .35rem 0 0; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
 .invitation-option .role-form { min-height: 0; align-items: flex-start; flex-wrap: wrap; }
 .invitation-option .form-help { min-height: 0; margin: 0 !important; }
 .invitation-option .button { margin-top: .2rem; }

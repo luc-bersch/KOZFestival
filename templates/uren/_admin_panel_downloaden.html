@@ -4,7 +4,12 @@
     <div class="form-grid export-grid">
       {% for field in export_form %}
         <div>
+          {% if field.field.widget.input_type == "checkbox" %}
+            {# Het label naast het vakje en minstens 44 px hoog, net als elders (FB-013). #}
+            {{ field.errors }}<div class="toggle-field">{{ field }}{{ field.label_tag }}</div>
+          {% else %}
           {{ field.errors }}{{ field.label_tag }}{{ field }}
+          {% endif %}
           {% if field.field.widget.input_type == "date" %}
             {% comment %}Het formaat van een native datumveld volgt de taal van de browser, niet die van de pagina. Deze hint maakt duidelijk welke volgorde bedoeld is.{% endcomment %}
             <small class="field-hint">Dag, maand, jaar</small>
