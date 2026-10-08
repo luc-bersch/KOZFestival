@@ -1,5 +1,55 @@
 # Releaseverificatie
 
+## 8 oktober 2026 — 1.11.0 live uitgerold (audit van 8 oktober)
+
+De uitrol volgt de fixes FB-001 t/m FB-020 uit `docs/AUDIT_20261008.md`
+(applicatiecommit `9b81f24`). `bash scripts/gate.sh` was op die commit groen
+(stap 2 alleen `LET OP` over verschoven upstream-digests). In het halfuur voor
+de herstarts kwamen er geen verzoeken binnen.
+
+**Fase A — code en migraties.** In `.env` zijn `WEB_BIND_IP` en `WEB_PORT`
+vervallen en is `AUDIT_CHECKPOINT_DIR=./state/audit` toegevoegd (map
+`10001:10001 700`). `bash scripts/deploy.sh --yes` maakte vooraf
+`feestbouwers-20261008T160237Z.sql.gz.enc` en paste via de `migrate`-service
+`uren.0049_payout_file_download`, `0050_audit_chain_v2` en
+`0051_nfc_tap_freshness` toe. De bestaande zeven auditgebeurtenissen zijn met één
+`audit.chain_upgraded` verzegeld (`v1_count` 7); de keten telt daarmee acht
+geldige gebeurtenissen. De worker schreef het ankerpunt
+`/var/lib/feestbouwers/audit/checkpoint.json`.
+
+**Fase B — eigen databaserol.** `secrets/postgres_app_password` aangemaakt
+(eigenaar en rechten als `postgres_password`), `POSTGRES_APP_USER=feestbouwers_app`
+en `POSTGRES_APP_PASSWORD_PATH` in `.env`, daarna `docker compose up -d db`,
+`10-app-role.sh` en `docker compose run --rm migrate`. Controle:
+`feestbouwers_app|f|t` (geen superuser) en rechten `t|f|t|f` (INSERT maar geen
+DELETE op de audittabel, UPDATE op urenregistraties, geen EXECUTE voor `public`
+op de prune-functie). Web en worker verbinden nu als `feestbouwers_app`;
+`verify_audit` meldt geen databaserol-waarschuwing meer.
+
+Nacontrole, alle geslaagd:
+
+```sh
+docker compose exec -T web python manage.py healthcheck --target web --require-worker
+docker compose exec -T web python manage.py migrate --check
+docker compose exec -T web python manage.py verify_audit
+docker compose exec -T web python manage.py check --deploy
+docker compose exec -T web python -m pip check
+docker compose exec -T worker python manage.py runworker --once
+make preflight
+```
+
+`make preflight` meldt alleen dat er nog geen off-site kopie is ingesteld
+(FB-018, staat bewust uit tot er een bestemming is). De site antwoordt via SWAG met
+een redirect naar `/inloggen/`.
+
+Uitgerolde images:
+
+- Web: `sha256:8657a251ee7e9cc75d23929fad60d5f675000fa1b55af5e475facbb40cb08333`
+- Worker: `sha256:c47850a0b937fc640a47959dfd35aef76fa33ebe158c4badbdaae366d8f49693`
+- Backup: `sha256:3d6a9d32862b6b1470ab893fbf4ef2b7b6fc3de99a159dd36c4b102eab24d2c4`
+
+Er is geen Android-release gebouwd (versionCode blijft 3).
+
 ## 27 september 2026 — 1.10.1 daadwerkelijk live uitgerold
 
 De centrale uitrol is uitgevoerd vanaf applicatiecommit `4b3cc3d`, na de
