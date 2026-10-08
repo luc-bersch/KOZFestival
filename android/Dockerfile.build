@@ -1,4 +1,4 @@
-FROM gradle:8.11.1-jdk17@sha256:91d559b8d55f522de5bc6882f73bcedc4e2cc7b0a58e839a9fa0ed95811a988d
+FROM gradle:9.8-jdk17@sha256:bd162795e369419e55970faca7e65c138385c4cbdb31fc7220641133bf62316c
 
 USER root
 RUN apt-get update \
@@ -9,15 +9,22 @@ ENV ANDROID_HOME=/opt/android-sdk \
     ANDROID_SDK_ROOT=/opt/android-sdk
 ENV PATH="${PATH}:${ANDROID_HOME}/cmdline-tools/latest/bin:${ANDROID_HOME}/platform-tools"
 
+# De commandline-tools komen van dl.google.com zonder handtekening. De SHA-256
+# hieronder is vastgelegd bij het bijwerken (en de SHA-1 kwam overeen met
+# Google's eigen repository2-3.xml); een andere zip breekt de build in plaats
+# van stil een gemanipuleerde toolchain te installeren (FB-010).
+ARG ANDROID_TOOLS_ZIP=commandlinetools-linux-16111833_latest.zip
+ARG ANDROID_TOOLS_SHA256=0877a1d048fe4a24efe2eff536ca4223f7adeb58648bb81909d33c446918cfa8
 RUN mkdir -p "${ANDROID_HOME}/cmdline-tools" \
     && curl --fail --show-error --location \
-      https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip \
+      "https://dl.google.com/android/repository/${ANDROID_TOOLS_ZIP}" \
       --output /tmp/android-tools.zip \
+    && echo "${ANDROID_TOOLS_SHA256}  /tmp/android-tools.zip" | sha256sum -c - \
     && unzip -q /tmp/android-tools.zip -d /tmp/android-tools \
     && mv /tmp/android-tools/cmdline-tools "${ANDROID_HOME}/cmdline-tools/latest" \
     && rm -rf /tmp/android-tools /tmp/android-tools.zip \
     && yes | sdkmanager --licenses >/dev/null \
-    && sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" \
+    && sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" \
     && chown -R gradle:gradle "${ANDROID_HOME}"
 
 USER gradle

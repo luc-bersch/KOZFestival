@@ -3,13 +3,17 @@
 import java.net.URI
 
 plugins {
+    // Kotlin zit sinds AGP 9 in de Android-plugin zelf; de versie van de
+    // Kotlin-compiler staat in de build.gradle.kts in de hoofdmap.
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 android {
     namespace = "nl.feestbouwers.nfc"
-    compileSdk = 35
+    // androidx.core 1.19 vraagt compileSdk 37. targetSdk blijft 35: dat
+    // bepaalt het gedrag van de app op het toestel, en daar verandert deze
+    // update niets aan.
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "nl.feestbouwers.nfc"
@@ -34,13 +38,10 @@ android {
         buildConfig = true
     }
 
+    // Met de ingebouwde Kotlin-ondersteuning volgt jvmTarget deze instelling.
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
     }
 
     val releaseStore = System.getenv("FEESTBOUWERS_KEYSTORE_FILE")
@@ -70,6 +71,6 @@ android {
 }
 
 dependencies {
-    implementation("androidx.core:core-ktx:1.16.0")
+    implementation("androidx.core:core-ktx:1.19.1")
     testImplementation("junit:junit:4.13.2")
 }

@@ -34,7 +34,8 @@ keytool -genkeypair -v \
 
 Bewaar deze keystore en de wachtwoorden in een passwordmanager en back-up. Verlies betekent dat bestaande installaties niet met dezelfde app-identiteit kunnen worden bijgewerkt.
 
-Bouwen kan vanuit Android Studio (JDK 17, Android SDK 35) of via:
+Bouwen kan vanuit Android Studio (JDK 17, Android SDK-platform 37 en
+build-tools 36.0.0) of via:
 
 ```bash
 cd android
@@ -48,7 +49,32 @@ export FEESTBOUWERS_PROVISION_ORIGIN='https://feestbouwers.steeghs.cc'
 
 Publiceer `app/build/outputs/apk/release/app-release.apk` via de read-only `ANDROID_APK_PATH`-mount van de webcontainer. Controleer vóór productie de signing certificate fingerprint, NXP EV2/SDM-testvectors en de volledige personalisatie op de daadwerkelijk ingekochte NTAG 424 DNA-revisie.
 
-Een reproduceerbare buildomgeving staat in `Dockerfile.build`. De draaiende
+De toolchain is vastgezet en wordt gecontroleerd, zodat een gemanipuleerde
+download de build breekt in plaats van stil mee te bouwen:
+
+- `./gradlew` haalt Gradle 9.8.0 op en controleert de zip tegen
+  `distributionSha256Sum` in `gradle/wrapper/gradle-wrapper.properties`;
+- `gradle/verification-metadata.xml` bevat de SHA-256 van elke plugin en
+  afhankelijkheid. Na het bijwerken van een versie opnieuw schrijven met
+  `./gradlew --write-verification-metadata sha256 help :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease`
+  en het verschil nalopen voordat het wordt gecommit;
+- `Dockerfile.build` controleert de commandline-tools-zip tegen een SHA-256 en
+  staat op een digest van `gradle:9.8-jdk17`.
+
+AGP 9 compileert Kotlin zelf; de Kotlin Gradle-plugin staat in
+`build.gradle.kts` op 2.4.21 (CVE-2026-53914 is opgelost in 2.4.20).
+
+Een reproduceerbare buildomgeving staat in `Dockerfile.build`. Unit-tests en
+een debugbuild, zonder signing:
+
+```bash
+docker build -t feestbouwers-android-build -f android/Dockerfile.build android
+docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp \
+  -v "$PWD/android:/workspace/android" \
+  feestbouwers-android-build ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+```
+
+Voor de gesigneerde release geldt: de draaiende
 webcontainer krijgt de signingmap niet. Alleen de tijdelijke buildcontainer
 krijgt `/run/android-signing` read-only en gebruikt:
 

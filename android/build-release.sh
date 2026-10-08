@@ -16,7 +16,7 @@ if [ -x ./gradlew ]; then
 elif command -v gradle >/dev/null 2>&1; then
   build_command=gradle
 else
-  echo "Gradle ontbreekt. Open deze map in Android Studio of installeer Gradle 8.11.1." >&2
+  echo "Gradle ontbreekt. Open deze map in Android Studio of installeer Gradle 9.8.0." >&2
   exit 1
 fi
 
