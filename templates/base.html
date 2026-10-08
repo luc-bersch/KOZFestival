@@ -77,6 +77,8 @@
     {% endif %}
   {% endif %}
 
+  {% comment %}Pagina's met één taak (klokken bevestigen) en foutpagina's leggen dit blok leeg: daar duwde de strook de primaire actie onder de vouw (FB-020). De meldingen blijven ongelezen en staan op de volgende pagina.{% endcomment %}
+  {% block notification_strip %}
   {% if unread_notifications %}
     <div class="notification-strip" role="status" data-notification-strip>
       <ul>
@@ -87,6 +89,7 @@
       <button class="button small secondary" type="button" data-notifications-read>Gelezen</button>
     </div>
   {% endif %}
+  {% endblock %}
 
   <main id="inhoud" class="page-shell">
     {% block content %}{% endblock %}

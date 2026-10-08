@@ -131,3 +131,35 @@ class DutchDateTests(TestCase):
         html = self.client.get(reverse("dashboard")).content.decode()
         self.assertIn("7 okt 2026", html)
         self.assertNotIn("07 Okt", html)
+
+
+class NotificationStripTests(TestCase):
+    """FB-020: de meldingenstrook duwde de klokactie omlaag."""
+
+    def setUp(self):
+        from uren.models import Notification
+
+        self.volunteer = user(username="vera")
+        Notification.objects.create(user=self.volunteer, title="Welkom", body="Fijn dat je er bent")
+        self.client.force_login(self.volunteer)
+
+    def test_the_strip_shows_on_ordinary_pages(self):
+        self.assertContains(self.client.get(reverse("dashboard")), "data-notification-strip")
+
+    def test_not_on_the_clock_confirmation(self):
+        from uren.models import Kiosk
+        from uren.security import issue_qr_payload
+
+        kiosk = Kiosk.objects.create(name="K", location=location(), credential_hash="configured")
+        token, _ = issue_qr_payload(kiosk)
+        response = self.client.get(reverse("qr_scan"), {"code": token}, follow=True)
+        self.assertEqual(response.redirect_chain[-1][0], reverse("clock_confirm"))
+        self.assertNotContains(response, "data-notification-strip")
+
+    def test_not_on_error_pages(self):
+        response = self.client.get("/bestaat-niet/")
+        self.assertEqual(response.status_code, 404)
+        self.assertNotContains(response, "data-notification-strip", status_code=404)
+        scan = self.client.get(reverse("qr_scan"), {"code": "ongeldig"})
+        self.assertEqual(scan.status_code, 403)
+        self.assertNotContains(scan, "data-notification-strip", status_code=403)
