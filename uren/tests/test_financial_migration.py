@@ -5,6 +5,17 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 
 
+def migrate_to_latest():
+    """Na een test die terug migreert: weer helemaal naar voren.
+
+    Terug naar alleen het doel van de test zou het schema laten staan op een
+    oudere stand dan de tests daarna verwachten, zodra er een migratie bij komt.
+    """
+    executor = MigrationExecutor(connection)
+    executor.loader.build_graph()
+    executor.migrate(executor.loader.graph.leaf_nodes())
+
+
 class ConservativeFinancialMigrationTests(TransactionTestCase):
     serialized_rollback = True
 
@@ -29,7 +40,7 @@ class ConservativeFinancialMigrationTests(TransactionTestCase):
             self.assertIsNone(restored.rule_id)
             self.assertEqual(restored.rule_identity, rule.pk)
         finally:
-            MigrationExecutor(connection).migrate(new_target)
+            migrate_to_latest()
 
     def test_legacy_freeze_is_preserved_without_inventing_historical_terms(self):
         old_target = [("uren", "0044_payout_self_declared")]
@@ -56,4 +67,32 @@ class ConservativeFinancialMigrationTests(TransactionTestCase):
             self.assertIsNone(period.policy_id)
             self.assertEqual(period.earned, {str(credit_type.pk): "123.4500"})
         finally:
+            migrate_to_latest()
+
+    def test_batches_downloaded_before_the_upgrade_keep_their_download_moment(self):
+        # FB-001: zonder deze aanvulling zou een al opgehaalde ronde na de
+        # uitrol zonder bankbevestiging terug te draaien zijn.
+        old_target = [("uren", "0048_snapshot_award_notices")]
+        new_target = [("uren", "0049_payout_file_download")]
+        executor = MigrationExecutor(connection)
+        try:
+            executor.migrate(old_target)
+            old = executor.loader.project_state(old_target).apps
+            Batch = old.get_model("uren", "CreditPayoutBatch")
+            fetched = Batch.objects.create(reference="UITB-OUD-1", message_id="M1", execution_date="2026-09-01",
+                                           debtor_name="Club", debtor_iban="NL02ABNA0123456789", sepa_format="x")
+            untouched = Batch.objects.create(reference="UITB-OUD-2", message_id="M2", execution_date="2026-09-01",
+                                             debtor_name="Club", debtor_iban="NL02ABNA0123456789", sepa_format="x")
+            # Via het historische model: de huidige ``record_event`` kent
+            # kolommen die er op dit schema nog niet zijn.
+            Event = old.get_model("uren", "AuditEvent")
+            first = Event.objects.create(action="credits.batch_downloaded", target_type="uren.creditpayoutbatch",
+                                         target_id=str(fetched.pk), event_hash="a" * 64, sequence=1)
+            Event.objects.create(action="credits.batch_downloaded", target_type="uren.creditpayoutbatch",
+                                 target_id=str(fetched.pk), event_hash="b" * 64, sequence=2)
             MigrationExecutor(connection).migrate(new_target)
+            from uren.models import CreditPayoutBatch
+            self.assertEqual(CreditPayoutBatch.objects.get(pk=fetched.pk).file_downloaded_at, first.occurred_at)
+            self.assertIsNone(CreditPayoutBatch.objects.get(pk=untouched.pk).file_downloaded_at)
+        finally:
+            migrate_to_latest()

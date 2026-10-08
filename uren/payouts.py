@@ -316,17 +316,32 @@ def create_batch(*, actor, execution_date, platform, now=None):
     return batch, preview
 
 
+class BankRejectionRequired(ValueError):
+    """Het bankbestand is al opgehaald; terugdraaien vraagt een bankbevestiging."""
+
+
 @serialised
-def reverse_batch(batch, *, actor, reason):
+def reverse_batch(batch, *, actor, reason, bank_rejected=False):
     """Draai een ronde terug met tegenboekingen; verwijder niets.
 
-    De bank kan een bestand weigeren of de opdracht kan zijn ingetrokken. Het
-    bestand blijft ophaalbaar als bewijs van wat er is aangeboden.
+    De bank kan een bestand weigeren of de opdracht kan zijn ingetrokken. Een
+    teruggedraaide ronde levert daarna geen uitvoerbaar bankbestand meer op;
+    alleen een overzicht dat niet bij een bank is in te dienen.
+
+    Is het bestand al opgehaald, dan kan het bij de bank liggen. De bedragen
+    komen dan pas terug als de beheerder bevestigt dat de bank het bestand
+    aantoonbaar heeft geweigerd; anders staat hetzelfde geld twee keer uit
+    zodra de volgende ronde het opnieuw opneemt.
     """
     with transaction.atomic():
         locked = CreditPayoutBatch.objects.select_for_update().get(pk=batch.pk)
         if locked.status != CreditPayoutBatch.Status.FINAL:
             return False
+        if locked.file_downloaded_at is not None and not bank_rejected:
+            raise BankRejectionRequired(
+                "Het bankbestand van deze ronde is al opgehaald. Bevestig dat de "
+                "bank het heeft geweigerd voordat de bedragen terugkomen."
+            )
         for line in locked.lines.select_related("credit_type", "user"):
             CreditEntry.objects.create(
                 user=line.user,
@@ -342,12 +357,32 @@ def reverse_batch(batch, *, actor, reason):
         locked.reversed_at = timezone.now()
         locked.reversed_by = actor
         locked.reversal_reason = reason
+        locked.reversal_bank_rejected = bool(bank_rejected)
         locked.save(
             update_fields=(
                 "status",
                 "reversed_at",
                 "reversed_by",
                 "reversal_reason",
+                "reversal_bank_rejected",
             )
         )
     return True
+
+
+@serialised
+def claim_bank_file(batch):
+    """Leg vast dat het bankbestand de app verlaat, of weiger het.
+
+    Onder dezelfde rijvergrendeling als ``reverse_batch``: een download en een
+    terugdraaiing die tegelijk binnenkomen kunnen elkaar zo niet passeren.
+    Geeft de vergrendelde ronde terug, of ``None`` als zij is teruggedraaid.
+    """
+    with transaction.atomic():
+        locked = CreditPayoutBatch.objects.select_for_update().get(pk=batch.pk)
+        if locked.status == CreditPayoutBatch.Status.REVERSED:
+            return None
+        if locked.file_downloaded_at is None:
+            locked.file_downloaded_at = timezone.now()
+            locked.save(update_fields=("file_downloaded_at",))
+        return locked

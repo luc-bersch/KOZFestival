@@ -108,9 +108,22 @@ af. Een half afgemaakte ronde die wel in de app staat maar niet bij de bank is
 precies hoe er twee keer betaald wordt. Regels, grootboekboekingen en de ronde
 zelf ontstaan daarom in één transactie.
 
-**Terugdraaien verwijdert niets.** De bank kan een bestand weigeren; de
-bedragen komen dan als tegenboeking terug en het bestand blijft ophaalbaar als
-bewijs van wat er is aangeboden.
+**Terugdraaien verwijdert niets, maar maakt het bestand onbruikbaar.** De bank
+kan een bestand weigeren; de bedragen komen dan als tegenboeking terug en gaan
+mee in de volgende ronde. Tot de audit van oktober 2026 bleef het oude pain.001
+daarna gewoon ophaalbaar "als bewijs", maar bewijs vraagt niet om een
+indienbaar bestand: zo stonden er twee uitvoerbare opdrachten voor hetzelfde
+geld. Een teruggedraaide ronde levert daarom server-side geen pain.001 meer op
+(de poging komt in het auditlog) en alleen nog een CSV-overzicht met de laatste
+cijfers van elk rekeningnummer.
+
+Het eerste ophalen wordt op de ronde vastgelegd, onder dezelfde
+rijvergrendeling als het terugdraaien, zodat de twee elkaar niet kunnen
+passeren. Is het bestand eenmaal opgehaald, dan kan het bij de bank liggen;
+terugdraaien vraagt dan de expliciete bevestiging dat de bank het heeft
+geweigerd. Die bevestiging staat op de ronde en in het auditlog. Wat de app
+niet kan voorkomen is dat iemand een eerder opgehaald bestand alsnog indient;
+de waarschuwing op de ronde zegt dat met zoveel woorden.
 
 **Het bankbestand staat nooit op schijf.** Het bevat de rekeningnummers van
 alle vrijwilligers tegelijk en wordt bij elke download opnieuw opgebouwd uit de

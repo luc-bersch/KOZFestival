@@ -133,6 +133,11 @@ urlpatterns = [
         name="credit_payout_file",
     ),
     path(
+        "beheer/tegoeden/uitbetalen/<int:batch_id>/overzicht/",
+        views.credit_payout_overview,
+        name="credit_payout_overview",
+    ),
+    path(
         "beheer/tegoeden/uitbetalen/<int:batch_id>/terugdraaien/",
         views.credit_payout_reverse,
         name="credit_payout_reverse",

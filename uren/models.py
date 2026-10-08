@@ -1117,6 +1117,11 @@ class CreditPayoutBatch(models.Model):
         related_name="+",
     )
     reversal_reason = models.TextField(blank=True)
+    # Een ronde waarvan het bankbestand al is opgehaald kan bij de bank liggen.
+    # Terugdraaien vraagt dan een expliciete bevestiging dat de bank het bestand
+    # heeft geweigerd; anders staat hetzelfde geld twee keer uit.
+    file_downloaded_at = models.DateTimeField(null=True, blank=True)
+    reversal_bank_rejected = models.BooleanField(default=False)
     settled_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
@@ -2230,6 +2235,8 @@ class AuditEvent(models.Model):
         "platform.payout_requirement_updated": "Verplichting rekeningnummer aangepast",
         "credits.batch_created": "Uitbetaalronde aangemaakt",
         "credits.batch_downloaded": "Bankbestand opgehaald",
+        "credits.batch_download_refused": "Bankbestand van teruggedraaide ronde geweigerd",
+        "credits.batch_overview_downloaded": "Overzicht van uitbetaalronde gedownload",
         "credits.batch_reversed": "Uitbetaalronde teruggedraaid",
         "credits.batch_settled": "Bankuitvoering van uitbetaalronde bevestigd",
         "credits.specialday_created": "Speciale dag toegevoegd",

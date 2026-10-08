@@ -1,4 +1,5 @@
 import base64
+import csv
 import hashlib
 import io
 import json
@@ -59,7 +60,9 @@ from .credits_engine import (
 )
 from . import iban as iban_tools
 from .payouts import (
+    BankRejectionRequired,
     accounts_with_credits,
+    claim_bank_file,
     create_batch,
     names_look_alike,
     payout_preview,
@@ -75,7 +78,7 @@ from .decorators import (
     controller_required,
     volunteer_required,
 )
-from .exports import export_credits, export_queryset
+from .exports import export_credits, export_queryset, safe_spreadsheet_value
 from .forms import (
     AccountEmailForm,
     AdminPayoutAccountForm,
@@ -1151,10 +1154,25 @@ def credit_payout_detail(request, batch_id):
         {
             "batch": batch,
             "lines": batch.lines.all(),
-            "reversal_form": PayoutReversalForm(),
+            "reversal_form": PayoutReversalForm(batch=batch),
             **_credits_admin_context("uitbetalen"),
         },
     )
+
+
+def _refuse_reversed_bank_file(request, batch):
+    record_event(
+        "credits.batch_download_refused",
+        target=batch,
+        details={"reference": batch.reference, "status": batch.status},
+    )
+    messages.error(
+        request,
+        f"Ronde {batch.reference} is teruggedraaid. Een teruggedraaide ronde "
+        "levert geen bankbestand meer op; gebruik het overzicht als bewijs van "
+        "wat er is aangeboden.",
+    )
+    return redirect("credit_payout_detail", batch_id=batch.pk)
 
 
 @admin_required
@@ -1162,12 +1180,16 @@ def credit_payout_file(request, batch_id):
     """Het bankbestand, elke keer opnieuw opgebouwd uit de vastgelegde regels.
 
     Het bevat de rekeningnummers van alle vrijwilligers tegelijk en komt daarom
-    nooit op schijf te staan.
+    nooit op schijf te staan. Een teruggedraaide ronde levert het niet meer op:
+    haar bedragen staan weer op het saldo en gaan mee in de volgende ronde, dus
+    een tweede uitvoerbaar bestand voor hetzelfde geld mag niet bestaan.
     """
     limited = enforce(request, EXPORT, user_identity(request))
     if limited:
         return limited
     batch = get_object_or_404(CreditPayoutBatch, pk=batch_id)
+    if batch.reversed:
+        return _refuse_reversed_bank_file(request, batch)
     try:
         require_recent_passkey(request)
     except PermissionDenied:
@@ -1179,15 +1201,62 @@ def credit_payout_file(request, batch_id):
     lines = list(batch.lines.all())
     if any(not line.iban for line in lines):
         return HttpResponse("Deze ronde is geanonimiseerd en is geen uitvoerbare bankopdracht meer.", status=410)
-    payload = build_credit_transfer(batch, lines, created_at=batch.created_at)
+    # Onder de rijvergrendeling opnieuw kijken: een terugdraaiing die net vóór
+    # deze regel binnenkwam, wint.
+    claimed = claim_bank_file(batch)
+    if claimed is None:
+        return _refuse_reversed_bank_file(request, batch)
+    payload = build_credit_transfer(claimed, lines, created_at=claimed.created_at)
     record_event(
         "credits.batch_downloaded",
-        target=batch,
-        details={"reference": batch.reference, "lines": len(lines)},
+        target=claimed,
+        details={"reference": claimed.reference, "lines": len(lines)},
     )
     response = HttpResponse(payload, content_type="application/xml")
     response["Content-Disposition"] = (
-        f'attachment; filename="{batch.reference}.xml"'
+        f'attachment; filename="{claimed.reference}.xml"'
+    )
+    return response
+
+
+@admin_required
+def credit_payout_overview(request, batch_id):
+    """Een overzicht van een ronde dat bij geen enkele bank in te dienen is.
+
+    Bedoeld als bewijs van wat er is aangeboden, vooral bij een teruggedraaide
+    ronde. Geen pain.001 en geen volledige rekeningnummers: sommige banken
+    lezen ook CSV-batches in, en met alleen de laatste cijfers kan dat niet.
+    """
+    limited = enforce(request, EXPORT, user_identity(request))
+    if limited:
+        return limited
+    batch = get_object_or_404(CreditPayoutBatch, pk=batch_id)
+    lines = list(batch.lines.select_related("user"))
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = (
+        f'attachment; filename="{batch.reference}-overzicht.csv"'
+    )
+    response.write("\ufeff")
+    writer = csv.writer(response, dialect="excel", delimiter=";")
+    banner = (
+        "TERUGGEDRAAID - dit is geen bankopdracht"
+        if batch.reversed
+        else "Overzicht - dit is geen bankopdracht"
+    )
+    writer.writerow([banner, batch.reference, batch.get_status_display()])
+    writer.writerow(["Vrijwilliger", "Tenaamstelling", "Rekening (laatste cijfers)", "Bedrag", "Omschrijving"])
+    for line in lines:
+        writer.writerow([
+            safe_spreadsheet_value(line.user.get_full_name()),
+            safe_spreadsheet_value(line.holder_name),
+            f"...{iban_tools.last_digits(line.iban)}" if line.iban else "",
+            f"{line.amount:.2f}".replace(".", ","),
+            safe_spreadsheet_value(line.remittance_info),
+        ])
+    record_event(
+        "credits.batch_overview_downloaded",
+        target=batch,
+        details={"reference": batch.reference, "status": batch.status, "lines": len(lines)},
     )
     return response
 
@@ -1197,13 +1266,20 @@ def credit_payout_file(request, batch_id):
 def credit_payout_reverse(request, batch_id):
     require_recent_passkey(request)
     batch = get_object_or_404(CreditPayoutBatch, pk=batch_id)
-    form = PayoutReversalForm(request.POST)
+    form = PayoutReversalForm(request.POST, batch=batch)
     if not form.is_valid():
         messages.error(request, "Vul een reden in om de ronde terug te draaien.")
         return redirect("credit_payout_detail", batch_id=batch.pk)
-    reversed_now = reverse_batch(
-        batch, actor=request.user, reason=form.cleaned_data["reason"]
-    )
+    try:
+        reversed_now = reverse_batch(
+            batch,
+            actor=request.user,
+            reason=form.cleaned_data["reason"],
+            bank_rejected=form.cleaned_data.get("bank_rejected", False),
+        )
+    except BankRejectionRequired as exc:
+        messages.error(request, str(exc))
+        return redirect("credit_payout_detail", batch_id=batch.pk)
     if not reversed_now:
         messages.info(request, "Deze ronde was al teruggedraaid.")
         return redirect("credit_payout_detail", batch_id=batch.pk)
@@ -1213,6 +1289,7 @@ def credit_payout_reverse(request, batch_id):
         details={
             "reference": batch.reference,
             "reason": form.cleaned_data["reason"],
+            "bank_rejected": form.cleaned_data.get("bank_rejected", False),
         },
     )
     messages.success(

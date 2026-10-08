@@ -47,7 +47,9 @@ class SepaTextTests(TestCase):
         self.assertEqual(len(sepa_text("a" * 200, 140)), 140)
 
 
-class PayoutBatchTests(TestCase):
+class PayoutFixture:
+    """Beheerder, vereniging, een uurtarief en één vrijwilliger met €50."""
+
     def setUp(self):
         self.money = CreditType.objects.get(key="uitbetaling")
         self.admin = user(
@@ -103,6 +105,8 @@ class PayoutBatchTests(TestCase):
             {"execution_date": (timezone.localdate() + timedelta(days=3)).isoformat()},
         )
 
+
+class PayoutBatchTests(PayoutFixture, TestCase):
     def test_the_preview_lists_who_is_ready(self):
         preview = payout_preview()
         self.assertEqual(len(preview.candidates), 1)

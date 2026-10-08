@@ -557,8 +557,16 @@ alle vrijwilligers tegelijk en wordt bij elke download opnieuw opgebouwd.
 
 Weigert de bank het bestand, of trek je de opdracht in, dan draai je de ronde
 terug. Er wordt niets verwijderd: de bedragen komen als tegenboeking terug bij
-de vrijwilligers en het bestand blijft ophaalbaar als bewijs van wat er is
-aangeboden.
+de vrijwilligers en gaan mee in de volgende ronde. Daarom levert een
+teruggedraaide ronde **geen bankbestand meer** op; in plaats daarvan is er een
+*Overzicht (geen bankopdracht)* — een CSV met namen, bedragen en alleen de
+laatste cijfers van elk rekeningnummer, als bewijs van wat er is aangeboden.
+
+Is het bankbestand al eens opgehaald, dan vraagt terugdraaien een extra vinkje:
+dat de bank het bestand aantoonbaar heeft geweigerd of dat de opdracht is
+ingetrokken. Zonder die bevestiging blijven de bedragen van het saldo af. Een
+opgehaald bestand kan nog bij de bank liggen, en dan zou dezelfde uitbetaling
+er twee keer uitgaan. Dien een eenmaal teruggedraaid bestand nooit meer in.
 
 ### Platformnaam en slogan
 

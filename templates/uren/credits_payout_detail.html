@@ -9,16 +9,23 @@
   </div>
   <div class="button-group">
     <a class="button secondary" href="{% url 'credit_payouts' %}">Terug naar uitbetalen</a>
-    <button class="button primary" type="button" data-passkey-confirm data-passkey-success-url="{% url 'credit_payout_file' batch.pk %}">Bankbestand ophalen</button>
-    <span class="inline-feedback" aria-live="polite"></span>
+    {% if batch.reversed %}
+      <a class="button secondary" href="{% url 'credit_payout_overview' batch.pk %}">Overzicht (geen bankopdracht)</a>
+    {% else %}
+      <button class="button primary" type="button" data-passkey-confirm data-passkey-success-url="{% url 'credit_payout_file' batch.pk %}">Bankbestand ophalen</button>
+      <span class="inline-feedback" aria-live="polite"></span>
+    {% endif %}
   </div>
 </header>
 
 {% if batch.reversed %}
   <div class="form-warning" role="alert">
     <strong>Teruggedraaid</strong>
-    <p>Op {{ batch.reversed_at|date:"d-m-Y H:i" }} door {{ batch.reversed_by.get_full_name }}: {{ batch.reversal_reason }}. De saldi staan weer bij de vrijwilligers; het bestand blijft ophaalbaar als bewijs van wat er is aangeboden.</p>
+    <p>Op {{ batch.reversed_at|date:"d-m-Y H:i" }} door {{ batch.reversed_by.get_full_name }}: {{ batch.reversal_reason }}. De saldi staan weer bij de vrijwilligers en gaan mee in de volgende ronde. Daarom levert deze ronde geen bankbestand meer op; het overzicht is bewijs van wat er is aangeboden en is niet bij een bank in te dienen.</p>
+    {% if batch.file_downloaded_at %}<p>Het bankbestand was op {{ batch.file_downloaded_at|date:"d-m-Y H:i" }} opgehaald{% if batch.reversal_bank_rejected %}; bij het terugdraaien is bevestigd dat de bank het heeft geweigerd{% endif %}. Dien dat bestand nooit meer in.</p>{% endif %}
   </div>
+{% elif batch.file_downloaded_at %}
+  <p class="form-help">Het bankbestand is op {{ batch.file_downloaded_at|date:"d-m-Y H:i" }} voor het eerst opgehaald.</p>
 {% endif %}
 
 <section class="data-section">
@@ -56,7 +63,7 @@
   </form>
 </section>
 <section class="data-section">
-  <div class="section-heading"><div><h2>Ronde terugdraaien</h2><p>Voor als de bank het bestand weigert of de opdracht is ingetrokken. Er wordt niets verwijderd; de bedragen komen als tegenboeking terug.</p></div></div>
+  <div class="section-heading"><div><h2>Ronde terugdraaien</h2><p>Voor als de bank het bestand weigert of de opdracht is ingetrokken. Er wordt niets verwijderd; de bedragen komen als tegenboeking terug en daarna levert deze ronde geen bankbestand meer op.{% if batch.file_downloaded_at %} Het bestand is al opgehaald, dus bevestig hieronder dat de bank het heeft geweigerd.{% endif %}</p></div></div>
   <form method="post" action="{% url 'credit_payout_reverse' batch.pk %}" class="form-panel" data-requires-passkey data-confirm="Deze ronde terugdraaien? De saldi komen terug bij de vrijwilligers.">
     {% csrf_token %}
     {% include "uren/partials/form_fields.html" with form=reversal_form %}

@@ -136,3 +136,23 @@ class FinancialInterleavingTests(TransactionTestCase):
         self.assertEqual(response.status_code, 302)
         self.entry.refresh_from_db()
         self.assertEqual(self.entry.duration_minutes, 480)
+
+    def test_download_waiting_on_a_reversal_gets_no_bank_file(self):
+        # FB-001: een download die tijdens een terugdraaiing binnenkomt mag
+        # niet alsnog een uitvoerbaar bestand opleveren.
+        batch = self.batch()
+
+        def reverse_it():
+            return self.admin_client().post(reverse("credit_payout_reverse", args=[batch.pk]),
+                                            {"reason": "Bank weigerde"})
+
+        def download():
+            return self.admin_client().get(reverse("credit_payout_file", args=[batch.pk]))
+
+        reversed_response, download_response = self.interleave(views, "reverse_batch", reverse_it, download)
+        self.assertEqual(reversed_response.status_code, 302)
+        self.assertEqual(download_response.status_code, 302)
+        self.assertNotIn(b"CstmrCdtTrfInitn", download_response.content)
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, "reversed")
+        self.assertIsNone(batch.file_downloaded_at)

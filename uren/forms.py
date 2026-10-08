@@ -668,6 +668,23 @@ class PayoutReversalForm(forms.Form):
             attrs={"placeholder": "Bijvoorbeeld: bestand door de bank geweigerd"}
         ),
     )
+    # Alleen getoond als het bankbestand al is opgehaald. De controle zelf zit
+    # in ``reverse_batch``; dit veld is de bevestiging die daar gevraagd wordt.
+    bank_rejected = forms.BooleanField(
+        label=(
+            "De bank heeft het bestand aantoonbaar geweigerd of de opdracht is "
+            "ingetrokken. Het opgehaalde bestand wordt niet meer ingediend."
+        ),
+        required=False,
+    )
+
+    def __init__(self, *args, batch=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if batch is not None and batch.file_downloaded_at is None:
+            del self.fields["bank_rejected"]
+
+    def clean_bank_rejected(self):
+        return bool(self.cleaned_data.get("bank_rejected"))
 
 
 class VolunteerBadgeForm(forms.ModelForm):
