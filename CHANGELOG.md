@@ -17,6 +17,15 @@
   het object gezet. De oude waarde wordt nu vóór de controle vastgelegd.
   Bestaande auditregels blijven zoals ze zijn.
 
+### Testen
+
+- 202 tests erbij (744 → 946) op de zwakke plekken: worker en
+  beheercommando's, randen van de auditketen, weigerpaden van sticker,
+  kiosk-QR, pasje en passkey, een rolmatrix over alle beheer- en
+  controleroutes, afronding en weigeringen bij uitbetalen en het bankbestand,
+  exports en rate limits. Dekking van de app (zonder migraties) 91% → 96%;
+  geen module meer onder 80%.
+
 ## [1.11.0] — 2026-10-08
 
 Afhandeling van de code-audit van 8 oktober 2026 (FB-001 t/m FB-020). Details
