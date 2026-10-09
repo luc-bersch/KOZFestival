@@ -325,11 +325,18 @@ tweede, reeds gekoppelde opslaglocatie. De scripts weigeren een pad op hetzelfde
 opslagapparaat als de lokale back-upmap.
 De standaard Compose-service `backup` maakt bij het starten direct een
 versleutelde back-up en herhaalt dit iedere 24 uur; interval en healthgrens zijn
-via `.env` instelbaar. `BACKUP_RETENTION_COUNT=30` bewaart standaard de dertig
-nieuwste databaseback-ups en bijbehorende checksums. Dezelfde limiet geldt voor
-een ingeschakelde tweede opslaglocatie. Gebruik `0` om automatisch verwijderen
-uit te schakelen. Opschoning start pas nadat de nieuwe back-up en eventuele
-tweede kopie succesvol zijn gecontroleerd. Zet `BACKUP_REMOTE_ENABLED=1` pas
+via `.env` instelbaar. Een back-up blijft staan als hij bij de nieuwste
+`BACKUP_RETENTION_COUNT` (30) hoort **of** jonger is dan `BACKUP_RETENTION_DAYS`
+(30), met bijbehorende checksum (`scripts/backup_prune.py`). Elke uitrol en
+herstart maakt direct een extra back-up; met alleen een aantal was "30" in
+oktober 2026 maar 21 dagen. Dezelfde regel geldt voor een ingeschakelde tweede
+opslaglocatie. `BACKUP_RETENTION_COUNT=0` schakelt automatisch verwijderen uit,
+`BACKUP_RETENTION_DAYS=0` kijkt alleen naar het aantal. Wat buiten de regel
+valt, gaat al vóór een nieuwe back-up weg (zo maakt opruimen een volle schijf
+weer vrij); de nieuwste `BACKUP_RETENTION_COUNT` blijven altijd staan, ook als
+de ronde daarna mislukt. Dump, compressie en versleuteling lopen in één stroom
+zonder onversleuteld tussenbestand, en het resultaat wordt teruggelezen
+voordat het als geslaagd telt. Zet `BACKUP_REMOTE_ENABLED=1` pas
 aan wanneer `BACKUP_REMOTE_PATH` naar een schrijfbare, aangekoppelde tweede
 opslag wijst.
 Een tweede schijf in dezelfde server beschermt tegen een defecte systeemschijf,

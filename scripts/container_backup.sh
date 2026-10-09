@@ -60,6 +60,20 @@ backup_once() {
       exit 2
       ;;
   esac
+  # Bewaren op leeftijd én aantal (W-FB-11): een back-up blijft als hij bij de
+  # nieuwste BACKUP_RETENTION_COUNT hoort óf jonger is dan
+  # BACKUP_RETENTION_DAYS. Met alleen een aantal was "30" door de extra
+  # back-up bij elke uitrol en herstart maar 21 dagen.
+  retention_days="${BACKUP_RETENTION_DAYS:-30}"
+  case "$retention_days" in
+    *[!0-9]*|"")
+      echo "BACKUP_RETENTION_DAYS moet 0 of een positief geheel getal zijn." >&2
+      exit 2
+      ;;
+  esac
+  prune_dir() {
+    python "$(dirname "$0")/backup_prune.py" "$1" "$retention_count" "$retention_days" feestbouwers
+  }
 
   timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
   compressed="$backup_dir/feestbouwers-$timestamp.sql.gz"
@@ -76,21 +90,36 @@ backup_once() {
   }
   trap cleanup EXIT HUP INT TERM
 
+  # Eerst opruimen wat bij deze ronde toch al zou verdwijnen. Opruimen kwam pas
+  # ná een geslaagde back-up, dus een volle schijf bleef vol (W-FB-12). Dit
+  # haalt alleen weg wat buiten de bewaarregel valt; de nieuwste
+  # BACKUP_RETENTION_COUNT blijven altijd staan, ook als deze ronde mislukt.
+  prune_dir "$backup_dir"
+
+  key_file="${BACKUP_ENCRYPTION_KEY_FILE:-/run/secrets/backup_encryption_key}"
   PGPASSWORD="$(sed -n '1p' "${POSTGRES_PASSWORD_FILE:-/run/secrets/postgres_password}")"
   export PGPASSWORD
-  pg_dump \
+  # Dump, comprimeren en versleutelen in één stroom: er staat nooit een
+  # onversleuteld tussenbestand naast het versleutelde, zodat een back-up niet
+  # meer twee keer zijn eigen ruimte vraagt (W-FB-12). Daarna terug ontsleutelen
+  # en de gzip-stroom controleren; dat was eerst `gzip -t` op het tussenbestand.
+  if ! pg_dump \
     --no-owner \
     --no-privileges \
     --host "${POSTGRES_HOST:-db}" \
     --port "${POSTGRES_PORT:-5432}" \
     --username "${POSTGRES_USER:-feestbouwers}" \
     --dbname "${POSTGRES_DB:-feestbouwers}" \
-    | gzip -9 > "$temporary"
-  gzip -t "$temporary"
-  python "$(dirname "$0")/backup_crypto.py" encrypt \
-    "$temporary" "$temporary.enc" "${BACKUP_ENCRYPTION_KEY_FILE:-/run/secrets/backup_encryption_key}"
+    | gzip -9 \
+    | python "$(dirname "$0")/backup_crypto.py" encrypt /dev/stdin "$temporary.enc" "$key_file"; then
+    echo "Back-up mislukt: dump, compressie of versleuteling brak af (vrije ruimte in $backup_dir: $(df -Ph "$backup_dir" | awk 'NR == 2 {print $4}'))." >&2
+    exit 1
+  fi
+  if ! python "$(dirname "$0")/backup_crypto.py" decrypt "$temporary.enc" /dev/stdout "$key_file" | gzip -t; then
+    echo "Back-up mislukt: het versleutelde bestand is niet terug te lezen als geldige gzip." >&2
+    exit 1
+  fi
   mv "$temporary.enc" "$encrypted"
-  rm -f "$temporary"
   (
     cd "$backup_dir"
     sha256sum "$(basename "$encrypted")" > "$(basename "$encrypted").sha256"
@@ -131,9 +160,9 @@ backup_once() {
     echo "Tweede back-upkopie gecontroleerd: $remote_encrypted"
   fi
 
-  python "$(dirname "$0")/backup_retention.py" "$backup_dir" "$retention_count" feestbouwers
+  prune_dir "$backup_dir"
   if [ "${BACKUP_REMOTE_ENABLED:-0}" = "1" ]; then
-    python "$(dirname "$0")/backup_retention.py" /remote-backups "$retention_count" feestbouwers
+    prune_dir /remote-backups
   fi
 
   touch "$backup_dir/.last-success"

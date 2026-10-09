@@ -11,6 +11,19 @@ case "$retention_count" in
     ;;
 esac
 
+# Bewaren op leeftijd én aantal (W-FB-11); zie scripts/backup_prune.py.
+retention_days="${BACKUP_RETENTION_DAYS:-30}"
+case "$retention_days" in
+  *[!0-9]*|"")
+    echo "BACKUP_RETENTION_DAYS moet 0 of een positief geheel getal zijn." >&2
+    exit 2
+    ;;
+esac
+prune_dir() {
+  "${BACKUP_PYTHON:-python3}" scripts/backup_prune.py \
+    "$1" "$retention_count" "$retention_days" feestbouwers
+}
+
 mkdir -p "$backup_dir"
 if [ -z "${BACKUP_ENCRYPTION_KEY_FILE:-}" ]; then
   echo "BACKUP_ENCRYPTION_KEY_FILE is verplicht; onversleutelde back-ups zijn niet toegestaan." >&2
@@ -33,15 +46,18 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 
+# Eerst weghalen wat buiten de bewaarregel valt, en dan in één stroom dumpen,
+# comprimeren en versleutelen: geen onversleuteld tussenbestand, dus geen
+# dubbele ruimte (W-FB-12). Daarna terug ontsleutelen en de gzip controleren.
+prune_dir "$backup_dir"
 docker compose exec -T db sh -c \
   'pg_dump --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
-  | gzip -9 > "$temporary"
-gzip -t "$temporary"
-
-"${BACKUP_PYTHON:-python3}" scripts/backup_crypto.py encrypt \
-  "$temporary" "$temporary.enc" "$BACKUP_ENCRYPTION_KEY_FILE"
+  | gzip -9 \
+  | "${BACKUP_PYTHON:-python3}" scripts/backup_crypto.py encrypt \
+      /dev/stdin "$temporary.enc" "$BACKUP_ENCRYPTION_KEY_FILE"
+"${BACKUP_PYTHON:-python3}" scripts/backup_crypto.py decrypt \
+  "$temporary.enc" /dev/stdout "$BACKUP_ENCRYPTION_KEY_FILE" | gzip -t
 mv "$temporary.enc" "$final_output"
-rm -f "$temporary"
 chmod 0600 "$final_output"
 
 final_dir="$(dirname "$final_output")"
@@ -76,11 +92,9 @@ if [ "${BACKUP_REMOTE_ENABLED:-0}" = "1" ]; then
   echo "Tweede back-upkopie gecontroleerd: $remote_output"
 fi
 
-"${BACKUP_PYTHON:-python3}" scripts/backup_retention.py \
-  "$backup_dir" "$retention_count" feestbouwers
+prune_dir "$backup_dir"
 if [ "${BACKUP_REMOTE_ENABLED:-0}" = "1" ]; then
-  "${BACKUP_PYTHON:-python3}" scripts/backup_retention.py \
-    "$BACKUP_REMOTE_PATH" "$retention_count" feestbouwers
+  prune_dir "$BACKUP_REMOTE_PATH"
 fi
 
 trap - EXIT HUP INT TERM
