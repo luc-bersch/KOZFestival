@@ -411,9 +411,11 @@ h2 { letter-spacing: -.025em; }
 .toggle-field { margin-bottom: 1.25rem; display: flex; align-items: center; gap: .65rem; }
 /* Uitleg onder een aankruisvak hoort bij dat vak: de ruimte komt erna, niet
    ertussen (UI-FB-19). */
-.toggle-field:has(+ .helptext, + .errorlist) { margin-bottom: 0; }
+.toggle-field:has(+ .helptext, + .errorlist, + .form-help) { margin-bottom: 0; }
+.form-panel .toggle-field + .form-help { margin: 0 0 1.25rem 2.15rem !important; }
+.form-panel .helptext + .toggle-field, .form-panel .field-hint + .toggle-field { margin-top: 1.1rem; }
 .form-panel .toggle-field + .helptext,
-.form-panel .toggle-field + .errorlist + .helptext { margin: -.25rem 0 1.25rem 2.15rem; }
+.form-panel .toggle-field + .errorlist + .helptext { margin: 0 0 1.25rem 2.15rem; }
 /* Minimaal 24x24 CSS-pixels; zie WCAG 2.2 SC 2.5.8. */
 .toggle-field input { width: 24px; height: 24px; flex: 0 0 24px; margin: 0; accent-color: var(--accent); }
 .toggle-field label, .form-panel .toggle-field label { min-height: 44px; margin: 0; display: inline-flex; align-items: center; line-height: 24px; font-weight: 760; }

@@ -21,8 +21,16 @@ de Playwright-suite:
   zoals *Filteren* en *Wissen*, houden hun eigen breedte.
 
 Het beheeroverzicht heeft meer tabbladen dan er op een telefoon passen. De strip
-scrollt daarom horizontaal en zet bij het laden de actieve tab in beeld; op
-desktop past alles en scrollt er niets.
+scrollt daarom tot 900 px horizontaal, met een schaduwrand als aanwijzing, en
+zet bij het laden de actieve tab in beeld; op desktop past alles en scrollt er
+niets.
+
+Sinds 1.12.0 meet de suite ook boven de telefoonbreedte, want daar zaten de
+zwaarste fouten van de UI-audit van 9 oktober 2026: Mijn account op 390,
+844×390 (liggend), 820 en 1440 px, en tabellen op 820, 1024 en 1440 px. Tabellen
+staan tot 900 px als kaarten; daarboven past elke tabel in zijn kolom, en een
+tabel die toch zijwaarts moet scrollen, toont een schaduwrand en is met het
+toetsenbord bereikbaar. De raakvlakken van 44×44 worden ook op 820 px gemeten.
 
 ## Bediening
 
