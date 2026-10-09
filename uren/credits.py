@@ -95,7 +95,10 @@ def normalize_formatted_tokens(content):
 
 
 def format_decimal(value):
-    rounded = value.quantize(Decimal("0.01"))
+    # Halve cent naar boven, net als saldi en het achtervoegsel |2dec. De
+    # standaard van Decimal is half-naar-even: 45 minuten × 0,3 = 0,225 werd dan
+    # 0,22 in de tekst, terwijl het saldo 0,23 toonde.
+    rounded = value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     text = format(rounded, "f").rstrip("0").rstrip(".")
     return (text or "0").replace(".", ",")
 

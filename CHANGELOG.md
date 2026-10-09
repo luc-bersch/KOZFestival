@@ -2,6 +2,20 @@
 
 ## [1.11.1] — 2026-10-09
 
+### Negatieve bedragen in de CSV-export blijven getallen
+
+- De bescherming tegen formule-injectie (FB-007) zette ook een apostrof voor een
+  kaal negatief bedrag (`'-5,00`), waardoor Excel het als tekst las. Een kaal
+  getal (`-?cijfers` met hooguit één decimale komma) kan geen formule dragen en
+  blijft nu ongemoeid; `-1+1`, `-A1` en dergelijke krijgen nog steeds een
+  apostrof.
+
+### Halve centen ronden overal naar boven af
+
+- De placeholder `%factor*AANTAL_UREN_GOEDGEKEURD` zonder achtervoegsel rondde
+  half-naar-even af: 45 minuten × 0,3 = 0,225 werd 0,22 in de tekst, terwijl het
+  saldo en `|2dec` 0,23 tonen. Nu ook 0,23.
+
 ### Een kapotte passkeyrespons is geen serverfout meer
 
 - Afronden van een passkeyregistratie of -bevestiging met een lijst, getal of

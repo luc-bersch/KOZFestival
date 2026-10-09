@@ -154,6 +154,11 @@ class PlaceholderRoundingTests(SimpleTestCase):
             with self.subTest(content=content):
                 self.assertEqual(render_credits_content(content, 100), expected)
 
+    def test_without_suffix_a_half_cent_also_rounds_up(self):
+        # Zelfde afronding als saldi en |2dec; eerder half-naar-even (0,22).
+        self.assertEqual(render_credits_content("%0,3*AANTAL_UREN_GOEDGEKEURD", 45), "0,23")
+        self.assertEqual(render_credits_content("%0,1*AANTAL_UREN_GOEDGEKEURD", 15), "0,03")
+
     def test_two_decimals_round_a_half_cent_up(self):
         # 45 minuten × 0,3 = 0,225: geld rondt een halve cent naar boven af.
         self.assertEqual(render_credits_content("%0,3*AANTAL_UREN_GOEDGEKEURD|2dec", 45), "0,23")
