@@ -219,3 +219,38 @@ def test_unreadable_presentation_wipes_content_and_invalidates_old_callbacks(rev
     assert_no_previous_person(page)
     page.evaluate("if (oldChoice) oldChoice.click()")
     assert page.evaluate("fetchCalls.filter(url => url.endsWith('/werkplek/')).length") == 0
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_a_slow_kiosk_hides_a_code_that_cannot_be_scanned_in_time(live_server):
+    """W-FB-06: op trage wifi stond een (bijna) verlopen code in beeld.
+
+    Met 1,5 s rondreistijd verdwijnt de code zodra er minder dan die tijd over
+    is; een scan die dan vertrekt, haalt de deadline toch niet.
+    """
+    kiosk = Kiosk.objects.create(name="Traag", location=Location.objects.create(name="Poort"),
+                                 credential_hash=hash_token("slow-reader"))
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        page.add_init_script(f"localStorage.setItem('feestbouwers-kiosk-{kiosk.pk}', 'slow-reader');")
+
+        def slow(route):
+            time.sleep(1.5)
+            route.continue_()
+
+        page.route(f"**/api/kiosk/{kiosk.pk}/qr/", slow)
+        page.goto(f"{live_server.url}/kiosk/{kiosk.pk}/")
+        expect(page.locator(".qr-stage img")).to_be_visible(timeout=10000)
+        # Wacht tot het einde van het venster: de code moet verdwijnen terwijl
+        # de teller nog op 1 of meer staat.
+        page.wait_for_function(
+            """() => {
+              const img = document.querySelector('.qr-stage img');
+              const left = Number(document.querySelector('[data-countdown]').textContent);
+              return img.hidden && left >= 1;
+            }""",
+            timeout=30000,
+        )
+        browser.close()

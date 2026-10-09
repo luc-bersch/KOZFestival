@@ -41,6 +41,8 @@ from django.db.models.functions import Coalesce
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
+from django.template.response import TemplateResponse
+from django.utils.functional import SimpleLazyObject
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -1172,8 +1174,14 @@ def credit_payouts(request):
         )
         return redirect("credit_payout_detail", batch_id=batch.pk)
 
-    preview = payout_preview(template=platform.payout_remittance_template)
-    return render(
+    # Lui en via TemplateResponse: het overzicht (seconden rekenwerk bij
+    # honderden saldi) wordt pas na de view opgebouwd, dus ná het loslaten van
+    # de domeinlock die de middleware om elke POST zet. Een afgekeurd formulier
+    # hield anders het klokken bij de ingang op (W-FB-05).
+    preview = SimpleLazyObject(
+        lambda: payout_preview(template=platform.payout_remittance_template)
+    )
+    return TemplateResponse(
         request,
         "uren/credits_payouts.html",
         {

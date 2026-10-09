@@ -27,6 +27,27 @@
   const MIN_REFRESH_INTERVAL_MS = 1000;
   // Onder deze resterende tijd wordt alvast een volgende code opgehaald.
   const PREFETCH_MARGIN_MS = 4000;
+  // Gemeten rondreistijd naar de server (glijdend gemiddelde). Op trage wifi
+  // stond tot een kwart van de tijd een code in beeld die al verlopen was
+  // vóórdat een scan de server kon halen (W-FB-06). De code verdwijnt daarom
+  // zodra de resterende tijd onder de rondreistijd zakt, en een volgende
+  // wordt eerder opgevraagd. Het venster van de server blijft 20 s.
+  let rttMs = 0;
+  const MIN_SCAN_MARGIN_MS = 500;
+  const MAX_SCAN_MARGIN_MS = 6000;
+  let expiring = false;
+
+  function scanMargin() {
+    return Math.min(MAX_SCAN_MARGIN_MS, Math.max(MIN_SCAN_MARGIN_MS, rttMs));
+  }
+
+  function hideExpiring() {
+    if (expiring) return;
+    expiring = true;
+    image.hidden = true;
+    unavailable.hidden = false;
+    stage.classList.add("is-unavailable");
+  }
 
   function makeUnavailable(message) {
     payload = null;
@@ -42,6 +63,7 @@
   }
 
   function showImage() {
+    expiring = false;
     image.hidden = false;
     unavailable.hidden = true;
     stage.classList.remove("is-unavailable");
@@ -65,6 +87,7 @@
     if (Date.now() < nextRefreshAllowedAt) return;
     refreshing = true;
     nextRefreshAllowedAt = Date.now() + MIN_REFRESH_INTERVAL_MS;
+    const startedAt = performance.now();
     try {
       const response = await fetch(`/api/kiosk/${kioskId}/qr/`, {
         headers: {Authorization: `Bearer ${credential}`},
@@ -72,6 +95,8 @@
         signal: AbortSignal.timeout(8000)
       });
       const data = await response.json();
+      const measured = performance.now() - startedAt;
+      rttMs = rttMs ? rttMs * 0.7 + measured * 0.3 : measured;
       if (!response.ok) throw new Error(data.error || "QR-scherm niet beschikbaar.");
       if (data.window !== lastWindow) {
         image.hidden = true;
@@ -85,7 +110,9 @@
       const ttlMs = Number.isFinite(Number(data.ttl))
         ? Math.max(0, Number(data.ttl) * 1000)
         : windowMs;
-      deadline = Date.now() + ttlMs;
+      // De resterende tijd gold toen de server antwoordde: een halve
+      // rondreis geleden.
+      deadline = Date.now() + ttlMs - measured / 2;
       errorNode.textContent = "";
     } catch (error) {
       makeUnavailable(error.message);
@@ -98,10 +125,12 @@
     const left = Math.max(0, deadline - Date.now());
     countdown.textContent = Math.ceil(left / 1000);
     progress.style.transform = `scaleX(${Math.min(1, left / windowMs)})`;
+    // Een scan die nu vertrekt, haalt de deadline niet meer: niet tonen.
+    if (left <= scanMargin()) hideExpiring();
     // Vroeg genoeg verversen dat er nooit een code in beeld staat die verlopen
     // is voordat een telefoon hem heeft kunnen scherpstellen. De begrenzing in
     // refresh() houdt dit op maximaal één verzoek per seconde.
-    if (left <= PREFETCH_MARGIN_MS) {
+    if (left <= Math.max(PREFETCH_MARGIN_MS, 2 * rttMs)) {
       refresh();
     }
   }

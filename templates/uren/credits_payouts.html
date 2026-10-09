@@ -42,6 +42,8 @@
   <form method="post" class="form-panel" data-requires-passkey data-confirm="De ronde vastleggen? De bedragen gaan hiermee van de saldi af.">
     {% csrf_token %}
     {% include "uren/partials/form_fields.html" %}
+    {% comment %}W-FB-05: het vastleggen houdt de domeinlock vast; klokken wacht zolang.{% endcomment %}
+    <p class="form-help">Vastleggen duurt bij honderden regels enkele seconden. In die tijd wacht elke klokactie, dus doe het liever niet tijdens een aankomstpiek of dienstwissel.</p>
     <button class="button primary" type="submit" {% if not preview.candidates or not platform.payout_ready %}disabled{% endif %}>Ronde vastleggen</button>
     <span class="inline-feedback" aria-live="polite"></span>
   </form>

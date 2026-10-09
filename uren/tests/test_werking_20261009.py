@@ -69,3 +69,78 @@ class LoadTestIsolationTests(TestCase):
         self.assertNotIn(".env", code)
         self.assertIn('docker run -d --rm --name "$pg" --network "$net"', code)
         self.assertIn("trap cleanup EXIT", code)
+
+
+class QrScanArrivalTimeTests(TestCase):
+    """W-FB-05/06: een scan die op tijd aankwam, verliep tijdens het wachten op de lock."""
+
+    def setUp(self):
+        from uren.models import ClockMode, Kiosk
+
+        from .factories import location
+
+        self.kiosk = Kiosk.objects.create(
+            name="Ingang", location=location("Ingang"), clock_mode=ClockMode.TOGGLE
+        )
+
+    def _request(self, arrived_at=None):
+        from django.contrib.auth.models import AnonymousUser
+        from django.contrib.sessions.backends.db import SessionStore
+        from django.test import RequestFactory
+
+        request = RequestFactory().get("/bewijs/qr/")
+        request.user = AnonymousUser()
+        request.session = SessionStore()
+        if arrived_at is not None:
+            request.arrived_at = arrived_at
+        return request
+
+    def test_the_deadline_is_judged_on_arrival(self):
+        from datetime import timedelta
+
+        from django.core.exceptions import PermissionDenied
+        from django.utils import timezone
+        from freezegun import freeze_time
+
+        from uren.security import issue_qr_payload
+        from uren.services import bind_qr_scan
+
+        issued = timezone.now().replace(microsecond=0)
+        token, payload = issue_qr_payload(self.kiosk, now=issued)
+        from datetime import UTC, datetime
+
+        arrival = datetime.fromtimestamp(payload["exp"] - 1, tz=UTC)
+        # Na drie seconden wachten op de lock is de deadline voorbij...
+        with freeze_time(arrival + timedelta(seconds=3)):
+            with self.assertRaises(PermissionDenied):
+                bind_qr_scan(self._request(), token=token)
+            # ...maar het verzoek kwam op tijd binnen, en dat telt.
+            proof = bind_qr_scan(self._request(arrived_at=arrival), token=token)
+        self.assertEqual(proof.window, payload["window"])
+
+    def test_the_middleware_records_the_arrival_before_locking(self):
+        from unittest.mock import MagicMock
+
+        from uren.locking import DomainTransactionMiddleware
+
+        request = self._request()
+        request.method = "GET"
+        request.resolver_match = MagicMock(url_name="dashboard")
+        DomainTransactionMiddleware(lambda r: None).process_view(request, None, (), {})
+        self.assertTrue(hasattr(request, "arrived_at"))
+
+
+class PayoutPageOutsideTheLockTests(TestCase):
+    """W-FB-05: het uitbetaaloverzicht wordt na de view (buiten de lock) opgebouwd."""
+
+    def test_the_overview_is_a_lazy_template_response(self):
+        from django.template.response import TemplateResponse
+
+        from .factories import mark_recent, passkey
+
+        admin = user(username="penning", is_admin=True, is_volunteer=False)
+        mark_recent(self.client, passkey(admin))
+        self.client.force_login(admin)
+        response = self.client.post(reverse("credit_payouts"), {"execution_date": "2000-01-01"})
+        self.assertIsInstance(response, TemplateResponse)
+        self.assertContains(response, "wacht elke klokactie")

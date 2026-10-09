@@ -306,7 +306,8 @@ def bind_badge_tap(kiosk, *, uid, counter, mac):
 
 @serialised
 def bind_qr_scan(request, *, token):
-    now = timezone.now()
+    # Gemeten bij aankomst, niet na het wachten op de domeinlock (W-FB-05/06).
+    now = getattr(request, "arrived_at", None) or timezone.now()
     payload = verify_qr_payload(token, now=now)
     try:
         kiosk = Kiosk.objects.select_related("location").get(pk=payload["kiosk"])

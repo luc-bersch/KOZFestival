@@ -42,6 +42,12 @@ class DomainTransactionMiddleware:
         return self.get_response(request)
 
     def process_view(self, request, view_func, view_args, view_kwargs):
+        # Het moment van aankomst, vóór het wachten op de domeinlock. Een
+        # kiosk-QR hoeft alleen vóór zijn deadline *aan te komen*; tijdens een
+        # zware beheeractie wachtte een scan soms seconden op de lock en verliep
+        # hij daardoor alsnog (W-FB-05/06). Het venster zelf verandert niet.
+        from django.utils import timezone
+        request.arrived_at = timezone.now()
         if (request.method not in {"GET", "HEAD", "OPTIONS"} and
             request.resolver_match.url_name not in {"login", "logout", "password_reset", "password_reset_confirm"}) or (
             request.resolver_match.url_name in {"nfc_tap", "qr_scan"}
