@@ -74,3 +74,113 @@ class FormsAreUnboundOnGetTests(TestCase):
         )
         self.assertTrue(response.context["email_form"].is_bound)
         self.assertFalse(response.context["payout_form"].is_bound)
+
+
+class OfflinePageTests(TestCase):
+    """UI-FB-15: de geïnstalleerde app toonde offline een kale browserfout."""
+
+    def test_offline_page_carries_no_personal_data(self):
+        person = user(username="offline", full_name="Olga Offline")
+        self.client.force_login(person)
+        response = self.client.get(reverse("offline"))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn("Je bent offline.", html)
+        self.assertNotIn("Olga", html)
+        self.assertNotIn("csrfmiddlewaretoken", html)
+
+    def test_the_service_worker_precaches_it_and_falls_back_to_it(self):
+        import json
+
+        body = self.client.get(reverse("service_worker")).content.decode()
+        shell = json.loads(body.split("const SHELL = ", 1)[1].split(";", 1)[0])
+        self.assertIn(reverse("offline"), shell)
+        self.assertIn('request.mode === "navigate"', body)
+        self.assertIn("caches.match(OFFLINE_URL)", body)
+
+
+class SmallTextFixesTests(TestCase):
+    def test_invitation_roles_read_as_a_sentence(self):
+        """UI-FB-34: "Na activatie kun je: eigen uren."."""
+        from uren.models import Invitation
+
+        invitation = Invitation(roles=["volunteer"])
+        self.assertEqual(invitation.roles_sentence, "je eigen uren bijhouden")
+        invitation.roles = ["volunteer", "controller", "admin"]
+        self.assertEqual(
+            invitation.roles_sentence,
+            "je eigen uren bijhouden, aanwezigheid controleren en het platform beheren",
+        )
+
+    def test_no_table_has_an_empty_header(self):
+        """UI-FB-18: axe empty-table-header bij elke actiekolom."""
+        from pathlib import Path
+
+        from django.conf import settings
+
+        offenders = [
+            str(path) for path in (Path(settings.BASE_DIR) / "templates").rglob("*.html")
+            if "<th></th>" in path.read_text(encoding="utf-8")
+        ]
+        self.assertEqual(offenders, [])
+
+
+class AdminManualMessagesTests(TestCase):
+    """W-FB-04: een beheerder kreeg "direct goedgekeurd" terwijl de uren wachtten."""
+
+    def test_admin_manual_hours_say_they_await_review(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from uren.models import PlatformSettings, TimeEntry
+
+        PlatformSettings.objects.update_or_create(
+            pk=1,
+            defaults={
+                "passkey_policy": PlatformSettings.PasskeyPolicy.DISABLED,
+                "passkey_policy_reason": "test",
+            },
+        )
+        admin = user(username="beheerhandmatig", is_admin=True)
+        user(username="tweedebeheerder", is_admin=True)
+        self.client.force_login(admin)
+        start = timezone.localtime(timezone.now() - timedelta(hours=5))
+        response = self.client.post(
+            reverse("manual_entry"),
+            {
+                "started_at": start.strftime("%Y-%m-%dT%H:%M"),
+                "ended_at": (start + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M"),
+                "note": "",
+            },
+            follow=True,
+        )
+        entry = TimeEntry.objects.get(volunteer=admin)
+        self.assertEqual(entry.status, TimeEntry.Status.PENDING)
+        texts = [str(message) for message in response.context["messages"]]
+        self.assertIn("De uren staan klaar voor beoordeling.", texts)
+
+    def test_admin_manual_clock_out_says_it_awaits_review(self):
+        from uren.models import PlatformSettings, TimeEntry
+
+        PlatformSettings.objects.update_or_create(
+            pk=1,
+            defaults={
+                "passkey_policy": PlatformSettings.PasskeyPolicy.DISABLED,
+                "passkey_policy_reason": "test",
+            },
+        )
+        admin = user(username="beheerklok", is_admin=True)
+        user(username="tweedebeheerder2", is_admin=True)
+        self.client.force_login(admin)
+        self.client.post(reverse("manual_clock_action"), {"action": "in", "idempotency_key": "a1"})
+        response = self.client.post(
+            reverse("manual_clock_action"),
+            {"action": "out", "idempotency_key": "a2"},
+            follow=True,
+        )
+        entry = TimeEntry.objects.get(volunteer=admin)
+        self.assertNotEqual(entry.status, TimeEntry.Status.APPROVED)
+        texts = " ".join(str(message) for message in response.context["messages"])
+        self.assertNotIn("direct goedgekeurd", texts)
+        self.assertIn("klaar voor beoordeling", texts)

@@ -2096,15 +2096,12 @@ def manual_clock_action(request):
     except (PermissionDenied, ValidationError) as exc:
         messages.error(request, str(exc))
         return redirect("dashboard")
+    # Ook bij een beheerder: handmatige uren gaan sinds FB-002 altijd naar
+    # beoordeling. De oude melding zei "direct goedgekeurd" (W-FB-04).
     if action == "in":
         messages.success(
             request,
             "Je bent handmatig ingeklokt. Na het uitklokken wordt de registratie beoordeeld.",
-        )
-    elif request.user.is_admin:
-        messages.success(
-            request,
-            "Je bent handmatig uitgeklokt. De registratie is als beheerder direct goedgekeurd.",
         )
     else:
         messages.success(
@@ -2171,12 +2168,7 @@ def manual_entry(request, entry_id=None):
             message = "; ".join(exc.messages) if hasattr(exc, "messages") else str(exc)
             form.add_error(None, message)
         else:
-            messages.success(
-                request,
-                "De uren zijn opgeslagen en direct goedgekeurd."
-                if request.user.is_admin
-                else "De uren staan klaar voor beoordeling.",
-            )
+            messages.success(request, "De uren staan klaar voor beoordeling.")
             return redirect("dashboard")
     return render(
         request,
