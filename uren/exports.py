@@ -48,6 +48,25 @@ FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\uff1d", "\uff0b", "\uff0d"
 PLAIN_NUMBER = re.compile(r"-?[0-9]+(?:,[0-9]+)?", re.ASCII)
 
 
+class ExportSpaceError(Exception):
+    """Het Excel-bestand kon niet worden gemaakt door een volle tijdelijke opslag."""
+
+
+def workbook_bytes(workbook):
+    """Het werkboek als bytes.
+
+    openpyxl schrijft elk werkblad eerst naar een tijdelijk bestand in /tmp, de
+    kleine tmpfs van de webcontainer. Bij een volle /tmp gaf dat een kale 500
+    (W-FB-13); nu een nette melding die naar CSV verwijst.
+    """
+    output = BytesIO()
+    try:
+        workbook.save(output)
+    except OSError as exc:
+        raise ExportSpaceError(str(exc)) from exc
+    return output.getvalue()
+
+
 def safe_spreadsheet_value(value):
     """Zet een apostrof voor tekst die een spreadsheet als formule kan lezen.
 
@@ -213,10 +232,8 @@ def export_credits(request, users, file_type, credit_types=None):
         workbook.remove(workbook.active)
         sheet = _write_credit_sheet(workbook, accounts, credit_types)
         rows = sheet.max_row - 1
-        output = BytesIO()
-        workbook.save(output)
         response = HttpResponse(
-            output.getvalue(),
+            workbook_bytes(workbook),
             content_type=(
                 "application/vnd.openxmlformats-officedocument."
                 "spreadsheetml.sheet"
@@ -300,10 +317,8 @@ def export_queryset(
                 _credit_users(entries, credit_users),
                 credit_types,
             )
-        output = BytesIO()
-        workbook.save(output)
         response = HttpResponse(
-            output.getvalue(),
+            workbook_bytes(workbook),
             content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
         response["Content-Disposition"] = 'attachment; filename="uren-export.xlsx"'

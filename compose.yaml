@@ -65,8 +65,9 @@ services:
     cap_drop:
       - ALL
     # Alleen-lezen root (FB-011). /app was al a-w; nu kan ook de rest van het
-    # bestandssysteem niet worden beschreven. Gunicorn heeft /tmp nodig voor
-    # zijn heartbeatbestanden.
+    # bestandssysteem niet worden beschreven. De heartbeatbestanden van
+    # Gunicorn staan in /dev/shm (--worker-tmp-dir), zodat een /tmp die vol
+    # loopt met tijdelijke Excel-bladen de workers niet raakt (W-FB-13).
     read_only: true
     tmpfs:
       - /tmp:size=64m,mode=1777
@@ -150,12 +151,14 @@ services:
                test -f /run/tls/tls.crt && test -f /run/tls/tls.key;
                tls_args='--certfile /run/tls/tls.crt --keyfile /run/tls/tls.key';
              fi;
-             exec gunicorn feestbouwers.wsgi:application --bind 0.0.0.0:8000 --workers \"$${WEB_WORKERS:-3}\" --threads \"$${WEB_THREADS:-2}\" --timeout 30 --logger-class feestbouwers.request_logging.RouteLogger --access-logfile - --error-logfile - --no-control-socket $$tls_args"
+             exec gunicorn feestbouwers.wsgi:application --bind 0.0.0.0:8000 --workers \"$${WEB_WORKERS:-3}\" --threads \"$${WEB_THREADS:-2}\" --timeout 30 --logger-class feestbouwers.request_logging.RouteLogger --access-logfile - --error-logfile - --no-control-socket --worker-tmp-dir /dev/shm $$tls_args"
     healthcheck:
       # Een kale TCP-connect blijft slagen terwijl de database weg is of de
       # worker stilstaat. Deze check doet een echt HTTP-verzoek naar /healthz,
       # dat de database aanspreekt en de workerhartslag beoordeelt.
-      test: ["CMD", "python", "manage.py", "healthcheck", "--target", "web"]
+      # Zonder Django: een volledig manage.py-proces kostte per check 1-2 s
+      # CPU, elke twintig seconden (W-FB-15). /healthz doet het echte werk.
+      test: ["CMD", "python", "-m", "feestbouwers.healthprobe"]
       interval: 20s
       timeout: 10s
       retries: 5

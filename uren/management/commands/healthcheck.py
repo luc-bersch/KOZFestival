@@ -5,10 +5,7 @@ migraties zijn mislukt of de worker stilstaat. Deze controles raken daarom de
 echte codepaden en laten de container falen wanneer dat terecht is.
 """
 
-import json
 import os
-import urllib.error
-import urllib.request
 from datetime import timedelta
 
 from django.conf import settings
@@ -16,14 +13,12 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
 from django.utils import timezone
 
+from feestbouwers.healthprobe import ProbeError, health_host, probe
 from uren.models import WorkerHeartbeat
 
 
 def _health_host():
-    for host in settings.ALLOWED_HOSTS:
-        if host not in ("*",):
-            return host
-    return "127.0.0.1"
+    return os.environ.get("HEALTHCHECK_HOST") or health_host(settings.ALLOWED_HOSTS)
 
 
 class Command(BaseCommand):
@@ -81,37 +76,15 @@ class Command(BaseCommand):
         self.stdout.write("worker ok")
 
     def _check_web(self, port, timeout, *, require_worker=False):
-        url = f"http://127.0.0.1:{port}/healthz"
-        request = urllib.request.Request(
-            url,
-            headers={
-                "Host": os.environ.get("HEALTHCHECK_HOST") or _health_host(),
-                # Achter een TLS-terminerende proxy denkt Django anders dat dit
-                # verzoek onveilig is en antwoordt het met een redirect.
-                "X-Forwarded-Proto": "https",
-                "User-Agent": "feestbouwers-healthcheck/1",
-            },
-        )
+        # Dezelfde controle als de lichte containerhealthcheck
+        # (feestbouwers.healthprobe), zodat beide nooit uiteenlopen.
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
-                body = json.loads(response.read().decode() or "{}")
-                status = response.status
-        except urllib.error.HTTPError as exc:
-            # 503 betekent "degraded": de webservice antwoordt en de database is
-            # bereikbaar, maar de worker loopt achter. Dat is de zorg van de
-            # workerhealthcheck, niet van deze.
-            try:
-                body = json.loads(exc.read().decode() or "{}")
-            except (ValueError, OSError):
-                body = {}
-            status = exc.code
-        except (urllib.error.URLError, OSError, ValueError) as exc:
-            raise CommandError(f"{url} is niet bereikbaar: {exc}") from exc
-
-        if body.get("database") != "ok":
-            raise CommandError(f"Ongezonde status: HTTP {status} {body}")
-        if status not in (200, 503):
-            raise CommandError(f"Onverwachte status: HTTP {status} {body}")
-        if require_worker and body.get("worker") != "ok":
-            raise CommandError(f"De worker is niet gezond: {body}")
-        self.stdout.write(f"web ok (status={body.get('status')})")
+            result = probe(
+                port,
+                timeout,
+                host=_health_host(),
+                require_worker=require_worker,
+            )
+        except ProbeError as exc:
+            raise CommandError(str(exc)) from exc
+        self.stdout.write(result)

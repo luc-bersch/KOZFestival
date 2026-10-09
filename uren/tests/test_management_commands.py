@@ -170,3 +170,36 @@ class EnforceRetentionCommandTests(TestCase):
         out = StringIO()
         call_command("enforce_retention", stdout=out)
         self.assertIn("Bewaartermijn toegepast: 0 urenregistratie(s)", out.getvalue())
+
+
+class LightHealthProbeTests(SimpleTestCase):
+    """W-FB-15: de containerhealthcheck laadt geen Django meer."""
+
+    def test_the_probe_module_does_not_import_django(self):
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        result = subprocess.run(
+            [sys.executable, "-c",
+             "import sys, feestbouwers.healthprobe; sys.exit(1 if 'django' in sys.modules else 0)"],
+            cwd=root, capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_the_probe_passes_and_fails_like_the_command(self):
+        from feestbouwers.healthprobe import ProbeError, probe
+
+        with patch.dict(os.environ, {"HEALTHCHECK_HOST": "", "ALLOWED_HOSTS": "*,feestbouwers.example"}), \
+                FakeHealthServer(503, {"status": "degraded", "database": "ok", "worker": "stale"}) as server:
+            self.assertIn("web ok", probe(server.port, 3))
+        self.assertEqual(server.requests[0][1]["Host"], "feestbouwers.example")
+        with FakeHealthServer(500, {"database": "error"}) as server, self.assertRaises(ProbeError):
+            probe(server.port, 3)
+
+    def test_compose_uses_the_light_probe_for_web(self):
+        from pathlib import Path
+
+        compose = (Path(__file__).resolve().parents[2] / "compose.yaml").read_text()
+        self.assertIn('test: ["CMD", "python", "-m", "feestbouwers.healthprobe"]', compose)

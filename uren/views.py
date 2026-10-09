@@ -3,6 +3,7 @@ import csv
 import hashlib
 import io
 import json
+import logging
 import os
 import secrets
 import uuid
@@ -79,7 +80,7 @@ from .decorators import (
     controller_required,
     volunteer_required,
 )
-from .exports import export_credits, export_queryset, safe_spreadsheet_value
+from .exports import ExportSpaceError, export_credits, export_queryset, safe_spreadsheet_value
 from .forms import (
     AccountEmailForm,
     AdminPayoutAccountForm,
@@ -191,6 +192,8 @@ from .services import (
 )
 from . import webauthn as passkey_service
 from .security import parse_sdm_counter
+
+logger = logging.getLogger(__name__)
 
 
 def health(request):
@@ -4702,6 +4705,22 @@ def _apply_export_filters(queryset, filters):
     return queryset
 
 
+EXPORT_SPACE_MESSAGE = (
+    "Het Excel-bestand kon nu niet worden gemaakt: de tijdelijke opslag van de "
+    "server is vol. Kies CSV, of probeer het over enkele minuten opnieuw."
+)
+
+
+def _deliver_export(request, build, back):
+    """Een export, of bij een volle tijdelijke opslag een melding (W-FB-13)."""
+    try:
+        return build()
+    except ExportSpaceError:
+        logger.warning("Excel-export mislukt: tijdelijke opslag vol.")
+        messages.error(request, EXPORT_SPACE_MESSAGE)
+        return redirect(back)
+
+
 @volunteer_required
 def own_hours_export(request, file_type):
     """Eigen urenoverzicht downloaden.
@@ -4716,12 +4735,16 @@ def own_hours_export(request, file_type):
     if limited:
         return limited
     queryset = TimeEntry.objects.filter(volunteer=request.user)
-    return export_queryset(
+    return _deliver_export(
         request,
-        queryset,
-        file_type,
-        include_credits=True,
-        credit_users=[request.user],
+        lambda: export_queryset(
+            request,
+            queryset,
+            file_type,
+            include_credits=True,
+            credit_users=[request.user],
+        ),
+        reverse("dashboard"),
     )
 
 
@@ -4743,12 +4766,16 @@ def export_selection(request):
         messages.error(request, "Controleer de gekozen exportfilters.")
         return redirect("admin_dashboard")
     queryset = _apply_export_filters(TimeEntry.objects.all(), form.cleaned_data)
-    return export_queryset(
+    return _deliver_export(
         request,
-        queryset,
-        form.cleaned_data["file_type"],
-        include_credits=form.cleaned_data.get("include_credits", False),
-        credit_types=form.selected_credit_types(),
+        lambda: export_queryset(
+            request,
+            queryset,
+            form.cleaned_data["file_type"],
+            include_credits=form.cleaned_data.get("include_credits", False),
+            credit_types=form.selected_credit_types(),
+        ),
+        f"{reverse('admin_dashboard')}?deel=downloaden#exporteren",
     )
 
 
@@ -4784,11 +4811,15 @@ def credits_export(request, file_type):
     accounts = accounts_with_credits()
     if form.cleaned_data.get("volunteer"):
         accounts = accounts.filter(pk=form.cleaned_data["volunteer"].pk)
-    return export_credits(
+    return _deliver_export(
         request,
-        accounts,
-        file_type,
-        credit_types=form.selected_credit_types(),
+        lambda: export_credits(
+            request,
+            accounts,
+            file_type,
+            credit_types=form.selected_credit_types(),
+        ),
+        f"{reverse('admin_dashboard')}?deel=downloaden#exporteren",
     )
 
 
@@ -4800,7 +4831,11 @@ def own_credits_export(request, file_type):
     limited = enforce(request, EXPORT, user_identity(request))
     if limited:
         return limited
-    return export_credits(request, [request.user], file_type)
+    return _deliver_export(
+        request,
+        lambda: export_credits(request, [request.user], file_type),
+        reverse("credits"),
+    )
 
 
 def _bearer(request):
