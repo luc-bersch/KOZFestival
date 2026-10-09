@@ -26,6 +26,7 @@ from .models import (
     User,
 )
 from .rich_text import sanitize_credits_html
+from .timeutils import UTCDateTimeField, elapsed, elapsed_minutes
 
 
 class RegistrationForm(UserCreationForm):
@@ -92,12 +93,12 @@ class AccountEmailForm(forms.Form):
 
 
 class ManualEntryForm(forms.Form):
-    started_at = forms.DateTimeField(
+    started_at = UTCDateTimeField(
         label="Begintijd",
         input_formats=("%Y-%m-%dT%H:%M",),
         widget=forms.DateTimeInput(attrs={"type": "datetime-local"}),
     )
-    ended_at = forms.DateTimeField(
+    ended_at = UTCDateTimeField(
         label="Eindtijd",
         input_formats=("%Y-%m-%dT%H:%M",),
         widget=forms.DateTimeInput(attrs={"type": "datetime-local"}),
@@ -169,7 +170,7 @@ class ManualEntryForm(forms.Form):
         )
 
         pause = cleaned.get("break_minutes") or 0
-        if pause and pause >= int((ended_at - started_at).total_seconds() // 60):
+        if pause and pause >= elapsed_minutes(started_at, ended_at):
             self.add_error(
                 "break_minutes",
                 "De pauze mag niet even lang of langer zijn dan de registratie zelf.",
@@ -293,6 +294,7 @@ class SpecialDayForm(forms.ModelForm):
 
     class Meta:
         model = SpecialDay
+        field_classes = {"starts_at": UTCDateTimeField, "ends_at": UTCDateTimeField}
         fields = (
             "key",
             "name",
@@ -875,7 +877,7 @@ class PasskeyPolicyForm(forms.ModelForm):
 
 
 class PasskeyUserPolicyForm(forms.ModelForm):
-    passkey_exempt_until = forms.DateTimeField(
+    passkey_exempt_until = UTCDateTimeField(
         label="Uitzondering geldig tot",
         required=False,
         input_formats=("%Y-%m-%dT%H:%M",),
@@ -954,6 +956,7 @@ class PasskeyUserPolicyForm(forms.ModelForm):
 class ShiftForm(forms.ModelForm):
     class Meta:
         model = Shift
+        field_classes = {"starts_at": UTCDateTimeField, "ends_at": UTCDateTimeField}
         fields = ("volunteer", "location", "starts_at", "ends_at", "note")
         labels = {
             "volunteer": "Vrijwilliger",
@@ -1000,7 +1003,7 @@ class ShiftForm(forms.ModelForm):
         if ends_at <= starts_at:
             self.add_error("ends_at", "De eindtijd moet na de begintijd liggen.")
             return cleaned
-        if ends_at - starts_at > timedelta(hours=settings.SHIFT_MAX_HOURS):
+        if elapsed(starts_at, ends_at) > timedelta(hours=settings.SHIFT_MAX_HOURS):
             self.add_error(
                 "ends_at",
                 f"Een dienst mag maximaal {settings.SHIFT_MAX_HOURS} uur duren.",

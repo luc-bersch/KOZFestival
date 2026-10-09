@@ -6,6 +6,7 @@ from django.db.models import Q
 from django.utils import timezone
 from .audit import record_event
 from .locking import domain_transaction, serialised
+from .timeutils import elapsed, to_utc
 from .models import (
     ActionIdempotency,
     AttendanceObservation,
@@ -796,7 +797,7 @@ def manual_interval_issues(*, user, started_at, ended_at, entry=None):
     dan onzichtbaar.
     """
     issues = []
-    if ended_at - started_at > timedelta(hours=settings.MANUAL_ENTRY_MAX_HOURS):
+    if elapsed(started_at, ended_at) > timedelta(hours=settings.MANUAL_ENTRY_MAX_HOURS):
         issues.append(
             f"Een registratie mag maximaal {settings.MANUAL_ENTRY_MAX_HOURS:g} uur duren."
         )
@@ -1069,7 +1070,7 @@ def auto_close_stale_entries(now=None):
             ).first()
             if not entry:
                 continue
-            entry.ended_at = entry.started_at + timedelta(hours=settings.AUTO_CLOSE_HOURS)
+            entry.ended_at = to_utc(entry.started_at) + timedelta(hours=settings.AUTO_CLOSE_HOURS)
             apply_automatic_break(entry)
             entry.status = TimeEntry.Status.PENDING
             entry.auto_closed = True

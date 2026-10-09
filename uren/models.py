@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from . import iban as iban_tools
 from .locking import serialised
+from .timeutils import elapsed_minutes
 
 
 class OptionalEmailUserManager(UserManager):
@@ -525,7 +526,7 @@ class SpecialDay(models.Model):
         end = min(ended_at, self.ends_at)
         if end <= start:
             return 0
-        return int((end - start).total_seconds() // 60)
+        return elapsed_minutes(start, end)
 
 
 class CreditRule(models.Model):
@@ -1735,7 +1736,9 @@ class TimeEntry(models.Model):
 
     @staticmethod
     def minutes_between(started_at, ended_at):
-        return max(0, int((ended_at - started_at).total_seconds() // 60))
+        # Via UTC: een duur over een zomer-/wintertijdovergang is de werkelijk
+        # verstreken tijd, niet het verschil op de wandklok (W-FB-01).
+        return elapsed_minutes(started_at, ended_at)
 
     @property
     def gross_duration_minutes(self):

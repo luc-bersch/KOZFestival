@@ -33,6 +33,7 @@ from .models import (
     TimeEntry,
 )
 from .locking import serialised
+from .timeutils import to_utc
 
 
 MINUTES_PER_HOUR = Decimal(60)
@@ -63,6 +64,12 @@ allocation basis. Otherwise each intersecting window rounds the pause again.
     allocation_minutes: int = None
 
     def __post_init__(self):
+        # Alle rekenwerk hieronder trekt tijdstippen van elkaar af; in UTC is
+        # dat de werkelijk verstreken tijd, ook over een klokwissel (W-FB-01).
+        self.started_at = to_utc(self.started_at)
+        self.ended_at = to_utc(self.ended_at)
+        self.allocation_started_at = to_utc(self.allocation_started_at)
+        self.allocation_ended_at = to_utc(self.allocation_ended_at)
         if self.allocation_started_at is None:
             self.allocation_started_at = self.started_at
         if self.allocation_ended_at is None:
@@ -714,14 +721,16 @@ def _validity_exclusions(rule):
     from datetime import UTC
     from types import SimpleNamespace
     result = []
+    # Grenzen in UTC: twee lokale grenzen met hetzelfde tzinfo-object zouden
+    # anders op wandkloktijd van elkaar worden afgetrokken (W-FB-01).
     if rule.valid_from:
         result.append(SimpleNamespace(
             starts_at=datetime(1, 1, 1, tzinfo=UTC),
-            ends_at=timezone.make_aware(datetime.combine(rule.valid_from, time.min)),
+            ends_at=to_utc(timezone.make_aware(datetime.combine(rule.valid_from, time.min))),
         ))
     if rule.valid_through:
         result.append(SimpleNamespace(
-            starts_at=timezone.make_aware(datetime.combine(rule.valid_through + timedelta(days=1), time.min)),
+            starts_at=to_utc(timezone.make_aware(datetime.combine(rule.valid_through + timedelta(days=1), time.min))),
             ends_at=datetime(9999, 1, 1, tzinfo=UTC),
         ))
     return result
