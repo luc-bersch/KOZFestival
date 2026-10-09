@@ -17,13 +17,16 @@ from pathlib import Path
 from unittest.mock import patch
 from wsgiref.util import setup_testing_defaults
 
+from asgiref.sync import async_to_sync
+from asgiref.testing import ApplicationCommunicator
+
 from django.contrib.sessions.backends.db import SessionStore
 from django.contrib.sessions.models import Session
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.core.signals import request_finished, request_started
 from django.db import close_old_connections, connection
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from gunicorn.config import Config
 
@@ -390,3 +393,32 @@ class ServerEntrypointTests(TestCase):
         self.assertEqual(json.loads(body)["start_url"], "/")
         # De volledige middlewareketen loopt mee, niet alleen de view.
         self.assertIn("Content-Security-Policy", started["headers"])
+
+
+@override_settings(ANDROID_APP_FINGERPRINTS=["AB:CD:EF"])
+class AsgiEntrypointTests(SimpleTestCase):
+    """De ASGI-ingang (ASGI_APPLICATION) serveert de app ook.
+
+    Een route zonder database: SimpleTestCase laat een databasevraag vanuit
+    de serverthread meteen falen in plaats van een verbinding achter te laten.
+    """
+
+    def test_the_asgi_application_serves_a_request(self):
+        from feestbouwers.asgi import application
+
+        async def fetch():
+            communicator = ApplicationCommunicator(application, {
+                "type": "http", "method": "GET", "path": "/.well-known/assetlinks.json",
+                "headers": [(b"host", b"testserver")], "query_string": b"",
+                "scheme": "http", "server": ("testserver", 80),
+            })
+            await communicator.send_input({"type": "http.request", "body": b""})
+            start = await communicator.receive_output(5)
+            body = await communicator.receive_output(5)
+            await communicator.wait(5)
+            return start, body
+
+        start, body = async_to_sync(fetch)()
+        self.assertEqual(start["status"], 200)
+        links = json.loads(body["body"])
+        self.assertEqual(links[0]["target"]["sha256_cert_fingerprints"], ["AB:CD:EF"])
