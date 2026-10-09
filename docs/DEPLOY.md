@@ -242,7 +242,7 @@ verificatie en terugrollen in het runbook bij de release.
    maakt de rol (idempotent).
 5. `docker compose run --rm migrate` — zet de rechten.
 6. `docker compose up -d` — web en worker verbinden nu als applicatierol.
-7. `docker compose exec web python manage.py verify_audit` mag geen `Let op`
+7. `docker compose exec worker python manage.py verify_audit` mag geen `Let op`
    over de databaserol meer geven.
 
 Terugrollen kan door `POSTGRES_APP_USER` leeg te maken en `docker compose up
@@ -286,7 +286,7 @@ De echte uitvoering is bewust onomkeerbaar:
 
 ```bash
 docker compose exec web python manage.py enforce_retention
-docker compose exec web python manage.py verify_audit
+docker compose exec worker python manage.py verify_audit
 ```
 
 Bij het verwijderen van een oud auditprefix blijft de laatste verwijderde hash
@@ -591,7 +591,9 @@ restrisico's in DESIGN.md.
 
 ## Wekelijkse controle
 
-1. Voer `docker compose exec web python manage.py verify_audit` uit, of kijk op
+1. Voer `docker compose exec worker python manage.py verify_audit` uit (in de
+   worker: alleen daar is het externe ankerpunt gekoppeld; in `web` eindigt de
+   uitvoer altijd met een `Let op` over het ankerpunt), of kijk op
    `/healthz` of `"audit"` op `ok` staat; de worker doet dezelfde controle elk
    uur.
 2. Controleer schijfruimte, containerherstarts en loggroei.
@@ -633,7 +635,7 @@ docker compose run --rm migrate python manage.py migrate --plan
 docker compose up -d
 docker compose ps
 docker compose exec web python manage.py healthcheck --target web
-docker compose exec web python manage.py verify_audit
+docker compose exec worker python manage.py verify_audit
 ```
 
 Maak de nieuwe image eerst in een gelijkwaardige stagingomgeving. Gebruik

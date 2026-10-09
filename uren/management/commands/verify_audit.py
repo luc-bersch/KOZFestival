@@ -74,9 +74,15 @@ class Command(BaseCommand):
                 "tijdstip niet (meer) te controleren."
             )
         if path is None:
+            # In productie staat het ankerpunt alleen in de worker gekoppeld. De
+            # oude tekst klonk in de webcontainer als een configuratiefout,
+            # terwijl de worker het anker gewoon bijhield (W-FB-14).
             self.stdout.write(
-                "Let op: er is geen extern ankerpunt ingesteld; het weghalen van de "
-                "laatste gebeurtenissen valt zo niet op."
+                "Let op: in deze container is geen extern ankerpunt ingesteld "
+                "(AUDIT_CHECKPOINT_PATH), dus het weghalen van de laatste "
+                "gebeurtenissen is hier niet te zien. Het ankerpunt staat in de "
+                "worker: draai `docker compose exec worker python manage.py "
+                "verify_audit` voor de volledige controle."
             )
         if database_role_is_privileged():
             self.stdout.write(
