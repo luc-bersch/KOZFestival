@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.11.1] — 2026-10-09
+
+### Een kapotte passkeyrespons is geen serverfout meer
+
+- Afronden van een passkeyregistratie of -bevestiging met een lijst, getal of
+  tekst waar een object hoort, of met een `rawId` die geen base64url is, gaf
+  een 500. Het is nu een 400 met een nette melding; er wordt niets
+  geregistreerd of bevestigd.
+
 ## [1.11.0] — 2026-10-08
 
 Afhandeling van de code-audit van 8 oktober 2026 (FB-001 t/m FB-020). Details

@@ -192,7 +192,8 @@ def complete_authentication(request, credential):
         passkey = request.user.passkeys.get(
             credential_id=credential_id, revoked_at__isnull=True
         )
-    except (KeyError, Passkey.DoesNotExist) as exc:
+    except (KeyError, TypeError, ValueError, Passkey.DoesNotExist) as exc:
+        # TypeError/ValueError: een rawId die geen base64url-tekst is.
         raise PermissionDenied("Deze passkey is onbekend of ingetrokken.") from exc
     verification = verify_authentication_response(
         credential=credential,

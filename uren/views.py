@@ -2154,6 +2154,20 @@ def manual_entry(request, entry_id=None):
     )
 
 
+def _passkey_ceremony_body(request):
+    """De JSON van een afgeronde ceremonie: een object met een credential-object.
+
+    Een lijst, een getal of een tekst op die plek liep anders als TypeError of
+    AttributeError door tot een serverfout, terwijl het gewoon een kapot
+    verzoek is.
+    """
+    data = json.loads(request.body)
+    credential = data.get("credential") if isinstance(data, dict) else None
+    if not isinstance(credential, dict):
+        raise ValueError("Ongeldige passkeyrespons.")
+    return data, credential
+
+
 @require_POST
 @active_operator_required
 def passkey_registration_options(request):
@@ -2174,9 +2188,9 @@ def passkey_registration_complete(request):
     if limited:
         return limited
     try:
-        data = json.loads(request.body)
+        data, credential = _passkey_ceremony_body(request)
         passkey = passkey_service.complete_registration(
-            request, data["credential"], data.get("name", "")
+            request, credential, data.get("name", "")
         )
     except (
         KeyError,
@@ -2215,8 +2229,8 @@ def passkey_authentication_complete(request):
     if limited:
         return limited
     try:
-        data = json.loads(request.body)
-        passkey = passkey_service.complete_authentication(request, data["credential"])
+        _, credential = _passkey_ceremony_body(request)
+        passkey = passkey_service.complete_authentication(request, credential)
     except (
         KeyError,
         ValueError,

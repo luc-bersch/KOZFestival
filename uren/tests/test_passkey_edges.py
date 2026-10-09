@@ -156,3 +156,41 @@ class AuthenticationRefusalTests(TestCase):
         key.refresh_from_db()
         self.assertIsNone(key.last_used_at)
         self.assertNotIn("passkey_verified_at", self.client.session)
+
+
+class MalformedCeremonyTests(TestCase):
+    """Een kapotte respons is een kapot verzoek (400), geen serverfout.
+
+    Een lijst, getal of tekst waar de browser een object stuurt, en een rawId
+    die geen base64url-tekst is, liepen als TypeError of AttributeError door
+    tot een 500.
+    """
+
+    def setUp(self):
+        self.account = user(username="kapot")
+        self.key = passkey(self.account)
+        self.client.force_login(self.account)
+
+    def post(self, name, body):
+        return self.client.post(reverse(name), data=json.dumps(body), content_type="application/json")
+
+    def test_a_malformed_registration_is_a_bad_request(self):
+        mark_recent(self.client, self.key, purpose="passkey_management")
+        for body in ([1], {"credential": ["lijst"]}, {"credential": 5}, {"credential": "geen-object"}):
+            with self.subTest(body=body):
+                self.client.post(reverse("passkey_registration_options"))
+                response = self.post("passkey_registration_complete", body)
+                self.assertEqual(response.status_code, 400)
+                self.assertFalse(response.json()["ok"])
+        self.assertEqual(Passkey.objects.count(), 1)
+
+    def test_a_malformed_assertion_is_a_bad_request(self):
+        for credential in ({"rawId": 12345}, {"rawId": None}, {"rawId": "!!niet base64!!"},
+                           "geen-object", ["lijst"]):
+            with self.subTest(credential=credential):
+                self.post("passkey_authentication_options", {"purpose": "privileged"})
+                response = self.post("passkey_authentication_complete", {"credential": credential})
+                self.assertEqual(response.status_code, 400)
+        response = self.post("passkey_authentication_complete", [1])
+        self.assertEqual(response.status_code, 400)
+        self.assertNotIn("passkey_verified_at", self.client.session)
