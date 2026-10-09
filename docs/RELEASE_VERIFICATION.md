@@ -1,5 +1,24 @@
 # Releaseverificatie
 
+## 9 oktober 2026 — 1.11.1 live uitgerold
+
+Commit `b0b9b32`: de testdekking (app 91,3% → 95,8%, 744 → 946 tests) met vier
+fixes — een kapotte passkeyrespons geeft 400 in plaats van 500, het auditlog legt
+bij acht beheerschermen weer de oude waarde vast, een negatief bedrag in de
+CSV-export blijft een getal, en een placeholder zonder achtervoegsel rondt een
+halve cent naar boven af. De gate was groen (stap 2 `LET OP`: verschoven
+upstream-digests) en Playwright 67/67.
+
+`bash scripts/deploy.sh --yes` maakte vooraf een back-up en verving web en
+worker; database en backupcontainer bleven draaien. Nacontrole: alle containers
+`healthy`, web verbindt als `feestbouwers_app`, `verify_audit` geldig,
+`healthcheck --require-worker` ok, de site geeft 200. In de productiecontainer:
+`%0,3*AANTAL_UREN_GOEDGEKEURD` bij 45 minuten geeft `0,23`, `-5,00` blijft
+`-5,00` en `-1+1` krijgt een apostrof.
+
+Web-image: `sha256:91408a6dc2e60650e93afe544ce3bf0604677baaabb5f0a2162dabb14e003bd5`. Auditregels van vóór deze uitrol met een onjuiste oude
+waarde zijn niet herschreven (hash-keten).
+
 ## 8 oktober 2026 — basisimages bijgewerkt
 
 Commit `73c78bb` zet `python:3.13-slim` (web, worker, backup) en
