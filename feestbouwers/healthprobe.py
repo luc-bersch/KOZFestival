@@ -56,7 +56,7 @@ def probe(port=8000, timeout=5.0, *, host=None, require_worker=False):
         },
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310  # nosec B310
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             body = json.loads(response.read().decode() or "{}")
             status = response.status
     except urllib.error.HTTPError as exc:

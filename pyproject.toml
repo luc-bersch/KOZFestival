@@ -40,5 +40,6 @@ ignore = [
     "B023",
 ]
 "uren/management/commands/healthcheck.py" = ["S310"]
+"feestbouwers/healthprobe.py" = ["S310"]  # alleen http://127.0.0.1:<poort>/healthz
 "uren/management/commands/runworker.py" = ["S310"]
 "feestbouwers/settings.py" = ["S105"]

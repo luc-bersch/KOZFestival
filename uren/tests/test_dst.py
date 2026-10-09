@@ -31,8 +31,6 @@ from uren.models import (
     CreditRule,
     CreditType,
     PlatformSettings,
-    Shift,
-    SpecialDay,
     TimeEntry,
 )
 from uren.timeutils import DST_GAP_MESSAGE, elapsed_minutes, to_utc
@@ -257,7 +255,7 @@ class ExportAcrossTheChangeTests(TestCase):
         response = export_queryset(request, TimeEntry.objects.all(), "csv")
         rows = list(csv.reader(io.StringIO(response.content.decode("utf-8-sig")), delimiter=";"))
         self.assertEqual(rows[0], HEADERS)
-        row = dict(zip(rows[0], rows[1]))
+        row = dict(zip(rows[0], rows[1], strict=True))
         self.assertEqual(row[HEADERS[3]], "29-03-2026 00:30")
         self.assertEqual(row[HEADERS[4]], "29-03-2026 04:30")
         self.assertEqual(row[HEADERS[5]], "180")

@@ -198,13 +198,8 @@ class BackupDiskSpaceTests(SimpleTestCase):
             work = Path(directory)
             # De nep-pg_dump kijkt halverwege of er een onversleuteld
             # tussenbestand staat, en faalt de back-up als dat zo is.
-            body = (
-                "#!/bin/bash\n"
-                "echo 'CREATE TABLE t (n int);'\n"
-                "sleep 0.3\n"
-                f"if ls '{work}/backups/'*.sql.gz.partial >/dev/null 2>&1; then exit 99; fi\n"
-                "echo 'INSERT INTO t VALUES (1);'\n"
-            )
+            check = f"if ls '{work}/backups/'*.sql.gz.partial >/dev/null 2>&1; then exit 99; fi\n"
+            body = "#!/bin/bash\necho 'CREATE TABLE t (n int);'\nsleep 0.3\n" + check + "echo 'INSERT INTO t VALUES (1);'\n"  # noqa: S608
             result, target = self.run_backup(work, body)
             self.assertEqual(result.returncode, 0, result.stderr)
             encrypted = list(target.glob("*.sql.gz.enc"))
