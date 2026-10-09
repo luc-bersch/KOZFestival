@@ -497,6 +497,20 @@ CREDITS_TABS = (
 )
 
 
+def _posted_action(request, default):
+    """Welk formulier van een pagina met meerdere formulieren is verstuurd.
+
+    Bij een GET is het antwoord ``None``. ``request.POST`` is dan een lege
+    QueryDict en geen ``None``; wie daarmee een formulier vult, krijgt een
+    *gebonden* formulier zonder gegevens. Dat toonde lege velden met "Dit veld
+    is verplicht." en in Mijn account een leeg e-mailveld, waarna opslaan het
+    adres wiste (UI-FB-02).
+    """
+    if request.method != "POST":
+        return None
+    return request.POST.get("actie", default)
+
+
 def _credits_admin_context(active_tab):
     return {"credits_tabs": CREDITS_TABS, "credits_tab": active_tab}
 
@@ -746,7 +760,7 @@ def credit_rule_edit(request, rule_id):
         "amount": str(rule.amount),
         "active": rule.active,
     }
-    action = request.POST.get("actie", "regel")
+    action = _posted_action(request, "regel")
     rule_form = CreditRuleForm(
         request.POST if action == "regel" else None,
         instance=rule,
@@ -897,7 +911,7 @@ def credit_balance_detail(request, user_id):
     account = get_object_or_404(
         User.objects.exclude(status=User.Status.DELETED), pk=user_id
     )
-    action = request.POST.get("actie", "")
+    action = _posted_action(request, "")
     adjustment_form = CreditAdjustmentForm(
         request.POST if action == "correctie" else None, prefix="correctie"
     )
@@ -1363,7 +1377,7 @@ def platform_settings_edit(request):
         pk=1,
         defaults={"name": settings.PASSKEY_RP_NAME},
     )
-    action = request.POST.get("actie", "platform")
+    action = _posted_action(request, "platform")
     form = PlatformSettingsForm(
         request.POST if action == "platform" else None, instance=platform
     )
@@ -2265,7 +2279,7 @@ def passkey_manage(request):
     has_active_pairing = bool(passkey_service.active_pairing(request))
     # Twee formulieren op één pagina. Zonder actieveld zou het ene formulier
     # bij het opslaan van het andere als leeg worden gelezen.
-    action = request.POST.get("actie", "email")
+    action = _posted_action(request, "email")
     email_form = AccountEmailForm(
         request.POST if action == "email" else None, user=request.user
     )
