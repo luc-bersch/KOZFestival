@@ -18,14 +18,19 @@ import pytest
 from django.utils import timezone
 from playwright.sync_api import sync_playwright
 
+from django.urls import reverse
+
 from uren.models import (
+    CreditEntry,
     CreditRule,
     CreditsPage,
     CreditType,
+    Kiosk,
     Location,
     Notification,
     PlatformSettings,
     Shift,
+    SpecialDay,
     TimeEntry,
     User,
 )
@@ -111,8 +116,9 @@ def login(page, base, username):
     page.wait_for_url(f"{base}/")
 
 
-def walk(live_server, script):
+def walk(live_server, script, viewport=None):
     """Draai ``script`` op elke pagina; geef per pagina wat het vond."""
+    viewport = viewport or {"width": 390, "height": 844}
     admin = User.objects.create_user(username="touch-admin", password=PASSWORD, full_name="Toon Beheer",
                                      status="active", is_admin=True, is_controller=True)
     volunteer = User.objects.create_user(username="touch-vrijwilliger", password=PASSWORD,
@@ -131,6 +137,13 @@ def walk(live_server, script):
     Shift.objects.create(volunteer=volunteer, location=place, starts_at=start + timedelta(days=1),
                          ends_at=start + timedelta(days=1, hours=4), created_by=admin)
     Notification.objects.create(user=volunteer, title="Welkom", body="Fijn dat je er bent")
+    # Detailpagina's met losse links (UI-FB-16): terug-links onder een
+    # uitlegblok en namen in de wachtrij van Uitbetalen.
+    kiosk = Kiosk.objects.create(name="Scherm ingang", location=place)
+    day = SpecialDay.objects.create(key="opbouw", name="Opbouwdag", starts_at=start,
+                                    ends_at=start + timedelta(hours=8), created_by=admin)
+    CreditEntry.objects.create(user=volunteer, credit_type=money, kind="adjustment", amount=10,
+                               hours_cycle=volunteer.current_hours_cycle, reason="Test", created_by=admin)
 
     volunteer_pages = ["/", "/uren/handmatig/", "/passkeys/", "/tegoeden/", "/privacy/"]
     admin_pages = [
@@ -141,13 +154,15 @@ def walk(live_server, script):
         "/beheer/tegoeden/regels/", "/beheer/tegoeden/dagen/", "/beheer/tegoeden/saldi/",
         "/beheer/tegoeden/uitbetalen/", "/beheer/platform/", "/beheer/pauzes/",
         "/beheer/beveiliging/", "/controle/rondes/starten/",
+        reverse("location_edit", args=[place.pk]), reverse("kiosk_edit", args=[kiosk.pk]),
+        reverse("special_day_edit", args=[day.pk]),
     ]
     found = {}
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         for account, pages in ((None, ["/inloggen/", "/wachtwoord/hulp/", "/privacy/"]),
                                (volunteer, volunteer_pages), (admin, admin_pages)):
-            context = browser.new_context(viewport={"width": 390, "height": 844})
+            context = browser.new_context(viewport=viewport)
             page = context.new_page()
             if account is not None:
                 login(page, live_server.url, account.username)
@@ -171,6 +186,14 @@ def report(found):
 @pytest.mark.django_db(transaction=True)
 def test_every_control_is_at_least_44_by_44_on_a_phone(live_server):
     found = walk(live_server, MEASURE)
+    assert found == {}, report(found)
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_every_control_is_at_least_44_by_44_on_a_tablet(live_server):
+    """De audit van 9 oktober vond op een tablet nog kleinere raakvlakken (UI-FB-16)."""
+    found = walk(live_server, MEASURE, viewport={"width": 820, "height": 1180})
     assert found == {}, report(found)
 
 

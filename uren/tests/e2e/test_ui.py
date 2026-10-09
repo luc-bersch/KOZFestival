@@ -2105,12 +2105,12 @@ def test_critical_text_and_account_actions_never_touch(
             assert cell_box and value_box
             value_center = value_box["y"] + value_box["height"] / 2
             cell_center = cell_box["y"] + cell_box["height"] / 2
-            if viewport["width"] > 580:
+            if viewport["width"] > CARD_TABLE_MAX_WIDTH:
                 assert abs(value_center - cell_center) < 1
             cell_centers.append(value_center)
             value_heights.append(value_box["height"])
             label = cell.locator(".registration-label")
-            if viewport["width"] <= 580:
+            if viewport["width"] <= CARD_TABLE_MAX_WIDTH:
                 label_box = label.bounding_box()
                 assert label_box
                 label_baseline = label.evaluate(
@@ -2140,7 +2140,7 @@ def test_critical_text_and_account_actions_never_touch(
                 assert abs(label_baseline - value_baseline) <= 1
             else:
                 assert label.is_hidden()
-        if viewport["width"] > 580:
+        if viewport["width"] > CARD_TABLE_MAX_WIDTH:
             assert max(cell_centers) - min(cell_centers) < 1
             # De actielink in de laatste kolom is bewust 44px hoog voor een
             # bruikbaar raakvlak; de overige celwaarden blijven onderling
@@ -2286,6 +2286,8 @@ def test_mobile_menu_can_be_closed_in_every_way(live_server, scheme):
 
 
 MOBILE_VIEWPORT = {"width": 390, "height": 844}
+# Tot deze breedte staan tabellen als kaarten (UI-FB-03; was 580 px).
+CARD_TABLE_MAX_WIDTH = 900
 DESKTOP_VIEWPORT = {"width": 1440, "height": 1000}
 AUDIT_PASSWORD = "Browser-test-wachtwoord-42"
 

@@ -26,7 +26,7 @@
   <div class="section-heading"><div><h2>Bestaande regels</h2><p>{{ rules|length }} regel{{ rules|length|pluralize:"s" }}.</p></div></div>
   <div class="table-wrap registrations-table">
     <table>
-      <thead><tr><th>Soort</th><th>Volgorde</th><th>Regel</th><th>Uitkering</th><th>Voorwaarden</th><th></th></tr></thead>
+      <thead><tr><th>Soort</th><th>Volgorde</th><th>Regel</th><th>Uitkering</th><th>Voorwaarden</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
       <tbody>
       {% for regel in rules %}
         <tr{% if not regel.active %} class="is-cancelled"{% endif %}>

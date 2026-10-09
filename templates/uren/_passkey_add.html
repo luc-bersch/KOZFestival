@@ -1,0 +1,53 @@
+<section class="data-section">
+  <div class="section-heading">
+    <div>
+      <h2>Toestel toevoegen</h2>
+      <p>Kies waar je de nieuwe passkey wilt gebruiken.</p>
+    </div>
+  </div>
+  <div class="device-add-options">
+    <article>
+      <div>
+        <p class="eyebrow">Op dit scherm</p>
+        <h3>Dit toestel toevoegen</h3>
+        <p>Open deze pagina op het toestel dat je wilt koppelen. Van telefoon naar computer? Open de pagina op de computer; na je klik scan je de QR-code van de browser met je telefoon.</p>
+      </div>
+      <label for="current-device-name">Naam van het toestel</label>
+      <input id="current-device-name" class="device-name-input" value="{% if has_active_passkey %}Nieuw toestel{% else %}Mijn telefoon{% endif %}" maxlength="100">
+      <button
+        class="button primary"
+        type="button"
+        {% if registration_blocked %}disabled{% elif can_add %}data-passkey-register{% else %}data-passkey-confirm-register{% endif %}
+        data-passkey-name-input="#current-device-name"
+      >{% if registration_blocked %}Herstel eerst je toegang{% else %}Dit toestel toevoegen{% endif %}</button>
+      <p class="inline-feedback" aria-live="polite"></p>
+      {% if registration_blocked %}
+        <p class="device-add-hint">Je eerdere toestellen zijn ingetrokken. Vraag hieronder herstel aan; na goedkeuring kun je hier een nieuw toestel toevoegen.</p>
+      {% elif not can_add %}
+        <p class="device-add-hint">Bevestig eerst met een al gekoppeld toestel. Op een computer kun je hiervoor de QR-code in het browservenster met je telefoon scannen.</p>
+      {% endif %}
+    </article>
+    {% if has_active_passkey %}
+    <article>
+      <div>
+        <p class="eyebrow">Vanaf dit scherm</p>
+        <h3>Ander toestel via een link</h3>
+        <p>Van computer naar telefoon? Scan de QR-code. Van telefoon naar telefoon? Maak de link en kies daarna ‘Link delen’. Log op het nieuwe toestel in en maak daar de passkey.</p>
+      </div>
+      <form method="post" action="{% url 'passkey_pairing_create' %}" data-requires-passkey data-passkey-purpose="passkey_management">
+        {% csrf_token %}
+        <button class="button secondary" type="submit">QR-code en koppellink maken</button>
+        <span class="inline-feedback" aria-live="polite"></span>
+      </form>
+    </article>
+    {% endif %}
+  </div>
+  {% if passkeys %}
+  <div class="context-note">
+    <strong>Geen toegang meer tot je gekoppelde toestel?</strong>
+    {% if recovery.status == "pending" %}<p>Je herstelverzoek wacht op een beheerder.</p>
+    {% elif recovery.status == "approved" %}<p>Het verzoek is goedgekeurd. Gebruik de eenmalige link van de beheerder.</p>
+    {% else %}<form method="post" action="{% url 'passkey_recovery_request' %}">{% csrf_token %}<p>Vraag herstel aan. Een beheerder controleert je verzoek voordat je een nieuw toestel kunt koppelen.</p><button class="button secondary">Toegang herstellen</button></form>{% endif %}
+  </div>
+  {% endif %}
+</section>

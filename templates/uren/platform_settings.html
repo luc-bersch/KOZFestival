@@ -10,6 +10,8 @@
   <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
 </header>
 <div class="form-layout">
+  {% comment %}Beide formulieren in de brede kolom, de uitleg ernaast. Als losse rasterkinderen viel de uitbetaalrekening in de smalle uitlegkolom van 330 px (UI-FB-13).{% endcomment %}
+  <div class="form-stack">
   <form method="post" class="form-panel wide" data-requires-passkey>
     {% csrf_token %}
     {{ form.non_field_errors }}
@@ -30,6 +32,7 @@
     <button class="button primary" type="submit">Uitbetaalrekening opslaan</button>
     <p class="inline-feedback" aria-live="polite"></p>
   </form>
+  </div>
   <aside class="context-note">
     <strong>Waar wordt dit aangepast?</strong>
     <p>De naam en slogan verschijnen in de kop, voettekst, paginatitels, het PWA-manifest en bij het aanmaken van nieuwe passkeys.</p>

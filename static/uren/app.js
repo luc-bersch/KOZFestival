@@ -580,6 +580,14 @@
     });
   });
 
+  document.querySelectorAll("[data-notifications-expand]").forEach(button => {
+    button.addEventListener("click", () => {
+      button.closest("[data-notification-strip]")?.classList.add("is-expanded");
+      button.setAttribute("aria-expanded", "true");
+      button.hidden = true;
+    });
+  });
+
   document.querySelectorAll("[data-message]").forEach(message => {
     let timer;
     const dismiss = () => {

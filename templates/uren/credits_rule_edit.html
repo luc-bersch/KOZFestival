@@ -14,7 +14,7 @@
   <div class="section-heading"><div><h2>Voorwaarden</h2><p>{% if rule.condition_operator == 'all' %}Alle voorwaarden moeten kloppen.{% else %}Minstens één voorwaarde moet kloppen.{% endif %} Zonder voorwaarden geldt de regel altijd.</p></div></div>
   <div class="table-wrap registrations-table">
     <table>
-      <thead><tr><th>Voorwaarde</th><th></th></tr></thead>
+      <thead><tr><th>Voorwaarde</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
       <tbody>
       {% for voorwaarde in conditions %}
         <tr>

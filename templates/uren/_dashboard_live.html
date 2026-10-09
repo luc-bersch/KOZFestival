@@ -87,7 +87,7 @@
   </p>
   <div class="table-wrap registrations-table">
     <table>
-      <thead><tr><th>Datum</th><th>Tijd</th><th>Duur</th><th>Ingevoerd via</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Datum</th><th>Tijd</th><th>Duur</th><th>Ingevoerd via</th><th>Status</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
       <tbody data-progressive-list data-list-key="my-hours" data-initial-items="8" data-step="8">
       {% for entry in recent_entries %}
         <tr data-progressive-item>
@@ -114,5 +114,17 @@
   <a href="{% url 'admin_dashboard' %}"><strong>{{ admin_stats.pending_entries }}</strong><span>uren controleren</span></a>
   <a href="{% url 'admin_dashboard' %}"><strong>{{ admin_stats.auto_closed }}</strong><span>automatisch gestopt</span></a>
 </section>
+{% if not user.is_volunteer and not user.is_controller %}
+{% comment %}Een beheerder zonder vrijwilligersrol zag hier alleen vier tellers (UI-FB-32).{% endcomment %}
+<section class="data-section admin-shortcuts" aria-labelledby="snel-naar">
+  <div class="section-heading"><div><h2 id="snel-naar">Snel naar</h2><p>De plekken waar beheer het vaakst begint.</p></div></div>
+  <div class="button-group">
+    <a class="button primary" href="{% url 'admin_dashboard' %}?deel=beoordelen">Te beoordelen</a>
+    <a class="button secondary" href="{% url 'admin_dashboard' %}?deel=signalen">Signalen</a>
+    <a class="button secondary" href="{% url 'admin_accounts' %}">Mensen &amp; toegang</a>
+    <a class="button secondary" href="{% url 'admin_shifts' %}">Rooster</a>
+  </div>
+</section>
+{% endif %}
 {% endif %}
 </div>

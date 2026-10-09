@@ -17,11 +17,12 @@
     {{ form.password }}
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
     <button class="button primary" type="submit">Inloggen</button>
-    <p class="form-help">
-      {% if public_registration_enabled %}Nog geen account? <a href="{% url 'register' %}">Registreer je</a>.<br>
-      {% else %}Nog geen account? Vraag een uitnodiging aan een beheerder.<br>{% endif %}
-      <a href="{% url 'password_help' %}">Wachtwoord vergeten?</a>
-    </p>
+    {% comment %}Twee losse regels van 44 px: met een <br> overlapten de vergrote raakvlakken van beide links elkaar (UI-FB-17).{% endcomment %}
+    <div class="form-help link-lines">
+      {% if public_registration_enabled %}<p><span>Nog geen account?&nbsp;</span><a href="{% url 'register' %}">Registreer je</a><span>.</span></p>
+      {% else %}<p>Nog geen account? Vraag een uitnodiging aan een beheerder.</p>{% endif %}
+      <p><a href="{% url 'password_help' %}">Wachtwoord vergeten?</a></p>
+    </div>
   </form>
 </section>
 {% endblock %}

@@ -359,3 +359,245 @@ def test_a_table_that_must_scroll_becomes_a_named_tab_stop(live_server):
         assert wrap.get_attribute("role") == "region"
         assert "Overboekingen" in (wrap.get_attribute("aria-label") or "")
         browser.close()
+
+
+def _admin(username="layoutbeheer"):
+    return User.objects.create_user(
+        username=username,
+        password=PASSWORD,
+        full_name="Bea Beheerder",
+        status=User.Status.ACTIVE,
+        is_admin=True,
+        is_volunteer=True,
+        is_controller=True,
+    )
+
+
+def _boxes_overlap(a, b):
+    return not (
+        a["x"] + a["width"] <= b["x"] or b["x"] + b["width"] <= a["x"]
+        or a["y"] + a["height"] <= b["y"] or b["y"] + b["height"] <= a["y"]
+    )
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_registration_help_text_stays_below_its_field(live_server):
+    """UI-FB-05: de uitleg schoof 8 px over de onderrand van het veld."""
+    from django.test import override_settings
+
+    with override_settings(PUBLIC_REGISTRATION=True), sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
+        page.goto(f"{live_server.url}/registreren/")
+        pairs = page.evaluate(
+            """() => [...document.querySelectorAll(".registration-form .helptext")].map(help => {
+                 const field = help.previousElementSibling;
+                 return {gap: help.getBoundingClientRect().top - field.getBoundingClientRect().bottom};
+               })"""
+        )
+        assert pairs, "geen uitleg gevonden"
+        assert all(pair["gap"] >= 0 for pair in pairs), pairs
+        browser.close()
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_error_page_icon_is_readable(live_server, scheme):
+    """UI-FB-06: het teken in het rode vlak was 11,7 px grijs op rood."""
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_context(color_scheme=scheme).new_page()
+        # Dezelfde opmaak als 403/404/429/500 ("state-icon muted" in een
+        # error-state); de suite draait met DEBUG=True en toont dan Django's
+        # eigen 404.
+        page.goto(f"{live_server.url}/offline/")
+        style = page.locator(".state-icon").evaluate(
+            "node => ({color: getComputedStyle(node).color, size: parseFloat(getComputedStyle(node).fontSize)})"
+        )
+        assert style["size"] >= 20, style
+        assert style["color"] == "rgb(255, 255, 255)", style
+        browser.close()
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_toast_and_tab_layout_on_a_tablet(live_server):
+    """UI-FB-11/12/21: toast boven de kop, knoppen binnen het paneel, tabs op één regel."""
+    admin = _admin()
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_context(viewport={"width": 820, "height": 1180}).new_page()
+        sign_in(page, live_server, admin.username)
+        page.goto(f"{live_server.url}/beheer/?deel=downloaden")
+        page.wait_for_load_state("networkidle")
+        panel = page.locator("form:has(.export-actions)").bounding_box()
+        for button in page.locator(".export-actions .button").all():
+            box = button.bounding_box()
+            assert box["x"] + box["width"] <= panel["x"] + panel["width"] + 1, box
+        tabs = page.evaluate(
+            """() => [...document.querySelectorAll('.panel-tab')].map(t => Math.round(t.getBoundingClientRect().top))"""
+        )
+        assert len(set(tabs)) == 1, tabs
+
+        # Een melding (na opslaan) mag de paginakop niet bedekken.
+        page.goto(f"{live_server.url}/beheer/platform/")
+        page.evaluate(
+            """() => {
+              const form = document.querySelector("input[name=actie][value=platform]").form;
+              form.submit();
+            }"""
+        )
+        page.wait_for_load_state("load")
+        message = page.locator(".message").first
+        if message.count():
+            heading = page.locator("h1").bounding_box()
+            assert not _boxes_overlap(message.bounding_box(), heading)
+        browser.close()
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_platform_payout_form_uses_the_wide_column(live_server):
+    """UI-FB-13: het tweede formulier viel in de uitlegkolom van 330 px."""
+    admin = _admin()
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
+        sign_in(page, live_server, admin.username)
+        page.goto(f"{live_server.url}/beheer/platform/")
+        forms = page.locator("form.form-panel").all()
+        assert len(forms) == 2
+        first, second = (form.bounding_box() for form in forms)
+        assert abs(first["width"] - second["width"]) <= 1
+        assert second["width"] >= 600
+        assert abs(first["x"] - second["x"]) <= 1
+        browser.close()
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "viewport",
+    [{"width": 390, "height": 844}, {"width": 820, "height": 1180}],
+    ids=("telefoon", "tablet"),
+)
+def test_login_links_and_footer_do_not_collide(live_server, viewport):
+    """UI-FB-17/24: overlappende raakvlakken; Privacy 14 px lager in de voettekst."""
+    from django.test import override_settings
+
+    with override_settings(PUBLIC_REGISTRATION=True), sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_context(viewport=viewport).new_page()
+        page.goto(f"{live_server.url}/inloggen/")
+        links = [link.bounding_box() for link in page.locator(".form-help a").all()]
+        assert len(links) == 2
+        assert all(box["height"] >= 44 for box in links), links
+        assert not _boxes_overlap(links[0], links[1]), links
+        if viewport["width"] > 580:
+            centers = page.evaluate(
+                """() => [...document.querySelector('.site-footer').children]
+                     .map(el => { const b = el.getBoundingClientRect(); return b.top + b.height / 2; })"""
+            )
+            assert max(centers) - min(centers) <= 1, centers
+        browser.close()
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_round_heading_keeps_its_width_on_a_phone(live_server):
+    """UI-FB-07: de statuspil drukte kop en uitleg tot één woord per regel."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from uren.models import AttendanceRound, Location, TimeEntry
+
+    controller = _admin("controlelayout")
+    place = Location.objects.create(name="Hoofdingang")
+    volunteer = User.objects.create_user(
+        username="rondevrijwilliger", password=PASSWORD, full_name="Rik Ronde",
+        status=User.Status.ACTIVE, is_volunteer=True,
+    )
+    TimeEntry.objects.create(
+        volunteer=volunteer, started_at=timezone.now() - timedelta(hours=1),
+        source=TimeEntry.Source.QR, status=TimeEntry.Status.OPEN, start_location=place,
+    )
+    round_obj = AttendanceRound.objects.create(controller=controller, location=place)
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_context(viewport={"width": 390, "height": 844}).new_page()
+        sign_in(page, live_server, controller.username)
+        page.goto(f"{live_server.url}/controle/rondes/{round_obj.pk}/")
+        explanation = page.locator("#round-live .section-heading > div > p").bounding_box()
+        assert explanation["width"] >= 300, explanation
+        browser.close()
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_clock_button_is_above_the_fold_on_a_phone(live_server):
+    """W-FB-07: de klokknop stond op 390×844 op y = 817–861."""
+    from uren.models import Kiosk, Location, PlatformSettings
+    from uren.security import issue_qr_payload
+
+    PlatformSettings.objects.update_or_create(
+        pk=1,
+        defaults={
+            "passkey_policy": PlatformSettings.PasskeyPolicy.DISABLED,
+            "passkey_policy_reason": "browsertest zonder passkeyhardware",
+        },
+    )
+    volunteer = User.objects.create_user(
+        username="klokker", password=PASSWORD, full_name="Kim Klokker",
+        status=User.Status.ACTIVE, is_volunteer=True,
+    )
+    kiosk = Kiosk.objects.create(name="Ingang", location=Location.objects.create(name="Hoofdingang"))
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_context(viewport={"width": 390, "height": 844}).new_page()
+        sign_in(page, live_server, volunteer.username)
+        token, _ = issue_qr_payload(kiosk)
+        page.goto(f"{live_server.url}/bewijs/qr/?code={token}")
+        page.get_by_role("heading", name="Inklokken").wait_for()
+        button = page.locator(".confirm-action button[type=submit]").bounding_box()
+        # Ruimte laten voor de browserbalken van een echte telefoon.
+        assert button["y"] + button["height"] <= 844 - 120, button
+        browser.close()
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_add_device_comes_first_without_a_passkey(live_server):
+    """W-FB-08: na activatie stond "Dit toestel toevoegen" ±2 000 px lager."""
+    volunteer_with_payout()
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_context(viewport={"width": 390, "height": 844}).new_page()
+        sign_in(page, live_server, "lang")
+        page.goto(f"{live_server.url}/passkeys/")
+        headings = page.locator("main h2").all_inner_texts()
+        assert headings[0] == "Toestel toevoegen", headings
+        browser.close()
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_the_installed_app_shows_an_offline_page(live_server):
+    """UI-FB-15: zonder verbinding een eigen pagina in plaats van een browserfout."""
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(service_workers="allow")
+        page = context.new_page()
+        page.goto(f"{live_server.url}/inloggen/")
+        page.evaluate("navigator.serviceWorker.ready.then(() => true)")
+        page.wait_for_function("navigator.serviceWorker.controller !== null || true")
+        page.reload()
+        page.wait_for_function("navigator.serviceWorker.controller !== null")
+        context.set_offline(True)
+        page.goto(f"{live_server.url}/uren/handmatig/")
+        page.get_by_role("heading", name="Je bent offline.").wait_for()
+        assert "Anne" not in page.content()
+        context.set_offline(False)
+        browser.close()

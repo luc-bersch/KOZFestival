@@ -86,6 +86,10 @@
           <li><strong>{{ item.title }}</strong><span>{{ item.body }}</span></li>
         {% endfor %}
       </ul>
+      {% if unread_notifications|length > 1 %}
+        {% comment %}Alleen op een telefoon zichtbaar: daar staat eerst één melding, zodat de hoofdtaak niet onder de vouw verdwijnt (UI-FB-14).{% endcomment %}
+        <button class="link-button notification-more" type="button" data-notifications-expand aria-expanded="false">Nog {{ unread_notifications|length|add:"-1" }} melding{{ unread_notifications|length|add:"-1"|pluralize:"en" }} tonen</button>
+      {% endif %}
       <button class="button small secondary" type="button" data-notifications-read>Gelezen</button>
     </div>
   {% endif %}

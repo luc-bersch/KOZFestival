@@ -5,7 +5,11 @@
   <div>
     <p class="eyebrow">Urenoverzicht</p>
     <h1>{% if entry %}Uren aanpassen{% else %}Uren toevoegen{% endif %}</h1>
+    {% if entry %}
+    <p>Pas de tijden of de opmerking van deze registratie aan. Na het indienen wordt hij opnieuw beoordeeld.</p>
+    {% else %}
     <p>Registreer hier werkzaamheden die je niet via een klokpunt vastlegt, bijvoorbeeld voorbereiding of afronding.</p>
+    {% endif %}
   </div>
 </header>
 <div class="form-layout">
@@ -27,12 +31,13 @@
       {% include "uren/partials/manual_exception_fields.html" %}
     {% endif %}
     <button class="button primary" type="submit">{% if entry %}Wijziging indienen{% else %}Uren indienen{% endif %}</button>
+    {% if entry %}<a class="button secondary form-cancel" href="{% url 'dashboard' %}">Annuleren</a>{% endif %}
     <p class="inline-feedback" aria-live="polite"></p>
   </form>
   <aside class="context-note">
     <strong>Goed om te weten</strong>
-    <p>{% if passkey_required %}We vragen zo nodig de schermvergrendeling van je toestel.{% else %}Voor jouw eigen uren is tijdelijk geen passkey nodig; beheer ziet dit bij de registratie.{% endif %}{% if not request.user.is_admin %} Een beheerder controleert de uren daarna.{% endif %}</p>
-    {% if entry.status == "approved" %}<p>{% if request.user.is_admin %}De vorige gegevens blijven bij een wijziging bewaard in het logboek.{% else %}Na een wijziging worden deze uren opnieuw gecontroleerd. De vorige gegevens blijven bewaard.{% endif %}</p>{% endif %}
+    <p>{% if passkey_required %}We vragen zo nodig de schermvergrendeling van je toestel.{% else %}Voor jouw eigen uren is tijdelijk geen passkey nodig; beheer ziet dit bij de registratie.{% endif %}{% if request.user.is_admin %} Een andere beheerder controleert de uren daarna; je keurt je eigen uren niet zelf goed.{% else %} Een beheerder controleert de uren daarna.{% endif %}</p>
+    {% if entry.status == "approved" %}<p>Na een wijziging worden deze uren opnieuw gecontroleerd. De vorige gegevens blijven bewaard in het logboek.</p>{% endif %}
   </aside>
 </div>
 {% endblock %}

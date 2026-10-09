@@ -26,7 +26,7 @@
   <div class="section-heading"><div><h2>Bestaande dagen</h2><p>{{ special_days|length }} dag{{ special_days|length|pluralize:"en" }}.</p></div></div>
   <div class="table-wrap registrations-table">
     <table>
-      <thead><tr><th>Naam</th><th>Sleutel</th><th>Venster</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Naam</th><th>Sleutel</th><th>Venster</th><th>Status</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
       <tbody>
       {% for dag in special_days %}
         <tr{% if not dag.active %} class="is-cancelled"{% endif %}>

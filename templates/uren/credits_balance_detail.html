@@ -40,7 +40,7 @@
   {% if payout %}
     <div class="table-wrap registrations-table">
       <table>
-        <thead><tr><th>Tenaamstelling</th><th>Rekeningnummer</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Tenaamstelling</th><th>Rekeningnummer</th><th>Status</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
         <tbody>
           <tr>
             <td data-label="Tenaamstelling"><span class="registration-label" aria-hidden="true">Tenaamstelling</span><span class="registration-value"><strong>{{ payout.holder_name }}</strong>{% if name_matches is False %}<span class="registration-reason">Wijkt af van de accountnaam {{ account.get_full_name }}</span>{% endif %}</span></td>

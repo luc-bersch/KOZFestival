@@ -1457,6 +1457,24 @@ class Invitation(models.Model):
         }
         return [labels.get(role, role) for role in self.roles]
 
+    @property
+    def roles_sentence(self):
+        """De rollen als zin: "je eigen uren bijhouden en aanwezigheid controleren".
+
+        "Na activatie kun je: eigen uren." las als een losse opsomming (UI-FB-34).
+        """
+        phrases = {
+            "volunteer": "je eigen uren bijhouden",
+            "controller": "aanwezigheid controleren",
+            "admin": "het platform beheren",
+        }
+        parts = [phrases.get(role, role) for role in self.roles]
+        if not parts:
+            return ""
+        if len(parts) == 1:
+            return parts[0]
+        return ", ".join(parts[:-1]) + " en " + parts[-1]
+
 
 class ClockMode(models.TextChoices):
     TOGGLE = "toggle", "In- en uitklokken"

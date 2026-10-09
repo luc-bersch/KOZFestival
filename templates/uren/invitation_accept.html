@@ -2,7 +2,7 @@
 {% block title %}Uitnodiging aannemen · {{ platform_name }}{% endblock %}
 {% block content %}
 <section class="auth-layout">
-  <div class="auth-intro"><p class="eyebrow">{% if invitation.multi_use %}Uitnodiging van {{ platform_name }}{% else %}Eenmalige uitnodiging{% endif %}</p><h1>Maak je account aan.</h1><p>Na activatie kun je: {{ invitation.role_labels|join:", " }}.</p></div>
+  <div class="auth-intro"><p class="eyebrow">{% if invitation.multi_use %}Uitnodiging van {{ platform_name }}{% else %}Eenmalige uitnodiging{% endif %}</p><h1>Maak je account aan.</h1><p>Na activatie kun je {{ invitation.roles_sentence }}.</p></div>
   <form method="post" class="form-panel registration-form">{% csrf_token %}<h2>Account afronden</h2>{% include "uren/partials/form_fields.html" %}<button class="button primary">Account activeren</button></form>
 </section>
 {% endblock %}

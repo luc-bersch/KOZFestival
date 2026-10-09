@@ -50,7 +50,7 @@
 
   <div class="table-wrap registrations-table">
     <table>
-      <thead><tr><th>Wanneer</th><th>Vrijwilliger</th><th>Werkplek</th><th>Duur</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Wanneer</th><th>Vrijwilliger</th><th>Werkplek</th><th>Duur</th><th>Status</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
       <tbody data-progressive-list data-list-key="shifts">
       {% for shift in shifts %}
         <tr data-progressive-item{% if shift.cancelled %} class="is-cancelled"{% endif %}>

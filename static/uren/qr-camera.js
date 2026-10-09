@@ -104,7 +104,7 @@
     stopScanner();
     resultPending = false;
     lastInvalidResult = "";
-    stage.classList.remove("is-active", "is-success");
+    stage.classList.remove("is-active", "is-success", "is-unavailable");
     placeholder.hidden = false;
     retryButton.hidden = true;
     photoInput.value = "";
@@ -116,6 +116,8 @@
         "error",
       );
       placeholder.querySelector("span").textContent = "Camera niet beschikbaar";
+      // Geen scanlijn zonder camera: die suggereert dat er gescand wordt (UI-FB-27).
+      stage.classList.add("is-unavailable");
       retryButton.hidden = false;
       return;
     }
@@ -131,6 +133,8 @@
     } catch (error) {
       stopScanner();
       placeholder.querySelector("span").textContent = "Camera niet beschikbaar";
+      // Geen scanlijn zonder camera: die suggereert dat er gescand wordt (UI-FB-27).
+      stage.classList.add("is-unavailable");
       setStatus(cameraErrorMessage(error), "error");
       retryButton.hidden = false;
     }

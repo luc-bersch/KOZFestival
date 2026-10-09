@@ -14,7 +14,7 @@
   <div class="section-heading"><div><h2>Uitgegeven pasjes</h2><p>{{ badges|length }} pasje{{ badges|length|pluralize:"s" }}.</p></div></div>
   <div class="table-wrap registrations-table">
     <table>
-      <thead><tr><th>Opdruk</th><th>Vrijwilliger</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Opdruk</th><th>Vrijwilliger</th><th>Status</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
       <tbody>
       {% for pasje in badges %}
         <tr{% if pasje.revoked_at %} class="is-cancelled"{% endif %}>
