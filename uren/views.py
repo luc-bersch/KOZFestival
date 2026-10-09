@@ -183,6 +183,7 @@ from .services import (
     clock_manually,
     clock_with_proof,
     other_active_admin_exists,
+    qr_clock_in_location,
     record_observation,
     self_approval_override,
     submit_manual_entry,
@@ -2017,11 +2018,19 @@ def clock_confirm(request):
         clock_action_label = "Uitklokken" if has_open_entry else "Inklokken"
     passkey_purpose = f"clock:{proof.pk}"
     idempotency_key = secrets.token_urlsafe(18)
+    # Inklokken via de kiosk-QR krijgt de werkplek uit het rooster (W-FB-03);
+    # laat zien welke dat wordt als die afwijkt van de plek van het scherm.
+    workplace = (
+        qr_clock_in_location(request.user, proof)
+        if clock_action_label == "Inklokken"
+        else proof.location
+    )
     return render(
         request,
         "uren/clock_confirm.html",
         {
             "proof": proof,
+            "workplace": workplace,
             "idempotency_key": idempotency_key,
             "passkey_recent": bool(recent_passkey(request, purpose=passkey_purpose)),
             "passkey_required": passkey_required(

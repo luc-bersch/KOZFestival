@@ -459,6 +459,11 @@ def clock_with_proof(request, *, proof_id, passkey, idempotency_key):
         )
         action = _resolve_action(proof.clock_mode, bool(open_entry))
         if action == "in":
+            workplace = qr_clock_in_location(request.user, proof, now=now)
+            if workplace.pk != location.pk:
+                workplace = _shared_lock(Location, workplace.pk)
+                if not workplace.active:
+                    workplace = location
             source = (
                 TimeEntry.Source.NFC
                 if proof.source == AttendanceProof.Source.NFC
@@ -469,7 +474,7 @@ def clock_with_proof(request, *, proof_id, passkey, idempotency_key):
                 started_at=now,
                 source=source,
                 status=TimeEntry.Status.OPEN,
-                start_location=location,
+                start_location=workplace,
                 start_proof=proof,
                 assurance=_assurance_for(passkey),
                 submitted_by_passkey=passkey,
@@ -534,15 +539,11 @@ def clock_with_proof(request, *, proof_id, passkey, idempotency_key):
         return entry, action
 
 
-def badge_clock_location(user, *, now=None):
-    """Waar deze persoon gaat werken.
+def roster_location(user, *, now=None):
+    """De werkplek van de lopende of eerstvolgende dienst, of ``None``.
 
-    Het leesstation staat bij de ingang en weet dus niet waar iemand aan de
-    slag gaat. Het rooster weet dat meestal wel; is er maar één werkplek, dan
-    valt er niets te kiezen. Alleen als beide niets opleveren wordt er iets
-    gevraagd.
-
-    Geeft ``(werkplek, keuzes)`` terug: precies één van de twee is gevuld.
+    Dezelfde regel voor pasjes en kiosk-QR: een dienst die nu loopt of binnen
+    ``BADGE_SHIFT_LOOKAHEAD_MINUTES`` begint, op een beschikbare werkplek.
     """
     now = now or timezone.now()
     horizon = now + timedelta(minutes=settings.BADGE_SHIFT_LOOKAHEAD_MINUTES)
@@ -558,8 +559,36 @@ def badge_clock_location(user, *, now=None):
         .order_by("starts_at")
         .first()
     )
-    if shift:
-        return shift.location, []
+    return shift.location if shift else None
+
+
+def qr_clock_in_location(user, proof, *, now=None):
+    """Waar een inklokker via de kiosk-QR gaat werken.
+
+    Een QR-scherm staat vaak bij de ingang. Kreeg iedereen die daar scant de
+    ingang als werkplek, dan zag een presentieronde op de bar die mensen niet:
+    ``_round_remaining_entries`` zoekt op ``start_location`` (W-FB-03). Net als
+    bij pasjes geeft daarom het rooster de werkplek; zonder dienst blijft het
+    de plek van het scherm. Het bewijs zelf houdt de plek van de scan.
+    """
+    if proof.source != AttendanceProof.Source.QR:
+        return proof.location
+    return roster_location(user, now=now) or proof.location
+
+
+def badge_clock_location(user, *, now=None):
+    """Waar deze persoon gaat werken.
+
+    Het leesstation staat bij de ingang en weet dus niet waar iemand aan de
+    slag gaat. Het rooster weet dat meestal wel; is er maar één werkplek, dan
+    valt er niets te kiezen. Alleen als beide niets opleveren wordt er iets
+    gevraagd.
+
+    Geeft ``(werkplek, keuzes)`` terug: precies één van de twee is gevuld.
+    """
+    rostered = roster_location(user, now=now)
+    if rostered:
+        return rostered, []
     active = list(Location.objects.filter(active=True).order_by("name"))
     if len(active) == 1:
         return active[0], []

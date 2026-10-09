@@ -9,6 +9,7 @@
     <p>{% if is_clock_out %}Je rondt je lopende urenregistratie af.{% else %}Je start nu je urenregistratie.{% endif %}</p>
     <dl class="proof-facts">
       <div><dt>Locatie</dt><dd>{{ proof.location.name }}</dd></div>
+      {% if workplace and workplace.pk != proof.location_id %}<div><dt>Werkplek (rooster)</dt><dd>{{ workplace.name }}</dd></div>{% endif %}
       <div><dt>Via</dt><dd>{% if proof.source == "nfc" %}NFC-sticker{% else %}QR-code{% endif %}</dd></div>
       <div><dt>Gescand om</dt><dd>{{ proof.created_at|date:"H:i" }}</dd></div>
     </dl>

@@ -246,6 +246,14 @@ krijgen, dan ziet een presentieronde bij de bar die mensen niet staan —
 daarom uit de lopende dienst; is er maar één actieve werkplek dan valt er niets
 te kiezen; alleen anders vraagt het scherm één tik.
 
+Voor de kiosk-QR geldt sinds 1.12.0 dezelfde regel (W-FB-03): DESIGN raadt de
+QR juist aan waar het NFC-risico zwaar weegt, en dat scherm staat vaak bij de
+ingang. Bij inklokken geeft een lopende of binnen
+`BADGE_SHIFT_LOOKAHEAD_MINUTES` beginnende dienst de werkplek; zonder dienst
+blijft het de plek van het scherm (een keuzescherm zoals bij pasjes is niet
+nodig: de vrijwilliger staat dan gewoon waar hij scant). Het bevestigscherm
+toont de roosterwerkplek, en het bewijs zelf houdt de plek van de scan.
+
 Het uitklokken landt wél op het leesstation, want dáár staat de persoon op dat
 moment. Begin- en eindlocatie zeggen dus verschillende dingen, en dat is de
 bedoeling: de eerste is waar iemand werkte, de tweede waar hij afmeldde.
