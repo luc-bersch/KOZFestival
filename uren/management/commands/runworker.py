@@ -7,6 +7,7 @@ from urllib import request as urllib_request
 from django.conf import settings
 from django.contrib.sessions.models import Session
 from django.core.management.base import BaseCommand
+from django.db import DatabaseError, close_old_connections, connection
 from django.utils import timezone
 
 from uren.audit import (
@@ -81,7 +82,7 @@ def verify_audit_chain():
     return head
 
 
-def run_audit_check(heartbeat, now, stderr):
+def run_audit_check(heartbeat, now, stderr, stdout=None):
     """Eén periodieke auditcontrole; meldt een breuk één keer per toestand."""
     due = heartbeat.last_audit_check_at is None or heartbeat.last_audit_check_at <= now - timedelta(
         minutes=max(1, settings.AUDIT_VERIFY_INTERVAL_MINUTES)
@@ -89,13 +90,22 @@ def run_audit_check(heartbeat, now, stderr):
     if not due:
         return None
     error = ""
+    head = None
     try:
-        verify_audit_chain()
+        head = verify_audit_chain()
     except (AuditChainError, OSError) as exc:
         error = str(exc)[:500] or exc.__class__.__name__
     WorkerHeartbeat.objects.filter(name=heartbeat.name).update(
         last_audit_check_at=now, audit_error=error
     )
+    if not error and stdout is not None and head is not None:
+        # Eén regel per geslaagde controle: de worker logde bij succes niets,
+        # zodat een stille worker niet van een gezonde te onderscheiden was
+        # zonder in de database te kijken (W-FB-10).
+        stdout.write(
+            f"Auditketen gecontroleerd: {head.stored} gebeurtenis(sen), "
+            f"hoofd op positie {head.sequence}."
+        )
     if error:
         stderr.write(f"AUDITKETEN GEBROKEN: {error}")
         if error != heartbeat.audit_error:
@@ -126,62 +136,76 @@ class Command(BaseCommand):
         signal.signal(signal.SIGTERM, stop)
         signal.signal(signal.SIGINT, stop)
         while not stopping.is_set():
-            now = timezone.now()
-            heartbeat, _ = WorkerHeartbeat.objects.update_or_create(
-                name="periodic",
-                defaults={"last_seen_at": now},
-            )
-            failure_was_already_reported = bool(heartbeat.last_error)
             try:
-                count = auto_close_stale_entries()
-                remind_long_running_entries()
-                cleanup_read_notifications()
-                cleanup_expired_action_keys()
-                cleanup_expired_runtime_state()
-                from uren.push import deliver_pending
-                deliver_pending(limit=10)
-                update_values = {
-                    "last_seen_at": timezone.now(),
-                    "last_success_at": timezone.now(),
-                    "last_error": "",
-                }
-                retention_due = (
-                    heartbeat.last_retention_at is None
-                    or heartbeat.last_retention_at
-                    <= now
-                    - timedelta(
-                        hours=max(1, settings.PRIVACY_RETENTION_INTERVAL_HOURS)
-                    )
-                )
-                if retention_due:
-                    enforce_retention(now=now)
-                    update_values["last_retention_at"] = now
-                WorkerHeartbeat.objects.filter(name="periodic").update(
-                    **update_values,
-                )
-                # Los van de rest gemeld: een gebroken keten is een
-                # beveiligingsincident, geen haperende worker. De hartslag blijft
-                # gezond en /healthz noemt de keten apart.
-                run_audit_check(heartbeat, now, self.stderr)
-                if count:
-                    self.stdout.write(
-                        self.style.SUCCESS(f"{count} registratie(s) afgesloten.")
-                    )
-            except Exception as exc:
-                WorkerHeartbeat.objects.filter(name="periodic").update(
-                    last_seen_at=timezone.now(),
-                    last_error=str(exc)[:500],
-                )
-                self.stderr.write(self.style.ERROR(f"Workerfout: {exc}"))
-                if not failure_was_already_reported:
-                    try:
-                        alert_worker(exc)
-                    except Exception as alert_exc:
-                        self.stderr.write(
-                            self.style.WARNING(
-                                f"Waarschuwing kon niet worden verstuurd: {alert_exc}"
-                            )
-                        )
+                self._cycle(options)
+            except DatabaseError as exc:
+                # Database even weg (herstart, onderhoud): niet stoppen met exit 1
+                # maar wachten en opnieuw proberen. De hartslag veroudert intussen
+                # vanzelf, zodat /healthz en de containercheck het wel zien.
+                self.stderr.write(self.style.ERROR(f"Database niet bereikbaar: {exc}"))
+                close_old_connections()
+                connection.close()
+                if options["once"]:
+                    raise
             if options["once"]:
                 break
             stopping.wait(max(5, options["interval"]))
+
+    def _cycle(self, options):
+        """Eén ronde periodieke taken."""
+        now = timezone.now()
+        heartbeat, _ = WorkerHeartbeat.objects.update_or_create(
+            name="periodic",
+            defaults={"last_seen_at": now},
+        )
+        failure_was_already_reported = bool(heartbeat.last_error)
+        try:
+            count = auto_close_stale_entries()
+            remind_long_running_entries()
+            cleanup_read_notifications()
+            cleanup_expired_action_keys()
+            cleanup_expired_runtime_state()
+            from uren.push import deliver_pending
+            deliver_pending(limit=10)
+            update_values = {
+                "last_seen_at": timezone.now(),
+                "last_success_at": timezone.now(),
+                "last_error": "",
+            }
+            retention_due = (
+                heartbeat.last_retention_at is None
+                or heartbeat.last_retention_at
+                <= now
+                - timedelta(
+                    hours=max(1, settings.PRIVACY_RETENTION_INTERVAL_HOURS)
+                )
+            )
+            if retention_due:
+                enforce_retention(now=now)
+                update_values["last_retention_at"] = now
+            WorkerHeartbeat.objects.filter(name="periodic").update(
+                **update_values,
+            )
+            # Los van de rest gemeld: een gebroken keten is een
+            # beveiligingsincident, geen haperende worker. De hartslag blijft
+            # gezond en /healthz noemt de keten apart.
+            run_audit_check(heartbeat, now, self.stderr, self.stdout)
+            if count:
+                self.stdout.write(
+                    self.style.SUCCESS(f"{count} registratie(s) afgesloten.")
+                )
+        except Exception as exc:
+            WorkerHeartbeat.objects.filter(name="periodic").update(
+                last_seen_at=timezone.now(),
+                last_error=str(exc)[:500],
+            )
+            self.stderr.write(self.style.ERROR(f"Workerfout: {exc}"))
+            if not failure_was_already_reported:
+                try:
+                    alert_worker(exc)
+                except Exception as alert_exc:
+                    self.stderr.write(
+                        self.style.WARNING(
+                            f"Waarschuwing kon niet worden verstuurd: {alert_exc}"
+                        )
+                    )

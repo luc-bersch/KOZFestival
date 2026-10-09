@@ -144,3 +144,57 @@ class PayoutPageOutsideTheLockTests(TestCase):
         response = self.client.post(reverse("credit_payouts"), {"execution_date": "2000-01-01"})
         self.assertIsInstance(response, TemplateResponse)
         self.assertContains(response, "wacht elke klokactie")
+
+
+class WorkerOperationsTests(TestCase):
+    """W-FB-10 (technisch deel): stil bij succes en exit 1 bij database-uitval."""
+
+    def test_a_successful_chain_check_is_logged(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        out = StringIO()
+        call_command("runworker", "--once", stdout=out, stderr=StringIO())
+        self.assertIn("Auditketen gecontroleerd", out.getvalue())
+
+    def test_a_database_outage_does_not_end_the_loop(self):
+        from io import StringIO
+        from unittest import mock
+
+        from django.core.management import call_command
+        from django.db import OperationalError
+
+        from uren.management.commands import runworker
+
+        calls = []
+
+        class StopAfterTwo:
+            def __init__(self):
+                self.set_flag = False
+
+            def is_set(self):
+                return self.set_flag
+
+            def set(self):
+                self.set_flag = True
+
+            def wait(self, seconds):
+                if len(calls) >= 2:
+                    self.set_flag = True
+
+        def cycle(self, options):
+            calls.append(1)
+            if len(calls) == 1:
+                raise OperationalError("server closed the connection unexpectedly")
+
+        err = StringIO()
+        with mock.patch.object(runworker.Command, "_cycle", cycle), \
+                mock.patch("uren.management.commands.runworker.threading.Event", StopAfterTwo), \
+                mock.patch("uren.management.commands.runworker.signal.signal"), \
+                mock.patch("uren.management.commands.runworker.close_old_connections"), \
+                mock.patch("uren.management.commands.runworker.connection") as connection:
+            call_command("runworker", "--interval", "5", stdout=StringIO(), stderr=err)
+        self.assertEqual(len(calls), 2)
+        self.assertIn("Database niet bereikbaar", err.getvalue())
+        connection.close.assert_called_once_with()
