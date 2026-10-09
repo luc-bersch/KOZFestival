@@ -532,15 +532,17 @@ def credit_types(request):
 @admin_required
 def credit_type_edit(request, type_id):
     credit_type = get_object_or_404(CreditType, pk=type_id)
+    # Vóór is_valid(): een ModelForm zet de ingevulde waarden al op het object,
+    # en dan zou het auditlog twee keer de nieuwe waarde noemen.
+    old = {
+        "name": credit_type.name,
+        "unit": credit_type.unit,
+        "payable": credit_type.payable,
+        "active": credit_type.active,
+    }
     form = CreditTypeForm(request.POST or None, instance=credit_type)
     if request.method == "POST" and form.is_valid():
         require_recent_passkey(request)
-        old = {
-            "name": credit_type.name,
-            "unit": credit_type.unit,
-            "payable": credit_type.payable,
-            "active": credit_type.active,
-        }
         credit_type = form.save()
         record_event(
             "credits.type_updated",
@@ -628,15 +630,17 @@ def special_days(request):
 @admin_required
 def special_day_edit(request, day_id):
     day = get_object_or_404(SpecialDay, pk=day_id)
+    # Vóór is_valid(): een ModelForm zet de ingevulde waarden al op het object,
+    # en dan zou het auditlog twee keer de nieuwe waarde noemen.
+    old = {
+        "name": day.name,
+        "starts_at": day.starts_at.isoformat(),
+        "ends_at": day.ends_at.isoformat(),
+        "active": day.active,
+    }
     form = SpecialDayForm(request.POST or None, instance=day)
     if request.method == "POST" and form.is_valid():
         require_recent_passkey(request)
-        old = {
-            "name": day.name,
-            "starts_at": day.starts_at.isoformat(),
-            "ends_at": day.ends_at.isoformat(),
-            "active": day.active,
-        }
         day = form.save()
         record_event(
             "credits.specialday_updated",
@@ -735,6 +739,13 @@ def credit_rule_edit(request, rule_id):
     rule = get_object_or_404(
         CreditRule.objects.select_related("credit_type"), pk=rule_id
     )
+    # Vóór is_valid(): een ModelForm zet de ingevulde waarden al op het object,
+    # en dan zou het auditlog twee keer de nieuwe waarde noemen.
+    old = {
+        "name": rule.name,
+        "amount": str(rule.amount),
+        "active": rule.active,
+    }
     action = request.POST.get("actie", "regel")
     rule_form = CreditRuleForm(
         request.POST if action == "regel" else None,
@@ -746,11 +757,6 @@ def credit_rule_edit(request, rule_id):
     )
     if request.method == "POST" and action == "regel" and rule_form.is_valid():
         require_recent_passkey(request)
-        old = {
-            "name": rule.name,
-            "amount": str(rule.amount),
-            "active": rule.active,
-        }
         rule = rule_form.save()
         record_event(
             "credits.rule_updated",
@@ -1469,6 +1475,9 @@ def passkey_policy_settings(request):
         pk=1,
         defaults={"name": settings.PASSKEY_RP_NAME},
     )
+    # Vóór is_valid(): het formulier zet de nieuwe waarden al op ``platform``.
+    old_policy = platform.passkey_policy
+    old_reason = platform.passkey_policy_reason
     form = PasskeyPolicyForm(request.POST or None, instance=platform)
     if request.method == "POST" and form.is_valid():
         require_recent_passkey(
@@ -1477,8 +1486,6 @@ def passkey_policy_settings(request):
             consume=True,
             always=True,
         )
-        old_policy = platform.passkey_policy
-        old_reason = platform.passkey_policy_reason
         platform = form.save(commit=False)
         platform.passkey_policy_updated_by = request.user
         platform.passkey_policy_updated_at = timezone.now()
@@ -1555,14 +1562,7 @@ def passkey_user_policy_update(request, user_id):
     )
     with transaction.atomic():
         locked = User.objects.select_for_update().get(pk=account.pk)
-        locked_form = PasskeyUserPolicyForm(
-            request.POST,
-            instance=locked,
-            prefix=f"account-{locked.pk}",
-            platform_policy=platform.passkey_policy,
-        )
-        if not locked_form.is_valid():
-            raise ValidationError("De passkey-instelling kon niet worden opgeslagen.")
+        # Vóór is_valid(): het formulier zet de nieuwe waarden al op ``locked``.
         old = {
             "requirement": locked.passkey_requirement,
             "reason": locked.passkey_exemption_reason,
@@ -1572,6 +1572,14 @@ def passkey_user_policy_update(request, user_id):
                 else None
             ),
         }
+        locked_form = PasskeyUserPolicyForm(
+            request.POST,
+            instance=locked,
+            prefix=f"account-{locked.pk}",
+            platform_policy=platform.passkey_policy,
+        )
+        if not locked_form.is_valid():
+            raise ValidationError("De passkey-instelling kon niet worden opgeslagen.")
         locked = locked_form.save(commit=False)
         locked.passkey_policy_updated_by = request.user
         locked.passkey_policy_updated_at = timezone.now()
@@ -4075,15 +4083,17 @@ def admin_shifts(request):
 @admin_required
 def shift_edit(request, shift_id):
     shift = get_object_or_404(Shift, pk=shift_id)
+    # Vóór is_valid(): een ModelForm zet de ingevulde waarden al op het object,
+    # en dan zou het auditlog twee keer de nieuwe waarde noemen.
+    old = {
+        "volunteer": shift.volunteer_id,
+        "location": shift.location.name,
+        "starts_at": shift.starts_at.isoformat(),
+        "ends_at": shift.ends_at.isoformat(),
+    }
     form = ShiftForm(request.POST or None, instance=shift)
     if request.method == "POST" and form.is_valid():
         require_recent_passkey(request)
-        old = {
-            "volunteer": shift.volunteer_id,
-            "location": shift.location.name,
-            "starts_at": shift.starts_at.isoformat(),
-            "ends_at": shift.ends_at.isoformat(),
-        }
         shift = form.save()
         record_event(
             "shift.updated",
@@ -4239,15 +4249,17 @@ def location_create(request):
 @admin_required
 def kiosk_edit(request, kiosk_id):
     kiosk = get_object_or_404(Kiosk, pk=kiosk_id, deleted_at__isnull=True)
+    # Vóór is_valid(): een ModelForm zet de ingevulde waarden al op het object,
+    # en dan zou het auditlog twee keer de nieuwe waarde noemen.
+    old = {
+        "name": kiosk.name,
+        "location": kiosk.location_id,
+        "clock_mode": kiosk.clock_mode,
+        "reads_badges": kiosk.reads_badges,
+    }
     form = KioskForm(request.POST or None, instance=kiosk)
     if request.method == "POST" and form.is_valid():
         require_recent_passkey(request)
-        old = {
-            "name": kiosk.name,
-            "location": kiosk.location_id,
-            "clock_mode": kiosk.clock_mode,
-            "reads_badges": kiosk.reads_badges,
-        }
         kiosk = form.save()
         record_event(
             "kiosk.updated",
@@ -4389,14 +4401,16 @@ def kiosk_delete(request, kiosk_id):
 @admin_required
 def tag_edit(request, tag_id):
     tag = get_object_or_404(NFCTag, pk=tag_id, deleted_at__isnull=True)
+    # Vóór is_valid(): een ModelForm zet de ingevulde waarden al op het object,
+    # en dan zou het auditlog twee keer de nieuwe waarde noemen.
+    old = {
+        "name": tag.name,
+        "location": tag.location_id,
+        "clock_mode": tag.clock_mode,
+    }
     form = NFCTagForm(request.POST or None, instance=tag)
     if request.method == "POST" and form.is_valid():
         require_recent_passkey(request)
-        old = {
-            "name": tag.name,
-            "location": tag.location_id,
-            "clock_mode": tag.clock_mode,
-        }
         tag = form.save()
         record_event(
             "nfc.tag_updated",

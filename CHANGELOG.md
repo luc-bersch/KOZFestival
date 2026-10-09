@@ -9,6 +9,14 @@
   een 500. Het is nu een 400 met een nette melding; er wordt niets
   geregistreerd of bevestigd.
 
+### Het auditlog noemt bij een wijziging de oude waarde
+
+- Bij het aanpassen van een tegoedsoort, tegoedregel, speciale dag, dienst,
+  QR-scherm, NFC-sticker, het passkeybeleid of een passkeyuitzondering legde
+  het auditlog als ‘oud’ de nieuwe waarde vast: het formulier had die al op
+  het object gezet. De oude waarde wordt nu vóór de controle vastgelegd.
+  Bestaande auditregels blijven zoals ze zijn.
+
 ## [1.11.0] — 2026-10-08
 
 Afhandeling van de code-audit van 8 oktober 2026 (FB-001 t/m FB-020). Details
