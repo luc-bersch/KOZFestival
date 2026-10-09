@@ -239,6 +239,10 @@ h2 { letter-spacing: -.025em; }
 .device-add-options p:not(.eyebrow) { max-width: 52ch; color: var(--ink-soft); font-size: .82rem; line-height: 1.5; }
 .device-add-options label { color: var(--ink-soft); font-size: .74rem; font-weight: 720; }
 .device-add-options form { margin: 0; }
+.device-add-options form .button { width: 100%; }
+.device-add-options p.inline-feedback { margin: -.35rem 0 0; color: var(--success-text); font-size: .76rem; }
+.device-add-options p.inline-feedback.error { color: var(--danger-text); }
+.device-add-options p.inline-feedback:empty { display: none; }
 .device-name-input {
   width: 100%;
   min-height: 46px;
@@ -742,13 +746,27 @@ main p a:not([class]) {
 .settings-field { margin-bottom: 1rem; }
 .form-panel .settings-field select { margin-bottom: .35rem; }
 .settings-field > p { margin: 0; color: var(--ink-soft); font-size: .72rem; line-height: 1.4; }
+/* Eén kolom: de velden staan onder elkaar. Het e-mailformulier zet zijn knop
+   naast het veld via .account-email-row. Een raster van twee kolommen voor
+   "veld plus knop" zette in het uitbetaalformulier (vier kinderen) het
+   IBAN-veld in de auto-kolom en drukte de eerste kolom naar 0 px (UI-FB-01). */
 .account-email-form {
   max-width: 720px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: .7rem 1rem;
-  align-items: end;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .9rem;
+  align-items: start;
 }
+.account-email-row {
+  display: flex;
+  align-items: stretch;
+  gap: .75rem 1rem;
+}
+.account-email-row input { flex: 1 1 16rem; min-width: 0; }
+.account-email-row .button { flex: 0 0 auto; }
+.account-payout-form .toggle-field { margin-bottom: 0; }
+.account-payout-form > .button { width: 100%; }
+.account-payout-current { margin-bottom: 1rem !important; }
 .account-email-field label {
   display: block;
   margin: 0 0 .35rem;
@@ -1582,7 +1600,8 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
   .device-add-options > article + article { padding: 1.05rem 0; }
   .device-add-options > article + article { border-left: 0; border-top: 1px solid var(--line); }
   .device-add-options .button { width: 100%; }
-  .account-email-form { grid-template-columns: 1fr; }
+  .account-email-row { flex-direction: column; }
+  .account-email-row input { flex-basis: auto; }
   .account-email-form .button { width: 100%; }
   .pairing-page { min-height: 0; grid-template-columns: 1fr; gap: 1.5rem; }
   .pairing-copy h1 { font-size: 2.55rem; }

@@ -2272,7 +2272,11 @@ def passkey_authentication_complete(request):
 
 @active_operator_required
 def passkey_manage(request):
-    passkeys = request.user.passkeys.order_by("-created_at")
+    # Actieve toestellen eerst; een ingetrokken toestel bovenaan de lijst
+    # leest als het belangrijkste (UI-FB-23).
+    passkeys = request.user.passkeys.order_by(
+        F("revoked_at").asc(nulls_first=True), "-created_at"
+    )
     has_passkey_history = passkeys.exists()
     has_active_passkey = passkeys.filter(revoked_at__isnull=True).exists()
     has_active_recovery = bool(passkey_service.active_recovery(request))

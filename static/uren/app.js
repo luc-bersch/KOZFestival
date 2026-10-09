@@ -40,7 +40,12 @@
     return data;
   };
   const feedback = (button, text, error = false) => {
-    const target = button.closest("form")?.querySelector(".inline-feedback") || document.querySelector(".inline-feedback");
+    // De dichtstbijzijnde plek: eigen formulier, anders het eigen blok. De
+    // terugval op de eerste .inline-feedback van de pagina zette de melding van
+    // "Dit toestel toevoegen" bij het e-mailformulier, buiten beeld (UI-FB-10).
+    const target = button.closest("form")?.querySelector(".inline-feedback")
+      || button.closest("article, section, dialog")?.querySelector(".inline-feedback")
+      || document.querySelector(".inline-feedback");
     if (target) {
       target.textContent = text;
       target.classList.toggle("error", error);

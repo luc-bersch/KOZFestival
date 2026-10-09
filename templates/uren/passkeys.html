@@ -21,7 +21,10 @@
     {{ email_form.non_field_errors }}
     <div class="account-email-field">
       {{ email_form.email.label_tag }}
-      {{ email_form.email }}
+      <div class="account-email-row">
+        {{ email_form.email }}
+        <button class="button primary" type="submit" {% if account_email_passkey_required and not has_active_passkey %}disabled{% endif %}>E-mailadres opslaan</button>
+      </div>
       {{ email_form.email.errors }}
       <p>
         {% if email_recovery_available %}
@@ -32,7 +35,6 @@
         Laat het veld leeg om je huidige adres te verwijderen.
       </p>
     </div>
-    <button class="button primary" type="submit" {% if account_email_passkey_required and not has_active_passkey %}disabled{% endif %}>E-mailadres opslaan</button>
     <span class="inline-feedback" aria-live="polite"></span>
   </form>
   {% if account_email_passkey_required and not has_active_passkey %}
@@ -52,12 +54,12 @@
     </div>
   </div>
   {% if payout_account %}
-    <p class="account-security-note">
+    <p class="account-security-note account-payout-current">
       Nu vastgelegd: <strong>{{ payout_account.holder_name }}</strong> · {{ payout_account.iban_formatted }} —
       {{ payout_account.status_label }}.{% if not payout_account.in_sepa %} Deze rekening ligt buiten de SEPA-zone en wordt handmatig overgemaakt.{% endif %}
     </p>
   {% endif %}
-  <form method="post" class="account-email-form" data-requires-passkey data-passkey-purpose="payout_account">
+  <form method="post" class="account-email-form account-payout-form" data-requires-passkey data-passkey-purpose="payout_account">
     {% csrf_token %}
     <input type="hidden" name="actie" value="uitbetaling">
     {{ payout_form.non_field_errors }}
@@ -163,6 +165,7 @@
         {% if registration_blocked %}disabled{% elif can_add %}data-passkey-register{% else %}data-passkey-confirm-register{% endif %}
         data-passkey-name-input="#current-device-name"
       >{% if registration_blocked %}Herstel eerst je toegang{% else %}Dit toestel toevoegen{% endif %}</button>
+      <p class="inline-feedback" aria-live="polite"></p>
       {% if registration_blocked %}
         <p class="device-add-hint">Je eerdere toestellen zijn ingetrokken. Vraag hieronder herstel aan; na goedkeuring kun je hier een nieuw toestel toevoegen.</p>
       {% elif not can_add %}
@@ -192,6 +195,5 @@
     {% else %}<form method="post" action="{% url 'passkey_recovery_request' %}">{% csrf_token %}<p>Vraag herstel aan. Een beheerder controleert je verzoek voordat je een nieuw toestel kunt koppelen.</p><button class="button secondary">Toegang herstellen</button></form>{% endif %}
   </div>
   {% endif %}
-  <p class="inline-feedback" aria-live="polite"></p>
 </section>
 {% endblock %}
