@@ -149,8 +149,10 @@ playwright install chromium
 pytest -m e2e -o addopts=
 ```
 
-De release-loadtest draait uitsluitend tegen een automatisch aangemaakte
-database waarvan de naam op `_loadtest` eindigt:
+De release-loadtest draait uitsluitend tegen een wegwerp-Postgres op een eigen
+netwerk (zoals `scripts/test.sh`), met een database waarvan de naam op
+`_loadtest` eindigt; productie en `.env` blijven buiten beeld. `LOADTEST_PREFIX`
+en `LOADTEST_PORT` kiezen de containernamen en de poort:
 
 ```bash
 scripts/run_load_test.sh

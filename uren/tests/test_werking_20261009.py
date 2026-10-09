@@ -55,3 +55,17 @@ class VerifyAuditInWebTests(TestCase):
         with override_settings(AUDIT_CHECKPOINT_PATH=""):
             call_command("verify_audit", stdout=out)
         self.assertIn("exec worker python manage.py verify_audit", out.getvalue())
+
+
+class LoadTestIsolationTests(TestCase):
+    """W-FB-16: de loadtest draaide in de PostgreSQL van productie."""
+
+    def test_the_load_test_never_uses_the_compose_stack(self):
+        from pathlib import Path
+
+        script = (Path(settings.BASE_DIR) / "scripts" / "run_load_test.sh").read_text()
+        code = "\n".join(line for line in script.splitlines() if not line.lstrip().startswith("#"))
+        self.assertNotIn("docker compose", code)
+        self.assertNotIn(".env", code)
+        self.assertIn('docker run -d --rm --name "$pg" --network "$net"', code)
+        self.assertIn("trap cleanup EXIT", code)

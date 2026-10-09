@@ -817,6 +817,8 @@ De standaard 3 workers × 2 threads biedt zes gelijktijdige webverzoeken.
 PostgreSQL en database-locks bewaken dubbele klokacties. Voer voor iedere grote
 wijziging de loadtest alleen tegen een database uit waarvan de naam eindigt op
 `_loadtest`. Monitor tijdens de test CPU, geheugen, databaseverbindingen, p95 en
-foutpercentage. `scripts/run_load_test.sh` maakt hiervoor een geïsoleerde
-database en tijdelijke webcontainer en ruimt beide altijd weer op. Schaal pas
+foutpercentage. `scripts/run_load_test.sh` start hiervoor een eigen
+wegwerp-Postgres op een eigen netwerk en een webcontainer uit een image van de
+werkboom, en ruimt beide altijd weer op; de productiedatabase en `.env` worden
+niet gebruikt (tot 1.12.0 draaide de test in het productiecluster). Schaal pas
 op basis van deze metingen.
