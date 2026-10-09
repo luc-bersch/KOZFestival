@@ -19,6 +19,7 @@
   --control-hover: rgba(23, 50, 77, .35);
   --shadow: 0 12px 30px rgba(23, 50, 77, .08);
   --radius: 10px;
+  --scroll-shadow: rgba(23, 50, 77, .22);
   color-scheme: light;
   font-family: Inter, "Avenir Next", "Segoe UI", system-ui, sans-serif;
   color: var(--ink);
@@ -432,7 +433,32 @@ h2 { letter-spacing: -.025em; }
 .table-wrap { width: 100%; overflow-x: auto; border-top: 1px solid var(--ink); }
 table { width: 100%; border-collapse: collapse; font-size: .84rem; }
 th { padding: .9rem .75rem; color: var(--ink-soft); font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; text-align: left; }
-td { padding: 1rem .75rem; border-top: 1px solid var(--line); white-space: nowrap; }
+/* Tekst breekt af; alleen korte waarden (datum, duur, bedrag, status,
+   knoppen) blijven op één regel. Met nowrap op elke cel hield een lange naam,
+   IBAN of omschrijving iedere kolom op volle breedte en verdween de rest van de
+   tabel rechts uit beeld (UI-FB-03, UI-FB-04). */
+td { padding: 1rem .75rem; border-top: 1px solid var(--line); white-space: normal; overflow-wrap: break-word; }
+td[data-label="Wanneer"], td[data-label="Duur"], td[data-label="Bedrag"], td[data-label="Saldo"],
+td[data-label="Verdiend"], td[data-label="Uitgekeerd"], td[data-label="Totaal"], td[data-label="Correcties"],
+td[data-label="Tijd"], td[data-label="Datum"], td[data-label="Moment"], td[data-label="Uitvoerdatum"],
+td[data-label="Nog te gaan"], td[data-label="Jouw uren"], td[data-label="Volgorde"], td[data-label="Uitkering"],
+td .status, td .button, td .link-danger, td .link-button { white-space: nowrap; }
+/* Knoppen in de actiekolom naast elkaar; gestapeld werd de kolom zo smal dat
+   de knoptekst tegen de rand kwam. */
+@media (min-width: 901px) {
+  td[data-label="Actie"] .row-actions { flex-wrap: nowrap; }
+}
+/* Moet er toch zijwaarts gescrold worden, dan laat een schaduw aan de rand zien
+   dat er meer is. De dekkende verlopen schuiven mee met de inhoud (local) en
+   verbergen de schaduw zodra de rand bereikt is. */
+.table-wrap {
+  background:
+    linear-gradient(to right, var(--paper) 40%, transparent) left / 32px 100% no-repeat local,
+    linear-gradient(to left, var(--paper) 40%, transparent) right / 32px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--scroll-shadow), transparent) left / 14px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--scroll-shadow), transparent) right / 14px 100% no-repeat scroll;
+}
+.table-wrap:focus-visible { outline-offset: 4px; }
 td:first-child, th:first-child { padding-left: 0; }
 td:last-child, th:last-child { padding-right: 0; text-align: right; }
 .registrations-table td { vertical-align: middle; }
@@ -500,6 +526,8 @@ td:last-child, th:last-child { padding-right: 0; text-align: right; }
 .round-start-layout { min-height: 0; align-items: start; }
 .round-start-layout h2 { font-size: clamp(1.8rem, 3vw, 2.7rem); }
 .form-panel { padding: clamp(1.5rem, 4vw, 2.35rem); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+/* Het filterpaneel lag direct tegen de bovenrand van de tabel (UI-FB-35). */
+.filter-panel { margin-bottom: 1.5rem; }
 .form-panel.wide { width: 100%; max-width: 800px; }
 .form-panel h2 { font-size: 1.7rem; }
 .form-panel p { margin-bottom: 1rem; }
@@ -1455,6 +1483,7 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
     /* Lichter dan --paper, zodat het menu boven de pagina lijkt te zweven. */
     --menu-surface: #22364a;
     --menu-line: rgba(226, 235, 244, .28);
+    --scroll-shadow: rgba(0, 0, 0, .6);
     color-scheme: dark;
   }
 
@@ -1565,6 +1594,56 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
   .qr-stage { width: min(43vw, 400px); }
 }
 
+/* Tabellen als kaarten tot 900 px. Daarboven kapten brede tabellen op een
+   tablet rechts af: bedragen, status en knoppen vielen weg in een scrollvak
+   zonder aanwijzing (UI-FB-03). */
+@media (max-width: 900px) {
+  .registrations-table { overflow: visible; border-top: 1px solid var(--ink); }
+  .registrations-table table, .registrations-table tbody, .registrations-table tr, .registrations-table td { display: block; width: 100%; }
+  .registrations-table thead { display: none; }
+  .registrations-table tr { padding: .75rem 0; border-bottom: 1px solid var(--line); }
+  .registrations-table td {
+    min-height: 40px;
+    padding: .35rem 0;
+    display: grid;
+    grid-template-columns: minmax(104px, .85fr) minmax(0, 1.15fr);
+    align-items: baseline;
+    gap: 1rem;
+    border: 0;
+    text-align: right;
+    white-space: normal;
+  }
+  .registration-label {
+    min-height: 0;
+    display: block;
+    color: var(--ink-soft);
+    font-size: .68rem;
+    font-weight: 760;
+    line-height: 1.35;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    text-align: left;
+  }
+  .registration-value {
+    width: 100%;
+    min-height: 0;
+    align-items: baseline;
+    justify-content: flex-end;
+    text-align: right;
+  }
+  .registration-value .status {
+    display: inline-block;
+    line-height: 1.35;
+  }
+  .registrations-table td.empty-row { padding: 1.5rem 0; display: block; text-align: left; }
+}
+@media (min-width: 581px) and (max-width: 900px) {
+  /* Op een tablet passen twee kolommen naast elkaar; één label-waardepaar
+     over 760 px zette label en waarde te ver uit elkaar. */
+  .registrations-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2.5rem; }
+  .registrations-table td { width: auto; }
+  .registrations-table td.empty-row { grid-column: 1 / -1; }
+}
 @media (max-width: 580px) {
   .qr-scanner-dialog {
     width: 100%;
@@ -1699,44 +1778,6 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
   .key-row > .key-actions { grid-column: 2; align-items: flex-start; }
   .key-actions form { text-align: left; }
   .site-footer { flex-direction: column; }
-  .registrations-table { overflow: visible; border-top: 1px solid var(--ink); }
-  .registrations-table table, .registrations-table tbody, .registrations-table tr, .registrations-table td { display: block; width: 100%; }
-  .registrations-table thead { display: none; }
-  .registrations-table tr { padding: .75rem 0; border-bottom: 1px solid var(--line); }
-  .registrations-table td {
-    min-height: 40px;
-    padding: .35rem 0;
-    display: grid;
-    grid-template-columns: minmax(104px, .85fr) minmax(0, 1.15fr);
-    align-items: baseline;
-    gap: 1rem;
-    border: 0;
-    text-align: right;
-    white-space: normal;
-  }
-  .registration-label {
-    min-height: 0;
-    display: block;
-    color: var(--ink-soft);
-    font-size: .68rem;
-    font-weight: 760;
-    line-height: 1.35;
-    letter-spacing: .04em;
-    text-transform: uppercase;
-    text-align: left;
-  }
-  .registration-value {
-    width: 100%;
-    min-height: 0;
-    align-items: baseline;
-    justify-content: flex-end;
-    text-align: right;
-  }
-  .registration-value .status {
-    display: inline-block;
-    line-height: 1.35;
-  }
-  .registrations-table td.empty-row { padding: 1.5rem 0; display: block; text-align: left; }
   /* De kolomkoppen verdwijnen visueel -- elke cel krijgt hieronder zijn eigen
      label -- maar blijven in de toegankelijkheidsboom staan. Met display:none
      verloor een schermlezer bij deze role="table" de koppen volledig, en

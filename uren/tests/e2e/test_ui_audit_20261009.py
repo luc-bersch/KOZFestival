@@ -190,3 +190,172 @@ def test_active_devices_are_listed_before_revoked_ones(live_server):
         names = page.locator(".key-row strong").all_inner_texts()
         assert names == ["Nieuwe telefoon", "Oude telefoon"]
         browser.close()
+
+
+def _table_world():
+    """Lange namen, IBAN's en omschrijvingen: wat elke kolom breed maakt."""
+    from datetime import timedelta
+    from decimal import Decimal
+
+    from django.utils import timezone
+
+    from uren.models import (
+        CreditRule,
+        CreditsPage,
+        CreditType,
+        Location,
+        PlatformSettings,
+        Shift,
+        TimeEntry,
+    )
+    from uren.payouts import create_batch
+
+    admin = User.objects.create_user(
+        username="tabelbeheer",
+        password=PASSWORD,
+        full_name="Pieter Penningmeester-de Wit",
+        status=User.Status.ACTIVE,
+        is_admin=True,
+        is_volunteer=False,
+    )
+    person = volunteer_with_payout()
+    PlatformSettings.objects.update_or_create(
+        pk=1,
+        defaults={
+            "payout_debtor_name": "Stichting FeestBouwers Evenementen",
+            "payout_debtor_iban": "NL02ABNA0123456789",
+            "passkey_policy": PlatformSettings.PasskeyPolicy.DISABLED,
+            "passkey_policy_reason": "browsertest zonder passkeyhardware",
+        },
+    )
+    CreditType.objects.create(
+        key="extra_lang",
+        name="Bijzonder lang tegoed met een naam van tachtig tekens om de kolommen te testen!",
+        unit="custom",
+        unit_singular="consumptiebon",
+        unit_plural="consumptiebonnen",
+        decimals=1,
+        sort_order=9,
+    )
+    money, _ = CreditType.objects.get_or_create(key="uitbetaling", defaults={
+        "name": "Uitbetaling", "unit": "money", "decimals": 2, "payable": True,
+    })
+    CreditsPage.objects.update_or_create(
+        pk=1, defaults={"enabled": True, "content": "<p>%TEGOEDENTABEL</p>"}
+    )
+    CreditRule.objects.create(
+        credit_type=money,
+        name="€ 5,00 per gewerkt uur",
+        payout_kind=CreditRule.Payout.PER_HOUR,
+        amount=Decimal("5"),
+    )
+    place = Location.objects.create(
+        name="Parkeerterrein P3 – uitgifte polsbandjes en fietsenstalling"
+    )
+    start = timezone.now() - timedelta(days=2)
+    TimeEntry.objects.create(
+        volunteer=person,
+        started_at=start,
+        ended_at=start + timedelta(hours=6),
+        source=TimeEntry.Source.MANUAL,
+        status=TimeEntry.Status.APPROVED,
+    )
+    later = timezone.now() + timedelta(days=1)
+    Shift.objects.create(
+        volunteer=person,
+        location=place,
+        starts_at=later,
+        ends_at=later + timedelta(hours=4),
+        note="Bar links, samen met Sanne; daarna afwassen bij de keuken achter de grote tent",
+        created_by=admin,
+    )
+    batch, _ = create_batch(
+        actor=admin,
+        execution_date=timezone.localdate() + timedelta(days=2),
+        platform=PlatformSettings.current(),
+    )
+    return admin, person, batch
+
+
+TABLE_OVERFLOW = """
+() => [...document.querySelectorAll(".table-wrap")]
+  .filter(wrap => wrap.offsetParent)
+  .map(wrap => ({
+    heading: wrap.closest("section")?.querySelector("h2")?.textContent.trim(),
+    overflow: wrap.scrollWidth - wrap.clientWidth,
+    focusable: wrap.tabIndex === 0 && wrap.getAttribute("role") === "region",
+  }))
+"""
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "viewport",
+    [
+        pytest.param({"width": 820, "height": 1180}, id="tablet"),
+        pytest.param({"width": 1024, "height": 768}, id="laptop"),
+        pytest.param({"width": 1440, "height": 900}, id="desktop"),
+    ],
+)
+def test_wide_tables_show_every_column(live_server, viewport):
+    """UI-FB-03/04: brede tabellen kapten op tablet en desktop rechts af.
+
+    In de uitbetaalronde was van Bedrag alleen "€" te zien, in het rooster
+    waren de knoppen half weg. Elke tabel past nu; en mocht er toch één
+    scrollen, dan is hij met het toetsenbord bereikbaar.
+    """
+    admin, person, batch = _table_world()
+    pages = [
+        "/beheer/rooster/",
+        "/beheer/tegoeden/soorten/",
+        "/beheer/tegoeden/regels/",
+        "/beheer/tegoeden/uitbetalen/",
+        f"/beheer/tegoeden/uitbetalen/{batch.pk}/",
+        f"/beheer/tegoeden/saldi/{person.pk}/",
+    ]
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_context(viewport=viewport).new_page()
+        sign_in(page, live_server, admin.username)
+        for path in pages:
+            page.goto(f"{live_server.url}{path}")
+            page.wait_for_load_state("networkidle")
+            for table in page.evaluate(TABLE_OVERFLOW):
+                assert table["overflow"] <= 1 or table["focusable"], (path, table)
+                assert table["overflow"] <= 1, (path, table)
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), path
+        # De vrijwilliger ziet zijn tegoeden in de leeskolom van 760 px.
+        page = browser.new_context(viewport=viewport).new_page()
+        sign_in(page, live_server, person.username)
+        page.goto(f"{live_server.url}/tegoeden/")
+        page.wait_for_load_state("networkidle")
+        for table in page.evaluate(TABLE_OVERFLOW):
+            assert table["overflow"] <= 1, ("/tegoeden/", table)
+        browser.close()
+
+
+@pytest.mark.e2e
+@pytest.mark.django_db(transaction=True)
+def test_a_table_that_must_scroll_becomes_a_named_tab_stop(live_server):
+    """Als een tabel toch scrolt, is hij een benoemde, focusbare regio (axe)."""
+    admin, person, batch = _table_world()
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
+        sign_in(page, live_server, admin.username)
+        page.goto(f"{live_server.url}/beheer/tegoeden/uitbetalen/{batch.pk}/")
+        page.wait_for_load_state("networkidle")
+        # Forceer overloop zoals een smal venster met extreem lange waarden.
+        # (Via CSSOM: de CSP staat geen inline stijlblok toe.)
+        page.evaluate(
+            """() => {
+              document.querySelector(".table-wrap table").style.minWidth = "2400px";
+              window.dispatchEvent(new Event("resize"));
+            }"""
+        )
+        wrap = page.locator(".table-wrap").first
+        assert wrap.get_attribute("tabindex") == "0"
+        assert wrap.get_attribute("role") == "region"
+        assert "Overboekingen" in (wrap.get_attribute("aria-label") or "")
+        browser.close()

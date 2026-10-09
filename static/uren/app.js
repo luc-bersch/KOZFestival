@@ -661,6 +661,27 @@
   };
   initProgressiveLists();
 
+  // Een tabel die toch zijwaarts scrolt, moet met het toetsenbord te bereiken
+  // zijn en een naam hebben (axe: scrollable-region-focusable, UI-FB-03).
+  // Alleen zolang hij echt scrolt: anders is het een loze tabstop.
+  const markScrollableTables = () => {
+    document.querySelectorAll(".table-wrap").forEach(wrap => {
+      const scrolls = wrap.scrollWidth > wrap.clientWidth + 1;
+      if (scrolls && !wrap.hasAttribute("tabindex")) {
+        const heading = wrap.closest("section, article")?.querySelector("h2, h3");
+        wrap.tabIndex = 0;
+        wrap.setAttribute("role", "region");
+        wrap.setAttribute("aria-label", `${heading?.textContent.trim() || "Tabel"} (scrolt zijwaarts)`);
+      } else if (!scrolls && wrap.getAttribute("role") === "region") {
+        wrap.removeAttribute("tabindex");
+        wrap.removeAttribute("role");
+        wrap.removeAttribute("aria-label");
+      }
+    });
+  };
+  markScrollableTables();
+  window.addEventListener("resize", markScrollableTables, {passive: true});
+
   document.querySelectorAll("[data-live-url][id]").forEach(initialRegion => {
     const regionId = initialRegion.id;
     let refreshing = false;
@@ -702,6 +723,7 @@
         if (window.htmx) window.htmx.process(updated);
         updateLiveDurations();
         initProgressiveLists(updated);
+        markScrollableTables();
       } catch (_) {
         // Een tijdelijke netwerkfout mag het scherm niet onderbreken.
       } finally {
