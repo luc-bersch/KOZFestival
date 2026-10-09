@@ -25,9 +25,13 @@ self.addEventListener("activate", event => {
   );
 });
 
+const OFFLINE_URL = "/offline/";
+
 // Alleen inhoudsgehashte statische bestanden worden uit de cache bediend. HTML
 // en API-antwoorden bevatten persoonsgegevens en sessieafhankelijke inhoud en
-// gaan daarom altijd rechtstreeks naar het netwerk.
+// gaan daarom altijd rechtstreeks naar het netwerk. Mislukt een paginaverzoek
+// (geen verbinding), dan volgt de vaste offlinepagina zonder persoonsgegevens
+// in plaats van een kale browserfout (UI-FB-15).
 self.addEventListener("fetch", event => {
   const request = event.request;
   if (request.method !== "GET") return;
@@ -38,6 +42,14 @@ self.addEventListener("fetch", event => {
     return;
   }
   if (url.origin !== self.location.origin) return;
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request).catch(() =>
+        caches.match(OFFLINE_URL).then(page => page || Response.error())
+      )
+    );
+    return;
+  }
   const cacheable = url.pathname.startsWith(STATIC_PREFIX)
     || url.pathname === "/manifest.webmanifest";
   if (!cacheable) return;

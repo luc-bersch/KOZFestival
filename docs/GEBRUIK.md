@@ -16,16 +16,17 @@ appstore aan te pas.
 - **Desktop (Chrome of Edge):** het installatiepictogram staat rechts in de
   adresbalk.
 
-Geïnstalleerd opent de app schermvullend zonder adresbalk, in staande stand, met
+Geïnstalleerd opent de app schermvullend zonder adresbalk, staand of liggend, met
 de naam en het pictogram van het platform. Meldingen komen binnen zodra web push
 is ingesteld.
 
 Wat níét werkt is offline gebruik. De service worker bewaart alleen de
-statische bestanden — stijlen, scripts en pictogrammen. Pagina's en
-API-antwoorden gaan altijd rechtstreeks naar het netwerk, want die bevatten
-persoonsgegevens en sessieafhankelijke inhoud; die uit een cache bedienen zou
-betekenen dat iemand andermans uren te zien krijgt op een gedeeld toestel.
-Zonder verbinding is er dus geen app.
+statische bestanden — stijlen, scripts en pictogrammen — en één vaste
+offlinepagina zonder persoonsgegevens. Pagina's en API-antwoorden gaan altijd
+rechtstreeks naar het netwerk, want die bevatten persoonsgegevens en
+sessieafhankelijke inhoud; die uit een cache bedienen zou betekenen dat iemand
+andermans uren te zien krijgt op een gedeeld toestel. Zonder verbinding toont de
+app daarom alleen "Je bent offline" met een knop om het opnieuw te proberen.
 
 Installeren vraagt HTTPS. Op de gewone opstelling regelt SWAG dat; zie
 [DEPLOY.md](DEPLOY.md).

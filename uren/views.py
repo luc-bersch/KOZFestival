@@ -39,6 +39,7 @@ from django.db.models import (
 from django.db.models.functions import Coalesce
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -230,11 +231,15 @@ def manifest(request):
             "start_url": reverse("dashboard"),
             "scope": "/",
             "display": "standalone",
-            "background_color": "#f3f0e9",
+            # Gelijk aan --paper; #f3f0e9 week af van de pagina (UI-FB-36). Een
+            # donkere variant kent het manifest (nog) niet.
+            "background_color": "#f7f7f5",
             "theme_color": "#13243a",
             "lang": "nl",
             "description": platform.slogan,
-            "orientation": "portrait-primary",
+            # Kiosken en tablets draaien liggend; de layout werkt in beide
+            # standen (UI-FB-36).
+            "orientation": "any",
             "prefer_related_applications": False,
             "icons": [
                 {
@@ -287,6 +292,7 @@ def _service_worker_shell():
             # voorgeladen.
             continue
     urls.append(reverse("manifest"))
+    urls.append(reverse("offline"))
     version = hashlib.sha256("|".join(urls).encode()).hexdigest()[:16]
     return urls, version
 
@@ -371,6 +377,18 @@ def push_unsubscribe(request):
         queryset = queryset.filter(endpoint=endpoint)
     queryset.delete()
     return JsonResponse({"ok": True})
+
+
+@require_GET
+def offline_page(request):
+    """De offlinepagina voor de service worker (UI-FB-15).
+
+    Zonder request gerenderd: geen context processors, geen gebruiker, geen
+    CSRF-token. De worker bewaart dit antwoord op het toestel.
+    """
+    response = HttpResponse(render_to_string("uren/offline.html"))
+    response["Cache-Control"] = "no-cache, max-age=0"
+    return response
 
 
 @require_GET

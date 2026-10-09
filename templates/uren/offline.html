@@ -1,0 +1,31 @@
+{% load static %}
+{% comment %}
+Offlinepagina van de geïnstalleerde app (UI-FB-15). De service worker legt hem
+bij de installatie vast en toont hem als een paginaverzoek mislukt. Daarom
+bewust zonder base.html en zonder context: er mag niets persoonlijks in staan,
+want hij wordt op het toestel bewaard en kan op een gedeeld toestel door een
+ander worden gezien.
+{% endcomment %}
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#13243a" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#08131e" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="{% static 'uren/icon.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'uren/app.css' %}">
+  <title>Geen verbinding</title>
+</head>
+<body>
+  <main id="inhoud" class="page-shell">
+    <section class="state-page error-state">
+      <div class="state-icon muted" aria-hidden="true">!</div>
+      <p class="eyebrow">Geen verbinding</p>
+      <h1>Je bent offline.</h1>
+      <p>Deze pagina kan nu niet worden geladen. Klokken en uren invoeren lukt pas weer met verbinding; er is niets opgeslagen of verloren gegaan.</p>
+      <a class="button secondary" href="">Opnieuw proberen</a>
+    </section>
+  </main>
+</body>
+</html>

@@ -9,6 +9,7 @@ urlpatterns = [
     path("healthz", views.health, name="health"),
     path("manifest.webmanifest", views.manifest, name="manifest"),
     path("service-worker.js", views.service_worker, name="service_worker"),
+    path("offline/", views.offline_page, name="offline"),
     path("api/meldingen/", views.notifications_api, name="notifications_api"),
     path(
         "api/meldingen/gelezen/",
