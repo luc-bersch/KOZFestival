@@ -12,6 +12,7 @@ juist wél op te vallen.
 """
 
 import secrets
+import re
 import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal
@@ -53,9 +54,17 @@ def _strip_accents(text):
     )
 
 
+# Woorden die een tweede rekeninghouder aankondigen.
+JOINT_MARKERS = {"en", "and", "und", "et", "eo"}
+
+# "'t" en "'s" (van 't Hof, 's-Gravesande) zijn lidwoorden, geen voorletters.
+_ARTICLE = re.compile(r"(?<![a-z0-9])['’`](t|s)(?![a-z0-9])")
+
+
 def name_tokens(name):
-    """De betekenisdragende delen van een naam, genormaliseerd."""
+    """De betekenisdragende delen van een naam, genormaliseerd en op volgorde."""
     cleaned = _strip_accents(name or "").casefold()
+    cleaned = _ARTICLE.sub(" ", cleaned)
     cleaned = "".join(
         character if character.isalnum() else " " for character in cleaned
     )
@@ -69,29 +78,54 @@ def name_tokens(name):
 def names_look_alike(holder_name, account_name):
     """Horen deze twee namen plausibel bij dezelfde persoon?
 
-    De achternaam — het langste deel — moet overeenkomen. De overige delen
-    mogen initialen zijn: "J." bij "Jan" telt als hetzelfde.
+    De accountnaam staat in gewone volgorde (voornamen, dan achternaam); de
+    tenaamstelling van een bank vaak niet ("STAL S", "Vries, Jan de") en
+    meestal met voorletters ("S. Stal", "A.M. van 't Hof"). Daarom:
+
+    - elk voluit geschreven woord van de tenaamstelling komt in de accountnaam
+      voor: geen vreemde naam erbij ("en/of J.P. de Groot");
+    - minstens één gedeeld woord is een achternaamdeel, dus niet alleen de
+      eerste voornaam;
+    - voorletters horen bij de voornamen: minstens één moet de beginletter zijn
+      van een voornaam die nog niet voluit is genoemd. Extra voorletters mogen
+      ("S.M. Stal" bij "Sanne Stal"); alleen voorletters van een ander niet
+      ("M. Vrijwilliger" bij "Vera Vrijwilliger").
+
+    Tot 1.12.0 gold het langste deel als achternaam. Was de voornaam langer
+    ("Sanne" tegenover "Stal"), dan werd voornaam met achternaam vergeleken en
+    kwam "S. Stal" als afwijkend in de wacht (W-FB-02).
     """
     holder = name_tokens(holder_name)
     account = name_tokens(account_name)
     if not holder or not account:
         return False
-    if set(holder) == set(account):
-        return True
-    holder_surname = max(holder, key=len)
-    account_surname = max(account, key=len)
-    if holder_surname != account_surname:
+    if any(token in JOINT_MARKERS for token in holder):
+        # "… en/of J.P. de Groot": een gezamenlijke of andere rekening.
         return False
-    holder_rest = [token for token in holder if token != holder_surname]
-    account_rest = [token for token in account if token != account_surname]
-    if not holder_rest or not account_rest:
-        # Alleen een achternaam bekend: dat is te weinig om af te keuren.
+    account_words = [token for token in account if len(token) > 1]
+    holder_words, holder_initials = [], []
+    for token in holder:
+        if len(token) == 1:
+            holder_initials.append(token)
+        elif len(token) <= 3 and token not in account_words and token.isalpha():
+            # Voorletters zonder punten: "HOF AM" is A.M. Hof.
+            holder_initials.extend(token)
+        else:
+            holder_words.append(token)
+    if not holder_words or not account_words:
+        return False
+    if any(word not in account_words for word in holder_words):
+        return False
+    surname_parts = account_words[1:] or account_words
+    if not any(word in surname_parts for word in holder_words):
+        return False
+    if not holder_initials:
         return True
-    return _initials(holder_rest) == _initials(account_rest)
-
-
-def _initials(tokens):
-    return {token[0] for token in tokens if token}
+    given_names = [word for word in account_words[:-1] if word not in holder_words]
+    if not given_names:
+        # Geen voornaam om tegen te houden: te weinig om af te keuren.
+        return True
+    return any(initial == name[0] for initial in holder_initials for name in given_names)
 
 
 def _euro(amount):

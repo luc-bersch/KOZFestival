@@ -59,6 +59,33 @@ class NameMatchingTests(TestCase):
     def test_an_empty_name_never_matches(self):
         self.assertFalse(names_look_alike("", "Vera Vrijwilliger"))
 
+    def test_initials_when_the_first_name_is_longer_than_the_surname(self):
+        """W-FB-02: "Sanne" is langer dan "Stal"; de langste naam was geen achternaam."""
+        for holder in ("S. Stal", "S Stal", "S.M. Stal", "STAL S", "Stal, S.", "Sanne Stal"):
+            with self.subTest(holder=holder):
+                self.assertTrue(names_look_alike(holder, "Sanne Stal"))
+        self.assertTrue(names_look_alike("T. Bakker", "Thomas Bakker"))
+
+    def test_initials_with_infixes_and_hyphens(self):
+        self.assertTrue(names_look_alike("A.M. van 't Hof", "Anne-Marie van 't Hof"))
+        self.assertTrue(names_look_alike("J.W. 's Gravesande", "Jan-Willem 's Gravesande"))
+        self.assertTrue(names_look_alike(
+            "W.A.H. van Lynden tot Oldenaller",
+            "Willemijn Alexandra Henriëtte van Lynden tot Oldenaller",
+        ))
+        self.assertTrue(names_look_alike("HOF AM VAN 'T", "Anne-Marie van 't Hof"))
+
+    def test_someone_else_is_still_noticed(self):
+        self.assertFalse(names_look_alike("M. Stal", "Sanne Stal"))
+        self.assertFalse(names_look_alike("Maria Stal", "Sanne Stal"))
+        self.assertFalse(names_look_alike("Sanne", "Sanne Stal"))
+        self.assertFalse(names_look_alike("S. de Vries", "Sanne Stal"))
+        self.assertFalse(names_look_alike(
+            "A.M. van 't Hooft-Vanderbilt de Groot-Oosterhuis en/of J.P. de Groot",
+            "Anne-Marie van 't Hooft-Vanderbilt de Groot-Oosterhuis",
+        ))
+        self.assertFalse(names_look_alike("Stichting Steunfonds Bouwers", "Fatima El Amrani-Bouzid"))
+
 
 class PayoutAccountModelTests(TestCase):
     def setUp(self):
