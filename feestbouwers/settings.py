@@ -100,6 +100,9 @@ if os.environ.get("DATABASE_URL"):
             "HOST": parsed.hostname,
             "PORT": parsed.port or 5432,
             "CONN_MAX_AGE": 60,
+            # Een hergebruikte verbinding die de database intussen sloot (na een
+            # herstart) gaf anders op het eerste verzoek een 500 (W-FB-18).
+            "CONN_HEALTH_CHECKS": True,
         }
     }
 elif os.environ.get("POSTGRES_HOST"):
@@ -114,6 +117,7 @@ elif os.environ.get("POSTGRES_HOST"):
             "HOST": os.environ["POSTGRES_HOST"],
             "PORT": int(os.environ.get("POSTGRES_PORT", "5432")),
             "CONN_MAX_AGE": 60,
+            "CONN_HEALTH_CHECKS": True,
         }
     }
 else:
