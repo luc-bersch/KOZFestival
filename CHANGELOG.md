@@ -1,5 +1,105 @@
 # Changelog
 
+## [1.12.0] — 2026-10-10
+
+Afhandeling van de UI-audit (UI-FB-01 t/m 36) en de werkingsbeoordeling
+(W-FB-01 t/m 20) van 9 oktober 2026. De status per bevinding staat onderaan
+beide rapporten in `docs/`.
+
+### Zomer- en wintertijd (W-FB-01)
+
+- Handmatig ingevoerde of gecorrigeerde uren over een klokwissel kregen de
+  duur op de wandklok: 29 maart 00:30–04:30 telde vier uur (werkelijk drie),
+  25 oktober 00:30–04:30 ook vier (werkelijk vijf). Dat liep door in totalen,
+  tegoeden en exports. Alle duren gaan nu via UTC, formulieren leveren hun
+  tijden in UTC aan, en de tegoedenmotor rekent zijn vensters in UTC.
+- Een tijdstip in het overgangsuur zelf blijft geweigerd, nu met een melding
+  die zegt waarom.
+- Migratie `0052` herberekent de opgeslagen duur van bestaande registraties
+  waar die afwijkt. Afgesloten urenperioden rekenen met hun vastgelegde
+  momentopname en schuiven niet mee.
+
+### Mijn account (UI-FB-01, -02, -10, -23)
+
+- Het uitbetaalformulier klapte vanaf 581 px in tot een veld van 31 px met
+  het label over de knop. Eén kolom, knop over de volle breedte.
+- Formulieren werden bij openen als lege POST getoond: in Mijn account een
+  leeg e-mailveld (opslaan wiste het adres), op Platform en bij *Regel
+  aanpassen* lege velden met "Dit veld is verplicht". Alleen een POST bindt
+  nog een formulier.
+- De melding van *Dit toestel toevoegen* staat bij die knop; actieve
+  toestellen vóór ingetrokken; zonder passkey staat het koppelen bovenaan
+  (W-FB-08).
+
+### Tabellen en overige schermen
+
+- Brede tabellen kappen niet meer af: tekst breekt af, kaartweergave tot
+  900 px, en een tabel die toch scrolt toont een schaduwrand en is met het
+  toetsenbord bereikbaar (UI-FB-03, -04).
+- Foutpagina-icoon leesbaar, toastmeldingen boven de kop, klokpunten in één
+  kolom, pasjesveld in de huisstijl, downloadknoppen binnen het paneel,
+  platformformulieren in de brede kolom, één melding tegelijk op de
+  telefoon, raakvlakken van 44 px ook op detailpagina's en tablet, en een
+  reeks kleinere punten (UI-FB-05 t/m 36, behalve wat in de rapporten als
+  *niet* staat).
+- Een offlinepagina in de geïnstalleerde app, zonder persoonsgegevens
+  (UI-FB-15). Manifest: achtergrondkleur gelijk aan de pagina, oriëntatie
+  vrij (UI-FB-36).
+- Klokken bevestigen: de knop staat op een telefoon boven de vouw (W-FB-07).
+
+### Werking
+
+- Naamcontrole: "S. Stal", "S.M. Stal" en "STAL S" passen bij "Sanne Stal";
+  een tweede rekeninghouder valt nog steeds op (W-FB-02).
+- Inklokken via de kiosk-QR krijgt de werkplek uit het rooster, net als bij
+  pasjes, zodat de presentieronde op de echte werkplek de vrijwilliger ziet
+  (W-FB-03).
+- Een beheerder krijgt na handmatige uren niet meer "direct goedgekeurd"
+  (W-FB-04).
+- De QR-deadline wordt beoordeeld bij aankomst, vóór het wachten op de
+  domeinlock; de kiosk haalt op trage wifi een code uit beeld die niet meer
+  op tijd te scannen is; het uitbetaaloverzicht wordt buiten de lock
+  opgebouwd. Het venster van 20 s is niet verruimd (W-FB-05, -06).
+- Het QR-signaal is bij een aankomstpiek *aandacht* in plaats van *hoog*;
+  het eerste invullen van een rekeningnummer telt niet als wijziging
+  (W-FB-09).
+- De worker logt elke ketencontrole en overleeft een database-uitval
+  (W-FB-10, technisch deel).
+- Back-ups: retentie op leeftijd én aantal (`BACKUP_RETENTION_DAYS`, 30),
+  opruimen ook vóór een nieuwe back-up, en dump–compressie–versleuteling in
+  één stroom zonder onversleuteld tussenbestand (W-FB-11, -12).
+- Excel-export bij een volle `/tmp`: een melding in plaats van een 500;
+  Gunicorn-heartbeats in `/dev/shm` (W-FB-13).
+- `verify_audit` in `web` verwijst naar het ankerpunt in de worker; DEPLOY.md
+  gebruikt de worker (W-FB-14).
+- Lichte containerhealthcheck zonder Django (W-FB-15).
+- `scripts/run_load_test.sh` draait op een wegwerp-Postgres en raakt de
+  productiestack niet meer (W-FB-16).
+- `CONN_HEALTH_CHECKS` aan (W-FB-18).
+
+### Testen
+
+- pytest 946 → 1013, Playwright 67 → 90.
+- pytest: zomer-/wintertijd in maart en oktober (formulier, view,
+  tegoeden, speciale dag, geldigheid, export, rooster, automatisch
+  afsluiten, presentieronde, migratie), gebonden formulieren, naamcontrole,
+  QR-roosterwerkplek, signalen, back-upretentie en schijfruimte,
+  healthprobe, worker, QR-aankomsttijd en meldingen.
+- Playwright: Mijn account op 390, 844×390, 820 en 1440 px; tabellen op
+  820/1024/1440 zonder overloop; touch-targets ook op 820 px en detailpagina's;
+  foutpagina-icoon, tablettabs, platformkolommen, inloglinks, voettekst,
+  rondekop, klokknop, toestelblok, offlinepagina en een trage kiosk.
+
+### Uitrollen
+
+Gewoon `make up`: migratie `0052` (alleen data, achterwaarts een no-op) draait
+mee in de `migrate`-service. Nieuw in `.env` (optioneel):
+`BACKUP_RETENTION_DAYS` (standaard 30). De back-upcontainer wordt opnieuw
+gebouwd (nieuw script `backup_prune.py`), en de webhealthcheck en het
+Gunicorn-commando in `compose.yaml` zijn gewijzigd; `make up` haalt dat mee.
+Controleer na de uitrol `docker compose ps` (web *healthy* met de nieuwe
+check) en `docker compose exec worker python manage.py verify_audit`.
+
 ## [1.11.1] — 2026-10-09
 
 ### Negatieve bedragen in de CSV-export blijven getallen
