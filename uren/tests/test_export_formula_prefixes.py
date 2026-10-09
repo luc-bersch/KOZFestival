@@ -17,7 +17,7 @@ from .factories import mark_recent, passkey, user
 class FormulaPrefixTests(TestCase):
     def test_every_dangerous_prefix_becomes_text(self):
         for value in (
-            "=1+1", "+1", "-1", "@SUM(A1)",
+            "=1+1", "+1", "-1+1", "-A1", "-5,00+1", "-1,5,2", "@SUM(A1)",
             "\t=1+1", "\r=1+1",
             "＝1+1", "＋1", "－1", "＠SUM(A1)",
             "  =1+1",
@@ -26,7 +26,7 @@ class FormulaPrefixTests(TestCase):
                 self.assertEqual(safe_spreadsheet_value(value), "'" + value)
 
     def test_ordinary_values_are_untouched(self):
-        for value in ("Anne-Marie", "Notitie", "", 12, None, "1 = 1"):
+        for value in ("Anne-Marie", "Notitie", "", 12, None, "1 = 1", "-1", "-5,00", "12,50"):
             with self.subTest(value=repr(value)):
                 self.assertEqual(safe_spreadsheet_value(value), value)
 
@@ -45,3 +45,19 @@ class FormulaPrefixTests(TestCase):
         note_column = rows[0].index("Opmerking")
         notes = [row[note_column] for row in rows[1:] if len(row) > note_column]
         self.assertIn("'\t=HYPERLINK(\"https://example.invalid\")", notes)
+
+
+class NegativeAmountTests(TestCase):
+    def test_a_negative_credit_in_csv_stays_a_number(self):
+        """`'-5,00` las Excel als tekst; een kaal getal kan geen formule dragen."""
+        from decimal import Decimal
+        from uren.exports import _credit_number
+        from uren.models import CreditType
+
+        money = CreditType(name="Geld", unit=CreditType.Unit.MONEY)
+        for amount in (Decimal("-5"), Decimal("-12.5")):
+            cell = _credit_number(amount, money, "csv")
+            with self.subTest(cell=cell):
+                self.assertTrue(cell.startswith("-"))
+                self.assertEqual(safe_spreadsheet_value(cell), cell)
+        self.assertEqual(safe_spreadsheet_value("-5,00"), "-5,00")

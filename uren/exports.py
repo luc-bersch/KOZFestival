@@ -1,4 +1,5 @@
 import csv
+import re
 from io import BytesIO
 from django.http import HttpResponse
 from django.utils import timezone
@@ -40,13 +41,22 @@ HEADERS = [
 FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\uff1d", "\uff0b", "\uff0d", "\uff20")
 
 
+# Een kaal getal, zoals _credit_number het voor CSV maakt ("-5,00"). Dat kan
+# geen formule dragen: na het minteken staan alleen cijfers en hooguit één
+# decimaalteken. Zonder deze uitzondering kreeg een negatief bedrag een
+# apostrof en las Excel het niet meer als getal.
+PLAIN_NUMBER = re.compile(r"-?[0-9]+(?:,[0-9]+)?", re.ASCII)
+
+
 def safe_spreadsheet_value(value):
     """Zet een apostrof voor tekst die een spreadsheet als formule kan lezen.
 
     Ook als er spaties voor staan: een import die spaties wegknipt, houdt
-    anders alsnog een formule over.
+    anders alsnog een formule over. Een kaal (negatief) getal blijft een getal.
     """
-    if isinstance(value, str) and value.lstrip(" ").startswith(FORMULA_PREFIXES):
+    if not isinstance(value, str) or PLAIN_NUMBER.fullmatch(value):
+        return value
+    if value.lstrip(" ").startswith(FORMULA_PREFIXES):
         return "'" + value
     return value
 
