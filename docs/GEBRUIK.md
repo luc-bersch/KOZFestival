@@ -206,14 +206,14 @@ gewone beoordelingsflow.
 
 | Signaal | Ernst | Wanneer |
 | --- | --- | --- |
-| Doorgestuurde QR | hoog | `RISK_SHARED_QR_ACCOUNTS` (3) of meer accounts op hetzelfde kioskvenster van 20 seconden |
+| Doorgestuurde QR | hoog, bij drukte aandacht | `RISK_SHARED_QR_ACCOUNTS` (3) of meer accounts op hetzelfde kioskvenster van 20 seconden. Scanden er in de omliggende minuten (`RISK_SHARED_QR_NEIGHBOUR_WINDOWS`, 3 vensters ervoor en erna) ook veel mensen bij dat scherm, dan is het een aankomstpiek en alleen *aandacht*; meer dan `RISK_SHARED_QR_MAX_PLAUSIBLE` (10) accounts in één venster blijft altijd hoog |
 | Dagtotaal | hoog | meer dan `RISK_MAX_DAILY_HOURS` (16) uur op één kalenderdag |
 | Identieke duur | aandacht | `RISK_IDENTICAL_DURATION_COUNT` (4) keer exact dezelfde duur bij zelf ingevoerde uren |
 | Dienst zonder registratie | aandacht | een voorbije dienst zonder enige overlappende registratie |
 | Buiten het rooster | aandacht | vanaf `RISK_UNPLANNED_MIN_COUNT` (2) registraties zonder geplande dienst |
 | Gedeeld rekeningnummer | hoog | twee of meer accounts laten op dezelfde rekening uitbetalen |
 | Tenaamstelling wijkt af | aandacht | de naam bij de rekening lijkt niet op de accountnaam |
-| Rekening vlak vóór een uitbetaling gewijzigd | aandacht | binnen `RISK_PAYOUT_CHANGE_DAYS` (7) dagen vóór een ronde waarin die persoon meeging |
+| Rekening vlak vóór een uitbetaling gewijzigd | aandacht | binnen `RISK_PAYOUT_CHANGE_DAYS` (7) dagen vóór een ronde waarin die persoon meeging; het eerste invullen telt niet als wijziging, opnieuw invullen na verwijderen wel |
 | Pasje op twee werkplekken | hoog | twee taps van hetzelfde pasje binnen `RISK_BADGE_JUMP_MINUTES` (5) minuten op verschillende werkplekken |
 | NFC-tap na een lange stilte | aandacht, hoog bij een tellersprong | een URL van een sticker die langer dan `NFC_TAP_FRESH_MINUTES` (120) minuten stillag; zo lang kan een uitgelezen URL hebben klaargelegen |
 | Meerdere accounts vlak na elkaar op één sticker | aandacht, hoog vanaf 3 accounts | opeenvolgende tellerstanden van één sticker door verschillende accounts binnen `RISK_NFC_RAPID_SECONDS` (10) seconden |

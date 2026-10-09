@@ -281,15 +281,47 @@ class PayoutBatchTests(PayoutFixture, TestCase):
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 403)
 
-    def test_a_recent_change_before_a_batch_is_a_signal(self):
-        self.create_batch()
-        signals = [
+    def _payout_events(self, *actions):
+        from uren.audit import record_event
+
+        for action in actions:
+            record_event(action, actor=self.volunteer, target=self.volunteer, details={})
+
+    def _change_signals(self):
+        return [
             signal
             for signal in detect_signals()
             if signal.kind == "rekening_vlak_voor_uitbetaling_gewijzigd"
         ]
+
+    def test_a_recent_change_before_a_batch_is_a_signal(self):
+        self._payout_events("account.payout_updated", "account.payout_updated")
+        self.create_batch()
+        signals = self._change_signals()
         self.assertEqual(len(signals), 1)
         self.assertIn("Vera Vrijwilliger", signals[0].detail)
+
+    def test_filling_in_for_the_first_time_is_not_a_change(self):
+        """W-FB-09: vlak vóór de eerste ronde vult iedereen zijn rekening in."""
+        self._payout_events("account.payout_updated")
+        self.create_batch()
+        self.assertEqual(self._change_signals(), [])
+
+    def test_removing_and_entering_again_is_a_change(self):
+        self._payout_events(
+            "account.payout_updated", "account.payout_removed", "account.payout_updated"
+        )
+        self.create_batch()
+        self.assertEqual(len(self._change_signals()), 1)
+
+    def test_an_admin_approving_the_name_is_not_a_change(self):
+        """Het akkoord raakt updated_at, maar niet het nummer."""
+        self._payout_events("account.payout_updated")
+        account = self.volunteer.payout_account
+        account.check_status = PayoutAccount.Check.VERIFIED
+        account.save()
+        self.create_batch()
+        self.assertEqual(self._change_signals(), [])
 
 
 class PayoutSettingsTests(TestCase):

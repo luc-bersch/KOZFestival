@@ -684,6 +684,33 @@ class RiskSignalTests(TestCase):
         self.assertIn("3 verschillende", signals[0].detail)
         self.assertEqual(len(signals[0].people), 3)
 
+    def test_a_group_during_an_arrival_peak_is_only_attention(self):
+        """W-FB-09: drie mensen in twintig seconden is normaal bij een piek."""
+        from uren.risk import detect_signals
+
+        number = 0
+        for window in range(1200, 1207):
+            for _ in range(3):
+                self._proof(user(username=f"piek{number}"), window)
+                number += 1
+        signals = [s for s in detect_signals() if s.kind == "doorgestuurde_qr"]
+        self.assertTrue(signals)
+        self.assertFalse([s for s in signals if s.is_high])
+        self.assertIn("aankomstpiek", signals[0].detail)
+
+    def test_more_than_a_kiosk_can_serve_is_always_high(self):
+        from uren.risk import detect_signals
+
+        number = 0
+        for window in range(1300, 1307):
+            for _ in range(3 if window != 1303 else 12):
+                self._proof(user(username=f"veel{number}"), window)
+                number += 1
+        signals = [s for s in detect_signals() if s.kind == "doorgestuurde_qr"]
+        high = [s for s in signals if s.is_high]
+        self.assertEqual(len(high), 1)
+        self.assertIn("12 verschillende", high[0].detail)
+
     def test_two_people_in_one_window_is_not_flagged(self):
         from uren.risk import detect_signals
 

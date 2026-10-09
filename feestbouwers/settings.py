@@ -216,6 +216,10 @@ RISK_LOOKBACK_DAYS = int(os.environ.get("RISK_LOOKBACK_DAYS", "30"))
 # Vanaf hoeveel verschillende accounts op hetzelfde QR-venster van twintig
 # seconden dat als aanwijzing voor een doorgestuurde code geldt.
 RISK_SHARED_QR_ACCOUNTS = int(os.environ.get("RISK_SHARED_QR_ACCOUNTS", "3"))
+# Hoeveel vensters vóór en na een verdacht venster tellen als "drukte"
+# (W-FB-09), en vanaf hoeveel accounts in één venster het fysiek niet meer kan.
+RISK_SHARED_QR_NEIGHBOUR_WINDOWS = int(os.environ.get("RISK_SHARED_QR_NEIGHBOUR_WINDOWS", "3"))
+RISK_SHARED_QR_MAX_PLAUSIBLE = int(os.environ.get("RISK_SHARED_QR_MAX_PLAUSIBLE", "10"))
 RISK_MAX_DAILY_HOURS = int(os.environ.get("RISK_MAX_DAILY_HOURS", "16"))
 RISK_IDENTICAL_DURATION_COUNT = int(
     os.environ.get("RISK_IDENTICAL_DURATION_COUNT", "4")

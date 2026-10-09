@@ -23,6 +23,7 @@ from django.utils import timezone
 
 from .models import (
     AttendanceProof,
+    AuditEvent,
     CreditPayoutBatchLine,
     PayoutAccount,
     Shift,
@@ -54,15 +55,25 @@ def shared_qr_window_signals(since):
 
     Een QR-code leeft twintig seconden. Dat twee mensen binnen dat venster
     langslopen kan; een groepje is een aanwijzing dat de code is doorgestuurd.
+
+    Bij een aankomstpiek aan één kiosk zijn drie mensen in twintig seconden
+    echter normaal, en een hoog signaal dat bij elke piek afgaat wordt genegeerd
+    (W-FB-09). Daarom telt de doorstroom van dezelfde kiosk in de omliggende
+    vensters mee: een groep midden in een drukte is *aandacht*, een groep in een
+    verder rustige periode blijft *hoog*. Meer accounts dan één scherm in
+    twintig seconden fysiek kan bedienen (``RISK_SHARED_QR_MAX_PLAUSIBLE``) is
+    altijd hoog.
     """
     threshold = settings.RISK_SHARED_QR_ACCOUNTS
+    neighbours = settings.RISK_SHARED_QR_NEIGHBOUR_WINDOWS
+    plausible = settings.RISK_SHARED_QR_MAX_PLAUSIBLE
+    proofs_qs = AttendanceProof.objects.filter(
+        source=AttendanceProof.Source.QR,
+        created_at__gte=since,
+        user__isnull=False,
+    )
     groups = (
-        AttendanceProof.objects.filter(
-            source=AttendanceProof.Source.QR,
-            created_at__gte=since,
-            user__isnull=False,
-        )
-        .values("kiosk", "window", "kiosk__name")
+        proofs_qs.values("kiosk", "window", "kiosk__name")
         .annotate(accounts=Count("user", distinct=True))
         .filter(accounts__gte=threshold)
         .order_by("-accounts", "-window")
@@ -81,16 +92,35 @@ def shared_qr_window_signals(since):
         )
         names = [proof.user.get_full_name() for proof in proofs]
         first = proofs.first()
+        around = (
+            proofs_qs.filter(
+                kiosk=group["kiosk"],
+                window__gte=group["window"] - neighbours,
+                window__lte=group["window"] + neighbours,
+            )
+            .exclude(window=group["window"])
+            .values("user")
+            .distinct()
+            .count()
+        )
+        busy = around >= threshold * neighbours
+        high = group["accounts"] > plausible or not busy
+        detail = (
+            f"Bij {group['kiosk__name']} hebben {group['accounts']} verschillende "
+            "accounts dezelfde code van twintig seconden gebruikt. Dat kan wijzen "
+            "op een doorgestuurde of gefotografeerde kioskcode."
+        )
+        if not high:
+            detail += (
+                f" Het was druk bij dit scherm: {around} andere accounts in de "
+                "omliggende minuten, dus dit past ook bij een gewone aankomstpiek."
+            )
         signals.append(
             Signal(
                 kind="doorgestuurde_qr",
-                severity="hoog",
+                severity="hoog" if high else "aandacht",
                 title=f"{group['accounts']} accounts op één QR-venster",
-                detail=(
-                    f"Bij {group['kiosk__name']} hebben {group['accounts']} verschillende "
-                    "accounts dezelfde code van twintig seconden gebruikt. Dat kan wijzen "
-                    "op een doorgestuurde of gefotografeerde kioskcode."
-                ),
+                detail=detail,
                 when=first.created_at if first else None,
                 people=names,
             )
@@ -426,6 +456,40 @@ def payout_account_signals(since):
     return signals
 
 
+PAYOUT_DETAIL_EVENTS = (
+    "account.payout_updated",
+    "account.payout_filled_by_admin",
+    "account.payout_removed",
+)
+
+
+def _payout_change_before(user_id, start, end):
+    """Wanneer de uitbetaalgegevens in [start, end] zijn *gewijzigd*, of ``None``.
+
+    Het eerste invullen is geen wijziging: vlak vóór de eerste ronde vult
+    iedereen zijn rekening in, en dat liet dit signaal bij iedereen afgaan
+    (W-FB-09). Een akkoord van een beheerder op de tenaamstelling raakt
+    ``updated_at`` ook, maar verandert niets aan het nummer; daarom het
+    auditlog en niet de tijdstempel van de rij.
+    """
+    events = list(
+        AuditEvent.objects.filter(
+            target_type="uren.user",
+            target_id=str(user_id),
+            action__in=PAYOUT_DETAIL_EVENTS,
+            occurred_at__lte=end,
+        )
+        .order_by("sequence")
+        .values_list("action", "occurred_at")
+    )
+    for index, (action, moment) in enumerate(events):
+        if index == 0 or action == "account.payout_removed":
+            continue
+        if moment >= start:
+            return moment
+    return None
+
+
 def payout_changed_before_batch_signals(since):
     """Een rekeningnummer dat vlak vóór een uitbetaling is aangepast.
 
@@ -444,9 +508,9 @@ def payout_changed_before_batch_signals(since):
         account = getattr(line.user, "payout_account", None)
         if account is None:
             continue
-        changed = account.updated_at
         created = line.batch.created_at
-        if not (created - window <= changed <= created):
+        changed = _payout_change_before(line.user_id, created - window, created)
+        if changed is None:
             continue
         name = line.user.get_full_name()
         signals.append(
