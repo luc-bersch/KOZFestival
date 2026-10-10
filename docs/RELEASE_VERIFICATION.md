@@ -1,5 +1,18 @@
 # Releaseverificatie
 
+## 10 oktober 2026 — 1.12.0 live uitgerold (UI-audit en werking)
+
+Alle bevindingen uit `docs/UI_AUDIT_20261009.md` en `docs/WERKING_20261009.md`
+behalve de productkeuzes (zie de afhandelingssecties en CHANGELOG 1.12.0),
+waaronder W-FB-01: elke duur via UTC, ruim vóór de overgang van 25 oktober.
+Gate groen, pytest 1013, Playwright 90/90.
+
+`bash scripts/deploy.sh --yes` met vooraf een back-up. De `migrate`-service paste
+`uren.0052_recompute_dst_durations` toe (productie had geen registraties om te
+herberekenen). Database bleef draaien; web, worker en backup vervangen en
+`healthy`; web verbindt als `feestbouwers_app`; `verify_audit` in de worker
+geldig (9 gebeurtenissen); de site geeft 200. Web-image: `sha256:8d6ece837c29d7edbb3e928ead16455272b580163ce7767a69a330db5409942b`.
+
 ## 9 oktober 2026 — 1.11.1 live uitgerold
 
 Commit `b0b9b32`: de testdekking (app 91,3% → 95,8%, 744 → 946 tests) met vier
