@@ -1,0 +1,30 @@
+{
+  "common": {
+    "appName": "Festivio",
+    "signIn": "Inloggen",
+    "signOut": "Uitloggen",
+    "signUp": "Account aanmaken",
+    "dashboard": "Dashboard",
+    "language": "Taal"
+  },
+  "auth": {
+    "loginTitle": "Inloggen",
+    "signupTitle": "Account aanmaken",
+    "email": "E-mailadres",
+    "password": "Wachtwoord",
+    "name": "Naam",
+    "loginButton": "Inloggen",
+    "signupButton": "Account aanmaken",
+    "noAccount": "Nog geen account?",
+    "haveAccount": "Al een account?",
+    "invalidCredentials": "Onjuist e-mailadres of wachtwoord.",
+    "emailTaken": "Dit e-mailadres is al in gebruik."
+  },
+  "dashboard": {
+    "title": "Mijn festivals",
+    "newFestival": "Nieuw festival",
+    "noFestivals": "Je hebt nog geen festival toegevoegd.",
+    "festivalName": "Naam festival",
+    "create": "Aanmaken"
+  }
+}

@@ -1,0 +1,376 @@
+// Dev datasource is SQLite for fast local iteration.
+// Switch provider to "postgresql" and set DATABASE_URL to a Postgres
+// connection string before deploying (see plan: Neon, EU region).
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String?
+  locale       String   @default("nl")
+  createdAt    DateTime @default(now())
+
+  festivals      Festival[]
+  memberships    FestivalMember[]
+  formTemplates  FormTemplate[] @relation("TemplateCreatedBy")
+  fileAssets     FileAsset[]
+}
+
+model Festival {
+  id             String       @id @default(cuid())
+  ownerId        String
+  owner          User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name           String
+  municipalityId String
+  municipality   Municipality @relation(fields: [municipalityId], references: [id])
+  createdAt      DateTime     @default(now())
+  // Organizer details (name, address, KvK, contact...) entered once and
+  // reused by the permit module. See src/lib/festival-data/types.ts.
+  profile        Json?
+
+  years      FestivalYear[]
+  members    FestivalMember[]
+  categories TaskCategory[]
+  tasks      Task[]
+  meetings   Meeting[]
+  suppliers  Supplier[]
+  files      FileAsset[]
+
+  @@index([ownerId])
+}
+
+model FestivalYear {
+  id         String   @id @default(cuid())
+  festivalId String
+  festival   Festival @relation(fields: [festivalId], references: [id], onDelete: Cascade)
+  year       Int
+  createdAt  DateTime @default(now())
+  // Shared event/buildup/breakdown/soundcheck dates & times, filled in once
+  // and reused across every form for this festival year. See
+  // src/lib/schedule/types.ts for the shape.
+  schedule   Json?
+  // Edition-specific details (location, expected visitors, description).
+  // See src/lib/festival-data/types.ts.
+  details    Json?
+
+  submissions  Submission[]
+  ticketPhases TicketPhase[]
+  quotes       Quote[]
+  tasks        Task[]
+  meetings     Meeting[]
+  stages       Stage[]
+  acts         Act[]
+  runItems     RunItem[]
+
+  @@unique([festivalId, year])
+}
+
+// A person working on a festival. Optionally linked to a user account
+// (which grants them access); a member without an account can still be
+// assigned tasks and listed as a meeting attendee.
+model FestivalMember {
+  id         String   @id @default(cuid())
+  festivalId String
+  festival   Festival @relation(fields: [festivalId], references: [id], onDelete: Cascade)
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name       String
+  email      String?
+  role       String   @default("member") // "owner" | "member"
+  createdAt  DateTime @default(now())
+
+  tasks     Task[]
+  meetings  MeetingAttendee[]
+  runItems  RunItem[]
+
+  @@unique([festivalId, userId])
+  @@index([festivalId])
+  @@index([userId])
+  @@index([email])
+}
+
+model TaskCategory {
+  id         String   @id @default(cuid())
+  festivalId String
+  festival   Festival @relation(fields: [festivalId], references: [id], onDelete: Cascade)
+  name       String
+  color      String   @default("slate")
+  sortOrder  Int      @default(0)
+
+  tasks Task[]
+
+  @@unique([festivalId, name])
+  @@index([festivalId])
+}
+
+model Meeting {
+  id             String        @id @default(cuid())
+  festivalId     String
+  festival       Festival      @relation(fields: [festivalId], references: [id], onDelete: Cascade)
+  festivalYearId String?
+  festivalYear   FestivalYear? @relation(fields: [festivalYearId], references: [id], onDelete: SetNull)
+  title          String
+  date           DateTime
+  location       String        @default("")
+  agenda         String        @default("")
+  notes          String        @default("")
+  status         String        @default("planned") // "planned" | "held"
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  attendees      MeetingAttendee[]
+  decisions      Decision[]
+  createdTasks   Task[]            @relation("TaskSourceMeeting")
+  completedTasks Task[]            @relation("TaskCompletedMeeting")
+
+  @@index([festivalId, date])
+}
+
+model MeetingAttendee {
+  meetingId String
+  meeting   Meeting        @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  memberId  String
+  member    FestivalMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  present   Boolean        @default(true)
+
+  @@id([meetingId, memberId])
+}
+
+model Decision {
+  id        String   @id @default(cuid())
+  meetingId String
+  meeting   Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  text      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([meetingId])
+}
+
+// Statuses: "open" | "in_progress" | "waiting" | "review" | "done".
+// "done" is only reachable by confirming the task in a meeting
+// (completedMeetingId); the assignee can at most mark it "review".
+model Task {
+  id                 String          @id @default(cuid())
+  festivalId         String
+  festival           Festival        @relation(fields: [festivalId], references: [id], onDelete: Cascade)
+  festivalYearId     String?
+  festivalYear       FestivalYear?   @relation(fields: [festivalYearId], references: [id], onDelete: SetNull)
+  title              String
+  description        String          @default("")
+  status             String          @default("open")
+  categoryId         String?
+  category           TaskCategory?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  assigneeId         String?
+  assignee           FestivalMember? @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  dueDate            DateTime?
+  sourceMeetingId    String?
+  sourceMeeting      Meeting?        @relation("TaskSourceMeeting", fields: [sourceMeetingId], references: [id], onDelete: SetNull)
+  completedMeetingId String?
+  completedMeeting   Meeting?        @relation("TaskCompletedMeeting", fields: [completedMeetingId], references: [id], onDelete: SetNull)
+  completedAt        DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  @@index([festivalId, status])
+  @@index([assigneeId])
+  @@index([categoryId])
+}
+
+model TicketPhase {
+  id             String       @id @default(cuid())
+  festivalYearId String
+  festivalYear   FestivalYear @relation(fields: [festivalYearId], references: [id], onDelete: Cascade)
+  name           String
+  priceCents     Int          @default(0)
+  quantity       Int?
+  sold           Int          @default(0)
+  salesStart     DateTime?
+  salesEnd       DateTime?
+  notes          String       @default("")
+  sortOrder      Int          @default(0)
+
+  @@index([festivalYearId])
+}
+
+model Supplier {
+  id          String   @id @default(cuid())
+  festivalId  String
+  festival    Festival @relation(fields: [festivalId], references: [id], onDelete: Cascade)
+  name        String
+  category    String   @default("other")
+  contactName String   @default("")
+  email       String   @default("")
+  phone       String   @default("")
+  website     String   @default("")
+  notes       String   @default("")
+  createdAt   DateTime @default(now())
+
+  quotes Quote[]
+
+  @@index([festivalId])
+}
+
+// A price quote from a supplier for one festival edition. Kept per year so
+// prices can be compared across editions.
+model Quote {
+  id             String       @id @default(cuid())
+  supplierId     String
+  supplier       Supplier     @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  festivalYearId String
+  festivalYear   FestivalYear @relation(fields: [festivalYearId], references: [id], onDelete: Cascade)
+  description    String
+  amountCents    Int          @default(0) // excl. VAT
+  vatRate        Int          @default(21)
+  invoicedCents  Int? // actual amount invoiced (excl. VAT), once known
+  status         String       @default("received") // "requested" | "received" | "accepted" | "rejected"
+  quoteDate      DateTime?
+  validUntil     DateTime?
+  notes          String       @default("")
+  fileId         String?
+  file           FileAsset?   @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  createdAt      DateTime     @default(now())
+
+  @@index([supplierId])
+  @@index([festivalYearId])
+}
+
+model Municipality {
+  id   String @id @default(cuid())
+  name String
+  slug String @unique
+
+  formTemplates FormTemplate[]
+  festivals     Festival[]
+}
+
+// A specific version of a municipality's form. New versions are created
+// when a new official PDF revision is uploaded and mapped (see diff flow).
+model FormTemplate {
+  id             String   @id @default(cuid())
+  municipalityId String
+  municipality   Municipality @relation(fields: [municipalityId], references: [id], onDelete: Cascade)
+  formKey        String // stable slug for the form, e.g. "model-c-alcoholwet"
+  version        Int
+  title          String
+  // Chapter/section/field tree. See src/lib/templates/types.ts for shape.
+  structure      Json
+  // Per-page extracted text from the source PDF, used as the diff baseline
+  // for the next revision upload.
+  sourceText     Json
+  sourceFileId   String?
+  sourceFile     FileAsset? @relation("TemplateSourceFile", fields: [sourceFileId], references: [id])
+  createdById    String
+  createdBy      User     @relation("TemplateCreatedBy", fields: [createdById], references: [id])
+  createdAt      DateTime @default(now())
+
+  submissions Submission[]
+
+  @@unique([municipalityId, formKey, version])
+  @@index([municipalityId, formKey])
+}
+
+model Submission {
+  id             String   @id @default(cuid())
+  festivalYearId String
+  festivalYear   FestivalYear @relation(fields: [festivalYearId], references: [id], onDelete: Cascade)
+  formTemplateId String
+  formTemplate   FormTemplate @relation(fields: [formTemplateId], references: [id])
+  // Answers keyed by field key, plus any organizer-added custom
+  // chapters/fields/appendices. See src/lib/templates/types.ts.
+  answers        Json
+  status         String   @default("draft")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([festivalYearId])
+  @@index([formTemplateId])
+}
+
+model FileAsset {
+  id         String   @id @default(cuid())
+  ownerId    String
+  owner      User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  // Set for files that belong to a festival, so every member of that
+  // festival (not just the uploader) can open them.
+  festivalId String?
+  festival   Festival? @relation(fields: [festivalId], references: [id], onDelete: SetNull)
+  kind       String // "source_pdf" | "attachment" | "generated" | "quote"
+  storageKey String
+  mimeType   String
+  filename   String
+  size       Int
+  createdAt  DateTime @default(now())
+
+  templateSourceFor FormTemplate[] @relation("TemplateSourceFile")
+  quotes            Quote[]
+
+  @@index([ownerId])
+}
+
+model Stage {
+  id             String       @id @default(cuid())
+  festivalYearId String
+  festivalYear   FestivalYear @relation(fields: [festivalYearId], references: [id], onDelete: Cascade)
+  name           String
+  sortOrder      Int          @default(0)
+
+  acts Act[]
+
+  @@unique([festivalYearId, name])
+  @@index([festivalYearId])
+}
+
+// A performance slot (or an idea for one) in the programme of an edition.
+// Times are "HH:MM" strings: the slot belongs to the festival day, and a
+// slot ending after midnight simply has an end time before its start time.
+model Act {
+  id             String       @id @default(cuid())
+  festivalYearId String
+  festivalYear   FestivalYear @relation(fields: [festivalYearId], references: [id], onDelete: Cascade)
+  stageId        String?
+  stage          Stage?       @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  name           String
+  date           DateTime?
+  startTime      String       @default("")
+  endTime        String       @default("")
+  status         String       @default("idea") // "idea" | "requested" | "confirmed" | "contracted" | "declined"
+  feeCents       Int?
+  contactName    String       @default("")
+  email          String       @default("")
+  phone          String       @default("")
+  notes          String       @default("")
+  createdAt      DateTime     @default(now())
+
+  runItems RunItem[]
+
+  @@index([festivalYearId])
+}
+
+// One line in the run-of-show (draaiboek) of a festival day.
+model RunItem {
+  id             String          @id @default(cuid())
+  festivalYearId String
+  festivalYear   FestivalYear    @relation(fields: [festivalYearId], references: [id], onDelete: Cascade)
+  date           DateTime
+  time           String          @default("")
+  endTime        String          @default("")
+  title          String
+  description    String          @default("")
+  kind           String          @default("other")
+  responsibleId  String?
+  responsible    FestivalMember? @relation(fields: [responsibleId], references: [id], onDelete: SetNull)
+  actId          String?
+  act            Act?            @relation(fields: [actId], references: [id], onDelete: SetNull)
+  createdAt      DateTime        @default(now())
+
+  @@index([festivalYearId, date])
+}

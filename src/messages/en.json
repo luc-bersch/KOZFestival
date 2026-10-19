@@ -1,0 +1,30 @@
+{
+  "common": {
+    "appName": "Festivio",
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "signUp": "Create account",
+    "dashboard": "Dashboard",
+    "language": "Language"
+  },
+  "auth": {
+    "loginTitle": "Sign in",
+    "signupTitle": "Create account",
+    "email": "Email address",
+    "password": "Password",
+    "name": "Name",
+    "loginButton": "Sign in",
+    "signupButton": "Create account",
+    "noAccount": "Don't have an account?",
+    "haveAccount": "Already have an account?",
+    "invalidCredentials": "Incorrect email or password.",
+    "emailTaken": "This email address is already in use."
+  },
+  "dashboard": {
+    "title": "My festivals",
+    "newFestival": "New festival",
+    "noFestivals": "You haven't added a festival yet.",
+    "festivalName": "Festival name",
+    "create": "Create"
+  }
+}
