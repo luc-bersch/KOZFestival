@@ -8,8 +8,9 @@ Verdiende uren zijn om te zetten in tegoeden — tickets, munten of geld — met
 
 De interface is in de huisstijl van KOZ Festival en primair voor de telefoon
 gemaakt: een menubalk onderin (Klokken, Mijn uren, Check, Beheer, Ik) en de
-scanknop binnen bereik van de duim. Op een laptop staat dezelfde navigatie
-bovenin. Logo, pictogram en naam zijn per installatie in te stellen onder
+scanknop binnen bereik van de duim. Opengevouwen of op een tablet krijgen
+pagina's twee kolommen en echte tabellen; op een laptop staat de navigatie in
+een zijbalk links. De afspraken staan in [docs/UI.md](docs/UI.md). Logo, pictogram en naam zijn per installatie in te stellen onder
 Beheer → Platform.
 
 De responsive interface volgt automatisch de lichte of donkere
@@ -26,17 +27,17 @@ de Playwright-suite:
   (`.form-panel > .button.primary`). Knoppen die genest in een groep staan,
   zoals *Filteren* en *Wissen*, houden hun eigen breedte.
 
-Het beheeroverzicht heeft meer tabbladen dan er op een telefoon passen. De strip
-scrollt daarom tot 900 px horizontaal, met een schaduwrand als aanwijzing, en
-zet bij het laden de actieve tab in beeld; op desktop past alles en scrollt er
-niets.
+Tabbladen hebben korte namen en lopen op een smal scherm door naar een tweede
+regel; ze worden nooit afgekapt.
 
 Sinds 1.12.0 meet de suite ook boven de telefoonbreedte, want daar zaten de
 zwaarste fouten van de UI-audit van 9 oktober 2026: Mijn account op 390,
 844×390 (liggend), 820 en 1440 px, en tabellen op 820, 1024 en 1440 px. Tabellen
-staan tot 900 px als kaarten; daarboven past elke tabel in zijn kolom, en een
+passen in hun kolom, en een
 tabel die toch zijwaarts moet scrollen, toont een schaduwrand en is met het
 toetsenbord bereikbaar. De raakvlakken van 44×44 worden ook op 820 px gemeten.
+Sinds 1.14.0 staan tabellen alleen onder 720 px als kaarten; vanaf 720 px
+(opengevouwen telefoon, tablet) zijn het echte tabellen.
 
 ## Bediening
 
@@ -111,3 +112,4 @@ voor het volledige verhaal.
 | [docs/DEPLOY.md](docs/DEPLOY.md) | productie: bereikbaarheid, migraties, back-up, runbook |
 | [docs/DESIGN.md](docs/DESIGN.md) | hoe de fraudebestendigheid werkt en waarom |
 | [docs/DEV.md](docs/DEV.md) | lokaal draaien, tests, de poort |
+| [docs/UI.md](docs/UI.md) | hoe schermen eruitzien: schermklassen, knoppen, lijsten, tekst |

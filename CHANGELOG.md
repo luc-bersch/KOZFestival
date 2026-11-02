@@ -1,5 +1,49 @@
 # Changelog
 
+## [1.14.0] — 2026-11-02
+
+Screenshotaudit op de OnePlus Open (dicht 372–412 px, open 840 px) en de
+desktop, in licht en donker, met de UI-afspraken van Burrow en Stemspel als
+maat. De afspraken staan nu in `docs/UI.md`.
+
+### Indeling
+
+- Drie schermklassen: telefoon (< 720 px) met tabbalk en kaarten; opengevouwen
+  of tablet (720–900 px) met tabbalk, echte tabellen en twee kolommen; laptop
+  (> 900 px) met een zijbalk links.
+- Klokken en Mijn uren in twee kolommen vanaf 720 px.
+- Paginakop met `‹ Ouder` boven de titel in plaats van "Terug naar …"-knoppen.
+
+### Lijsten en knoppen
+
+- Per rij één actie plus een `⋯`-menu: uren beoordelen, herstelverzoeken,
+  Mensen & toegang (rechten in het menu), rooster, klokpunten, pasjes,
+  tegoedsoorten, -regels en speciale dagen, aanwezigheidschecks.
+- Eerst de lijst, aanmaken achter een kleine `+`-knop; bij een fout staat het
+  formulier open.
+- Verwijderen en intrekken rood omlijnd; uitgeschakeld overal grijs.
+- Op de telefoon compacte lijsten (naam, één metaregel, actie) in plaats van
+  een label/waarde-kaart per kolom.
+- Beheer: één rij tellers, menu *Alle onderdelen*; tabbladen met korte namen
+  die zijwaarts schuiven in plaats van af te breken.
+
+### Tekst en details
+
+- Uitleg van meer dan één zin achter een `i`; lange uitlegkaarten inklapbaar.
+- Labels zonder dubbele punt, geen kapitalenlabels, titels zonder punt.
+- Grote getallen met de eenheid in gewone letters ("6 u" in plaats van "6 U").
+- Keuzelijsten tonen de naam in plaats van de gebruikersnaam.
+- Afdrukknop op poster en dienstoverzicht; kleur- en bestandsveld in de
+  huisstijl; kiosk in het merkroze.
+- Op de telefoon stond het actiepaneel van een account achter de tabbalk
+  zonder dat verder scrollen hielp; het staat nu in de pagina.
+- Tabellen passen weer op 820 en 1024 px (lange eenheden mogen afbreken).
+
+### Functionaliteit
+
+Niets is weggevallen: `test_ui_inventory` vergelijkt per rol elke link, elk
+formulier, veld en elke knop met gedrag met de vastgelegde lijst.
+
 ## [1.13.0] — 2026-11-02
 
 Nieuwe huisstijl en telefoonindeling, de verbeterpunten uit de beoordeling van
