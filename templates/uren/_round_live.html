@@ -1,4 +1,4 @@
-<div id="round-live" class="live-region" data-live-url="{% url 'round_detail' round.pk %}">
+{% load datums %}<div id="round-live" class="live-region" data-live-url="{% url 'round_detail' round.pk %}">
   <section class="round-section" aria-labelledby="nog-controleren">
     <div class="section-heading">
       <div>
@@ -14,7 +14,7 @@
           <span class="avatar">{{ entry.volunteer.full_name|slice:":1" }}</span>
           <div>
             <h2>{{ entry.volunteer.get_full_name }}</h2>
-            <p>Ingeklokt om {{ entry.started_at|date:"H:i" }}{% if entry.ended_at %} · inmiddels uitgeklokt om {{ entry.ended_at|date:"H:i" }}{% endif %}{% if entry.start_location %} · {{ entry.start_location.name }}{% endif %}{% if entry.start_proof %} · laatste scan {{ entry.start_proof.created_at|date:"H:i" }}{% endif %}</p>
+            <p>Ingeklokt om {{ entry.started_at|tijd }}{% if entry.ended_at %} · inmiddels uitgeklokt om {{ entry.ended_at|tijd }}{% endif %}{% if entry.start_location %} · {{ entry.start_location.name }}{% endif %}{% if entry.start_proof %} · laatste scan {{ entry.start_proof.created_at|tijd }}{% endif %}</p>
           </div>
         </div>
         <form method="post" action="{% url 'observe' round.pk entry.volunteer_id %}" hx-post="{% url 'observe' round.pk entry.volunteer_id %}" hx-target="closest article" hx-swap="outerHTML" hx-disabled-elt="button" class="observation-form" data-requires-passkey>

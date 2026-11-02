@@ -33,7 +33,7 @@ def test_colored_credit_text_and_htmx_pages_render_without_csp_violations(live_s
             green = page.locator(".rt-color-green")
             assert green.count() == 1
             color = green.evaluate("node => getComputedStyle(node).color")
-            assert color == ("rgb(36, 113, 84)" if scheme == "light" else "rgb(121, 201, 167)")
+            assert color == ("rgb(18, 88, 58)" if scheme == "light" else "rgb(126, 220, 176)")
             for path in ("/beheer/", "/beheer/tegoeden/", "/"):
                 page.goto(f"{live_server.url}{path}")
                 page.wait_for_load_state("networkidle")

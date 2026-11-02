@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% load datums %}
 {% block title %}Aanwezigheidscheck · {{ platform_name }}{% endblock %}
 {% block content %}
 <header class="page-heading narrow">
   <div>
-    <p class="eyebrow">Aanwezigheidscheck</p>
+    
     <h1>Controleer wie er aanwezig is.</h1>
     <p>Hervat eerst een lopende check of start een nieuwe check voor één werkplek.</p>
   </div>
@@ -22,7 +23,7 @@
       <div data-progressive-item>
         <span>
           <strong>{{ open_round.location.name }}</strong>
-          <small>Gestart {{ open_round.started_at|date:"j b" }} om {{ open_round.started_at|date:"H:i" }}</small>
+          <small>Gestart {{ open_round.started_at|datum }} om {{ open_round.started_at|tijd }}</small>
         </span>
         <span class="button-group">
           <a class="button small primary" href="{% url 'round_detail' open_round.pk %}">Verdergaan</a>

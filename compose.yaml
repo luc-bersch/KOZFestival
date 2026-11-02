@@ -330,6 +330,11 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # Een hersteltest of noodherstel ontsleutelt naar /tmp. In het geheugen,
+    # zodat een onderbroken run geen onversleutelde dump in de containerlaag
+    # achterlaat (audit 2 november 2026).
+    tmpfs:
+      - /tmp:size=256m,mode=1777
     command: ["/app/scripts/container_backup.sh", "--loop"]
     healthcheck:
       test:

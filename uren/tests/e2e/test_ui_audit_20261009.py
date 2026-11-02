@@ -467,12 +467,15 @@ def test_platform_payout_form_uses_the_wide_column(live_server):
         page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
         sign_in(page, live_server, admin.username)
         page.goto(f"{live_server.url}/beheer/platform/")
-        forms = page.locator("form.form-panel").all()
-        assert len(forms) == 2
-        first, second = (form.bounding_box() for form in forms)
-        assert abs(first["width"] - second["width"]) <= 1
-        assert second["width"] >= 600
-        assert abs(first["x"] - second["x"]) <= 1
+        # Platform, uitbetaalrekening, logo en oefenmodus: allemaal in de
+        # brede kolom.
+        boxes = [form.bounding_box() for form in page.locator("form.form-panel").all()]
+        assert len(boxes) >= 2
+        first = boxes[0]
+        for box in boxes[1:]:
+            assert abs(first["width"] - box["width"]) <= 1
+            assert box["width"] >= 600
+            assert abs(first["x"] - box["x"]) <= 1
         browser.close()
 
 

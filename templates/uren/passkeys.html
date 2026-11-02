@@ -1,13 +1,19 @@
 {% extends "base.html" %}
+{% load datums %}
 {% block title %}Mijn account · {{ platform_name }}{% endblock %}
 {% block content %}
 <header class="page-heading">
   <div>
-    <p class="eyebrow">Persoonlijke instellingen</p>
     <h1>Mijn account</h1>
-    <p>Beheer je contactgegevens en de toestellen waarmee je acties bevestigt.</p>
+    <p>{{ user.get_full_name|default:user.username }} · je gegevens, toestellen en rekeningnummer.</p>
   </div>
+  <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="button secondary" type="submit">Afmelden</button></form>
 </header>
+<nav class="settings-links" aria-label="Meer">
+  <a class="button small secondary" href="{% url 'welcome' %}">Uitleg voor de eerste keer</a>
+  <a class="button small secondary" href="{% url 'my_hours' %}">Mijn uren</a>
+  <a class="button small secondary" href="{% url 'privacy' %}">Privacy en mijn gegevens</a>
+</nav>
 {% comment %}Zonder passkey staat het koppelen bovenaan: de melding na activatie zegt "Beveilig nu je account", en de formulieren hieronder zijn tot die tijd uitgeschakeld (W-FB-08).{% endcomment %}
 {% if not has_active_passkey %}{% include "uren/_passkey_add.html" %}{% endif %}
 <section class="data-section account-contact-section">
@@ -48,7 +54,7 @@
   {% endif %}
 </section>
 
-<section class="data-section">
+<section class="data-section" id="uitbetaling">
   <div class="section-heading">
     <div>
       <h2>Uitbetaling</h2>
@@ -125,7 +131,7 @@
         <rect x="25.5" y="14.5" width="10" height="18" rx="2.5"></rect>
         <path d="M29 29.5h3"></path>
       </svg>
-      <div><strong>{{ passkey.name }}</strong><span>Toegevoegd {{ passkey.created_at|date:"j b Y" }}{% if passkey.last_used_at %} · laatst gebruikt {{ passkey.last_used_at|date:"j b H:i" }}{% endif %}</span></div>
+      <div><strong>{{ passkey.name }}</strong><span>Toegevoegd {{ passkey.created_at|datum }}{% if passkey.last_used_at %} · laatst gebruikt {{ passkey.last_used_at|moment }}{% endif %}</span></div>
       <div class="key-actions">
         <span class="status {% if passkey.active %}status-approved{% else %}status-rejected{% endif %}">{% if passkey.active %}Actief{% else %}Ingetrokken{% endif %}</span>
         {% if passkey.active and active_passkey_count <= 1 %}

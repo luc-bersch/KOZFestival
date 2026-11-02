@@ -10,7 +10,8 @@
 #   make gate      de poort draaien die vóór een push moet slagen
 #   make hooks     de pre-push hook installeren
 #   make backup    nu een back-up maken
-#   make restore   herstellen (zie het doel voor de argumenten)
+#   make restore   toont hoe je herstelt
+#   make disaster-restore BACKUP=…  productiedatabase vervangen door een back-up
 #   make preflight de productiecontrole draaien
 #   make verify-restore  hersteltest op de nieuwste back-up (~3-maandelijks)
 #   make test      de testsuite draaien
@@ -22,7 +23,7 @@
 #
 
 .DEFAULT_GOAL := help
-.PHONY: help up down ps logs gate hooks backup restore preflight verify-restore test lint clean reset deploy swag
+.PHONY: help up down ps logs gate hooks backup restore disaster-restore preflight verify-restore test lint clean reset deploy swag
 
 help:
 	@grep -E '^[a-z-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -48,8 +49,22 @@ hooks: ## De pre-push hook installeren
 backup: ## Nu een back-up maken
 	docker compose exec backup /app/scripts/container_backup.sh
 
-restore: ## Herstellen — zie de README voor de argumenten
-	@echo 'Gebruik: bash scripts/restore.sh <backups/feestbouwers-….sql.gz.enc>'
+restore: ## Herstellen — toont de noodherstelprocedure
+	@echo 'Productie terugzetten: make disaster-restore BACKUP=/backups/feestbouwers-….sql.gz.enc'
+	@echo 'Beschikbare back-ups:  docker compose exec backup ls -1 /backups'
+	@echo 'Zie docs/DEPLOY.md, "Noodherstel".'
+
+# Vervangt de productiedatabase door een back-up. De huidige database blijft
+# bestaan onder een andere naam; zie scripts/container_disaster_restore.sh.
+disaster-restore: ## Productiedatabase vervangen door BACKUP=/backups/…
+	@test -n "$(BACKUP)" || { echo 'Gebruik: make disaster-restore BACKUP=/backups/feestbouwers-….sql.gz.enc'; exit 2; }
+	@read -r -p "Productiedatabase vervangen door $(BACKUP)? Typ HERSTEL: " ans; [ "$$ans" = HERSTEL ] || { echo afgebroken; exit 1; }
+	docker compose stop web worker backup
+	docker compose run --rm backup /app/scripts/container_disaster_restore.sh "$(BACKUP)" --confirm
+	docker compose run --rm migrate
+	docker compose up -d
+	@echo 'Ketenanker na herstel: docker compose exec worker python manage.py verify_audit --reset-checkpoint'
+	-docker compose exec worker python manage.py verify_audit
 
 # Beide doelen draaien IN de back-upcontainer: backups/ is 0700 van uid 10001,
 # dus vanaf de host kom je er niet in.

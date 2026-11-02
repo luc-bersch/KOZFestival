@@ -496,6 +496,25 @@ class CreditAdjustmentForm(forms.Form):
             raise forms.ValidationError("Een correctie van nul verandert niets.")
         return amount
 
+    def clean(self):
+        return _check_precision(super().clean(), self)
+
+
+def _check_precision(cleaned, form):
+    """An amount finer than the credit type's unit leaves a remainder after
+    payout (10,005 euro pays out 10,01 and leaves -0,01)."""
+    credit_type = cleaned.get("credit_type")
+    amount = cleaned.get("amount")
+    if credit_type is not None and amount is not None and amount != credit_type.quantize(amount):
+        decimals = credit_type.decimals
+        form.add_error(
+            "amount",
+            "Gebruik hele eenheden voor deze soort."
+            if not decimals
+            else f"Gebruik hoogstens {decimals} cijfer{'s' if decimals != 1 else ''} achter de komma.",
+        )
+    return cleaned
+
 
 class CreditHandoutForm(forms.Form):
     """Vastleggen dat een tegoed is uitgereikt of uitbetaald."""
@@ -523,6 +542,9 @@ class CreditHandoutForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["credit_type"].queryset = CreditType.objects.filter(active=True)
+
+    def clean(self):
+        return _check_precision(super().clean(), self)
 
 
 class CreditExclusionForm(forms.ModelForm):
@@ -591,6 +613,18 @@ class PayoutAccountForm(forms.ModelForm):
             return iban_tools.validate(value)
         except iban_tools.IBANError as error:
             raise forms.ValidationError(str(error)) from error
+
+    def clean_holder_name(self):
+        from .sepa import sepa_text
+
+        value = self.cleaned_data.get("holder_name", "")
+        # The bank file only carries Latin letters, digits and a few signs.
+        # A name in another script would end up empty and block the payout.
+        if value and len(sepa_text(value).strip()) < 2:
+            raise forms.ValidationError(
+                "Schrijf de naam in Latijnse letters, zoals hij op je bankpas staat."
+            )
+        return value
 
 
 class PayoutSettingsForm(forms.ModelForm):
@@ -782,6 +816,18 @@ class AdminPayoutAccountForm(forms.ModelForm):
         except iban_tools.IBANError as error:
             raise forms.ValidationError(str(error)) from error
 
+    def clean_holder_name(self):
+        from .sepa import sepa_text
+
+        value = self.cleaned_data.get("holder_name", "")
+        # The bank file only carries Latin letters, digits and a few signs.
+        # A name in another script would end up empty and block the payout.
+        if value and len(sepa_text(value).strip()) < 2:
+            raise forms.ValidationError(
+                "Schrijf de naam in Latijnse letters, zoals hij op je bankpas staat."
+            )
+        return value
+
 
 class PlatformSettingsForm(forms.ModelForm):
     class Meta:
@@ -791,6 +837,43 @@ class PlatformSettingsForm(forms.ModelForm):
             "name": "Platformnaam",
             "slogan": "Slogan",
         }
+
+
+class BrandingForm(forms.Form):
+    """Logo and app icon. Files are checked and re-encoded in ``clean``."""
+
+    logo = forms.FileField(
+        label="Logo",
+        required=False,
+        help_text="PNG, JPG of WebP, maximaal 1 MB. Staat in de kop, op de kiosk en op afdrukken.",
+        widget=forms.ClearableFileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
+    )
+    app_icon = forms.FileField(
+        label="App-pictogram (optioneel)",
+        required=False,
+        help_text="Vierkant werkt het best. Leeg laten: het logo wordt gebruikt.",
+        widget=forms.ClearableFileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
+    )
+    icon_background = forms.RegexField(
+        label="Achtergrond van het pictogram",
+        regex=r"^#[0-9A-Fa-f]{6}$",
+        error_messages={"invalid": "Gebruik een kleurcode zoals #F5F0DC."},
+        widget=forms.TextInput(attrs={"type": "color"}),
+    )
+    remove_logo = forms.BooleanField(label="Logo verwijderen", required=False)
+    remove_app_icon = forms.BooleanField(label="App-pictogram verwijderen", required=False)
+
+    def clean_logo(self):
+        from .branding import normalise_logo
+
+        upload = self.cleaned_data.get("logo")
+        return normalise_logo(upload) if upload else None
+
+    def clean_app_icon(self):
+        from .branding import normalise_logo
+
+        upload = self.cleaned_data.get("app_icon")
+        return normalise_logo(upload) if upload else None
 
 
 class BreakSettingsForm(forms.ModelForm):

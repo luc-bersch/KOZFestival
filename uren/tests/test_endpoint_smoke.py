@@ -91,7 +91,7 @@ class EndpointSmokeTests(TestCase):
         self.assertEqual(manifest["scope"], "/")
         self.assertEqual(manifest["id"], "/")
         self.assertEqual(manifest["orientation"], "any")
-        self.assertEqual(manifest["background_color"], "#f7f7f5")
+        self.assertEqual(manifest["background_color"], "#F5F0DC")
         self.assertEqual(
             {(icon["sizes"], icon["purpose"]) for icon in manifest["icons"]},
             {

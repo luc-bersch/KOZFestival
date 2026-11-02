@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from . import iban as iban_tools
 from .locking import serialised
-from .timeutils import elapsed_minutes
+from .timeutils import elapsed_minutes, to_utc
 
 
 class OptionalEmailUserManager(UserManager):
@@ -1021,6 +1021,8 @@ class PayoutAccount(models.Model):
         """Waarom deze rekening niet in een batch mag — leeg als hij wel mag."""
         if not self.in_sepa:
             return "rekening buiten de SEPA-zone; handmatig overmaken"
+        if self.check_status == self.Check.MISMATCH and self.filled_by_id:
+            return "door een beheerder ingevuld; wacht op akkoord van een andere beheerder"
         if self.check_status == self.Check.MISMATCH:
             return "tenaamstelling wijkt af van de accountnaam en is nog niet beoordeeld"
         return ""
@@ -1320,13 +1322,55 @@ class PlatformSettings(models.Model):
         default="pain.001.001.03",
     )
 
+    # Own logo and app icon (uren/branding.py). PNG bytes, normalised on upload.
+    logo = models.BinaryField("logo", blank=True, default=bytes, db_default=b"", editable=False)
+    app_icon = models.BinaryField(
+        "app-pictogram", blank=True, default=bytes, db_default=b"", editable=False
+    )
+    icon_background = models.CharField(
+        "achtergrond van het pictogram",
+        max_length=7,
+        default="#F5F0DC",
+        db_default="#F5F0DC",
+        validators=[
+            RegexValidator(r"^#[0-9A-Fa-f]{6}$", "Gebruik een kleurcode zoals #F5F0DC.")
+        ],
+    )
+    branding_updated_at = models.DateTimeField(null=True, blank=True, editable=False)
+    practice_started_at = models.DateTimeField(null=True, blank=True)
+    practice_started_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+
     @property
     def payout_ready(self):
         return bool(self.payout_debtor_name and self.payout_debtor_iban)
 
+    @property
+    def has_logo(self):
+        # Without loading the deferred bytes: the upload stamps the version.
+        return self.branding_updated_at is not None and type(self).objects.filter(
+            pk=self.pk
+        ).exclude(logo=b"").exists()
+
+    @property
+    def branding_version(self):
+        stamp = self.branding_updated_at
+        return int(stamp.timestamp()) if stamp else 0
+
+    @property
+    def practice_active(self):
+        return self.practice_started_at is not None
+
     @classmethod
     def current(cls):
-        return cls.objects.filter(pk=1).first() or cls(
+        # The logo and icon bytes are only read by the image views; every page
+        # calls this, often more than once, so they stay in the database.
+        return cls.objects.defer("logo", "app_icon").filter(pk=1).first() or cls(
             pk=1,
             name=settings.PASSKEY_RP_NAME,
         )
@@ -1711,6 +1755,9 @@ class TimeEntry(models.Model):
     rejection_reason = models.TextField(blank=True)
     risks = models.JSONField(default=list, blank=True)
     auto_closed = models.BooleanField(default=False)
+    # Registered while practice mode was on. Never counts for credits, payouts
+    # or exports, and is deleted when the practice ends (see uren/practice.py).
+    practice = models.BooleanField("oefening", default=False, db_default=False, editable=False)
     # Afgeronde duur in hele minuten, bijgehouden bij het opslaan. Zonder deze
     # kolom moet elke urensom alle rijen naar Python halen; met de kolom kan
     # PostgreSQL optellen. De waarde is exact dezelfde afronding per registratie
@@ -1863,6 +1910,18 @@ class TimeEntry(models.Model):
                     .values_list("current_hours_cycle", flat=True)
                     .get(pk=self.volunteer_id)
                 )
+                # Eén plek voor alle klokpaden (QR, NFC, pasje, handmatig):
+                # wat tijdens de oefenmodus ontstaat én na het begin van de
+                # oefening begint, is een oefening. Echte uren van vóór de
+                # oefening die iemand nu pas doorgeeft, blijven echt.
+                practice_since = (
+                    PlatformSettings.objects.filter(pk=1)
+                    .values_list("practice_started_at", flat=True)
+                    .first()
+                )
+                self.practice = bool(
+                    practice_since and to_utc(self.started_at) >= to_utc(practice_since)
+                )
                 return super().save(*args, **kwargs)
         from .locking import domain_transaction
         with domain_transaction():
@@ -1900,6 +1959,8 @@ class Notification(models.Model):
         ENTRY_APPROVED = "entry_approved", "Uren goedgekeurd"
         ENTRY_REJECTED = "entry_rejected", "Uren afgewezen"
         STILL_CLOCKED_IN = "still_clocked_in", "Nog ingeklokt"
+        AUTO_CLOSED = "auto_closed", "Automatisch uitgeklokt"
+        ADMIN_ACCESS = "admin_access", "Beheertoegang gewijzigd"
         SHIFT_REMINDER = "shift_reminder", "Dienst begint binnenkort"
         CREDIT_AWARDED = "credit_awarded", "Tegoed behaald"
 

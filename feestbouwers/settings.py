@@ -200,6 +200,9 @@ if not EMAIL_HOST and EMAIL_BACKEND.endswith("smtp.EmailBackend"):
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
 EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+# Een trage of onbereikbare mailserver mag een webworker niet tot de
+# gunicorn-timeout vasthouden; er zijn er maar zes.
+EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT", "10"))
 EMAIL_HOST_PASSWORD = secret_value(
     "EMAIL_HOST_PASSWORD",
     "EMAIL_HOST_PASSWORD_FILE",
@@ -275,6 +278,9 @@ PASSKEY_RP_NAME = os.environ.get("PASSKEY_RP_NAME", "FeestBouwers")
 PASSKEY_ORIGIN = os.environ.get("PASSKEY_ORIGIN", "http://localhost:8000")
 PASSKEY_RECENT_SECONDS = int(os.environ.get("PASSKEY_RECENT_SECONDS", "900"))
 QR_WINDOW_SECONDS = 20
+# Seconds a code stays valid after its window closes, for scans that left the
+# phone in time but crossed slow wifi. Must stay well below QR_WINDOW_SECONDS.
+QR_GRACE_SECONDS = max(0, min(int(os.environ.get("QR_GRACE_SECONDS", "3")), 10))
 PROOF_TTL_SECONDS = 120
 WEBAUTHN_CHALLENGE_SECONDS = int(
     os.environ.get("WEBAUTHN_CHALLENGE_SECONDS", "300")

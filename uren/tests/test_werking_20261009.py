@@ -110,8 +110,9 @@ class QrScanArrivalTimeTests(TestCase):
         from datetime import UTC, datetime
 
         arrival = datetime.fromtimestamp(payload["exp"] - 1, tz=UTC)
-        # Na drie seconden wachten op de lock is de deadline voorbij...
-        with freeze_time(arrival + timedelta(seconds=3)):
+        # Na zes seconden wachten op de lock is de deadline, ook met het
+        # respijt van QR_GRACE_SECONDS, voorbij...
+        with freeze_time(arrival + timedelta(seconds=6)):
             with self.assertRaises(PermissionDenied):
                 bind_qr_scan(self._request(), token=token)
             # ...maar het verzoek kwam op tijd binnen, en dat telt.

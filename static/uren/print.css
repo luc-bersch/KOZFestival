@@ -1,0 +1,15 @@
+/* Printable roster: one A4 page per volunteer. */
+:root { color: #211a4a; background: #fff; font-family: Rubik, system-ui, sans-serif; }
+body { margin: 0; padding: 16px; }
+.print-page { max-width: 180mm; margin: 0 auto 32px; }
+.print-brand { font-weight: 700; letter-spacing: .04em; text-transform: uppercase; margin: 0; }
+h1 { font-size: 28px; margin: 4px 0; }
+table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 15px; }
+th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #d9d4e6; vertical-align: top; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.print-hint { margin-top: 24px; font-size: 14px; }
+@media print {
+  body { padding: 0; }
+  .print-page { break-after: page; margin: 0; }
+  .print-page:last-child { break-after: auto; }
+}

@@ -141,8 +141,8 @@ def test_passkey_policy_page_is_clear_and_responsive(
 @pytest.mark.parametrize(
     ("color_scheme", "paper_color", "surface_color", "ink_color"),
     (
-        ("light", "rgb(247, 247, 245)", "rgb(255, 255, 255)", "rgb(23, 50, 77)"),
-        ("dark", "rgb(13, 23, 34)", "rgb(20, 35, 50)", "rgb(237, 243, 248)"),
+        ("light", "rgb(245, 240, 220)", "rgb(255, 253, 246)", "rgb(33, 26, 74)"),
+        ("dark", "rgb(11, 7, 32)", "rgb(21, 17, 42)", "rgb(245, 243, 251)"),
     ),
 )
 @pytest.mark.parametrize(
@@ -204,7 +204,7 @@ def test_interface_follows_system_color_scheme(
         assert colors["textColor"] == ink_color
         assert page.locator(
             'meta[name="theme-color"][media="(prefers-color-scheme: dark)"]'
-        ).get_attribute("content") == "#08131e"
+        ).get_attribute("content") == "#0B0720"
         assert page.evaluate(
             "document.documentElement.scrollWidth <= window.innerWidth + 1"
         )
@@ -247,6 +247,7 @@ def test_personal_passkey_exception_skips_browser_ceremony(live_server):
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         page.get_by_role("button", name="Inloggen").click()
         page.on("dialog", lambda dialog: dialog.accept())
+        open_manual_clock(page)
         page.get_by_role("button", name="Handmatig inklokken").click()
         page.get_by_text("Je bent handmatig ingeklokt.").wait_for()
 
@@ -318,6 +319,13 @@ def install_device_confirmation(
         }})();
         """
     )
+
+
+def open_manual_clock(page):
+    """Handmatig klokken staat sinds november 2026 achter een uitklapper."""
+    details = page.locator("details.crew-more")
+    if not details.evaluate("node => node.open"):
+        details.locator("summary").click()
 
 
 def screenshot_path(name, fallback):
@@ -406,33 +414,24 @@ def test_login_and_volunteer_dashboard(live_server, viewport, tmp_path):
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         page.get_by_role("button", name="Inloggen").click()
         page.wait_for_url(f"{live_server.url}/")
-        page.get_by_role("heading", name="Welkom, Benthe Browser.").wait_for()
+        page.get_by_role("heading", name="Hoi Benthe").wait_for()
         stylesheet = page.locator('link[rel="stylesheet"]').get_attribute("href")
         static_response = page.request.get(f"{live_server.url}{stylesheet}")
         assert static_response.ok, (stylesheet, static_response.status)
         assert page.locator("body").evaluate(
             "node => getComputedStyle(node).backgroundColor"
-        ) == "rgb(247, 247, 245)"
-        assert page.get_by_text("Niet ingeklokt").is_visible()
-        assert page.get_by_text("Beveilig je account").is_visible()
-        assert page.get_by_text("Mijn gewerkte uren").is_visible()
-        assert page.locator(".clock-guidance").evaluate(
-            "node => getComputedStyle(node).borderRightWidth"
-        ) == "0px"
-        assert page.locator(".clock-workspace").evaluate(
-            "node => getComputedStyle(node).backgroundColor"
-        ) == "rgb(255, 255, 255)"
-        if viewport["width"] <= 580:
-            page.get_by_role("button", name="Menu").click()
-            assert page.locator(".main-nav").evaluate(
-                "node => node.classList.contains('is-open')"
-            )
-            page.mouse.click(5, 500)
-            assert not page.locator(".main-nav").evaluate(
-                "node => node.classList.contains('is-open')"
-            )
+        ) == "rgb(245, 240, 220)"
+        assert page.get_by_role("button", name="Scan om in te klokken").is_visible()
+        assert page.get_by_text("Eerste keer?").is_visible()
+        if viewport["width"] <= 900:
+            assert page.locator(".tab-bar").is_visible()
+            assert not page.locator(".main-nav").is_visible()
+        else:
+            assert page.locator(".main-nav").is_visible()
+        page.goto(f"{live_server.url}/mijn-uren/")
+        assert page.get_by_role("heading", name="Registraties").is_visible()
         period_width = page.locator("#urenperiode").bounding_box()["width"]
-        assert period_width <= 170
+        assert period_width <= 200
         page.screenshot(
             path=screenshot_path(f"dashboard-{viewport['width']}.png", tmp_path),
             full_page=True,
@@ -517,7 +516,7 @@ def test_volunteer_scans_only_a_local_signed_qr_code(
         page.get_by_role("button", name="Inloggen").click()
         page.wait_for_url(f"{live_server.url}/")
 
-        trigger = page.get_by_role("button", name="QR-code scannen")
+        trigger = page.get_by_role("button", name="Scan om in te klokken")
         trigger_box = trigger.bounding_box()
         assert trigger_box
         assert trigger_box["height"] >= 44
@@ -630,7 +629,7 @@ def test_volunteer_can_scan_a_qr_photo_with_the_local_decoder(
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         page.get_by_role("button", name="Inloggen").click()
         page.wait_for_url(f"{live_server.url}/")
-        page.get_by_role("button", name="QR-code scannen").click()
+        page.get_by_role("button", name="Scan om in te klokken").click()
         page.locator("#qr-scanner-dialog").wait_for(state="visible")
         # Pas nu de foto maken: een kioskcode leeft twintig seconden en het
         # opstarten van de browser plus inloggen kan langer duren.
@@ -668,11 +667,11 @@ def test_registration_reaches_pending_state(live_server, tmp_path):
         submit = page.get_by_role("button", name="Account aanvragen")
         assert submit.evaluate(
             "node => getComputedStyle(node).backgroundColor"
-        ) == "rgb(188, 72, 38)"
+        ) == "rgb(212, 20, 74)"
         submit.focus()
         assert submit.evaluate(
             "node => getComputedStyle(node).outlineColor"
-        ) == "rgb(188, 72, 38)"
+        ) == "rgb(181, 16, 63)"
         page.screenshot(
             path=screenshot_path("registration-mobile.png", tmp_path),
             full_page=True,
@@ -736,7 +735,7 @@ def test_manual_hours_use_their_own_device_confirmation(live_server):
             return_value=SimpleNamespace(new_sign_count=1),
         ):
             page.get_by_role("button", name="Uren indienen").click()
-            page.wait_for_url(f"{live_server.url}/")
+            page.wait_for_url(f"{live_server.url}/mijn-uren/")
             assert page.evaluate("window.deviceConfirmationCalls") == 1
             page.get_by_text("Zelf ingevoerd", exact=True).wait_for()
         browser.close()
@@ -774,13 +773,14 @@ def test_volunteer_can_clock_manually_on_mobile_and_entry_needs_review(live_serv
             "uren.webauthn.verify_authentication_response",
             return_value=SimpleNamespace(new_sign_count=1),
         ):
+            open_manual_clock(page)
             page.get_by_role("button", name="Handmatig inklokken").click()
             page.wait_for_timeout(6000)
             assert page.get_by_role(
                 "button",
                 name="Handmatig inklokken",
             ).is_visible()
-            page.get_by_text("Nu aan het werk").wait_for()
+            page.get_by_text("Je bent aan het werk").wait_for()
         assert page.evaluate("window.deviceConfirmationCalls") == 1
         page.evaluate("window.deviceConfirmationDelayMs = 0")
 
@@ -794,9 +794,12 @@ def test_volunteer_can_clock_manually_on_mobile_and_entry_needs_review(live_serv
                     "/api/passkeys/bevestiging/voltooien/"
                 )
             ) as response_info:
+                open_manual_clock(page)
                 page.get_by_role("button", name="Handmatig uitklokken").click()
             assert response_info.value.ok
-            page.get_by_text("Handmatig → handmatig", exact=True).wait_for()
+            page.get_by_text("Scan om in te klokken").wait_for()
+            page.goto(f"{live_server.url}/mijn-uren/")
+            page.get_by_text("Handmatig → handmatig").first.wait_for()
         assert page.evaluate("window.deviceConfirmationCalls") == 2
         browser.close()
 
@@ -847,8 +850,10 @@ def test_controller_can_resume_record_and_cancel_attendance_check(live_server, t
         page.get_by_label("Gebruikersnaam").fill(controller.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         page.get_by_role("button", name="Inloggen").click()
-        page.get_by_role("button", name="Menu").click()
-        page.get_by_role("link", name="Aanwezigheidscheck").click()
+        if page.locator(".tab-bar").is_visible():
+            page.locator(".tab-bar").get_by_role("link", name="Check").click()
+        else:
+            page.locator(".main-nav").get_by_role("link", name="Aanwezigheidscheck").click()
         page.get_by_label("Locatie").select_option(str(location.pk))
         with patch(
             "uren.webauthn.verify_authentication_response",
@@ -915,9 +920,11 @@ def test_admin_device_overview_uses_one_brand_and_centered_status(live_server, t
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         page.get_by_role("button", name="Inloggen").click()
         page.goto(f"{live_server.url}/beheer/apparaten/")
+        # Eén merk: het tabpictogram komt uit dezelfde bron als het logo in de
+        # kop (zonder eigen logo het standaardpictogram).
         favicon = page.locator('link[rel="icon"]').get_attribute("href")
-        brand = page.locator(".brand-mark").get_attribute("src")
-        assert favicon == brand
+        assert favicon.startswith("/merk/pictogram-32.png")
+        assert page.locator(".brand-mark, .brand-logo").count() == 1
         status = page.get_by_text("Beschikbaar", exact=True)
         assert status.evaluate(
             "node => getComputedStyle(node).alignItems"
@@ -1096,7 +1103,11 @@ def test_admin_can_remove_an_account_from_people_and_access(live_server):
             "uren.webauthn.verify_authentication_response",
             return_value=SimpleNamespace(new_sign_count=1),
         ):
-            row.get_by_role("button", name="Account verwijderen").click()
+            remove = row.get_by_role("button", name="Account verwijderen")
+            # De tabbalk ligt onderin over de pagina; een mens scrollt de knop
+            # erboven, de testbrowser doet dat niet vanzelf.
+            remove.evaluate("node => node.scrollIntoView({block: 'center'})")
+            remove.click()
             page.get_by_text(
                 "Het account van Vera Verwijderen is verwijderd",
                 exact=False,
@@ -2076,78 +2087,20 @@ def test_critical_text_and_account_actions_never_touch(
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         page.get_by_role("button", name="Inloggen").click()
 
-        page.goto(f"{live_server.url}/")
-        registrations = page.locator(".section-heading").filter(
-            has=page.get_by_role("heading", name="Mijn registraties", exact=True)
-        )
-        title_box = registrations.get_by_role(
-            "heading", name="Mijn registraties", exact=True
-        ).bounding_box()
-        # Niet op de hele zin vastpinnen: de regel begint sinds het
-        # periodefilter ook voor deze tabel geldt met de gekozen periode. Deze
-        # test gaat over de spatiëring, niet over de tekst.
-        description_box = registrations.get_by_text(
-            "ook zelf ingevoerde uren staan hier direct tussen.",
-        ).bounding_box()
-        assert title_box and description_box
-        assert abs(title_box["x"] - description_box["x"]) < 1
-        assert 4 <= description_box["y"] - (
-            title_box["y"] + title_box["height"]
-        ) <= 10
-        registration_row = page.locator(
-            ".registrations-table tbody tr"
-        ).first
-        cell_centers = []
-        value_heights = []
-        for cell in registration_row.locator("td").all():
-            cell_box = cell.bounding_box()
-            value_box = cell.locator(".registration-value").bounding_box()
-            assert cell_box and value_box
-            value_center = value_box["y"] + value_box["height"] / 2
-            cell_center = cell_box["y"] + cell_box["height"] / 2
-            if viewport["width"] > CARD_TABLE_MAX_WIDTH:
-                assert abs(value_center - cell_center) < 1
-            cell_centers.append(value_center)
-            value_heights.append(value_box["height"])
-            label = cell.locator(".registration-label")
-            if viewport["width"] <= CARD_TABLE_MAX_WIDTH:
-                label_box = label.bounding_box()
-                assert label_box
-                label_baseline = label.evaluate(
-                    """node => {
-                        const range = document.createRange();
-                        range.selectNodeContents(node);
-                        return range.getBoundingClientRect().bottom;
-                    }"""
-                )
-                value_baseline = cell.locator(".registration-value").evaluate(
-                    """node => {
-                        const walker = document.createTreeWalker(
-                            node,
-                            NodeFilter.SHOW_TEXT
-                        );
-                        let textNode = walker.nextNode();
-                        while (textNode && !textNode.textContent.trim()) {
-                            textNode = walker.nextNode();
-                        }
-                        if (!textNode) return null;
-                        const range = document.createRange();
-                        range.selectNodeContents(textNode);
-                        return range.getBoundingClientRect().bottom;
-                    }"""
-                )
-                assert value_baseline is not None
-                assert abs(label_baseline - value_baseline) <= 1
-            else:
-                assert label.is_hidden()
-        if viewport["width"] > CARD_TABLE_MAX_WIDTH:
-            assert max(cell_centers) - min(cell_centers) < 1
-            # De actielink in de laatste kolom is bewust 44px hoog voor een
-            # bruikbaar raakvlak; de overige celwaarden blijven onderling
-            # gelijk en alles blijft verticaal uitgelijnd.
-            text_heights = sorted(value_heights)[:-1]
-            assert max(text_heights) - min(text_heights) < 1
-            assert max(value_heights) <= 48
+        # Sinds november 2026 staan de registraties als kaarten op Mijn uren.
+        page.goto(f"{live_server.url}/mijn-uren/")
+        heading_box = page.get_by_role("heading", name="Registraties").bounding_box()
+        item = page.locator(".hours-item").first
+        item_box = item.bounding_box()
+        assert heading_box and item_box
+        assert abs(heading_box["x"] - item_box["x"]) < 1
+        assert item_box["y"] >= heading_box["y"] + heading_box["height"]
+        main_box = item.locator(".hours-item-main").bounding_box()
+        side_box = item.locator(".hours-item-side").bounding_box()
+        # Tekst en duur/status raken elkaar nooit.
+        assert main_box["x"] + main_box["width"] <= side_box["x"]
+        edit = item.get_by_role("link", name="Aanpassen").bounding_box()
+        assert edit["height"] >= 44
 
         page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
         page.evaluate("window.scrollBy(0, -180)")
@@ -2167,8 +2120,8 @@ def test_critical_text_and_account_actions_never_touch(
                 };
             }"""
         )
-        assert bottom_surface["html"] == "rgb(247, 247, 245)"
-        assert bottom_surface["body"] == "rgb(247, 247, 245)"
+        assert bottom_surface["html"] == "rgb(245, 240, 220)"
+        assert bottom_surface["body"] == "rgb(245, 240, 220)"
         assert bottom_surface["bodyHeight"] >= bottom_surface["viewportHeight"]
 
         page.goto(f"{live_server.url}/beheer/accounts/")
@@ -2217,14 +2170,12 @@ def test_critical_text_and_account_actions_never_touch(
 
 @pytest.mark.e2e
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("scheme", ["light", "dark"], ids=("licht", "donker"))
-def test_mobile_menu_can_be_closed_in_every_way(live_server, scheme):
-    """Het mobiele menu moet met de knop, buiten klikken, Escape en een link
-    dicht kunnen.
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_phone_navigation_is_a_tab_bar_within_thumb_reach(live_server, scheme):
+    """Sinds november 2026 staat de navigatie op een telefoon onderin.
 
-    De sluier achter het menu lag eerder op dezelfde stapellaag als de
-    plakkende koptekst en won op DOM-volgorde, waardoor hij alle kliks op de
-    Menu-knop opving.
+    Het uitklapmenu met sluier is vervangen door een vaste tabbalk; de
+    navigatie bovenin is op die breedte verborgen.
     """
     User.objects.create_user(
         username="menugebruiker",
@@ -2247,43 +2198,19 @@ def test_mobile_menu_can_be_closed_in_every_way(live_server, scheme):
         page.get_by_role("button", name="Inloggen").click()
         page.wait_for_url(f"{live_server.url}/")
 
-        nav = page.locator(".main-nav")
-        toggle = page.locator(".nav-toggle")
-
-        def is_open():
-            return nav.evaluate("e => e.classList.contains('is-open')")
-
-        # De Menu-knop mag nooit door de sluier worden afgedekt.
-        toggle.click()
-        assert is_open()
-        covering = page.evaluate(
-            """() => {
-                const r = document.querySelector('.nav-toggle').getBoundingClientRect();
-                const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-                return el.className || el.tagName;
-            }"""
-        )
-        assert "nav-scrim" not in str(covering), covering
-
-        toggle.click()
-        assert not is_open(), "tweede klik op Menu moet sluiten"
-        assert toggle.get_attribute("aria-expanded") == "false"
-
-        toggle.click()
-        page.mouse.click(200, 700)
-        assert not is_open(), "buiten het menu klikken moet sluiten"
-
-        toggle.click()
-        page.keyboard.press("Escape")
-        assert not is_open(), "Escape moet sluiten"
-
-        toggle.click()
-        page.locator(".main-nav a").first.click()
-        page.wait_for_load_state("networkidle")
-        assert not nav.evaluate("e => e.classList.contains('is-open')")
-
+        assert not page.locator(".main-nav").is_visible()
+        bar = page.locator(".tab-bar")
+        assert bar.is_visible()
+        box = bar.bounding_box()
+        assert abs(box["y"] + box["height"] - 844) <= 1, box
+        for link in bar.locator("a").all():
+            link_box = link.bounding_box()
+            assert link_box["height"] >= 44 and link_box["width"] >= 44, link_box
+        assert bar.locator('a[aria-current="page"]').inner_text().strip() == "Klokken"
+        bar.get_by_role("link", name="Mijn uren").click()
+        page.wait_for_url(f"{live_server.url}/mijn-uren/")
+        assert bar.locator('a[aria-current="page"]').inner_text().strip() == "Mijn uren"
         browser.close()
-
 
 MOBILE_VIEWPORT = {"width": 390, "height": 844}
 # Tot deze breedte staan tabellen als kaarten (UI-FB-03; was 580 px).

@@ -9,7 +9,7 @@ weigeren zonder iets half achter te laten — en niet als serverfout.
 
 import base64
 import json
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 import tempfile
 
@@ -31,7 +31,6 @@ from uren.models import (
 )
 from uren.security import (
     _decode_key,
-    _qr_signer,
     encrypt_tag_key,
     hash_token,
     issue_qr_payload,
@@ -113,25 +112,34 @@ class QRPayloadTests(SimpleTestCase):
         location_id = 7
         clock_mode = "toggle"
 
-    def signed(self, payload):
-        encoded = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
-        return _qr_signer().sign(encoded)
+    def signed(self, *, version=2, window=None, now=None):
+        import hashlib
+        import hmac
+        import struct
+        import uuid
+
+        from uren.security import _QR_LAYOUT, _qr_key
+
+        window = window if window is not None else int(datetime.now(UTC).timestamp()) // 20
+        body = struct.pack(_QR_LAYOUT, version, uuid.UUID(self.Kiosk.pk).bytes, window, 0, b"abcdef")
+        mac = hmac.new(_qr_key(), body, hashlib.sha256).digest()[:12]
+        return base64.urlsafe_b64encode(body + mac).decode().rstrip("=")
 
     @freeze_time("2026-07-23 12:00:05 UTC")
     def test_a_signed_payload_of_an_unknown_version_is_refused(self):
-        _, payload = issue_qr_payload(self.Kiosk())
-        for changed in ({**payload, "v": 2}, {k: v for k, v in payload.items() if k != "nonce"}):
-            with self.subTest(changed=changed), self.assertRaisesMessage(PermissionDenied, "onbekend formaat"):
-                verify_qr_payload(self.signed(changed))
+        with self.assertRaisesMessage(PermissionDenied, "onbekend formaat"):
+            verify_qr_payload(self.signed(version=3))
 
     @freeze_time("2026-07-23 12:00:05 UTC")
-    def test_a_deadline_that_outlives_its_window_is_refused(self):
-        # Ondertekend maar met een verkeerd venster: de deadline alleen is niet
-        # genoeg, het venster moet het huidige zijn.
-        _, payload = issue_qr_payload(self.Kiosk())
-        stretched = {**payload, "window": payload["window"] - 1}
-        with self.assertRaisesMessage(PermissionDenied, "huidige tijdvenster"):
-            verify_qr_payload(self.signed(stretched))
+    def test_an_old_window_is_refused_even_when_signed(self):
+        window = int(datetime.now(UTC).timestamp()) // 20
+        with self.assertRaisesMessage(PermissionDenied, "verlopen"):
+            verify_qr_payload(self.signed(window=window - 1))
+
+    @freeze_time("2026-07-23 12:00:05 UTC")
+    def test_the_code_is_short(self):
+        token, _ = issue_qr_payload(self.Kiosk())
+        self.assertLessEqual(len(token), 58)
 
     def test_a_token_with_a_foreign_signature_is_invalid(self):
         with self.assertRaisesMessage(PermissionDenied, "ongeldig"):

@@ -1,4 +1,4 @@
-<section class="data-section volunteer-hours">
+{% load datums %}<section class="data-section volunteer-hours">
   <div class="section-heading">
     <div><h2>Uren per vrijwilliger</h2><p>Goedgekeurde uren en uren die nog gecontroleerd worden.</p></div>
     <span class="live-label"><i></i> Actueel</span>
@@ -17,7 +17,7 @@
         <span role="cell">{{ item.pending_label }}</span>
         <span role="cell">
           {% if item.last_entry %}
-            {{ item.last_entry.started_at|date:"j b Y" }}
+            {{ item.last_entry.started_at|datum }}
             <small>{{ item.last_entry.status_label }}</small>
             {% if item.last_entry.assurance == "session" %}<small class="assurance-warning">Zonder passkey</small>{% endif %}
           {% else %}

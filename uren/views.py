@@ -8,7 +8,7 @@ import os
 import secrets
 import uuid
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from datetime import datetime, time, timedelta
 import qrcode
 import qrcode.image.svg
@@ -39,6 +39,8 @@ from django.db.models import (
 )
 from django.db.models.functions import Coalesce
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
+from django.templatetags.static import static
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.template.response import TemplateResponse
@@ -108,6 +110,7 @@ from .forms import (
     PayoutBatchForm,
     PayoutReversalForm,
     PayoutSettingsForm,
+    BrandingForm,
     PlatformSettingsForm,
     RegistrationForm,
     RejectionForm,
@@ -118,6 +121,7 @@ from .forms import (
     SpecialDayForm,
     VolunteerBadgeForm,
 )
+from .timeutils import format_date, format_datetime
 from .models import (
     ActionIdempotency,
     AttendanceObservation,
@@ -239,8 +243,8 @@ def manifest(request):
             "display": "standalone",
             # Gelijk aan --paper; #f3f0e9 week af van de pagina (UI-FB-36). Een
             # donkere variant kent het manifest (nog) niet.
-            "background_color": "#f7f7f5",
-            "theme_color": "#13243a",
+            "background_color": "#F5F0DC",
+            "theme_color": "#211A4A",
             "lang": "nl",
             "description": platform.slogan,
             # Kiosken en tablets draaien liggend; de layout werkt in beide
@@ -249,23 +253,12 @@ def manifest(request):
             "prefer_related_applications": False,
             "icons": [
                 {
-                    "src": "/static/uren/icon-192.png",
-                    "sizes": "192x192",
+                    "src": f"{reverse('brand_icon', args=[size])}?v={platform.branding_version}",
+                    "sizes": "512x512" if "512" in size else "192x192",
                     "type": "image/png",
-                    "purpose": "any",
-                },
-                {
-                    "src": "/static/uren/icon-512.png",
-                    "sizes": "512x512",
-                    "type": "image/png",
-                    "purpose": "any",
-                },
-                {
-                    "src": "/static/uren/icon-maskable-512.png",
-                    "sizes": "512x512",
-                    "type": "image/png",
-                    "purpose": "maskable",
-                },
+                    "purpose": "maskable" if size.startswith("maskable") else "any",
+                }
+                for size in ("192", "512", "maskable-512")
             ],
         }
     )
@@ -948,6 +941,18 @@ def credit_balance_detail(request, user_id):
         prefix="uitsluiting",
     )
 
+    # Functiescheiding (FB-002) ook voor geld: wie beheerder is, boekt niet op
+    # het eigen saldo en keurt de eigen rekening niet goed zolang er een
+    # andere beheerder is die dat kan doen.
+    if (
+        request.method == "POST"
+        and account.pk == request.user.pk
+        and action in ("correctie", "uitreiken", "uitbetaling_invullen", "uitbetaling_goedkeuren")
+        and other_active_admin_exists(request.user)
+    ):
+        messages.error(request, "Dit legt een andere beheerder vast voor jouw eigen account.")
+        return redirect("credit_balance_detail", user_id=account.pk)
+
     if request.method == "POST" and action == "correctie" and adjustment_form.is_valid():
         require_recent_passkey(request)
         operation_id, repeated = _booking_operation(request, account, CreditEntry.Kind.ADJUSTMENT,
@@ -1015,11 +1020,18 @@ def credit_balance_detail(request, user_id):
             payout = admin_payout_form.save(commit=False)
             payout.user = account
             payout.filled_by = request.user
-            # De beheerder heeft de gegevens zelf overgenomen; die bevestiging
-            # ís hier de controle, want de vrijwilliger kan niets opgeven.
-            payout.check_status = PayoutAccount.Check.VERIFIED
-            payout.checked_by = request.user
-            payout.checked_at = timezone.now()
+            if other_active_admin_exists(request.user):
+                # Een rekeningnummer dat een beheerder voor een ander invult,
+                # gaat pas mee na akkoord van een tweede beheerder: anders kan
+                # één persoon geld naar een eigen rekening laten gaan.
+                payout.check_status = PayoutAccount.Check.MISMATCH
+                payout.checked_by = None
+                payout.checked_at = None
+            else:
+                # De enige beheerder: diens bevestiging is de controle.
+                payout.check_status = PayoutAccount.Check.VERIFIED
+                payout.checked_by = request.user
+                payout.checked_at = timezone.now()
             payout.save()
             record_event(
                 "account.payout_filled_by_admin",
@@ -1050,6 +1062,9 @@ def credit_balance_detail(request, user_id):
             messages.error(request, "De uitbetaalgegevens zijn gewijzigd. Beoordeel de actuele gegevens opnieuw.")
             return redirect("credit_balance_detail", user_id=account.pk)
         approved = action == "uitbetaling_goedkeuren"
+        if approved and payout.filled_by_id == request.user.pk and other_active_admin_exists(request.user):
+            messages.error(request, "Je hebt deze gegevens zelf ingevuld; een andere beheerder keurt ze goed.")
+            return redirect("credit_balance_detail", user_id=account.pk)
         payout.check_status = (
             PayoutAccount.Check.VERIFIED if approved else PayoutAccount.Check.MISMATCH
         )
@@ -1201,7 +1216,9 @@ def credit_payout_detail(request, batch_id):
     )
     if request.method == "POST" and request.POST.get("actie") == "bank_uitgevoerd":
         require_recent_passkey(request)
-        if batch.status == CreditPayoutBatch.Status.FINAL:
+        if batch.status == CreditPayoutBatch.Status.FINAL and not batch.file_downloaded_at:
+            messages.error(request, "Download eerst het bankbestand; pas daarna kan de bank de ronde uitvoeren.")
+        elif batch.status == CreditPayoutBatch.Status.FINAL:
             batch.status = CreditPayoutBatch.Status.SETTLED
             batch.settled_at = timezone.now()
             batch.save(update_fields=("status", "settled_at"))
@@ -1340,7 +1357,13 @@ def credit_payout_reverse(request, batch_id):
         messages.error(request, str(exc))
         return redirect("credit_payout_detail", batch_id=batch.pk)
     if not reversed_now:
-        messages.info(request, "Deze ronde was al teruggedraaid.")
+        batch.refresh_from_db()
+        messages.info(
+            request,
+            "Deze ronde was al teruggedraaid."
+            if batch.status == CreditPayoutBatch.Status.REVERSED
+            else "Deze ronde kan niet worden teruggedraaid.",
+        )
         return redirect("credit_payout_detail", batch_id=batch.pk)
     record_event(
         "credits.batch_reversed",
@@ -1462,8 +1485,22 @@ def platform_settings_edit(request):
     return render(
         request,
         "uren/platform_settings.html",
-        {"form": form, "payout_form": payout_form, "platform": platform},
+        {
+            "form": form,
+            "payout_form": payout_form,
+            "platform": platform,
+            "practice_summary": _practice_summary(),
+            "branding_form": BrandingForm(
+                prefix="merk", initial={"icon_background": platform.icon_background}
+            ),
+        },
     )
+
+
+def _practice_summary():
+    from .practice import practice_summary
+
+    return practice_summary()
 
 
 def _passkey_policy_rows(platform):
@@ -1493,7 +1530,7 @@ def _passkey_policy_rows(platform):
             elif account.passkey_exempt_until:
                 effective = (
                     "Uitzondering voor eigen uren tot "
-                    f"{timezone.localtime(account.passkey_exempt_until):%d-%m-%Y %H:%M}"
+                    f"{format_datetime(account.passkey_exempt_until)}"
                 )
             else:
                 effective = "Uitzondering voor eigen uren"
@@ -1779,6 +1816,19 @@ def invitation_accept(request, token):
 
 @login_required
 def dashboard(request):
+    """Klokken: shift, clock state and the scan button."""
+    return _volunteer_page(request, "dashboard")
+
+
+@login_required
+def my_hours(request):
+    """Mijn uren: totals, registrations, special days and downloads."""
+    if not request.user.is_volunteer:
+        return redirect("dashboard")
+    return _volunteer_page(request, "my_hours")
+
+
+def _volunteer_page(request, page):
     if not request.user.is_active_operator:
         return render(request, "uren/account_pending.html")
     user_entries = _current_hours_entries(
@@ -1877,7 +1927,7 @@ def dashboard(request):
     # overbodige berekening op elke dashboardweergave.
     special_day_rows = []
     live_request = request.headers.get("X-Live-Region") == "true"
-    if not live_request and SpecialDay.objects.filter(
+    if page == "my_hours" and not live_request and SpecialDay.objects.filter(
         active=True, show_on_dashboard=True, ends_at__gte=now - timedelta(days=14)
     ).exists():
         special_day_rows = dashboard_special_days(
@@ -1896,7 +1946,11 @@ def dashboard(request):
         "payout_account_missing": payout_account_missing(request.user),
         "hours_period": hours_period,
         "hours_period_label": hours_period_label,
-        "dashboard_live_url": f"{reverse('dashboard')}?periode={hours_period}",
+        "dashboard_live_url": f"{reverse(page)}?periode={hours_period}",
+        "auto_closed_entries": [
+            entry for entry in recent_entries if entry.auto_closed and entry.status == TimeEntry.Status.PENDING
+        ],
+        "period_minutes": approved_minutes + pending_minutes,
         "manual_clock_action": "out" if open_entry else "in",
         "manual_clock_label": (
             "Handmatig uitklokken" if open_entry else "Handmatig inklokken"
@@ -1912,9 +1966,13 @@ def dashboard(request):
             "registered": _duration_label(approved_minutes + pending_minutes),
         },
     }
+    templates = {
+        "dashboard": ("uren/dashboard.html", "uren/_dashboard_live.html"),
+        "my_hours": ("uren/my_hours.html", "uren/_my_hours_live.html"),
+    }[page]
     if live_request:
-        return render(request, "uren/_dashboard_live.html", context)
-    return render(request, "uren/dashboard.html", context)
+        return render(request, templates[1], context)
+    return render(request, templates[0], context)
 
 
 def _enforce_scan_limits(request):
@@ -2189,7 +2247,7 @@ def manual_entry(request, entry_id=None):
             form.add_error(None, message)
         else:
             messages.success(request, "De uren staan klaar voor beoordeling.")
-            return redirect("dashboard")
+            return redirect("my_hours")
     return render(
         request,
         "uren/manual_entry.html",
@@ -2353,6 +2411,7 @@ def passkey_manage(request):
         else:
             account = payout_form.save(commit=False)
             account.user = request.user
+            account.filled_by = None
             matches = names_look_alike(
                 account.holder_name, request.user.get_full_name()
             )
@@ -2383,7 +2442,7 @@ def passkey_manage(request):
                 request,
                 "Je uitbetaalgegevens zijn opgeslagen. Een beheerder controleert ze.",
             )
-            return redirect("passkey_manage")
+            return redirect(_safe_next(request) or "passkey_manage")
 
     if request.method == "POST" and action == "email" and email_form.is_valid():
         new_email = email_form.cleaned_data["email"]
@@ -2650,6 +2709,25 @@ def passkey_recovery_approve(request, recovery_id):
             pk=recovery_id,
             status=PasskeyRecovery.Status.PENDING,
         )
+        # Wie net een herstellink voor dit account maakte, keurt het herstel
+        # van de passkey niet zelf goed: samen geven die twee stappen één
+        # persoon volledige toegang tot het account van een ander.
+        if (
+            recovery.user_id != request.user.pk
+            and PasswordResetGrant.objects.filter(
+                user_id=recovery.user_id,
+                created_by=request.user,
+                created_at__gte=timezone.now() - timedelta(days=1),
+            ).exists()
+            and other_active_admin_exists(request.user)
+        ):
+            messages.error(
+                request,
+                "Je maakte zelf een herstellink voor dit account. Laat een andere beheerder dit herstel goedkeuren.",
+            )
+            return redirect("admin_accounts")
+        if recovery.user_id == request.user.pk:
+            raise PermissionDenied("Je eigen herstel keurt een andere beheerder goed.")
         raw = secrets.token_urlsafe(32)
         recovery.status = PasskeyRecovery.Status.APPROVED
         recovery.approved_by = request.user
@@ -2658,6 +2736,12 @@ def passkey_recovery_approve(request, recovery_id):
         recovery.expires_at = timezone.now() + timedelta(hours=1)
         recovery.save()
         record_event("passkey.recovery_approved", target=recovery)
+        if recovery.user.is_admin:
+            _alert_other_admins(
+                request.user,
+                "Passkeyherstel voor een beheerder",
+                f"{request.user.get_full_name()} keurde het passkeyherstel van beheerder {recovery.user.get_full_name()} goed.",
+            )
     recovery_url = request.build_absolute_uri(
         reverse("passkey_recovery_authorize", args=[raw])
     )
@@ -2749,7 +2833,12 @@ def round_start(request):
                     TimeEntry.objects.filter(
                         ended_at__isnull=True,
                         start_location=round_obj.location,
-                    ).only("pk", "volunteer_id")
+                    )
+                    # Wie controleert, controleert zichzelf niet: een eigen
+                    # "aanwezig" zou een doorgestuurde sticker-uitklok
+                    # alsnog goedkeuren (FB-004).
+                    .exclude(volunteer=request.user)
+                    .only("pk", "volunteer_id")
                 )
                 AttendanceRoundParticipant.objects.bulk_create(
                     [
@@ -2826,6 +2915,8 @@ def _round_remaining_entries(round_obj, observations=None):
 def observe(request, round_id, user_id):
     require_recent_passkey(request)
     round_obj = get_object_or_404(AttendanceRound, pk=round_id, controller=request.user)
+    if user_id == request.user.pk:
+        raise PermissionDenied("Je kunt jezelf niet controleren.")
     volunteer = get_object_or_404(User, pk=user_id, is_volunteer=True)
     form = ObservationForm(request.POST)
     observation = None
@@ -2931,6 +3022,18 @@ ADMIN_PANELS = (
     ("downloaden", "Downloaden"),
 )
 ADMIN_PANEL_NAMES = {name for name, _ in ADMIN_PANELS}
+# Het beheer is ingedeeld naar de fase van het evenement. Elk oud paneel hoort
+# bij minstens één fase, zodat elke bestaande link (?deel=...) blijft werken.
+ADMIN_PHASES = (
+    ("voorbereiden", "Voorbereiden"),
+    ("tijdens", "Tijdens"),
+    ("afronden", "Afronden"),
+)
+ADMIN_PHASE_PANELS = {
+    "voorbereiden": (),
+    "tijdens": ("beoordelen", "werk", "signalen", "rondes"),
+    "afronden": ("beoordelen", "uren", "downloaden"),
+}
 # Het downloadpaneel bevat een formulier dat de gebruiker aan het invullen kan
 # zijn; dat mag nooit onder zijn handen worden vervangen.
 LIVE_ADMIN_PANELS = {"beoordelen", "uren", "werk", "rondes"}
@@ -3002,9 +3105,15 @@ def _volunteer_hours_overview():
 
 @admin_required
 def admin_dashboard(request):
-    panel = request.GET.get("deel", "beoordelen")
-    if panel not in ADMIN_PANEL_NAMES:
-        panel = "beoordelen"
+    requested_panel = request.GET.get("deel", "")
+    phase = request.GET.get("fase", "")
+    if phase not in ADMIN_PHASE_PANELS:
+        phase = "afronden" if requested_panel in ("uren", "downloaden") else "tijdens"
+    phase_panels = ADMIN_PHASE_PANELS[phase]
+    if requested_panel in phase_panels:
+        panel = requested_panel
+    else:
+        panel = phase_panels[0] if phase_panels else ""
 
     pending_queryset = _current_hours_entries(
         TimeEntry.objects.filter(status=TimeEntry.Status.PENDING)
@@ -3012,8 +3121,10 @@ def admin_dashboard(request):
     # De tellers staan boven elk paneel en blijven dus altijd nodig. Het zijn
     # vier COUNT-queries in plaats van complete resultatensets.
     context = {
+        "phase": phase,
+        "phases": ADMIN_PHASES,
         "panel": panel,
-        "panels": ADMIN_PANELS,
+        "panels": [(name, label) for name, label in ADMIN_PANELS if name in phase_panels],
         "panel_is_live": panel in LIVE_ADMIN_PANELS,
         "active_count": _current_hours_entries(
             TimeEntry.objects.filter(ended_at__isnull=True)
@@ -3023,8 +3134,15 @@ def admin_dashboard(request):
             outcome=AttendanceObservation.Outcome.NOT_FOUND
         ).count(),
         "risk_entries": pending_queryset.exclude(risks=[]).count(),
-        "live_url": f"{reverse('admin_dashboard')}?deel={panel}",
+        "live_url": f"{reverse('admin_dashboard')}?fase={phase}&deel={panel}",
     }
+    if phase == "voorbereiden":
+        context["checklist"] = _preparation_checklist()
+        context["platform"] = PlatformSettings.current()
+        context["practice_summary"] = _practice_summary()
+        return render(request, "uren/admin_dashboard.html", context)
+    if phase == "afronden":
+        context["closing_steps"] = _closing_steps(context["pending_count"])
 
     if panel == "signalen":
         context["signals"] = detect_signals()
@@ -3060,7 +3178,7 @@ def admin_dashboard(request):
             .exclude(controller=request.user, completed_at__isnull=True)
             .order_by("-started_at")[:8]
         )
-    else:
+    elif panel == "downloaden":
         context["export_form"] = ExportFilterForm()
 
     if request.headers.get("X-Live-Region") == "true":
@@ -3234,7 +3352,7 @@ def entries_approve_clean(request):
             title="Je uren zijn goedgekeurd",
             body=(
                 f"{entry.duration_label} op "
-                f"{timezone.localtime(entry.started_at):%d-%m} is goedgekeurd."
+                f"{format_date(entry.started_at)} is goedgekeurd."
             ),
             push=False,
         )
@@ -3301,7 +3419,7 @@ def entry_approve(request, entry_id):
         title="Je uren zijn goedgekeurd",
         body=(
             f"{entry.duration_label} op "
-            f"{timezone.localtime(entry.started_at):%d-%m} is goedgekeurd."
+            f"{format_date(entry.started_at)} is goedgekeurd."
         ),
     )
     notify_new_awards(entry.volunteer)
@@ -3338,7 +3456,7 @@ def entry_reject(request, entry_id):
         title="Je uren zijn afgewezen",
         body=(
             f"{entry.duration_label} op "
-            f"{timezone.localtime(entry.started_at):%d-%m}: "
+            f"{format_date(entry.started_at)}: "
             f"{form.cleaned_data['reason'][:160]}"
         ),
     )
@@ -3596,6 +3714,9 @@ def _freeze_credits(account, actor):
 @admin_required
 def account_hours_reset(request, user_id):
     require_recent_passkey(request)
+    if PlatformSettings.current().practice_active:
+        messages.error(request, "Beëindig eerst de oefenmodus; daarna kun je de urentellers resetten.")
+        return redirect("admin_accounts")
     with transaction.atomic():
         account = get_object_or_404(
             User.objects.select_for_update(),
@@ -3646,6 +3767,9 @@ def account_hours_reset(request, user_id):
 @admin_required
 def all_account_hours_reset(request):
     require_recent_passkey(request)
+    if PlatformSettings.current().practice_active:
+        messages.error(request, "Beëindig eerst de oefenmodus; daarna kun je de urentellers resetten.")
+        return redirect("admin_accounts")
     with transaction.atomic():
         accounts = list(
             User.objects.select_for_update()
@@ -3719,6 +3843,12 @@ def admin_password_reset_create(request, user_id):
         target=user,
         details={"grant": grant.pk, "expires_at": grant.expires_at.isoformat()},
     )
+    if user.is_admin:
+        _alert_other_admins(
+            request.user,
+            "Herstellink voor een beheerder",
+            f"{request.user.get_full_name()} maakte een wachtwoordherstellink voor beheerder {user.get_full_name()}.",
+        )
     reset_url = request.build_absolute_uri(
         reverse("admin_password_reset_confirm", args=[raw])
     )
@@ -4005,6 +4135,14 @@ def invitation_create(request):
         + (timedelta(days=30) if multi_use else timedelta(hours=48)),
         created_by=request.user,
     )
+    if "admin" in roles:
+        _alert_other_admins(
+            request.user,
+            "Uitnodiging met beheerrechten",
+            f"{request.user.get_full_name()} maakte een uitnodiging met beheerrechten"
+            + (f" ({label})" if label else "")
+            + ".",
+        )
     record_event(
         "account.invitation_created",
         target=invitation,
@@ -4598,7 +4736,14 @@ def account_activate(request, user_id):
         user.is_active = requested_status == User.Status.ACTIVE
         user.is_volunteer = requested_roles["volunteer"]
         user.is_controller = requested_roles["controller"]
+        became_admin = requested_roles["admin"] and not user.is_admin
         user.is_admin = requested_roles["admin"]
+        if became_admin:
+            _alert_other_admins(
+                request.user,
+                "Nieuwe beheerder",
+                f"{request.user.get_full_name()} gaf {user.get_full_name()} beheerrechten.",
+            )
         policy_cleared = bool(
             (user.is_admin or user.is_controller)
             and user.passkey_requirement == User.PasskeyRequirement.EXEMPT
@@ -4773,7 +4918,7 @@ def export_selection(request):
     if not form.is_valid():
         messages.error(request, "Controleer de gekozen exportfilters.")
         return redirect("admin_dashboard")
-    queryset = _apply_export_filters(TimeEntry.objects.all(), form.cleaned_data)
+    queryset = _apply_export_filters(TimeEntry.objects.filter(practice=False), form.cleaned_data)
     return _deliver_export(
         request,
         lambda: export_queryset(
@@ -5665,3 +5810,481 @@ def android_apk(request):
         filename="feestbouwers-nfc.apk",
         content_type="application/vnd.android.package-archive",
     )
+
+
+@require_POST
+@admin_required
+def practice_toggle(request):
+    """Start or end practice mode. Ending deletes all practice registrations."""
+    from .practice import PracticeError, end_practice, start_practice
+
+    require_recent_passkey(request)
+    action = request.POST.get("action")
+    try:
+        if action == "start":
+            start_practice(actor=request.user)
+            messages.success(
+                request,
+                "Oefenmodus staat aan. Alles wat nu wordt geregistreerd, telt niet mee en wordt gewist als je de oefening beëindigt.",
+            )
+        elif action == "end":
+            counts = end_practice(actor=request.user)
+            messages.success(
+                request,
+                f"Oefening beëindigd. {counts['entries']} oefenregistratie"
+                f"{'s' if counts['entries'] != 1 else ''} gewist.",
+            )
+        else:
+            messages.error(request, "Onbekende actie.")
+    except PracticeError as exc:
+        messages.error(request, str(exc))
+    return redirect(_safe_next(request) or "platform_settings_edit")
+
+
+
+@admin_required
+def roster_import(request):
+    """Import shifts from a CSV file: upload, check every row, then save all."""
+    import base64
+
+    from .roster import import_roster, parse_roster_csv
+
+    parsed = None
+    payload = ""
+    if request.method == "POST":
+        if request.POST.get("action") == "import":
+            payload = request.POST.get("payload", "")
+            try:
+                data = base64.b64decode(payload.encode(), validate=True)
+            except ValueError:
+                messages.error(request, "Het bestand is onderweg beschadigd. Upload het opnieuw.")
+                return redirect("roster_import")
+            parsed = parse_roster_csv(data)
+            if parsed.valid:
+                require_recent_passkey(request)
+                created = import_roster(parsed, actor=request.user)
+                messages.success(
+                    request,
+                    f"{len(created)} dienst{'en' if len(created) != 1 else ''} ingepland.",
+                )
+                return redirect("admin_shifts")
+            messages.error(request, "Het rooster is intussen veranderd; bekijk de fouten hieronder.")
+        else:
+            upload = request.FILES.get("file")
+            if not upload:
+                messages.error(request, "Kies een CSV-bestand.")
+                return redirect("roster_import")
+            data = upload.read()
+            parsed = parse_roster_csv(data)
+            payload = base64.b64encode(data).decode()
+    return render(
+        request,
+        "uren/roster_import.html",
+        {"parsed": parsed, "payload": payload},
+    )
+
+
+@admin_required
+def roster_example(request):
+    from .roster import EXAMPLE_CSV
+
+    response = HttpResponse(EXAMPLE_CSV.encode("utf-8-sig"), content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = 'attachment; filename="rooster-voorbeeld.csv"'
+    return response
+
+
+@require_POST
+@admin_required
+def roster_copy(request):
+    """Copy selected shifts, or all shifts of one day, to one or more days."""
+    from .roster import copy_shifts, parse_days, shifts_on
+
+    back = request.POST.get("next") or reverse("admin_shifts")
+    if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}):
+        back = reverse("admin_shifts")
+    try:
+        target_days = parse_days(request.POST.get("target_days", ""))
+    except ValueError as exc:
+        messages.error(request, str(exc))
+        return redirect(back)
+    if not target_days:
+        messages.error(request, "Kies minstens één dag om naartoe te kopiëren.")
+        return redirect(back)
+    shift_ids = [value for value in request.POST.getlist("shift") if value.isdigit()]
+    if shift_ids:
+        shifts = list(
+            Shift.objects.filter(pk__in=shift_ids, cancelled_at__isnull=True).select_related(
+                "volunteer", "location"
+            )
+        )
+    else:
+        try:
+            (source_day,) = parse_days(request.POST.get("source_day", ""))
+        except ValueError:
+            messages.error(request, "Kies de dag die je wilt kopiëren.")
+            return redirect(back)
+        shifts = list(shifts_on(source_day))
+    if not shifts:
+        messages.error(request, "Er zijn geen diensten om te kopiëren.")
+        return redirect(back)
+    require_recent_passkey(request)
+    result = copy_shifts(shifts, target_days, actor=request.user)
+    count = len(result.created)
+    messages.success(request, f"{count} dienst{'en' if count != 1 else ''} gekopieerd.")
+    if result.skipped:
+        names = ", ".join(
+            sorted({shift.volunteer.get_full_name() for shift, _day, _reason in result.skipped})
+        )
+        reasons = ", ".join(sorted({reason for _shift, _day, reason in result.skipped}))
+        messages.warning(
+            request,
+            f"{len(result.skipped)} niet gekopieerd ({reasons}): {names}.",
+        )
+    return redirect(back)
+
+
+@admin_required
+def roster_print(request):
+    """Printable overview: one page per volunteer with their own shifts.
+
+    Meant for people who clock with a badge and have no phone to look up their
+    roster. Uses the same filters as the roster page.
+    """
+    filter_form = ShiftFilterForm(request.GET or None, auto_id="filter_%s")
+    filters = filter_form.cleaned_data if filter_form.is_valid() else {}
+    shifts = _shift_queryset(filters).filter(cancelled_at__isnull=True).order_by(
+        "volunteer__full_name", "starts_at"
+    )
+    if request.GET.get("alleen_pasje") == "1":
+        shifts = shifts.filter(volunteer__badge_only=True)
+    people = []
+    for shift in shifts:
+        if not people or people[-1]["volunteer"].pk != shift.volunteer_id:
+            people.append({"volunteer": shift.volunteer, "shifts": []})
+        people[-1]["shifts"].append(shift)
+    return render(request, "uren/roster_print.html", {"people": people})
+
+
+@admin_required
+def branding_update(request):
+    """Upload or remove the logo and app icon (Platform settings)."""
+    platform, _ = PlatformSettings.objects.get_or_create(
+        pk=1, defaults={"name": settings.PASSKEY_RP_NAME}
+    )
+    if request.method != "POST":
+        return redirect("platform_settings_edit")
+    # Before the upload is decoded: only a confirmed admin spends that work.
+    require_recent_passkey(request)
+    form = BrandingForm(request.POST, request.FILES, prefix="merk")
+    if not form.is_valid():
+        for errors in form.errors.values():
+            for error in errors:
+                messages.error(request, error)
+        return redirect("platform_settings_edit")
+    data = form.cleaned_data
+    changed = []
+    if data["remove_logo"]:
+        platform.logo = b""
+        changed.append("logo verwijderd")
+    elif data["logo"]:
+        platform.logo = data["logo"]
+        changed.append("logo")
+    if data["remove_app_icon"]:
+        platform.app_icon = b""
+        changed.append("pictogram verwijderd")
+    elif data["app_icon"]:
+        platform.app_icon = data["app_icon"]
+        changed.append("pictogram")
+    if data["icon_background"].upper() != platform.icon_background.upper():
+        platform.icon_background = data["icon_background"].upper()
+        changed.append("achtergrond")
+    if changed:
+        platform.branding_updated_at = timezone.now()
+        platform.updated_by = request.user
+        platform.save()
+        record_event("platform.branding_updated", target=platform, details={"changed": changed})
+        messages.success(request, "Logo en pictogram zijn bijgewerkt.")
+    return redirect("platform_settings_edit")
+
+
+def _brand_image_response(request, data, version):
+    etag = f'"brand-{version}-{len(data)}"'
+    if request.headers.get("If-None-Match") == etag:
+        return HttpResponse(status=304)
+    response = HttpResponse(data, content_type="image/png")
+    response["ETag"] = etag
+    # The URL carries ?v=<version>; a new upload gets a new URL.
+    response["Cache-Control"] = "public, max-age=31536000, immutable" if request.GET.get("v") else "public, max-age=300"
+    return response
+
+
+def _brand_row():
+    return PlatformSettings.objects.filter(pk=1).only(
+        "logo", "app_icon", "icon_background", "branding_updated_at"
+    ).first()
+
+
+def brand_logo(request):
+    platform = _brand_row()
+    if not platform or not platform.logo:
+        return redirect(static("uren/icon.svg"))
+    return _brand_image_response(request, bytes(platform.logo), platform.branding_version)
+
+
+def brand_icon(request, size):
+    from .branding import ICON_SIZES, render_icon
+
+    if size not in ICON_SIZES:
+        raise Http404
+    platform = _brand_row()
+    source = bytes((platform.app_icon or platform.logo) if platform else b"")
+    if not source:
+        fallback = {"32": "uren/icon-192.png", "180": "uren/apple-touch-icon.png", "192": "uren/icon-192.png",
+                    "512": "uren/icon-512.png", "maskable-512": "uren/icon-maskable-512.png"}[size]
+        return redirect(static(fallback))
+    data = render_icon(
+        source,
+        ICON_SIZES[size],
+        platform.icon_background,
+        maskable=size.startswith("maskable"),
+        version=platform.branding_version,
+    )
+    return _brand_image_response(request, data, f"{platform.branding_version}-{size}")
+
+
+def _safe_next(request):
+    """A local ``next`` from the form, or ``None``."""
+    target = request.POST.get("next") or request.GET.get("next") or ""
+    if target and url_has_allowed_host_and_scheme(
+        target, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return target
+    return None
+
+
+WELCOME_STEPS = ("app", "passkey", "rekening")
+
+
+@login_required
+def welcome(request):
+    """First visit: three short steps instead of a page full of settings.
+
+    1. put the app on the home screen, 2. add a passkey, 3. the bank account
+    (only when money can be paid out to this person). Every step can be
+    skipped; the account page keeps all of it.
+    """
+    if not request.user.is_active_operator:
+        return redirect("dashboard")
+    passkeys = request.user.passkeys.all()
+    has_active_passkey = passkeys.filter(revoked_at__isnull=True).exists()
+    has_history = passkeys.exists()
+    needs_payout = payout_account_missing(request.user) or (
+        request.user.is_volunteer
+        and not request.user.credits_excluded
+        and not request.user.badge_only
+        and CreditsPage.objects.filter(pk=1, enabled=True).exists()
+        and CreditType.objects.filter(active=True, payable=True).exists()
+        and not PayoutAccount.objects.filter(user=request.user).exists()
+    )
+    steps = [step for step in WELCOME_STEPS if step != "rekening" or needs_payout]
+    step = request.GET.get("stap", steps[0])
+    if step not in steps:
+        step = steps[0]
+    index = steps.index(step)
+    next_url = (
+        f"{reverse('welcome')}?stap={steps[index + 1]}" if index + 1 < len(steps) else reverse("dashboard")
+    )
+    payout_form = None
+    if step == "rekening":
+        payout_form = PayoutAccountForm(
+            instance=getattr(request.user, "payout_account", None),
+            account_name=request.user.get_full_name(),
+            prefix="uitbetaling",
+        )
+    return render(
+        request,
+        "uren/welcome.html",
+        {
+            "step": step,
+            "steps": steps,
+            "step_number": index + 1,
+            "step_states": [
+                "done" if i < index else "current" if i == index else "" for i in range(len(steps))
+            ],
+            "next_url": next_url,
+            "previous_url": f"{reverse('welcome')}?stap={steps[index - 1]}" if index else "",
+            "has_active_passkey": has_active_passkey,
+            "can_add": not has_history or bool(recent_passkey(request)),
+            "registration_blocked": has_history and not has_active_passkey,
+            "payout_form": payout_form,
+            "payout_blocked": not has_active_passkey
+            and passkey_required(request.user, purpose="payout_account"),
+        },
+    )
+
+
+def _preparation_checklist():
+    """What still needs doing before an event, as a list of steps.
+
+    Each step says whether it is done and links to the page where it is done.
+    The first open step is highlighted; nothing is enforced.
+    """
+    now = timezone.now()
+    volunteers = User.objects.filter(is_volunteer=True, status=User.Status.ACTIVE).count()
+    waiting = User.objects.filter(status=User.Status.PENDING).count()
+    admins = User.objects.filter(is_admin=True, status=User.Status.ACTIVE).count()
+    places = Location.objects.filter(active=True).count()
+    kiosks = Kiosk.objects.filter(
+        active=True, revoked_at__isnull=True, deleted_at__isnull=True
+    ).exclude(credential_hash="").count()
+    shifts = Shift.objects.filter(cancelled_at__isnull=True, ends_at__gte=now).count()
+    badge_people = User.objects.filter(badge_only=True, status=User.Status.ACTIVE)
+    without_badge = badge_people.exclude(
+        badges__active=True, badges__configured_at__isnull=False, badges__revoked_at__isnull=True
+    ).distinct().count()
+    platform = PlatformSettings.current()
+    payable = CreditType.objects.filter(active=True, payable=True).exists()
+    credits_on = CreditsPage.objects.filter(pk=1, enabled=True).exists()
+    steps = [
+        {
+            "title": "Crew uitnodigen",
+            "detail": f"{volunteers} vrijwilliger{'s' if volunteers != 1 else ''} actief"
+            + (f", {waiting} wacht{'en' if waiting != 1 else ''} op activatie" if waiting else ""),
+            "done": volunteers > 0 and not waiting,
+            "url": reverse("admin_accounts"),
+        },
+        {
+            "title": "Tweede beheerder",
+            "detail": f"{admins} beheerder{'s' if admins != 1 else ''}. Met twee kom je nooit buitengesloten te staan.",
+            "done": admins >= 2,
+            "url": reverse("admin_accounts"),
+        },
+        {
+            "title": "Werkplekken",
+            "detail": f"{places} werkplek{'ken' if places != 1 else ''}",
+            "done": places > 0,
+            "url": reverse("admin_devices"),
+        },
+        {
+            "title": "Kiosk bij de ingang koppelen",
+            "detail": f"{kiosks} gekoppeld" if kiosks else "Open de koppellink één keer op de tablet",
+            "done": kiosks > 0,
+            "url": reverse("admin_devices"),
+        },
+        {
+            "title": "Rooster vullen",
+            "detail": f"{shifts} dienst{'en' if shifts != 1 else ''} gepland · importeren uit Excel kan",
+            "done": shifts > 0,
+            "url": reverse("admin_shifts"),
+        },
+        {
+            "title": "Pasjes",
+            "detail": (
+                f"{without_badge} pasjeshouder{'s' if without_badge != 1 else ''} zonder werkend pasje"
+                if without_badge
+                else "Iedereen die alleen met een pasje werkt, heeft er een"
+            ),
+            "done": not without_badge,
+            "url": reverse("admin_badges"),
+        },
+        {
+            "title": "Tegoeden",
+            "detail": "Pagina staat aan" if credits_on else "Nog niet ingesteld (optioneel)",
+            "done": credits_on,
+            "url": reverse("credits_edit"),
+        },
+    ]
+    if payable:
+        steps.append(
+            {
+                "title": "Rekening van de vereniging",
+                "detail": "Ingevuld" if platform.payout_ready else "Nodig om tegoeden in geld over te maken",
+                "done": platform.payout_ready,
+                "url": reverse("platform_settings_edit"),
+            }
+        )
+    for step in steps:
+        if not step["done"]:
+            step["next"] = True
+            break
+    return steps
+
+
+def _closing_steps(pending_count):
+    return [
+        {
+            "title": "Uren beoordelen",
+            "detail": "Alles is beoordeeld" if not pending_count else f"Nog {pending_count} te beoordelen",
+            "done": not pending_count,
+            "url": f"{reverse('admin_dashboard')}?fase=afronden&deel=beoordelen",
+        },
+        {
+            "title": "Tegoeden controleren",
+            "detail": "Saldo per persoon, correcties en uitreiken",
+            "done": False,
+            "url": reverse("credit_balances"),
+        },
+        {
+            "title": "Uitbetalen",
+            "detail": "Bankbestand (SEPA) maken voor de overboekingen",
+            "done": False,
+            "url": reverse("credit_payouts"),
+        },
+        {
+            "title": "Bewaren en afsluiten",
+            "detail": "Export downloaden, daarna de urentellers op nul bij Mensen & toegang",
+            "done": False,
+            "url": f"{reverse('admin_dashboard')}?fase=afronden&deel=downloaden",
+        },
+    ]
+
+
+
+def _poster_link(request):
+    """The link on the poster: a same-site URL the admin pasted, or the home page."""
+    raw = (request.GET.get("link") or "").strip()
+    home = request.build_absolute_uri(reverse("dashboard"))
+    if not raw:
+        return home
+    parts = urlsplit(raw)
+    if parts.scheme in ("http", "https") and parts.netloc == request.get_host():
+        return raw
+    return None
+
+
+@admin_required
+def poster(request):
+    """A4 poster for the entrance: first time crew? Scan here.
+
+    Invitation links are only shown once when they are made, so the admin
+    pastes one here; without a link the poster points to the home page.
+    """
+    link = _poster_link(request)
+    if link is None:
+        messages.error(request, "Gebruik een link van deze site, zoals een uitnodigingslink.")
+        return redirect("poster")
+    return render(request, "uren/poster.html", {"link": link, "link_param": request.GET.get("link", "")})
+
+
+@admin_required
+def poster_qr(request):
+    link = _poster_link(request)
+    if link is None:
+        return HttpResponse(status=400)
+    image = qrcode.make(link, image_factory=qrcode.image.svg.SvgPathImage, box_size=10, border=1)
+    output = io.BytesIO()
+    image.save(output)
+    return HttpResponse(output.getvalue(), content_type="image/svg+xml")
+
+
+def _alert_other_admins(actor, title, body):
+    """Tell every other active admin about a change to admin access.
+
+    One admin can create admin identities, reset links and recoveries; with
+    a second admin around, these messages make sure that never goes unseen.
+    """
+    from .push import notify
+
+    for admin in User.objects.filter(is_admin=True, status=User.Status.ACTIVE).exclude(pk=actor.pk):
+        notify(admin, kind=Notification.Kind.ADMIN_ACCESS, title=title, body=body[:300])
+

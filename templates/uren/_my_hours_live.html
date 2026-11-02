@@ -1,0 +1,77 @@
+{% load datums %}
+<div id="dashboard-live" class="live-region crew-home" data-live-url="{{ dashboard_live_url }}">
+  <form method="get" class="period-filter">
+    <label for="urenperiode">Periode</label>
+    <select id="urenperiode" name="periode">
+      <option value="month" {% if hours_period == "month" %}selected{% endif %}>Deze maand</option>
+      <option value="year" {% if hours_period == "year" %}selected{% endif %}>Dit jaar</option>
+      <option value="all" {% if hours_period == "all" %}selected{% endif %}>Alles</option>
+    </select>
+    <button class="button small secondary" type="submit">Tonen</button>
+  </form>
+
+  <section class="crew-stats" aria-label="Gewerkte uren voor {{ hours_period_label|lower }}">
+    <div class="crew-card strong"><span class="crew-muted">Goedgekeurd</span><span class="crew-big">{{ volunteer_totals.approved }}</span></div>
+    <div class="crew-card"><span class="crew-muted">Wordt nog bekeken</span><span class="crew-big">{{ volunteer_totals.pending }}</span></div>
+  </section>
+  <p class="crew-muted">Samen {{ volunteer_totals.registered }} geregistreerd ({{ hours_period_label|lower }}).{% if open_entry %} Je lopende registratie telt mee zodra je uitklokt.{% endif %}</p>
+
+  {% for entry in auto_closed_entries %}
+  <section class="crew-card crew-alert" role="status">
+    <strong>Je bent automatisch uitgeklokt</strong>
+    <span>Je registratie van {{ entry.started_at|moment }} stond te lang open en is afgesloten om {{ entry.ended_at|tijd }}. Klopt de eindtijd niet? Pas hem aan.</span>
+    <a class="text-link" href="{% url 'manual_entry_edit' entry.pk %}">Eindtijd aanpassen</a>
+  </section>
+  {% endfor %}
+
+  {% if special_days %}
+  <section aria-labelledby="speciale-dagen">
+    <h2 id="speciale-dagen">Speciale dagen</h2>
+    <ul class="hours-list">
+    {% for rij in special_days %}
+      <li class="hours-item">
+        <span class="hours-item-main">
+          <strong>{{ rij.day.name }}</strong>
+          <span class="crew-muted">{{ rij.day.window_label }} · {{ rij.day.state_label }}</span>
+          {% if rij.day.description %}<span class="crew-muted">{{ rij.day.description }}</span>{% endif %}
+          <span class="crew-muted">{% for regel in rij.rules %}{{ regel.name }}: {{ regel.payout_label }}{% if not forloop.last %} · {% endif %}{% empty %}Geen aparte regel.{% endfor %}</span>
+        </span>
+        <span class="hours-item-side">
+          <strong>{{ rij.hours_label }} uur</strong>
+          {% if rij.finished %}<span class="status {% if rij.earned %}status-approved{% else %}status-pending{% endif %}">{% if rij.earned %}Gehaald.{% elif rij.rules %}Deze keer niet gehaald.{% endif %}</span>{% endif %}
+        </span>
+      </li>
+    {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <section aria-labelledby="registraties">
+    <h2 id="registraties">Registraties</h2>
+    <ul class="hours-list" data-progressive-list data-list-key="my-hours" data-initial-items="8" data-step="8">
+    {% for entry in recent_entries %}
+      <li class="hours-item" data-progressive-item>
+        <span class="hours-item-main">
+          <strong>{{ entry.started_at|datum }}{% if entry.start_location %} · {{ entry.start_location.name }}{% endif %}</strong>
+          <span class="crew-muted">{{ entry.started_at|tijd }}–{% if entry.ended_at %}{{ entry.ended_at|tijd }}{% else %}nu{% endif %} · <span>{{ entry.source_label }}</span>{% if entry.auto_closed %} · automatisch uitgeklokt{% endif %}{% if entry.practice %} · oefening{% endif %}</span>
+          {% if entry.rejection_reason %}<span class="registration-reason">{{ entry.rejection_reason }}</span>{% endif %}
+          {% if entry.ended_at %}<a href="{% url 'manual_entry_edit' entry.pk %}">Aanpassen</a>{% endif %}
+        </span>
+        <span class="hours-item-side">
+          <strong>{{ entry.duration_label }}</strong>
+          <span class="status status-{{ entry.status }}">{{ entry.status_label }}</span>
+        </span>
+      </li>
+    {% empty %}
+      <li class="crew-muted">{% if hours_period == "all" %}Nog geen uren geregistreerd.{% else %}Geen registraties in deze periode. Kies ‘Alles’ voor je volledige historie.{% endif %}</li>
+    {% endfor %}
+    </ul>
+  </section>
+
+  <div class="own-downloads">
+    <span>Alles downloaden, ook eerdere urenperioden</span>
+    <a class="button small secondary" href="{% url 'own_hours_export' 'xlsx' %}">Excel</a>
+    <a class="button small secondary" href="{% url 'own_hours_export' 'csv' %}">CSV</a>
+  </div>
+  <a class="button secondary" href="{% url 'manual_entry' %}">Uren achteraf doorgeven</a>
+</div>

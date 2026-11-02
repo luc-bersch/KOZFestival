@@ -1,6 +1,7 @@
 from datetime import timedelta
 from django.core.exceptions import ValidationError
 from django.test import Client, TestCase
+from freezegun import freeze_time
 from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
@@ -68,7 +69,7 @@ class ManualAndApprovalTests(TestCase):
             reverse("manual_entry"),
             {"started_at": start, "ended_at": end, "note": "Kassa"},
         )
-        self.assertRedirects(response, reverse("dashboard"))
+        self.assertRedirects(response, reverse("my_hours"))
         self.assertEqual(
             TimeEntry.objects.get(volunteer=self.volunteer).status,
             TimeEntry.Status.PENDING,
@@ -192,6 +193,9 @@ class ManualAndApprovalTests(TestCase):
         self.assertContains(display_up, "25 munten verdiend")
         self.assertContains(display_up, "Vijf uur heb je niet gehaald")
 
+    # Mid-month: entries from one and two days ago must fall in "this month"
+    # whatever day the suite runs on.
+    @freeze_time("2026-07-15 12:00:00 UTC")
     def test_volunteer_dashboard_shows_filtered_hour_totals(self):
         now = timezone.now()
         TimeEntry.objects.create(
@@ -217,16 +221,16 @@ class ManualAndApprovalTests(TestCase):
         )
         client = Client()
         client.force_login(self.volunteer)
-        current_month = client.get(reverse("dashboard"))
-        self.assertContains(current_month, "Mijn gewerkte uren")
+        current_month = client.get(reverse("my_hours"))
+        self.assertContains(current_month, "Registraties")
         self.assertContains(current_month, "3 u")
         all_time = client.get(
-            reverse("dashboard"),
+            reverse("my_hours"),
             {"periode": "all"},
             HTTP_X_LIVE_REGION="true",
         )
         self.assertContains(all_time, "7 u")
-        self.assertContains(all_time, 'data-live-url="/?periode=all"', html=False)
+        self.assertContains(all_time, 'data-live-url="/mijn-uren/?periode=all"', html=False)
 
     def test_rejection_requires_reason(self):
         entry = TimeEntry.objects.create(

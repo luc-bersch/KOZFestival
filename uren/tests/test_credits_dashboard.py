@@ -52,7 +52,7 @@ class DashboardSpecialDayTests(TestCase):
         )
 
     def test_an_upcoming_day_shows_what_it_pays(self):
-        response = self.client.get(reverse("dashboard"))
+        response = self.client.get(reverse("my_hours"))
         self.assertContains(response, "Opbouwdag")
         self.assertContains(response, "Wie acht uur werkt")
         self.assertContains(response, "Opbouwdagvergoeding")
@@ -61,14 +61,14 @@ class DashboardSpecialDayTests(TestCase):
     def test_a_hidden_day_stays_off_the_dashboard(self):
         self.day.show_on_dashboard = False
         self.day.save(update_fields=("show_on_dashboard",))
-        self.assertNotContains(self.client.get(reverse("dashboard")), "Opbouwdag")
+        self.assertNotContains(self.client.get(reverse("my_hours")), "Opbouwdag")
 
     def test_a_finished_day_says_whether_it_was_reached(self):
         now = timezone.now()
         self.day.starts_at = now - timedelta(days=1, hours=12)
         self.day.ends_at = now - timedelta(days=1)
         self.day.save(update_fields=("starts_at", "ends_at"))
-        response = self.client.get(reverse("dashboard"))
+        response = self.client.get(reverse("my_hours"))
         self.assertContains(response, "Deze keer niet gehaald.")
 
         TimeEntry.objects.create(
@@ -78,12 +78,12 @@ class DashboardSpecialDayTests(TestCase):
             source=TimeEntry.Source.MANUAL,
             status=TimeEntry.Status.APPROVED,
         )
-        response = self.client.get(reverse("dashboard"))
+        response = self.client.get(reverse("my_hours"))
         self.assertContains(response, "Gehaald.")
 
     def test_the_live_fragment_skips_the_calculation(self):
         response = self.client.get(
-            reverse("dashboard"), headers={"X-Live-Region": "true"}
+            reverse("my_hours"), headers={"X-Live-Region": "true"}
         )
         self.assertNotContains(response, "Speciale dagen")
 

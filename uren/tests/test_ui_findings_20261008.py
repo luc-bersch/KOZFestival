@@ -6,6 +6,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from django.conf import settings
+from freezegun import freeze_time
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -104,7 +105,9 @@ class LabelTargetTests(TestCase):
         brand = [attrs for tag, attrs in elements(html) if tag == "a" and attrs.get("class") == "brand"]
         self.assertEqual(len(brand), 1)
         self.assertNotIn("aria-label", brand[0])
-        self.assertIn('<small aria-hidden="true">', html)
+        # Sinds de huisstijl van november 2026 staat alleen de naam in de kop;
+        # de slogan staat in de voettekst.
+        self.assertIn("<span><strong>", html)
 
 
 class DutchDateTests(TestCase):
@@ -118,6 +121,8 @@ class DutchDateTests(TestCase):
         ]
         self.assertEqual(offenders, [])
 
+    # The dashboard shows this month by default; run in October 2026.
+    @freeze_time("2026-10-20 12:00:00 UTC")
     def test_the_dashboard_writes_dates_the_dutch_way(self):
         from datetime import datetime
 
@@ -128,8 +133,8 @@ class DutchDateTests(TestCase):
         start = timezone.make_aware(datetime(2026, 10, 7, 9, 0))
         TimeEntry.objects.create(volunteer=volunteer, started_at=start, ended_at=start + timedelta(hours=2),
                                  source=TimeEntry.Source.MANUAL, status=TimeEntry.Status.PENDING)
-        html = self.client.get(reverse("dashboard")).content.decode()
-        self.assertIn("7 okt 2026", html)
+        html = self.client.get(reverse("my_hours")).content.decode()
+        self.assertIn("wo 7 okt", html)
         self.assertNotIn("07 Okt", html)
 
 

@@ -1,9 +1,9 @@
 <div id="admin-dashboard-live" class="live-region"{% if panel_is_live %} data-live-url="{{ live_url }}"{% endif %}>
   <section class="metrics-line" aria-label="Beheerstatus">
-    <a href="?deel=werk"><strong>{{ active_count }}</strong><small>aan het werk</small></a>
-    <a href="?deel=beoordelen"><strong>{{ pending_count }}</strong><small>uren controleren</small></a>
+    <a href="?fase=tijdens&amp;deel=werk"><strong>{{ active_count }}</strong><small>aan het werk</small></a>
+    <a href="?fase={{ phase }}&amp;deel=beoordelen"><strong>{{ pending_count }}</strong><small>uren controleren</small></a>
     <span><strong>{{ missed_controls }}</strong><small>niet aangetroffen (totaal)</small></span>
-    <a href="?deel=beoordelen"><strong>{{ risk_entries }}</strong><small>aandachtspunten open</small></a>
+    <a href="?fase={{ phase }}&amp;deel=beoordelen"><strong>{{ risk_entries }}</strong><small>aandachtspunten open</small></a>
   </section>
 
   {% if panel == "beoordelen" %}{% include "uren/_admin_panel_beoordelen.html" %}

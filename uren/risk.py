@@ -21,6 +21,7 @@ from django.conf import settings
 from django.db.models import Count, F
 from django.utils import timezone
 
+from .timeutils import format_date, format_datetime
 from .models import (
     AttendanceProof,
     AuditEvent,
@@ -155,7 +156,7 @@ def excessive_daily_hours_signals(since):
                 severity="hoog",
                 title=f"{minutes // 60} uur op één dag",
                 detail=(
-                    f"{names[volunteer_id]} staat op {day:%d-%m-%Y} voor "
+                    f"{names[volunteer_id]} staat op {format_date(day)} voor "
                     f"{minutes // 60} uur en {minutes % 60} minuten geregistreerd. "
                     f"De grens staat op {limit} uur."
                 ),
@@ -265,7 +266,7 @@ def no_show_signals(since):
                 title="Dienst zonder registratie",
                 detail=(
                     f"{shift.volunteer.get_full_name()} stond op "
-                    f"{timezone.localtime(shift.starts_at):%d-%m %H:%M} ingepland bij "
+                    f"{format_datetime(shift.starts_at)} ingepland bij "
                     f"{shift.location.name}, maar heeft in dat tijdvak niet geklokt."
                 ),
                 when=shift.starts_at,
@@ -344,7 +345,7 @@ def clocked_outside_shift_signals(since):
                     f"{names[volunteer_id]} klokte {count} keer zonder dat daar een "
                     f"dienst voor gepland stond, samen {total // 60} uur en "
                     f"{total % 60} minuten. Laatst op "
-                    f"{timezone.localtime(latest.started_at):%d-%m %H:%M}."
+                    f"{format_datetime(latest.started_at)}."
                 ),
                 when=latest.started_at,
                 people=[names[volunteer_id]],
@@ -390,7 +391,7 @@ def badge_jump_signals(since):
                 title="Eén pasje op twee werkplekken kort na elkaar",
                 detail=(
                     f"Pasje ‘{proof.badge.label}’ van {name} klokte om "
-                    f"{timezone.localtime(eerder.created_at):%d-%m %H:%M} bij "
+                    f"{format_datetime(eerder.created_at)} bij "
                     f"{eerder.location.name} en {int(verschil.total_seconds() // 60)} "
                     f"minuten later bij {proof.location.name}. Dat is de "
                     "handtekening van een doorgegeven kaart."
@@ -520,8 +521,8 @@ def payout_changed_before_batch_signals(since):
                 title="Rekeningnummer vlak vóór een uitbetaling aangepast",
                 detail=(
                     f"{name} paste de uitbetaalgegevens aan op "
-                    f"{timezone.localtime(changed):%d-%m %H:%M}, en stond op "
-                    f"{timezone.localtime(created):%d-%m %H:%M} in ronde "
+                    f"{format_datetime(changed)}, en stond op "
+                    f"{format_datetime(created)} in ronde "
                     f"{line.batch.reference} voor {line.amount_label}."
                 ),
                 when=changed,
@@ -560,7 +561,7 @@ def nfc_after_silence_signals(since):
         minutes = (proof.idle_seconds % 3600) // 60
         skipped = (proof.counter_gap or 1) - 1
         detail = (
-            f"{name} opende om {timezone.localtime(proof.created_at):%d-%m %H:%M} een URL "
+            f"{name} opende om {format_datetime(proof.created_at)} een URL "
             f"van sticker ‘{proof.tag.name}’ bij {proof.location.name}, nadat die "
             f"{hours} uur en {minutes} minuten stil had gelegen. Een uitgelezen URL kan "
             "zo lang hebben klaargelegen."
@@ -670,8 +671,8 @@ def self_approved_signals(since):
                 title="Eigen uren zelf goedgekeurd",
                 detail=(
                     f"{name} keurde op "
-                    f"{timezone.localtime(entry.approved_at):%d-%m %H:%M} de eigen "
-                    f"registratie van {timezone.localtime(entry.started_at):%d-%m %H:%M} "
+                    f"{format_datetime(entry.approved_at)} de eigen "
+                    f"registratie van {format_datetime(entry.started_at)} "
                     f"goed ({entry.duration_label}). De reden staat in het auditlog."
                 ),
                 when=entry.approved_at,

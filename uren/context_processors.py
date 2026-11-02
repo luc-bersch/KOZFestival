@@ -9,6 +9,8 @@ from .security import passkey_required, recent_passkey
 # nergens zien in welk onderdeel hij zat.
 NAV_SECTIONS = {
     "dashboard": "dashboard",
+    "my_hours": "my_hours",
+    "welcome": "passkey_manage",
     "manual_entry": "manual_entry",
     "manual_entry_edit": "manual_entry",
     "round_start": "round_start",
@@ -43,6 +45,7 @@ PRIVILEGED_PAGE_NAMES = {
     "break_settings_edit",
     "admin_shifts",
     "shift_edit",
+    "roster_import",
     "passkey_policy_settings",
     "round_start",
     "round_detail",
@@ -120,6 +123,9 @@ def navigation(request):
 
     return {
         "platform_name": platform.name,
+        "practice_active": platform.practice_active,
+        "brand_has_logo": SimpleLazyObject(lambda: platform.has_logo),
+        "brand_version": platform.branding_version,
         "platform_slogan": platform.slogan,
         "nav_is_volunteer": bool(authenticated and user.is_volunteer),
         "nav_is_controller": bool(authenticated and user.is_controller),

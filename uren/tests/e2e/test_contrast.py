@@ -64,8 +64,10 @@ def test_kiosk_eyebrow_and_running_badge_meet_aa(live_server):
         page.goto(f"{live_server.url}/kiosk/{kiosk.pk}/enroll/koppeltoken/")
         page.get_by_role("button", name="Dit QR-scherm koppelen").click()
         page.wait_for_url(f"{live_server.url}/kiosk/{kiosk.pk}/")
-        eyebrow = page.locator(".kiosk-copy .eyebrow")
-        assert eyebrow.evaluate(CONTRAST) >= 4.5
+        # Sinds november 2026 geen eyebrow meer; de oranje stapnummers en de
+        # uitlegregel zijn de kleinste gekleurde tekst op de kiosk.
+        for selector in (".kiosk-steps b", ".kiosk-fallback"):
+            assert page.locator(selector).first.evaluate(CONTRAST) >= 4.5, selector
 
         for scheme in ("light", "dark"):
             context = browser.new_context(viewport={"width": 390, "height": 844}, color_scheme=scheme)
@@ -75,6 +77,7 @@ def test_kiosk_eyebrow_and_running_badge_meet_aa(live_server):
             user_page.get_by_label("Wachtwoord", exact=True).fill("Contrast-test-password-42")
             user_page.get_by_role("button", name="Inloggen", exact=True).click()
             user_page.wait_for_url(f"{live_server.url}/")
+            user_page.goto(f"{live_server.url}/mijn-uren/")
             badge = user_page.locator(".status-open").first
             assert badge.inner_text().strip().lower() == "lopend"
             assert badge.evaluate(CONTRAST) >= 4.5, scheme

@@ -2,10 +2,11 @@ import base64
 import binascii
 import hashlib
 import hmac
-import json
 import os
 import secrets
+import struct
 import time
+import uuid
 import re
 from datetime import timedelta
 from pathlib import Path
@@ -15,7 +16,6 @@ from cryptography.hazmat.primitives.cmac import CMAC
 from cryptography.exceptions import InvalidTag
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied
-from django.core.signing import BadSignature, TimestampSigner
 from django.utils import timezone
 
 
@@ -130,49 +130,100 @@ def kiosk_credential_matches(kiosk, credential):
     )
 
 
-def _qr_signer():
-    return TimestampSigner(key=settings.SECRET_KEY, salt="uren.kiosk.qr.v1")
+QR_VERSION = 2
+_QR_LAYOUT = ">B16sII6s"  # version, kiosk uuid, window, config tag, nonce
+_QR_BODY_LENGTH = struct.calcsize(_QR_LAYOUT)
+_QR_MAC_LENGTH = 12
+
+
+def _qr_key():
+    return hashlib.sha256(("uren.kiosk.qr.v2:" + settings.SECRET_KEY).encode()).digest()
+
+
+def _qr_tag_key():
+    # A separate key, so the config tag and the MAC never share one.
+    return hashlib.sha256(("uren.kiosk.qr.v2.config:" + settings.SECRET_KEY).encode()).digest()
+
+
+def kiosk_config_tag(location_id, clock_mode):
+    """Four bytes that change when a kiosk's place or clock mode changes.
+
+    A code shown before the change must not clock someone in at the old place;
+    the full values stay on the server, the code only carries this tag.
+    """
+    digest = hmac.new(_qr_tag_key(), f"{location_id}:{clock_mode}".encode(), hashlib.sha256).digest()
+    return int.from_bytes(digest[:4], "big")
 
 
 def issue_qr_payload(kiosk, now=None):
+    """A short signed code for the kiosk screen.
+
+    Version 2 packs the kiosk, the 20-second window, a config tag and a nonce
+    in 31 bytes plus a 96-bit HMAC: 58 characters instead of about 240 for the
+    JSON form of version 1. A QR code with a shorter URL has fewer, larger
+    modules and scans faster from a distance and on cheap phone cameras.
+    """
     now = now or timezone.now()
-    seconds = int(now.timestamp())
-    window = seconds // settings.QR_WINDOW_SECONDS
-    expires = (window + 1) * settings.QR_WINDOW_SECONDS
+    window = int(now.timestamp()) // settings.QR_WINDOW_SECONDS
+    nonce = secrets.token_bytes(6)
+    tag = kiosk_config_tag(kiosk.location_id, kiosk.clock_mode)
+    body = struct.pack(_QR_LAYOUT, QR_VERSION, uuid.UUID(str(kiosk.pk)).bytes, window, tag, nonce)
+    mac = hmac.new(_qr_key(), body, hashlib.sha256).digest()[:_QR_MAC_LENGTH]
+    token = base64.urlsafe_b64encode(body + mac).decode().rstrip("=")
     payload = {
-        "v": 1,
+        "v": QR_VERSION,
         "kiosk": str(kiosk.pk),
         "location": kiosk.location_id,
         "mode": kiosk.clock_mode,
+        "config": tag,
         "window": window,
-        "exp": expires,
-        "nonce": secrets.token_urlsafe(12),
+        "exp": (window + 1) * settings.QR_WINDOW_SECONDS,
+        "nonce": nonce.hex(),
     }
-    encoded = base64.urlsafe_b64encode(
-        json.dumps(payload, separators=(",", ":"), sort_keys=True).encode()
-    ).decode().rstrip("=")
-    return _qr_signer().sign(encoded), payload
+    return token, payload
 
 
 def verify_qr_payload(token, now=None):
     now = now or timezone.now()
     try:
-        encoded = _qr_signer().unsign(token)
-        payload = json.loads(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)))
-    except (BadSignature, ValueError, TypeError, json.JSONDecodeError) as exc:
+        if not isinstance(token, str) or len(token) > 128:
+            raise ValueError("length")
+        raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
+    except (ValueError, TypeError, binascii.Error) as exc:
         raise PermissionDenied("De QR-code is ongeldig.") from exc
-    if payload.get("v") != 1 or not all(
-        key in payload for key in ("kiosk", "location", "mode", "window", "exp", "nonce")
+    # Strict: only the canonical spelling of these bytes is accepted. Base64
+    # leaves unused bits in the last character, and other characters would
+    # otherwise decode to the same token.
+    if (
+        len(raw) != _QR_BODY_LENGTH + _QR_MAC_LENGTH
+        or base64.urlsafe_b64encode(raw).decode().rstrip("=") != token
     ):
+        raise PermissionDenied("De QR-code is ongeldig.")
+    body, mac = raw[:_QR_BODY_LENGTH], raw[_QR_BODY_LENGTH:]
+    expected = hmac.new(_qr_key(), body, hashlib.sha256).digest()[:_QR_MAC_LENGTH]
+    if not hmac.compare_digest(mac, expected):
+        raise PermissionDenied("De QR-code is ongeldig.")
+    version, kiosk_bytes, window, tag, nonce = struct.unpack(_QR_LAYOUT, body)
+    if version != QR_VERSION:
         raise PermissionDenied("De QR-code heeft een onbekend formaat.")
+    exp = (window + 1) * settings.QR_WINDOW_SECONDS
     # Only the arrival of the scan request must beat this deadline. After binding,
-    # the AttendanceProof has its own completion TTL.
-    if now.timestamp() >= int(payload["exp"]):
+    # the AttendanceProof has its own completion TTL. A short grace keeps a scan
+    # that left the phone in time but crossed slow event wifi from failing; the
+    # one-use rule per kiosk, account and window still applies.
+    now_ts = now.timestamp()
+    if now_ts >= exp + max(0, settings.QR_GRACE_SECONDS):
         raise PermissionDenied("De QR-code is verlopen. Scan de nieuwe code.")
-    current_window = int(now.timestamp()) // settings.QR_WINDOW_SECONDS
-    if int(payload["window"]) != current_window:
+    if window > int(now_ts) // settings.QR_WINDOW_SECONDS:
         raise PermissionDenied("De QR-code hoort niet bij het huidige tijdvenster.")
-    return payload
+    return {
+        "v": version,
+        "kiosk": str(uuid.UUID(bytes=kiosk_bytes)),
+        "config": tag,
+        "window": window,
+        "exp": exp,
+        "nonce": nonce.hex(),
+    }
 
 
 def mark_passkey_recent(request, passkey, *, purpose="privileged"):

@@ -55,10 +55,23 @@ class QRSigningTests(SimpleTestCase):
         self.assertEqual(verify_qr_payload(token)["window"], payload["window"])
 
     @freeze_time("2026-07-23 12:00:18 UTC")
-    def test_code_expires_at_server_deadline(self):
+    def test_scan_within_the_grace_after_the_deadline_gets_accepted(self):
+        token, payload = issue_qr_payload(self.Kiosk())
+        with freeze_time("2026-07-23 12:00:22.900 UTC"):
+            self.assertEqual(verify_qr_payload(token)["window"], payload["window"])
+
+    @freeze_time("2026-07-23 12:00:18 UTC")
+    def test_code_expires_when_the_grace_is_over(self):
         token, _ = issue_qr_payload(self.Kiosk())
-        with freeze_time("2026-07-23 12:00:20 UTC"):
-            with self.assertRaises(PermissionDenied):
+        with freeze_time("2026-07-23 12:00:23 UTC"):
+            with self.assertRaisesMessage(PermissionDenied, "verlopen"):
+                verify_qr_payload(token)
+
+    @freeze_time("2026-07-23 12:00:18 UTC")
+    def test_a_code_from_a_future_window_is_refused(self):
+        token, _ = issue_qr_payload(self.Kiosk())
+        with freeze_time("2026-07-23 11:59:58 UTC"):
+            with self.assertRaisesMessage(PermissionDenied, "tijdvenster"):
                 verify_qr_payload(token)
 
     @freeze_time("2026-07-23 12:00:18 UTC")

@@ -4,27 +4,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#13243a">
-  <link rel="icon" href="{% static 'uren/icon.svg' %}" type="image/svg+xml">
+  <meta name="theme-color" content="#070415">
+  <link rel="icon" href="{% url 'brand_icon' '32' %}?v={{ brand_version }}" sizes="32x32" type="image/png">
   <link rel="stylesheet" href="{% static 'uren/app.css' %}">
   <title>{{ kiosk.name }} · {{ platform_name }} kiosk</title>
 </head>
 <body class="kiosk-screen" data-kiosk-id="{{ kiosk.pk }}"{% if kiosk.reads_badges %} data-badge-tap-url="{{ badge_tap_url }}" data-badge-location-url="{{ badge_location_url }}"{% endif %}>
   {% if credential %}{{ credential|json_script:"enrollment-credential" }}{% endif %}
-  <header><img class="brand-mark" src="{% static 'uren/icon.svg' %}" alt=""><div><strong>{{ kiosk.name }}</strong><small>{{ kiosk.location.name }}</small></div></header>
+  <header>
+    {% if brand_has_logo %}<img class="kiosk-logo" src="{% url 'brand_logo' %}?v={{ brand_version }}" alt="">{% else %}<img class="brand-mark" src="{% static 'uren/icon.svg' %}" alt="">{% endif %}
+    <div><strong>{{ platform_name }}</strong><small>{{ kiosk.name }} · {{ kiosk.location.name }}</small></div>
+  </header>
+  {% if practice_active %}<p class="kiosk-practice" role="status">Oefenmodus: wat nu wordt geregistreerd, telt niet mee.</p>{% endif %}
   <main>
     <div class="kiosk-copy">
-      <p class="eyebrow">Urenregistratie</p>
       <h1>
-        {% if kiosk.clock_mode == "clock_in" %}Scan om in te klokken.
-        {% elif kiosk.clock_mode == "clock_out" %}Scan om uit te klokken.
-        {% else %}Scan om in of uit te klokken.{% endif %}
+        {% if kiosk.clock_mode == "clock_in" %}Klok in
+        {% elif kiosk.clock_mode == "clock_out" %}Klok uit
+        {% else %}Klok in<br>of uit{% endif %}
       </h1>
-      <p>Open de camera van je telefoon. Bevestig daarna met de schermvergrendeling van je eigen toestel.</p>
+      <ol class="kiosk-steps">
+        <li><b>1</b><span>Open de {{ platform_name }}-app</span></li>
+        <li><b>2</b><span>Tik op <strong>Scan</strong></span></li>
+        <li><b>3</b><span>Richt op deze code</span></li>
+      </ol>
+      <p class="kiosk-fallback">Geen app? Je gewone camera werkt ook.</p>
       {% if kiosk.reads_badges %}
         {% comment %}Verborgen tot de lezer daadwerkelijk draait: op een scherm
         zonder Web NFC zou dit mensen uitnodigen voor iets wat niet gebeurt.{% endcomment %}
-        <p class="badge-hint" data-badge-hint hidden>Heb je een pasje? Houd het tegen dit scherm.</p>
+        <p class="badge-hint" data-badge-hint hidden>Met een pasje? Houd het tegen dit scherm.</p>
       {% endif %}
     </div>
     <div class="qr-stage">

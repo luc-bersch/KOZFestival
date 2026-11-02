@@ -581,17 +581,20 @@ class InterfaceRegressionTests(TestCase):
             rejection_reason="Deze uren staan niet in het rooster.",
         )
         self.client.force_login(volunteer)
-        response = self.client.get(reverse("dashboard"))
+        response = self.client.get(reverse("my_hours"))
         self.assertContains(response, "Deze uren staan niet in het rooster.")
 
     def test_navigation_marks_the_current_section(self):
         for route, expected in (
-            ("dashboard", "Overzicht"),
+            ("dashboard", "Klokken"),
             ("admin_accounts", "Beheer"),
             ("passkey_manage", "Mijn account"),
         ):
             with self.subTest(route=route):
                 body = self.client.get(reverse(route)).content.decode()
+                # De bovenste navigatie; op een telefoon staat dezelfde
+                # markering in de tabbalk onderin.
+                body = body.split('class="main-nav"', 1)[1].split("</nav>", 1)[0]
                 marked = [
                     fragment
                     for fragment in body.split("<a ")
@@ -663,7 +666,7 @@ class AdminPanelTests(TestCase):
 
     def test_live_polling_targets_the_open_panel_only(self):
         response = self.client.get(f"{reverse('admin_dashboard')}?deel=werk")
-        self.assertContains(response, 'data-live-url="/beheer/?deel=werk"')
+        self.assertContains(response, 'data-live-url="/beheer/?fase=tijdens&amp;deel=werk"')
 
     def test_download_panel_is_excluded_from_live_polling(self):
         """Een formulier dat iemand aan het invullen is mag niet onder zijn

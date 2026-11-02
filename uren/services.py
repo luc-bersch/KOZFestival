@@ -25,6 +25,7 @@ from .models import (
 )
 from .security import (
     kiosk_binding,
+    kiosk_config_tag,
     proof_expiry,
     session_binding,
     verify_ntag_sdm,
@@ -320,10 +321,7 @@ def bind_qr_scan(request, *, token):
         or not kiosk.location.active
     ):
         raise PermissionDenied("Deze kiosk is ingetrokken.")
-    if (
-        kiosk.location_id != payload["location"]
-        or kiosk.clock_mode != payload["mode"]
-    ):
+    if kiosk_config_tag(kiosk.location_id, kiosk.clock_mode) != payload["config"]:
         raise PermissionDenied("De kioskconfiguratie is gewijzigd. Scan de nieuwe code.")
     user = request.user if request.user.is_authenticated else None
     if user and AttendanceProof.objects.filter(
@@ -997,6 +995,8 @@ def record_observation(*, round_obj, volunteer, outcome, note, clock_out=False):
         locked_round = AttendanceRound.objects.select_for_update().get(pk=round_obj.pk)
         if locked_round.completed_at:
             raise ValidationError("Deze presentieronde is al afgerond.")
+        if locked_round.controller_id == volunteer.pk:
+            raise ValidationError("Je kunt jezelf niet controleren.")
         if locked_round.roster_frozen_at:
             try:
                 participant = AttendanceRoundParticipant.objects.get(
@@ -1119,8 +1119,35 @@ def auto_close_stale_entries(now=None):
                 )
             )
             record_event("clock.auto_closed", target=entry, details={"cutoff": cutoff.isoformat()})
+            _notify_auto_closed(entry)
             count += 1
     return count
+
+
+def _notify_auto_closed(entry):
+    """Tell the volunteer their registration was closed for them.
+
+    Without this message someone only finds out when the hours turn out lower
+    than expected. The link opens the registration so they can correct the end
+    time; a correction goes to review like any other change.
+    """
+    from django.urls import reverse
+
+    from .models import Notification
+    from .push import notify
+    from .timeutils import format_datetime
+
+    notify(
+        entry.volunteer,
+        kind=Notification.Kind.AUTO_CLOSED,
+        title="Je bent automatisch uitgeklokt",
+        body=(
+            f"Je registratie van {format_datetime(entry.started_at)} stond na "
+            f"{settings.AUTO_CLOSE_HOURS} uur nog open en is afgesloten. Klopt de "
+            "eindtijd niet? Pas hem aan; een beheerder beoordeelt de registratie."
+        ),
+        url=reverse("manual_entry_edit", args=[entry.pk]),
+    )
 
 
 def remind_long_running_entries(now=None):

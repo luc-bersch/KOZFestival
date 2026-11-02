@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Rooster importeren · {{ platform_name }}{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <h1>Rooster importeren</h1>
+    <p>Eén regel per dienst. Kolommen: vrijwilliger, werkplek, datum, begin, eind en eventueel toelichting.</p>
+  </div>
+  <a class="button secondary" href="{% url 'admin_shifts' %}">Terug naar rooster</a>
+</header>
+
+<section class="data-section">
+  <form method="post" enctype="multipart/form-data" class="form-panel">
+    {% csrf_token %}
+    <label for="roster-file">CSV-bestand</label>
+    <input id="roster-file" name="file" type="file" accept=".csv,text/csv" required>
+    <small class="field-hint">Sla in Excel op als “CSV (gescheiden door puntkomma)”. Een eindtijd vóór de begintijd betekent: de volgende dag. <a href="{% url 'roster_example' %}">Voorbeeldbestand downloaden</a></small>
+    <button class="button primary" type="submit">Controleren</button>
+  </form>
+</section>
+
+{% if parsed %}
+<section class="data-section">
+  {% if parsed.errors %}
+    {% for error in parsed.errors %}<p class="form-error" role="alert">{{ error }}</p>{% endfor %}
+  {% else %}
+    <div class="section-heading"><div>
+      <h2>{{ parsed.rows|length }} dienst{{ parsed.rows|length|pluralize:"en" }}</h2>
+      <p>{% if parsed.valid %}Alles klopt. Er is nog niets opgeslagen.{% else %}{{ parsed.error_count }} regel{{ parsed.error_count|pluralize:"s" }} met een probleem. Pas het bestand aan en upload opnieuw; er wordt niets opgeslagen zolang er fouten zijn.{% endif %}</p>
+    </div></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Regel</th><th>Vrijwilliger</th><th>Werkplek</th><th>Wanneer</th><th>Probleem</th></tr></thead>
+      <tbody>
+      {% for row in parsed.rows %}
+        <tr{% if row.errors %} class="row-error"{% endif %}>
+          <td>{{ row.line }}</td>
+          <td>{% if row.volunteer %}{{ row.volunteer.get_full_name }}{% else %}{{ row.raw.volunteer }}{% endif %}</td>
+          <td>{% if row.location %}{{ row.location.name }}{% else %}{{ row.raw.location }}{% endif %}</td>
+          <td>{{ row.when_label|default:"—" }}</td>
+          <td>{{ row.errors|join:" " }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% if parsed.valid %}
+      <form method="post" class="form-panel" data-requires-passkey>
+        {% csrf_token %}
+        <input type="hidden" name="action" value="import">
+        <input type="hidden" name="payload" value="{{ payload }}">
+        <button class="button primary" type="submit">{{ parsed.rows|length }} dienst{{ parsed.rows|length|pluralize:"en" }} inplannen</button>
+        <span class="inline-feedback" aria-live="polite"></span>
+      </form>
+    {% endif %}
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

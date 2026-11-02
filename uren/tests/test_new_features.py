@@ -153,7 +153,7 @@ class OwnHoursExportTests(TestCase):
 
     def test_dashboard_and_privacy_page_offer_the_download(self):
         self.assertContains(
-            self.client.get(reverse("dashboard")),
+            self.client.get(reverse("my_hours")),
             reverse("own_hours_export", args=["xlsx"]),
         )
         self.assertContains(
@@ -1634,7 +1634,7 @@ class BulkApprovalScopeTests(TestCase):
                 "note": "",
             },
         )
-        self.assertRedirects(response, reverse("dashboard"))
+        self.assertRedirects(response, reverse("my_hours"))
         return response
 
     def _clocked_entry(self, **overrides):

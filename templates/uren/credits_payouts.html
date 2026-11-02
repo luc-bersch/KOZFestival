@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% load datums %}
 {% block title %}Uitbetalen · {{ platform_name }}{% endblock %}
 {% block content %}
 <header class="page-heading">
   <div>
-    <p class="eyebrow">Beheer</p>
+    
     <h1>Tegoeden</h1>
     <p>Een ronde legt de bedragen vast en haalt ze van de saldi af. Het bankbestand haal je daarna op.</p>
   </div>
@@ -79,7 +80,7 @@
       {% for ronde in batches %}
         <tr{% if ronde.reversed %} class="is-cancelled"{% endif %}>
           <td data-label="Kenmerk"><span class="registration-label" aria-hidden="true">Kenmerk</span><span class="registration-value"><strong>{{ ronde.reference }}</strong></span></td>
-          <td data-label="Uitvoerdatum"><span class="registration-label" aria-hidden="true">Uitvoerdatum</span><span class="registration-value">{{ ronde.execution_date|date:"d-m-Y" }}</span></td>
+          <td data-label="Uitvoerdatum"><span class="registration-label" aria-hidden="true">Uitvoerdatum</span><span class="registration-value">{{ ronde.execution_date|datum }}</span></td>
           <td data-label="Regels"><span class="registration-label" aria-hidden="true">Regels</span><span class="registration-value">{{ ronde.lines.count }}</span></td>
           <td data-label="Totaal"><span class="registration-label" aria-hidden="true">Totaal</span><span class="registration-value">{{ ronde.total_label }}</span></td>
           <td data-label="Status"><span class="registration-label" aria-hidden="true">Status</span><span class="registration-value">{{ ronde.get_status_display }}</span></td>

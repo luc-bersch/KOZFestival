@@ -288,6 +288,7 @@ def _collect_entries(user, cycle):
             hours_cycle=cycle,
             status=TimeEntry.Status.APPROVED,
             ended_at__isnull=False,
+            practice=False,
         ).only("started_at", "ended_at", "break_minutes", "stored_duration_minutes").order_by("started_at", "pk")
     )
     collected = []
@@ -640,6 +641,7 @@ def summarise(user, *, now=None, credit_types=None, context=None, with_pending=T
                 hours_cycle=cycle,
                 status=TimeEntry.Status.PENDING,
                 ended_at__isnull=False,
+                practice=False,
             )
             .aggregate(total=Sum("stored_duration_minutes"))
             .get("total")

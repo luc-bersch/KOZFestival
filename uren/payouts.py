@@ -21,6 +21,7 @@ from django.db import connection, transaction
 from django.db.models import F
 from django.utils import timezone
 
+from .sepa import sepa_text
 from . import iban as iban_tools
 from .credits_engine import build_context, summarise
 from .locking import serialised
@@ -193,6 +194,7 @@ def accounts_with_credits():
     with_hours = TimeEntry.objects.filter(
         status=TimeEntry.Status.APPROVED,
         ended_at__isnull=False,
+        practice=False,
         hours_cycle=F("volunteer__current_hours_cycle"),
     ).values_list("volunteer_id", flat=True)
     with_ledger = CreditEntry.objects.values_list("user_id", flat=True)
@@ -261,15 +263,27 @@ def payout_preview(*, reference="", template=""):
                     )
                 )
                 continue
+            remittance = remittance_for(template, user=account, reference=reference)
+            # A name or description the bank file cannot carry (another
+            # script, only punctuation) would make the whole batch fail for
+            # everyone; block this one person instead and say why.
+            if not sepa_text(payout_account.holder_name) or not sepa_text(remittance):
+                blocked.append(
+                    PayoutBlocked(
+                        user=account,
+                        credit_type=result.credit_type,
+                        amount=amount,
+                        reason="tenaamstelling of omschrijving bevat geen tekens die de bank accepteert",
+                    )
+                )
+                continue
             candidates.append(
                 PayoutCandidate(
                     user=account,
                     credit_type=result.credit_type,
                     amount=amount.quantize(Decimal("0.01")),
                     payout_account=payout_account,
-                    remittance=remittance_for(
-                        template, user=account, reference=reference
-                    ),
+                    remittance=remittance,
                 )
             )
     return PayoutPreview(candidates=candidates, blocked=blocked)

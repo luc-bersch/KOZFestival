@@ -1,38 +1,44 @@
-<div id="dashboard-live" class="live-region" data-live-url="{{ dashboard_live_url }}">
+{% load datums %}
+<div id="dashboard-live" class="live-region crew-home" data-live-url="{{ dashboard_live_url }}">
 {% if user.is_volunteer %}
-{% if current_shift or next_shift %}
-<section class="shift-banner{% if current_shift %} is-running{% endif %}">
-  <div>
-    <p class="eyebrow">{% if current_shift %}Je dienst nu{% else %}Je volgende dienst{% endif %}</p>
-    {% with shift=current_shift|default:next_shift %}
-      <strong>{{ shift.location.name }}</strong>
-      <span>{{ shift.starts_at|date:"l j F" }} · {{ shift.starts_at|date:"H:i" }}–{{ shift.ends_at|date:"H:i" }} ({{ shift.duration_label }})</span>
-      {% if shift.note %}<span class="shift-note">{{ shift.note }}</span>{% endif %}
-    {% endwith %}
-  </div>
-  {% if current_shift and not open_entry %}
-    <p class="shift-hint">Je dienst is bezig maar je bent nog niet ingeklokt.</p>
+  {% with shift=current_shift|default:next_shift %}
+  {% if shift and not open_entry %}
+  <section class="crew-card strong" aria-label="{% if current_shift %}Je dienst nu{% else %}Je volgende dienst{% endif %}">
+    <span class="crew-label">{% if current_shift %}Je dienst nu{% else %}Je volgende dienst{% endif %}</span>
+    <span class="crew-big">{{ shift.location.name }}</span>
+    <span class="crew-sub">{{ shift.starts_at|periode:shift.ends_at }} ({{ shift.duration_label }})</span>
+    {% if shift.note %}<span class="crew-muted">{{ shift.note }}</span>{% endif %}
+    {% if current_shift %}<span class="crew-muted">Je bent nog niet ingeklokt.</span>{% endif %}
+  </section>
   {% endif %}
-</section>
-{% endif %}
-<section class="clock-workspace">
-  <div class="clock-status {% if open_entry %}is-running{% endif %}">
-    <div class="clock-state-label"><span class="status-dot"></span><p>{% if open_entry %}Nu aan het werk{% else %}Klokstatus{% endif %}</p></div>
-    {% if open_entry %}
-      <strong class="live-duration" data-start="{{ open_entry.started_at|date:'c' }}">{{ open_entry.duration_label }}</strong>
-      <span>Sinds {{ open_entry.started_at|date:"H:i" }}{% if open_entry.start_location %} · {{ open_entry.start_location.name }}{% endif %}</span>
-    {% else %}
-      <strong>Niet ingeklokt</strong>
-      <span>Scan bij aankomst een QR-code of NFC-sticker, of klok handmatig in.</span>
-    {% endif %}
-  </div>
-  <aside class="clock-guidance">
-    <h2>{% if open_entry %}Klaar? Klok uit op locatie of kies handmatig.{% else %}Kies hoe je wilt inklokken.{% endif %}</h2>
-    <p>Een handmatige start of stop wordt altijd zichtbaar voor beheer en eerst beoordeeld.{% if not manual_clock_passkey_required %} Jouw persoonlijke uitzondering is hier actief; deze klokactie krijgt het niveau ‘zonder passkey’.{% endif %}</p>
-    <button class="button primary qr-scan-trigger" type="button" data-qr-scanner-open>
-      <span class="qr-scan-icon" aria-hidden="true"></span>
-      QR-code scannen
+  {% endwith %}
+
+  {% if open_entry %}
+  <section class="crew-card strong running" aria-label="Nu aan het werk">
+    <span class="crew-label">Je bent aan het werk</span>
+    <strong class="crew-huge live-duration" data-start="{{ open_entry.started_at|date:'c' }}">{{ open_entry.duration_label }}</strong>
+    <span class="crew-sub">{% if open_entry.start_location %}{{ open_entry.start_location.name }} · {% endif %}sinds {{ open_entry.started_at|tijd }}</span>
+    {% if current_shift %}<span class="crew-muted">Je dienst nu: {{ current_shift.location.name }}, {{ current_shift.starts_at|tijd }}–{{ current_shift.ends_at|tijd }}</span>{% endif %}
+  </section>
+  <p class="crew-help">Klaar? Scan bij het weggaan de QR-code bij de ingang.</p>
+  {% else %}
+  <section class="crew-stats" aria-label="Gewerkte uren voor {{ hours_period_label|lower }}">
+    <a class="crew-card" href="{% url 'my_hours' %}"><span class="crew-muted">{{ hours_period_label }} goedgekeurd</span><span class="crew-big">{{ volunteer_totals.approved }}</span></a>
+    <a class="crew-card" href="{% url 'my_hours' %}"><span class="crew-muted">Wordt nog bekeken</span><span class="crew-big">{{ volunteer_totals.pending }}</span></a>
+  </section>
+  <p class="crew-help">Bij de ingang staat een scherm met een QR-code. Tik hieronder en richt je camera erop.</p>
+  {% endif %}
+
+  <div class="crew-actions thumb-action">
+    <button class="button primary big qr-scan-trigger {% if open_entry %}dark{% endif %}" type="button" data-qr-scanner-open>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/><path d="M8 12h8"/></svg>
+      {% if open_entry %}Scan om uit te klokken{% else %}Scan om in te klokken{% endif %}
     </button>
+  </div>
+
+  <details class="crew-more">
+    <summary>Geen QR-scherm in de buurt?</summary>
+    <p class="crew-muted">Een handmatige start of stop ziet beheer altijd, en wordt eerst beoordeeld.{% if not manual_clock_passkey_required %} Jouw persoonlijke uitzondering is actief: deze klokactie krijgt het niveau ‘zonder passkey’.{% endif %}</p>
     <form
       method="post"
       action="{% url 'manual_clock_action' %}"
@@ -47,80 +53,23 @@
       <button class="button secondary" type="submit">{{ manual_clock_label }}</button>
       <span class="inline-feedback" aria-live="polite"></span>
     </form>
-    <a class="text-link" href="{% url 'manual_entry' %}">Uren zelf registreren →</a>
-  </aside>
-</section>
-
-<section class="data-section hours-overview">
-  <div class="section-heading">
-    <div>
-      <h2>Mijn gewerkte uren</h2>
-      <p>Goedgekeurde uren en uren die nog worden beoordeeld.</p>
-    </div>
-    <form method="get" class="period-filter">
-      <label for="urenperiode">Periode</label>
-      <select id="urenperiode" name="periode">
-        <option value="month" {% if hours_period == "month" %}selected{% endif %}>Deze maand</option>
-        <option value="year" {% if hours_period == "year" %}selected{% endif %}>Dit jaar</option>
-        <option value="all" {% if hours_period == "all" %}selected{% endif %}>Alles</option>
-      </select>
-      <button class="button small secondary" type="submit">Tonen</button>
-    </form>
-  </div>
-  <div class="hours-summary" aria-label="Gewerkte uren voor {{ hours_period_label|lower }}">
-    <div><span>Goedgekeurd</span><strong>{{ volunteer_totals.approved }}</strong></div>
-    <div><span>In beoordeling</span><strong>{{ volunteer_totals.pending }}</strong></div>
-    <div class="hours-summary-total"><span>Totaal geregistreerd</span><strong>{{ volunteer_totals.registered }}</strong></div>
-  </div>
-  {% if open_entry %}<p class="summary-note">Je lopende registratie wordt na het uitklokken in het totaal opgenomen.</p>{% endif %}
-</section>
-
-<section class="data-section">
-  <div class="section-heading">
-    <div><h2>Mijn registraties</h2><p>{{ hours_period_label }} · ook zelf ingevoerde uren staan hier direct tussen.</p></div>
-    <span class="live-label"><i></i> Actueel</span>
-  </div>
-  <p class="own-export">
-    Al je registraties downloaden, ook die uit eerdere urenperioden:
-    <a href="{% url 'own_hours_export' 'xlsx' %}">Excel</a> ·
-    <a href="{% url 'own_hours_export' 'csv' %}">CSV</a>
-  </p>
-  <div class="table-wrap registrations-table">
-    <table>
-      <thead><tr><th>Datum</th><th>Tijd</th><th>Duur</th><th>Ingevoerd via</th><th>Status</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
-      <tbody data-progressive-list data-list-key="my-hours" data-initial-items="8" data-step="8">
-      {% for entry in recent_entries %}
-        <tr data-progressive-item>
-          <td data-label="Datum"><span class="registration-label" aria-hidden="true">Datum</span><span class="registration-value">{{ entry.started_at|date:"j b Y" }}</span></td>
-          <td data-label="Tijd"><span class="registration-label" aria-hidden="true">Tijd</span><span class="registration-value">{{ entry.started_at|date:"H:i" }}–{% if entry.ended_at %}{{ entry.ended_at|date:"H:i" }}{% else %}nu{% endif %}</span></td>
-          <td data-label="Duur"><span class="registration-label" aria-hidden="true">Duur</span><span class="registration-value">{{ entry.duration_label }}</span></td>
-          <td data-label="Ingevoerd via"><span class="registration-label" aria-hidden="true">Ingevoerd via</span><span class="registration-value">{{ entry.source_label }}</span></td>
-          <td data-label="Status"><span class="registration-label" aria-hidden="true">Status</span><span class="registration-value"><span class="status status-{{ entry.status }}">{{ entry.status_label }}</span>{% if entry.rejection_reason %}<span class="registration-reason">{{ entry.rejection_reason }}</span>{% endif %}</span></td>
-          <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value">{% if entry.ended_at %}<a href="{% url 'manual_entry_edit' entry.pk %}">Aanpassen</a>{% endif %}</span></td>
-        </tr>
-      {% empty %}
-        <tr><td colspan="6" class="empty-row">{% if hours_period == "all" %}Nog geen uren geregistreerd.{% else %}Geen registraties in deze periode. Kies hierboven ‘Alles’ voor je volledige historie.{% endif %}</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
+    <a class="text-link" href="{% url 'manual_entry' %}">Gewerkte uren achteraf doorgeven</a>
+  </details>
 {% endif %}
 
 {% if admin_stats %}
 <section class="metrics-line" aria-label="Beheerstatus">
-  <a href="{% url 'admin_dashboard' %}"><strong>{{ admin_stats.active }}</strong><span>aan het werk</span></a>
+  <a href="{% url 'admin_dashboard' %}?fase=tijdens&amp;deel=werk"><strong>{{ admin_stats.active }}</strong><span>aan het werk</span></a>
   <a href="{% url 'admin_accounts' %}"><strong>{{ admin_stats.pending_accounts }}</strong><span>wachten op toegang</span></a>
-  <a href="{% url 'admin_dashboard' %}"><strong>{{ admin_stats.pending_entries }}</strong><span>uren controleren</span></a>
-  <a href="{% url 'admin_dashboard' %}"><strong>{{ admin_stats.auto_closed }}</strong><span>automatisch gestopt</span></a>
+  <a href="{% url 'admin_dashboard' %}?fase=tijdens&amp;deel=beoordelen"><strong>{{ admin_stats.pending_entries }}</strong><span>uren te beoordelen</span></a>
+  <a href="{% url 'admin_dashboard' %}?fase=tijdens&amp;deel=beoordelen"><strong>{{ admin_stats.auto_closed }}</strong><span>automatisch gestopt</span></a>
 </section>
 {% if not user.is_volunteer and not user.is_controller %}
-{% comment %}Een beheerder zonder vrijwilligersrol zag hier alleen vier tellers (UI-FB-32).{% endcomment %}
 <section class="data-section admin-shortcuts" aria-labelledby="snel-naar">
-  <div class="section-heading"><div><h2 id="snel-naar">Snel naar</h2><p>De plekken waar beheer het vaakst begint.</p></div></div>
+  <h2 id="snel-naar">Snel naar</h2>
   <div class="button-group">
-    <a class="button primary" href="{% url 'admin_dashboard' %}?deel=beoordelen">Te beoordelen</a>
-    <a class="button secondary" href="{% url 'admin_dashboard' %}?deel=signalen">Signalen</a>
+    <a class="button primary" href="{% url 'admin_dashboard' %}?fase=tijdens&amp;deel=beoordelen">Te beoordelen</a>
+    <a class="button secondary" href="{% url 'admin_dashboard' %}?fase=tijdens&amp;deel=signalen">Signalen</a>
     <a class="button secondary" href="{% url 'admin_accounts' %}">Mensen &amp; toegang</a>
     <a class="button secondary" href="{% url 'admin_shifts' %}">Rooster</a>
   </div>

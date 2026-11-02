@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load datums %}
 {% block title %}Toestel koppelen · {{ platform_name }}{% endblock %}
 {% block content %}
 <section class="pairing-page">
@@ -18,7 +19,7 @@
   <div class="pairing-qr">
     <img src="{{ qr_data_url }}" alt="QR-code om de telefoon te koppelen">
     <strong>Scan voor een telefoon</strong>
-    <span>Geldig tot {{ expires_at|date:"H:i" }}</span>
+    <span>Geldig tot {{ expires_at|tijd }}</span>
   </div>
 </section>
 {% endblock %}

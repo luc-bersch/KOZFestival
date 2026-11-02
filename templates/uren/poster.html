@@ -1,0 +1,41 @@
+{% load static %}<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Poster · {{ platform_name }}</title>
+  <link rel="stylesheet" href="{% static 'uren/app.css' %}">
+</head>
+<body class="poster-body">
+  <form method="get" class="poster-tools form-panel">
+    <label for="poster-link">Link op de poster</label>
+    <input id="poster-link" name="link" type="url" value="{{ link_param }}" placeholder="Plak hier een algemene uitnodigingslink">
+    <small class="field-hint">Leeg laten: de poster verwijst naar de startpagina. Een algemene uitnodigingslink maak je bij Mensen &amp; toegang. Afdrukken: Ctrl+P of Delen › Afdrukken.</small>
+    <div class="button-group">
+      <button class="button primary" type="submit">Poster bijwerken</button>
+      <a class="button secondary" href="{% url 'admin_dashboard' %}?fase=voorbereiden">Terug naar beheer</a>
+    </div>
+  </form>
+  <article class="poster-sheet">
+    <div class="poster-head">
+      {% if brand_has_logo %}<img class="poster-logo" src="{% url 'brand_logo' %}?v={{ brand_version }}" alt="">{% endif %}
+      <strong>{{ platform_name }}</strong>
+    </div>
+    <h1>Eerste keer<br>crew?</h1>
+    <p class="poster-lead">Zet de app in twee minuten op je telefoon. Daarna klok je met één scan in en uit.</p>
+    <div class="poster-grid">
+      <div class="poster-qr"><img src="{% url 'poster_qr' %}{% if link_param %}?link={{ link_param|urlencode }}{% endif %}" alt="QR-code naar {{ link }}"></div>
+      <ol class="poster-steps">
+        <li>Scan deze code met je camera</li>
+        <li>Maak je account en kies <strong>Zet op beginscherm</strong></li>
+        <li>Log in met je vingerafdruk of gezicht</li>
+      </ol>
+    </div>
+    <p class="poster-link">{{ link }}</p>
+    <div class="poster-foot">
+      <strong>Lukt het niet?</strong>
+      <span>Loop even binnen bij de crewbalie. Zonder smartphone krijg je daar een pasje.</span>
+    </div>
+  </article>
+</body>
+</html>

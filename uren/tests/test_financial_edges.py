@@ -155,6 +155,12 @@ class PayoutRefusalTests(PayoutFixture, TestCase):
         self.create_batch()
         batch = CreditPayoutBatch.objects.get()
         mark_recent(self.client, self.key)
+        # Uitgevoerd kan pas als het bankbestand is opgehaald (audit nov 2026).
+        self.client.post(reverse("credit_payout_detail", args=[batch.pk]), {"actie": "bank_uitgevoerd"})
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, CreditPayoutBatch.Status.FINAL)
+        CreditPayoutBatch.objects.filter(pk=batch.pk).update(file_downloaded_at=timezone.now())
+        mark_recent(self.client, self.key)
         self.client.post(reverse("credit_payout_detail", args=[batch.pk]), {"actie": "bank_uitgevoerd"})
         batch.refresh_from_db()
         self.assertEqual(batch.status, CreditPayoutBatch.Status.SETTLED)

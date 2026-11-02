@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}Overzicht · {{ platform_name }}{% endblock %}
+{% block title %}{% if user.is_volunteer %}Klokken{% else %}Start{% endif %} · {{ platform_name }}{% endblock %}
 {% block page_scripts %}
 {% if user.is_volunteer %}
   <script src="{% static 'uren/qr-scanner.umd.min.js' %}" defer></script>
@@ -8,55 +8,29 @@
 {% endif %}
 {% endblock %}
 {% block content %}
-<header class="page-heading">
-  <div>
-    <p class="eyebrow">{% now "l j F" %}</p>
-    <h1>Welkom, {{ user.get_full_name }}.</h1>
-  </div>
-  <span class="account-role">
-    {% if user.is_volunteer %}Vrijwilliger{% endif %}{% if user.is_volunteer and user.is_controller %} · {% endif %}{% if user.is_controller %}Controleur{% endif %}{% if user.is_admin and user.is_volunteer or user.is_admin and user.is_controller %} · {% endif %}{% if user.is_admin %}Beheerder{% endif %}
-  </span>
+<div class="crew-home">
+<header class="crew-greeting">
+  <h1>Hoi {{ user.get_full_name.split.0|default:user.username }}</h1>
+  <span>{% now "l j F" %}</span>
 </header>
 
-{% if payout_account_missing %}
-<section class="notice-strip urgent">
-  <div><strong>Vul je rekeningnummer in</strong><span>Zonder rekeningnummer kan een tegoed in geld niet worden overgemaakt. Klokken en uren indienen blijven gewoon werken.</span></div>
-  <a class="button light" href="{% url 'passkey_manage' %}">Nu invullen</a>
-</section>
-{% endif %}
-
 {% if not has_passkey %}
-<section class="notice-strip urgent">
-  <div><strong>Beveilig je account</strong><span>Gebruik voortaan de vingerafdruk, gezichtsherkenning of pincode van je toestel.</span></div>
-  <a class="button light" href="{% url 'passkey_manage' %}">Nu instellen</a>
+<a class="crew-card strong" href="{% url 'welcome' %}">
+  <span class="crew-label">Eerste keer?</span>
+  <strong>Maak je account klaar in drie stappen</strong>
+  <span class="crew-muted">App op je beginscherm, inloggen met je vingerafdruk{% if payout_account_missing %}, rekeningnummer{% endif %}.</span>
+</a>
+{% endif %}
+{% if payout_account_missing %}
+<section class="crew-card crew-alert">
+  <strong>Vul je rekeningnummer in</strong>
+  <span class="crew-muted">Zonder rekeningnummer kan een tegoed in geld niet worden overgemaakt. Klokken blijft gewoon werken.</span>
+  <a class="text-link" href="{% url 'passkey_manage' %}#uitbetaling">Nu invullen</a>
 </section>
 {% endif %}
 
 {% include "uren/_dashboard_live.html" %}
-
-{% if special_days %}
-<section class="data-section">
-  <div class="section-heading"><div><h2>Speciale dagen</h2><p>Op deze dagen gelden aparte afspraken voor je tegoed.</p></div></div>
-  <div class="table-wrap registrations-table">
-    <table>
-      <thead><tr><th>Dag</th><th>Wanneer</th><th>Jouw uren</th><th>Wat het oplevert</th></tr></thead>
-      <tbody>
-      {% for rij in special_days %}
-        <tr>
-          <td data-label="Dag"><span class="registration-label" aria-hidden="true">Dag</span><span class="registration-value"><strong>{{ rij.day.name }}</strong>{% if rij.day.description %}<span class="registration-reason">{{ rij.day.description }}</span>{% endif %}</span></td>
-          <td data-label="Wanneer"><span class="registration-label" aria-hidden="true">Wanneer</span><span class="registration-value">{{ rij.day.window_label }}<span class="registration-reason">{{ rij.day.state_label }}</span></span></td>
-          <td data-label="Jouw uren"><span class="registration-label" aria-hidden="true">Jouw uren</span><span class="registration-value">{{ rij.hours_label }} uur</span></td>
-          <td data-label="Wat het oplevert"><span class="registration-label" aria-hidden="true">Wat het oplevert</span><span class="registration-value">
-            {% for regel in rij.rules %}{{ regel.name }} — {{ regel.payout_label }}{% if not forloop.last %}<br>{% endif %}{% empty %}Geen aparte regel.{% endfor %}
-            {% if rij.finished %}<span class="registration-reason">{% if rij.earned %}Gehaald.{% elif rij.rules %}Deze keer niet gehaald.{% endif %}</span>{% endif %}
-          </span></td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
-{% endif %}
+</div>
 
 {% if user.is_volunteer %}
 <dialog

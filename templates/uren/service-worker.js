@@ -81,7 +81,7 @@ self.addEventListener("push", event => {
         const more = data.notifications.length - 1;
         return self.registration.showNotification(first.title, {
           body: more > 0 ? `${first.body} (+${more} meer)` : first.body,
-          icon: "/static/uren/icon-192.png",
+          icon: "/merk/pictogram-192.png",
           badge: "/static/uren/icon-192.png",
           tag: "feestbouwers-melding",
           renotify: true,

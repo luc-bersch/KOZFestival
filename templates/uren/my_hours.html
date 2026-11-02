@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Mijn uren · {{ platform_name }}{% endblock %}
+{% block content %}
+<div class="crew-home">
+<header class="crew-greeting">
+  <h1>Mijn uren</h1>
+  {% if nav_credits_visible %}<a class="text-link" href="{% url 'credits' %}">Tegoeden</a>{% endif %}
+</header>
+{% include "uren/_my_hours_live.html" %}
+</div>
+{% endblock %}

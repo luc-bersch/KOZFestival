@@ -171,10 +171,15 @@ class AdminSelfApprovalTests(TestCase):
                                  source=TimeEntry.Source.QR, status=TimeEntry.Status.OPEN,
                                  start_location=self.place)
         round_obj = AttendanceRound.objects.create(controller=self.admin, location=self.place)
-        record_observation(round_obj=round_obj, volunteer=self.admin,
-                           outcome=AttendanceObservation.Outcome.PRESENT, note="", clock_out=True)
+        # Sinds de audit van november 2026 strenger: een controleur legt over
+        # zichzelf helemaal niets vast, dus ook geen uitklok via de ronde.
+        from django.core.exceptions import ValidationError
+
+        with self.assertRaisesMessage(ValidationError, "jezelf"):
+            record_observation(round_obj=round_obj, volunteer=self.admin,
+                               outcome=AttendanceObservation.Outcome.PRESENT, note="", clock_out=True)
         entry = TimeEntry.objects.get(volunteer=self.admin)
-        self.assertEqual(entry.status, TimeEntry.Status.PENDING)
+        self.assertEqual(entry.status, TimeEntry.Status.OPEN)
 
     def test_the_review_panel_hides_approve_for_own_hours(self):
         self.second_admin()

@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% load datums %}
 {% block title %}Activiteiten · {{ platform_name }}{% endblock %}
 {% block content %}
 <header class="page-heading">
   <div>
-    <p class="eyebrow">Beheer</p>
+    
     <h1>Activiteiten</h1>
     <p>De laatste beveiligings-, klok- en beheerhandelingen. Deze geschiedenis kan niet worden aangepast.</p>
   </div>
@@ -37,7 +38,7 @@
       <tbody>
       {% for event in events %}
         <tr>
-          <td data-label="Moment"><span class="registration-label" aria-hidden="true">Moment</span><span class="registration-value">{{ event.occurred_at|date:"j b Y H:i" }}</span></td>
+          <td data-label="Moment"><span class="registration-label" aria-hidden="true">Moment</span><span class="registration-value">{{ event.occurred_at|moment }}</span></td>
           <td data-label="Activiteit"><span class="registration-label" aria-hidden="true">Activiteit</span><span class="registration-value"><strong>{{ event.action_label }}</strong></span></td>
           <td data-label="Door"><span class="registration-label" aria-hidden="true">Door</span><span class="registration-value">{{ event.actor.get_full_name|default:"Systeem" }}</span></td>
           <td data-label="Onderdeel"><span class="registration-label" aria-hidden="true">Onderdeel</span><span class="registration-value">{{ event.target_label|default:"—" }}</span></td>

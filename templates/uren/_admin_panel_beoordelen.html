@@ -1,4 +1,4 @@
-<section class="data-section">
+{% load datums %}<section class="data-section">
   <div class="section-heading">
     <div><h2>Te controleren uren</h2><p>Zelf ingevoerd, aangepast of met een aandachtspunt.</p></div>
     <span>{{ pending_count }} open</span>
@@ -27,7 +27,7 @@
     <article class="review-row" data-progressive-item>
       <div>
         <strong>{{ entry.volunteer.get_full_name }}</strong>
-        <span>{{ entry.started_at|date:"j b H:i" }}–{{ entry.ended_at|date:"H:i" }} · {{ entry.duration_label }} · {{ entry.source_label }}</span>
+        <span>{{ entry.started_at|moment }}–{{ entry.ended_at|tijd }} · {{ entry.duration_label }} · {{ entry.source_label }}</span>
         {% if entry.risks %}<small class="risk">Aandachtspunt: {{ entry.risk_labels|join:", " }}</small>{% endif %}
         {% if entry.assurance == "session" %}<small class="assurance-warning">Zonder passkey bevestigd</small>{% endif %}
       </div>

@@ -1,4 +1,4 @@
-<section class="data-section">
+{% load datums %}<section class="data-section">
   <div class="section-heading">
     <div>
       <h2>Signalen</h2>
@@ -22,7 +22,7 @@
             <span class="signal-people">Betrokken: {{ signal.people|join:", " }}</span>
           {% endif %}
         </div>
-        {% if signal.when %}<time datetime="{{ signal.when|date:'c' }}">{{ signal.when|date:"j b H:i" }}</time>{% endif %}
+        {% if signal.when %}<time datetime="{{ signal.when|date:'c' }}">{{ signal.when|moment }}</time>{% endif %}
       </article>
     {% empty %}
       <p class="empty-row">Geen signalen in de afgelopen {{ lookback_days }} dagen.</p>

@@ -1,9 +1,9 @@
-<article class="round-person round-person-complete" id="vrijwilliger-{{ observation.volunteer_id }}" aria-live="polite">
+{% load datums %}<article class="round-person round-person-complete" id="vrijwilliger-{{ observation.volunteer_id }}" aria-live="polite">
   <div class="person-summary">
     <span class="avatar">{{ observation.volunteer.full_name|slice:":1" }}</span>
     <div>
       <h2>{{ observation.volunteer.get_full_name }}</h2>
-      <p>Vastgelegd om {{ observation.checked_at|date:"H:i" }}</p>
+      <p>Vastgelegd om {{ observation.checked_at|tijd }}</p>
     </div>
   </div>
   <div class="observation-result">
@@ -12,7 +12,7 @@
     </span>
     {% if observation.note %}<p>{{ observation.note }}</p>{% endif %}
     {% if "uitgeklokt_door_controleur" in observation.entry.risks %}
-      <small>Uitgeklokt tijdens deze check om {{ observation.entry.ended_at|date:"H:i" }}</small>
+      <small>Uitgeklokt tijdens deze check om {{ observation.entry.ended_at|tijd }}</small>
     {% endif %}
   </div>
 </article>

@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% load datums %}
 {% block title %}Platform beheren · {{ platform_name }}{% endblock %}
 {% block content %}
 <header class="page-heading">
   <div>
-    <p class="eyebrow">Beheer</p>
+    
     <h1>Platform</h1>
     <p>Pas de naam en slogan aan die in het portaal en de installeerbare app worden getoond.</p>
   </div>
@@ -30,6 +31,33 @@
     <p>Vanaf deze rekening worden tegoeden in geld overgemaakt. Zonder naam en rekeningnummer weigert de bank het bestand.</p>
     {% include "uren/partials/form_fields.html" with form=payout_form %}
     <button class="button primary" type="submit">Uitbetaalrekening opslaan</button>
+    <p class="inline-feedback" aria-live="polite"></p>
+  </form>
+  <form method="post" action="{% url 'branding_update' %}" enctype="multipart/form-data" class="form-panel wide" data-requires-passkey>
+    {% csrf_token %}
+    <h2>Logo en pictogram</h2>
+    <div class="brand-preview">
+      {% if platform.has_logo %}<img src="{% url 'brand_logo' %}?v={{ platform.branding_version }}" alt="Huidig logo">{% else %}<span class="crew-muted">Nog geen eigen logo.</span>{% endif %}
+      <img src="{% url 'brand_icon' '192' %}?v={{ platform.branding_version }}" alt="Huidig app-pictogram" class="brand-preview-icon">
+    </div>
+    {% include "uren/partials/form_fields.html" with form=branding_form %}
+    <button class="button primary" type="submit">Logo en pictogram opslaan</button>
+    <p class="inline-feedback" aria-live="polite"></p>
+  </form>
+  <form method="post" action="{% url 'practice_toggle' %}" class="form-panel wide" data-requires-passkey
+    {% if platform.practice_active %}data-confirm="Alle {{ practice_summary.entries }} oefenregistraties worden definitief gewist. Doorgaan?"{% endif %}>
+    {% csrf_token %}
+    <h2>Oefenmodus</h2>
+    {% if platform.practice_active %}
+      <p>Staat aan sinds {{ platform.practice_started_at|moment }}. {{ practice_summary.entries }} oefenregistratie{{ practice_summary.entries|pluralize:"s" }} van {{ practice_summary.people }} persoon/personen{% if practice_summary.open %}, {{ practice_summary.open }} nog ingeklokt{% endif %}.</p>
+      <p>Beëindigen wist alle oefenregistraties. Accounts, passkeys, kiosks, pasjes en diensten blijven staan.</p>
+      <input type="hidden" name="action" value="end">
+      <button class="button primary" type="submit">Oefening beëindigen en wissen</button>
+    {% else %}
+      <p>Probeer de hele flow met een kleine groep: inklokken, uitklokken, beoordelen. Wat in de oefenmodus wordt geregistreerd, telt niet mee voor tegoeden, uitbetalingen of exports.</p>
+      <input type="hidden" name="action" value="start">
+      <button class="button primary" type="submit">Oefenmodus starten</button>
+    {% endif %}
     <p class="inline-feedback" aria-live="polite"></p>
   </form>
   </div>

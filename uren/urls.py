@@ -8,6 +8,9 @@ urlpatterns = [
     # op elke stack past.
     path("healthz", views.health, name="health"),
     path("manifest.webmanifest", views.manifest, name="manifest"),
+    path("merk/logo.png", views.brand_logo, name="brand_logo"),
+    path("merk/pictogram-<str:size>.png", views.brand_icon, name="brand_icon"),
+    path("beheer/platform/merk/", views.branding_update, name="branding_update"),
     path("service-worker.js", views.service_worker, name="service_worker"),
     path("offline/", views.offline_page, name="offline"),
     path("api/meldingen/", views.notifications_api, name="notifications_api"),
@@ -20,6 +23,8 @@ urlpatterns = [
     path("api/push/aanmelden/", views.push_subscribe, name="push_subscribe"),
     path("api/push/afmelden/", views.push_unsubscribe, name="push_unsubscribe"),
     path("", views.dashboard, name="dashboard"),
+    path("mijn-uren/", views.my_hours, name="my_hours"),
+    path("welkom/", views.welcome, name="welcome"),
     path("tegoeden/", views.credits, name="credits"),
     path(
         "tegoeden/downloaden/<str:file_type>/",
@@ -198,6 +203,13 @@ urlpatterns = [
         name="badge_provision_link",
     ),
     path("beheer/rooster/", views.admin_shifts, name="admin_shifts"),
+    path("beheer/oefenmodus/", views.practice_toggle, name="practice_toggle"),
+    path("beheer/poster/", views.poster, name="poster"),
+    path("beheer/poster/qr.svg", views.poster_qr, name="poster_qr"),
+    path("beheer/rooster/importeren/", views.roster_import, name="roster_import"),
+    path("beheer/rooster/voorbeeld.csv", views.roster_example, name="roster_example"),
+    path("beheer/rooster/kopieren/", views.roster_copy, name="roster_copy"),
+    path("beheer/rooster/afdrukken/", views.roster_print, name="roster_print"),
     path(
         "beheer/rooster/<int:shift_id>/aanpassen/",
         views.shift_edit,

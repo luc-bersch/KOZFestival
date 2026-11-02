@@ -17,14 +17,16 @@
 # Opties:
 #   --no-backup   sla stap 2 over (bv. je maakte er net zelf een)
 #   --yes         niet interactief bevestigen
+#   --allow-dirty uitrollen met niet-gecommitte wijzigingen (alleen bij nood)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-NO_BACKUP=""; ASSUME_YES=""
+NO_BACKUP=""; ASSUME_YES=""; ALLOW_DIRTY=""
 for a in "$@"; do
   case "$a" in
     --no-backup) NO_BACKUP=1 ;;
     --yes|-y)    ASSUME_YES=1 ;;
+    --allow-dirty) ALLOW_DIRTY=1 ;;
     *) echo "onbekende optie: $a"; exit 2 ;;
   esac
 done
@@ -41,6 +43,11 @@ say "1/5 preflight"
 [ -f compose.yaml ] || die "compose.yaml niet gevonden — draai vanaf de repo-root"
 [ -f .env ] || die ".env ontbreekt in de repo-root"
 command -v docker >/dev/null || die "docker niet gevonden"
+# Wat er draait, moet uit git na te bouwen zijn; anders is "terug naar de
+# vorige versie" een gok (audit 2 november 2026).
+if [ -z "$ALLOW_DIRTY" ] && [ -n "$(git status --porcelain 2>/dev/null)" ]; then
+  die "er zijn niet-gecommitte wijzigingen — commit en tag eerst (of --allow-dirty bij nood)"
+fi
 docker compose version >/dev/null 2>&1 || die "docker compose (v2) niet beschikbaar"
 # Zonder het gedeelde netwerk komt de stack niet op en is de app onbereikbaar,
 # terwijl de containers zelf 'healthy' melden.
@@ -123,6 +130,11 @@ fi
 
 # --- 3. deploy -------------------------------------------------------------
 say "3/5 deploy"
+# Het draaiende image bewaren als :vorige, zodat terugrollen een image heeft.
+for svc in web worker; do
+  img="$(docker compose images -q "$svc" 2>/dev/null | head -1)"
+  [ -n "$img" ] && docker tag "$img" "feestbouwers-$svc:vorige" >/dev/null 2>&1 || true
+done
 docker compose up -d --build --remove-orphans || die "docker compose up mislukt"
 
 # --- 4. health -------------------------------------------------------------

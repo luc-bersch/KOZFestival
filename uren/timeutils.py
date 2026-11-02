@@ -58,3 +58,53 @@ class UTCDateTimeField(forms.DateTimeField):
                 raise ValidationError(DST_GAP_MESSAGE, code="ambiguous_timezone") from exc
             raise
         return to_utc(result)
+
+
+# One date notation for the whole interface (screens, notifications, signals).
+# Exports keep their own machine-friendly ``dd-mm-jjjj`` columns.
+#
+#   format_date      "za 14 jun"           ("za 14 jun 2025" in another year)
+#   format_time      "14:05"
+#   format_datetime  "za 14 jun, 14:05"
+#   format_range     "za 14 jun, 14:05–18:30"
+#                    "za 14 jun, 22:00 – zo 15 jun, 03:00" across midnight
+def _local(value):
+    if timezone.is_aware(value):
+        return timezone.localtime(value)
+    return value
+
+
+def format_date(value, *, today=None):
+    from django.utils.formats import date_format
+
+    if value is None:
+        return ""
+    if hasattr(value, "hour"):
+        value = _local(value)
+    today = today or timezone.localdate()
+    pattern = "D j b" if value.year == today.year else "D j b Y"
+    return date_format(value, pattern)
+
+
+def format_time(value):
+    from django.utils.formats import time_format
+
+    if value is None:
+        return ""
+    return time_format(_local(value), "H:i")
+
+
+def format_datetime(value, *, today=None):
+    if value is None:
+        return ""
+    return f"{format_date(value, today=today)}, {format_time(value)}"
+
+
+def format_range(started_at, ended_at, *, today=None):
+    if started_at is None:
+        return ""
+    if ended_at is None:
+        return f"{format_datetime(started_at, today=today)} – nu"
+    if _local(started_at).date() == _local(ended_at).date():
+        return f"{format_datetime(started_at, today=today)}–{format_time(ended_at)}"
+    return f"{format_datetime(started_at, today=today)} – {format_datetime(ended_at, today=today)}"

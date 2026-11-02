@@ -1,0 +1,5 @@
+Bebas Neue (c) 2010 Dharma Type, and Rubik (c) 2015 The Rubik Project Authors.
+Both are licensed under the SIL Open Font License, Version 1.1:
+https://openfontlicense.org/open-font-license-official-text/
+Files: latin subsets as served by Google Fonts, self-hosted so no request leaves
+the site (content security policy: font-src 'self').
