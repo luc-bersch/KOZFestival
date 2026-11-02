@@ -1,26 +1,26 @@
 {% extends "base.html" %}
 {% load datums %}
-{% block title %}Mijn account · {{ platform_name }}{% endblock %}
+{% block title %}Mijn account · {{ platform_name }}<section class="data-section account-footer">
+  <ul class="link-list">
+    <li><a href="{% url 'welcome' %}">Uitleg voor de eerste keer</a></li>
+  </ul>
+  <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="button secondary" type="submit">Afmelden</button></form>
+</section>
+{% endblock %}
 {% block content %}
 <header class="page-heading">
   <div>
     <h1>Mijn account</h1>
     <p>{{ user.get_full_name|default:user.username }} · je gegevens, toestellen en rekeningnummer.</p>
   </div>
-  <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="button secondary" type="submit">Afmelden</button></form>
 </header>
-<nav class="settings-links" aria-label="Meer">
-  <a class="button small secondary" href="{% url 'welcome' %}">Uitleg voor de eerste keer</a>
-  <a class="button small secondary" href="{% url 'my_hours' %}">Mijn uren</a>
-  <a class="button small secondary" href="{% url 'privacy' %}">Privacy en mijn gegevens</a>
-</nav>
+
 {% comment %}Zonder passkey staat het koppelen bovenaan: de melding na activatie zegt "Beveilig nu je account", en de formulieren hieronder zijn tot die tijd uitgeschakeld (W-FB-08).{% endcomment %}
 {% if not has_active_passkey %}{% include "uren/_passkey_add.html" %}{% endif %}
 <section class="data-section account-contact-section">
   <div class="section-heading">
     <div>
-      <h2>Contactgegevens</h2>
-      <p>Je kunt je e-mailadres zelf toevoegen, wijzigen of verwijderen.</p>
+      <h2>E-mailadres</h2>
     </div>
   </div>
   <form method="post" class="account-email-form" data-requires-passkey data-passkey-purpose="account_email">
@@ -34,14 +34,7 @@
         <button class="button primary" type="submit" {% if account_email_passkey_required and not has_active_passkey %}disabled{% endif %}>E-mailadres opslaan</button>
       </div>
       {{ email_form.email.errors }}
-      <p>
-        {% if email_recovery_available %}
-          Dit adres kan worden gebruikt om zelf je wachtwoord te herstellen.
-        {% else %}
-          Dit adres is zichtbaar voor beheerders. Zelfservice-wachtwoordherstel is pas beschikbaar zodra e-mailverzending is ingesteld.
-        {% endif %}
-        Laat het veld leeg om je huidige adres te verwijderen.
-      </p>
+      <p class="field-hint">{% if email_recovery_available %}Hiermee herstel je zelf je wachtwoord.{% else %}Beheerders zien dit adres.{% endif %} Leeg laten verwijdert het.</p>
     </div>
     <span class="inline-feedback" aria-live="polite"></span>
   </form>
@@ -49,8 +42,6 @@
     <p class="account-security-note">Koppel bovenaan eerst een toestel om je e-mailadres veilig te kunnen wijzigen.</p>
   {% elif not account_email_passkey_required %}
     <p class="account-security-note">De passkeyvereiste staat tijdelijk uit. Deze wijziging wordt wel in het activiteitenlog vastgelegd.</p>
-  {% else %}
-    <p class="account-security-note">Bij iedere wijziging bevestig je eenmalig met de schermvergrendeling van je toestel.</p>
   {% endif %}
 </section>
 
@@ -73,11 +64,11 @@
     {{ payout_form.non_field_errors }}
     <div class="account-email-field">
       {{ payout_form.holder_name.label_tag }}{{ payout_form.holder_name }}{{ payout_form.holder_name.errors }}
-      <p>De naam zoals die bij de bank bekend staat. Een rekening op naam van iemand anders mag, zolang de naam bij het nummer hoort — die wacht dan wel op akkoord van een beheerder.</p>
+      <p class="field-hint">Zoals bij de bank bekend. Op naam van iemand anders mag; dan kijkt een beheerder eerst.</p>
     </div>
     <div class="account-email-field">
       {{ payout_form.iban.label_tag }}{{ payout_form.iban }}{{ payout_form.iban.errors }}
-      <p>Je geeft dit zelf op en bent er zelf verantwoordelijk voor: controleer het nummer goed, want een geldig maar verkeerd nummer stuurt het geld naar een vreemde. Zet je hier de naam van iemand anders neer, dan kijkt een beheerder er eerst naar.</p>
+      <p class="field-hint">Controleer het goed: een geldig maar verkeerd nummer stuurt het geld naar een ander.</p>
     </div>
     <div class="toggle-field">{{ payout_form.confirmed }}{{ payout_form.confirmed.label_tag }}</div>
     {{ payout_form.confirmed.errors }}
@@ -108,20 +99,19 @@
   </p>
 {% endif %}
 <section class="data-section" data-push-section>
-  <div class="section-heading"><div><h2>Meldingen</h2><p>Krijg bericht wanneer je uren zijn beoordeeld of wanneer je vergeet uit te klokken.</p></div></div>
+  <div class="section-heading"><div><h2>Meldingen <details class="help-tip"><summary aria-label="Hoe werken meldingen?">i</summary><p>Meldingen staan altijd in de app: je ziet ze bovenaan zodra je hem opent, bijvoorbeeld wanneer je uren zijn beoordeeld of je vergat uit te klokken. Als pushmelding krijg je ze ook wanneer de app dicht is. De tekst gaat nooit via Google of Mozilla: die dienst wekt alleen de app.</p></details></h2></div></div>
   <div class="push-panel">
-    <p>Meldingen staan altijd in de app: je ziet ze bovenaan zodra je hem opent. Denk aan uren die zijn beoordeeld, of een herinnering wanneer je vergeet uit te klokken.</p>
-    <p data-push-extra hidden>Zet je ze op dit toestel ook als pushmelding aan, dan krijg je ze wanneer de app dicht is. De melding zelf gaat nooit via Google of Mozilla: die dienst wekt alleen de app, die de tekst daarna zelf ophaalt.</p>
+    <p data-push-extra hidden>Ook een melding op dit toestel krijgen wanneer de app dicht is?</p>
     <span class="button-group">
       <button class="button secondary" type="button" data-push-toggle hidden>Meldingen aanzetten</button>
       <span class="inline-feedback" aria-live="polite"></span>
     </span>
-    <p class="muted" data-push-unavailable>Pushmeldingen buiten de app zijn op deze omgeving niet ingesteld.</p>
+    <p class="muted" data-push-unavailable>Je ziet meldingen bovenaan in de app.</p>
   </div>
 </section>
 
 <section class="data-section">
-  <div class="section-heading"><div><h2>Mijn toestellen</h2><p>Telefoons en computers waarmee je veilig kunt bevestigen.</p></div></div>
+  <div class="section-heading"><div><h2>Mijn toestellen</h2></div></div>
   <div class="key-list" data-progressive-list data-list-key="my-devices">
   {% for passkey in passkeys %}
     <div class="key-row" data-progressive-item>
@@ -152,4 +142,10 @@
 </section>
 
 {% if has_active_passkey %}{% include "uren/_passkey_add.html" %}{% endif %}
+<section class="data-section account-footer">
+  <ul class="link-list">
+    <li><a href="{% url 'welcome' %}">Uitleg voor de eerste keer</a></li>
+  </ul>
+  <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="button secondary" type="submit">Afmelden</button></form>
+</section>
 {% endblock %}

@@ -3,6 +3,7 @@
 Elke test hoort bij precies één eerder aangetroffen defect en faalt op de oude
 code. De verwijzingen in de docstrings maken duidelijk wat er kapot was.
 """
+import re
 
 import json
 import uuid
@@ -231,9 +232,11 @@ class StoredDurationTests(TestCase):
         self._entry(45)
         self._entry(30, status=TimeEntry.Status.PENDING)
         self.client.force_login(self.volunteer)
-        response = self.client.get(f"{reverse('dashboard')}?periode=all")
-        self.assertContains(response, "1 u 45 min")
-        self.assertContains(response, "30 min")
+        response = self.client.get(f"{reverse('my_hours')}?periode=all")
+        # Getal en eenheid staan in eigen elementen (huisstijl nov 2026).
+        text = " ".join(re.sub(r"<[^>]+>", " ", response.content.decode()).split())
+        self.assertIn("1 u 45 min", text)
+        self.assertIn("30 min", text)
 
 
 class PublicRegistrationTests(TestCase):
@@ -548,7 +551,7 @@ class InterfaceRegressionTests(TestCase):
             status=TimeEntry.Status.APPROVED,
         )
         self.client.force_login(volunteer)
-        response = self.client.get(reverse("dashboard"))
+        response = self.client.get(reverse("my_hours"))
         self.assertContains(response, "7 u")
         self.assertNotContains(response, "420 min")
 
@@ -661,7 +664,7 @@ class AdminPanelTests(TestCase):
         for name, _ in [("beoordelen", ""), ("uren", ""), ("werk", ""), ("rondes", ""), ("downloaden", "")]:
             with self.subTest(panel=name):
                 response = self.client.get(f"{reverse('admin_dashboard')}?deel={name}")
-                self.assertContains(response, "uren controleren")
+                self.assertContains(response, "te beoordelen")
                 self.assertEqual(response.context["pending_count"], 1)
 
     def test_live_polling_targets_the_open_panel_only(self):
@@ -680,7 +683,7 @@ class AdminPanelTests(TestCase):
         body = response.content.decode()
         tabs = [f for f in body.split('class="panel-tab') if 'aria-current="page"' in f.split("</a>")[0]]
         self.assertEqual(len(tabs), 1)
-        self.assertIn("Aanwezigheidschecks", tabs[0].split("</a>")[0])
+        self.assertIn("Checks", tabs[0].split("</a>")[0])
 
     def test_date_fields_carry_an_order_hint(self):
         """Het formaat van een native datumveld volgt de browsertaal, niet de

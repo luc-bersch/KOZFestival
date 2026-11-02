@@ -7,12 +7,24 @@
     <h1>Pasjes</h1>
     <p>Voor vrijwilligers zonder smartphone. Eén pasje per persoon; een vervanger vraagt eerst om het oude in te trekken.</p>
   </div>
-  <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
+  <a class="back-link" href="{% url 'admin_dashboard' %}"><span aria-hidden="true">‹</span> Beheer</a>
 </header>
 
+<div class="toolbar">
+  <details class="creation-panel"{% if form.errors %} open{% endif %}>
+    <summary><span aria-hidden="true">+</span> Pasje</summary>
+  <form method="post" class="form-panel" data-requires-passkey>
+    {% csrf_token %}
+    {% include "uren/partials/form_fields.html" %}
+    <p class="field-hint">Daarna beschrijf je de kaart met de beheerapp, net als een NFC-sticker.</p>
+    <button class="button primary" type="submit">Pasje uitgeven</button>
+    <span class="inline-feedback" aria-live="polite"></span>
+  </form>
+  </details>
+</div>
 <section class="data-section">
-  <div class="section-heading"><div><h2>Uitgegeven pasjes</h2><p>{{ badges|length }} pasje{{ badges|length|pluralize:"s" }}.</p></div></div>
-  <div class="table-wrap registrations-table">
+  <p class="crew-muted list-count">{{ badges|length }} pasje{{ badges|length|pluralize:"s" }} uitgegeven.</p>
+  <div class="table-wrap registrations-table compact-auto">
     <table>
       <thead><tr><th>Opdruk</th><th>Vrijwilliger</th><th>Status</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
       <tbody>
@@ -22,16 +34,25 @@
           <td data-label="Vrijwilliger"><span class="registration-label" aria-hidden="true">Vrijwilliger</span><span class="registration-value">{{ pasje.user.get_full_name }}</span></td>
           <td data-label="Status"><span class="registration-label" aria-hidden="true">Status</span><span class="registration-value">{{ pasje.status_label }}{% if pasje.revoked_reason %}<span class="registration-reason">{{ pasje.revoked_reason }}</span>{% endif %}</span></td>
           <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value">
-            <span class="row-actions">
+            <span class="review-actions">
               {% if not pasje.revoked_at %}
                 <button class="button small secondary provision-tag" type="button" data-url="{% url 'badge_provision_link' pasje.pk %}">{% if pasje.configured_at %}Opnieuw beschrijven{% else %}Beschrijven{% endif %}</button>
-                <form class="badge-revoke" method="post" action="{% url 'badge_revoke' pasje.pk %}" data-requires-passkey data-confirm="Pasje {{ pasje.label }} intrekken? Een tap wordt daarna geweigerd.">{% csrf_token %}
-                  <label class="visually-hidden" for="reden-{{ pasje.pk }}">Reden van intrekken</label>
-                  <input id="reden-{{ pasje.pk }}" type="text" name="reason" maxlength="200" required placeholder="Reden, bijvoorbeeld: kwijtgeraakt">
-                  <button class="link-danger" type="submit">Intrekken</button>
-                </form>
+                <details class="row-menu" data-dismiss-on-outside>
+                  <summary aria-label="Meer acties voor {{ pasje.label }}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
+                  <form class="row-menu-panel popover-form badge-revoke" method="post" action="{% url 'badge_revoke' pasje.pk %}" data-requires-passkey data-confirm="Pasje {{ pasje.label }} intrekken? Een tap wordt daarna geweigerd.">{% csrf_token %}
+                    <label for="reden-{{ pasje.pk }}">Reden van intrekken</label>
+                    <input id="reden-{{ pasje.pk }}" type="text" name="reason" maxlength="200" required placeholder="Bijvoorbeeld: kwijtgeraakt">
+                    <button class="button small danger" type="submit">Intrekken</button>
+                    <span class="inline-feedback" aria-live="polite"></span>
+                  </form>
+                </details>
               {% else %}
-                <form method="post" action="{% url 'badge_delete' pasje.pk %}" data-requires-passkey data-confirm="Pasje {{ pasje.label }} verwijderen?">{% csrf_token %}<button class="link-danger" type="submit">Verwijderen</button></form>
+                <details class="row-menu" data-dismiss-on-outside>
+                  <summary aria-label="Meer acties voor {{ pasje.label }}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
+                  <div class="row-menu-panel">
+                    <form method="post" action="{% url 'badge_delete' pasje.pk %}" data-requires-passkey data-confirm="Pasje {{ pasje.label }} verwijderen?">{% csrf_token %}<button class="button small danger" type="submit">Verwijderen</button><span class="inline-feedback" aria-live="polite"></span></form>
+                  </div>
+                </details>
               {% endif %}
             </span>
           </span></td>
@@ -44,13 +65,5 @@
   </div>
 </section>
 
-<section class="data-section">
-  <div class="section-heading"><div><h2>Pasje uitgeven</h2><p>Na het uitgeven beschrijf je de kaart met de beheerapp, net als een NFC-sticker.</p></div></div>
-  <form method="post" class="form-panel" data-requires-passkey>
-    {% csrf_token %}
-    {% include "uren/partials/form_fields.html" %}
-    <button class="button primary" type="submit">Pasje uitgeven</button>
-    <span class="inline-feedback" aria-live="polite"></span>
-  </form>
-</section>
+
 {% endblock %}

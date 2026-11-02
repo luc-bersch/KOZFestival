@@ -596,13 +596,10 @@ def credit_type_edit(request, type_id):
         "uren/credits_object_edit.html",
         {
             "title": "Tegoedsoort aanpassen",
-            "intro": (
-                f"De sleutel ‘{credit_type.key}’ ligt vast, zodat placeholders "
-                "in de tekst blijven werken."
-            ),
+            "intro": f"In de tekst van de tegoedenpagina: %TEGOED_{credit_type.key.upper()}",
             "form": form,
             "back_url": reverse("credit_types"),
-            "back_label": "Terug naar soorten",
+            "back_label": "Soorten",
         },
     )
 
@@ -694,13 +691,10 @@ def special_day_edit(request, day_id):
         "uren/credits_object_edit.html",
         {
             "title": "Speciale dag aanpassen",
-            "intro": (
-                f"De sleutel ‘{day.key}’ ligt vast, zodat placeholders in de "
-                "tekst blijven werken."
-            ),
+            "intro": "",
             "form": form,
             "back_url": reverse("special_days"),
-            "back_label": "Terug naar speciale dagen",
+            "back_label": "Speciale dagen",
         },
     )
 
@@ -3014,11 +3008,11 @@ def round_cancel(request, round_id):
 # haalde elke vijf seconden het geheel opnieuw op. Nu wordt alleen het
 # geopende paneel berekend en ververst.
 ADMIN_PANELS = (
-    ("beoordelen", "Te beoordelen"),
+    ("beoordelen", "Beoordelen"),
     ("signalen", "Signalen"),
-    ("uren", "Uren per vrijwilliger"),
-    ("werk", "Nu aan het werk"),
-    ("rondes", "Aanwezigheidschecks"),
+    ("uren", "Per persoon"),
+    ("werk", "Aan het werk"),
+    ("rondes", "Checks"),
     ("downloaden", "Downloaden"),
 )
 ADMIN_PANEL_NAMES = {name for name, _ in ADMIN_PANELS}

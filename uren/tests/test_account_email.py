@@ -24,7 +24,7 @@ class AccountEmailTests(TestCase):
         response = self.client.get(reverse("passkey_manage"))
 
         self.assertContains(response, "Mijn account")
-        self.assertContains(response, "Contactgegevens")
+        self.assertContains(response, "E-mailadres")
         self.assertContains(response, "E-mailadres opslaan")
         self.assertContains(
             response,

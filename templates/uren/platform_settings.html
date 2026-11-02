@@ -8,7 +8,7 @@
     <h1>Platform</h1>
     <p>Pas de naam en slogan aan die in het portaal en de installeerbare app worden getoond.</p>
   </div>
-  <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
+  <a class="back-link" href="{% url 'admin_dashboard' %}"><span aria-hidden="true">‹</span> Beheer</a>
 </header>
 <div class="form-layout">
   {% comment %}Beide formulieren in de brede kolom, de uitleg ernaast. Als losse rasterkinderen viel de uitbetaalrekening in de smalle uitlegkolom van 330 px (UI-FB-13).{% endcomment %}
@@ -61,7 +61,9 @@
     <p class="inline-feedback" aria-live="polite"></p>
   </form>
   </div>
-  <aside class="context-note">
+  <details class="context-note explain">
+  <summary>Hoe werkt dit?</summary>
+  <div>
     <strong>Waar wordt dit aangepast?</strong>
     <p>De naam en slogan verschijnen in de kop, voettekst, paginatitels, het PWA-manifest en bij het aanmaken van nieuwe passkeys.</p>
     <p>Het pictogram en reeds aangemaakte passkeys blijven ongewijzigd.</p>
@@ -69,6 +71,7 @@
     <p>De rondes zelf staan bij <a href="{% url 'credit_payouts' %}">Beheer → Tegoeden → Uitbetalen</a>.</p>
     <strong>Pauzes</strong>
     <p>Die staan op een eigen pagina: <a href="{% url 'break_settings_edit' %}">Beheer → Pauzes</a>.</p>
-  </aside>
+  </div>
+</details>
 </div>
 {% endblock %}

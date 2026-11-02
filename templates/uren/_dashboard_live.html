@@ -1,6 +1,7 @@
 {% load datums %}
-<div id="dashboard-live" class="live-region crew-home" data-live-url="{{ dashboard_live_url }}">
+<div id="dashboard-live" class="live-region crew-home{% if user.is_volunteer %} split{% endif %}" data-live-url="{{ dashboard_live_url }}">
 {% if user.is_volunteer %}
+<div class="split-main">
   {% with shift=current_shift|default:next_shift %}
   {% if shift and not open_entry %}
   <section class="crew-card strong" aria-label="{% if current_shift %}Je dienst nu{% else %}Je volgende dienst{% endif %}">
@@ -16,16 +17,12 @@
   {% if open_entry %}
   <section class="crew-card strong running" aria-label="Nu aan het werk">
     <span class="crew-label">Je bent aan het werk</span>
-    <strong class="crew-huge live-duration" data-start="{{ open_entry.started_at|date:'c' }}">{{ open_entry.duration_label }}</strong>
+    <strong class="crew-huge live-duration" data-start="{{ open_entry.started_at|date:'c' }}">{{ open_entry.duration_label|eenheid }}</strong>
     <span class="crew-sub">{% if open_entry.start_location %}{{ open_entry.start_location.name }} · {% endif %}sinds {{ open_entry.started_at|tijd }}</span>
     {% if current_shift %}<span class="crew-muted">Je dienst nu: {{ current_shift.location.name }}, {{ current_shift.starts_at|tijd }}–{{ current_shift.ends_at|tijd }}</span>{% endif %}
   </section>
   <p class="crew-help">Klaar? Scan bij het weggaan de QR-code bij de ingang.</p>
   {% else %}
-  <section class="crew-stats" aria-label="Gewerkte uren voor {{ hours_period_label|lower }}">
-    <a class="crew-card" href="{% url 'my_hours' %}"><span class="crew-muted">{{ hours_period_label }} goedgekeurd</span><span class="crew-big">{{ volunteer_totals.approved }}</span></a>
-    <a class="crew-card" href="{% url 'my_hours' %}"><span class="crew-muted">Wordt nog bekeken</span><span class="crew-big">{{ volunteer_totals.pending }}</span></a>
-  </section>
   <p class="crew-help">Bij de ingang staat een scherm met een QR-code. Tik hieronder en richt je camera erop.</p>
   {% endif %}
 
@@ -36,6 +33,14 @@
     </button>
   </div>
 
+</div>
+<div class="split-side">
+  {% if not open_entry %}
+  <section class="crew-stats" aria-label="Gewerkte uren voor {{ hours_period_label|lower }}">
+    <a class="crew-card" href="{% url 'my_hours' %}"><span class="crew-muted">{{ hours_period_label }}</span><span class="crew-big">{{ volunteer_totals.approved|eenheid }}</span><span class="crew-muted">goedgekeurd</span></a>
+    <a class="crew-card" href="{% url 'my_hours' %}"><span class="crew-muted">Nog te bekijken</span><span class="crew-big">{{ volunteer_totals.pending|eenheid }}</span><span class="crew-muted">in beoordeling</span></a>
+  </section>
+  {% endif %}
   <details class="crew-more">
     <summary>Geen QR-scherm in de buurt?</summary>
     <p class="crew-muted">Een handmatige start of stop ziet beheer altijd, en wordt eerst beoordeeld.{% if not manual_clock_passkey_required %} Jouw persoonlijke uitzondering is actief: deze klokactie krijgt het niveau ‘zonder passkey’.{% endif %}</p>
@@ -55,6 +60,7 @@
     </form>
     <a class="text-link" href="{% url 'manual_entry' %}">Gewerkte uren achteraf doorgeven</a>
   </details>
+</div>
 {% endif %}
 
 {% if admin_stats %}

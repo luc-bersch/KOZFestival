@@ -4,6 +4,21 @@
 {% block content %}
 <header class="page-heading">
   <div><h1>Beheer</h1></div>
+  <details class="row-menu" data-dismiss-on-outside>
+    <summary class="button small secondary">Alle onderdelen</summary>
+    <nav class="row-menu-panel" aria-label="Beheerpagina's">
+      <a class="row-menu-item" href="{% url 'admin_accounts' %}">Mensen &amp; toegang</a>
+      <a class="row-menu-item" href="{% url 'admin_shifts' %}">Rooster</a>
+      <a class="row-menu-item" href="{% url 'admin_devices' %}">Klokpunten</a>
+      <a class="row-menu-item" href="{% url 'admin_badges' %}">Pasjes</a>
+      <a class="row-menu-item" href="{% url 'credits_edit' %}">Tegoeden</a>
+      <a class="row-menu-item" href="{% url 'admin_activity' %}">Activiteiten</a>
+      <hr>
+      <a class="row-menu-item" href="{% url 'break_settings_edit' %}">Pauzes</a>
+      <a class="row-menu-item" href="{% url 'platform_settings_edit' %}">Platform &amp; logo</a>
+      <a class="row-menu-item" href="{% url 'passkey_policy_settings' %}">Beveiliging</a>
+    </nav>
+  </details>
 </header>
 
 <nav class="phase-tabs" aria-label="Fase van het evenement">
@@ -70,18 +85,4 @@
   {% endif %}
 {% endif %}
 
-<nav class="admin-sections" aria-labelledby="alle-beheerpaginas">
-  <h2 id="alle-beheerpaginas">Alle beheerpagina's</h2>
-  <div class="settings-links">
-    <a class="button small secondary" href="{% url 'admin_accounts' %}">Mensen &amp; toegang</a>
-    <a class="button small secondary" href="{% url 'admin_shifts' %}">Rooster</a>
-    <a class="button small secondary" href="{% url 'admin_devices' %}">Klokpunten</a>
-    <a class="button small secondary" href="{% url 'admin_badges' %}">Pasjes</a>
-    <a class="button small secondary" href="{% url 'credits_edit' %}">Tegoeden</a>
-    <a class="button small secondary" href="{% url 'admin_activity' %}">Activiteiten</a>
-    <a class="button small secondary" href="{% url 'break_settings_edit' %}">Pauzes</a>
-    <a class="button small secondary" href="{% url 'platform_settings_edit' %}">Platform &amp; logo</a>
-    <a class="button small secondary" href="{% url 'passkey_policy_settings' %}">Beveiliging</a>
-  </div>
-</nav>
 {% endblock %}

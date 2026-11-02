@@ -5,8 +5,9 @@
   <div>
     
     <h1>{{ title }}</h1>
-    <p>{{ intro }}</p>
+    {% if intro %}<p>{{ intro }}</p>{% endif %}
   </div>
+  <a class="back-link" href="{{ back_url }}"><span aria-hidden="true">‹</span> {{ back_label }}</a>
 </header>
 <div class="form-layout">
   <form method="post" class="form-panel wide" data-requires-passkey>
@@ -18,7 +19,6 @@
   <aside class="context-note">
     <strong>Direct actief</strong>
     <p>De wijziging telt meteen mee bij de eerstvolgende berekening van tegoeden.</p>
-    <a href="{{ back_url }}">{{ back_label }}</a>
   </aside>
 </div>
 {% endblock %}

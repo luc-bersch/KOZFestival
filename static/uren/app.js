@@ -621,9 +621,27 @@
   const updateLiveDurations = () => {
     document.querySelectorAll(".live-duration").forEach(node => {
       const start = new Date(node.dataset.start);
-      node.textContent = durationLabel(
+      const label = durationLabel(
         Math.max(0, Math.floor((Date.now() - start) / 60000))
       );
+      if (!node.classList.contains("crew-huge")) {
+        node.textContent = label;
+        return;
+      }
+      // Grote cijfers in de displayletter, eenheden ("u", "min") in gewone
+      // letters, zoals de {{ |eenheid }}-filter op de server.
+      node.replaceChildren();
+      label.split(" ").forEach((part, index) => {
+        if (index) node.append(" ");
+        if (/^\d/.test(part)) {
+          node.append(part);
+        } else {
+          const unit = document.createElement("span");
+          unit.className = "unit";
+          unit.textContent = part;
+          node.append(unit);
+        }
+      });
     });
   };
   updateLiveDurations();
@@ -844,3 +862,8 @@
     navigator.serviceWorker.register("/service-worker.js").then(initPush).catch(() => {});
   }
 })();
+
+// Afdrukknoppen (poster, dienstoverzicht): de CSP staat geen inline onclick toe.
+document.addEventListener("click", event => {
+  if (event.target.closest("[data-print]")) window.print();
+});

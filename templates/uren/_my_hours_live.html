@@ -1,5 +1,6 @@
 {% load datums %}
-<div id="dashboard-live" class="live-region crew-home" data-live-url="{{ dashboard_live_url }}">
+<div id="dashboard-live" class="live-region crew-home split" data-live-url="{{ dashboard_live_url }}">
+  <div class="split-side">
   <form method="get" class="period-filter">
     <label for="urenperiode">Periode</label>
     <select id="urenperiode" name="periode">
@@ -11,8 +12,8 @@
   </form>
 
   <section class="crew-stats" aria-label="Gewerkte uren voor {{ hours_period_label|lower }}">
-    <div class="crew-card strong"><span class="crew-muted">Goedgekeurd</span><span class="crew-big">{{ volunteer_totals.approved }}</span></div>
-    <div class="crew-card"><span class="crew-muted">Wordt nog bekeken</span><span class="crew-big">{{ volunteer_totals.pending }}</span></div>
+    <div class="crew-card strong"><span class="crew-muted">Goedgekeurd</span><span class="crew-big">{{ volunteer_totals.approved|eenheid }}</span></div>
+    <div class="crew-card"><span class="crew-muted">Nog te bekijken</span><span class="crew-big">{{ volunteer_totals.pending|eenheid }}</span></div>
   </section>
   <p class="crew-muted">Samen {{ volunteer_totals.registered }} geregistreerd ({{ hours_period_label|lower }}).{% if open_entry %} Je lopende registratie telt mee zodra je uitklokt.{% endif %}</p>
 
@@ -24,6 +25,10 @@
   </section>
   {% endfor %}
 
+  </div>
+
+  <div class="split-main">
+  <a class="button small secondary add-button" href="{% url 'manual_entry' %}"><span aria-hidden="true">+</span> Uren doorgeven</a>
   {% if special_days %}
   <section aria-labelledby="speciale-dagen">
     <h2 id="speciale-dagen">Speciale dagen</h2>
@@ -73,5 +78,5 @@
     <a class="button small secondary" href="{% url 'own_hours_export' 'xlsx' %}">Excel</a>
     <a class="button small secondary" href="{% url 'own_hours_export' 'csv' %}">CSV</a>
   </div>
-  <a class="button secondary" href="{% url 'manual_entry' %}">Uren achteraf doorgeven</a>
+  </div>
 </div>

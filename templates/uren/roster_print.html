@@ -5,8 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dienstoverzicht · {{ platform_name }}</title>
   {% load static %}<link rel="stylesheet" href="{% static 'uren/print.css' %}">
+  <script src="{% static 'uren/app.js' %}" defer></script>
 </head>
 <body class="roster-print">
+  <div class="print-toolbar">
+    <a href="{% url 'admin_shifts' %}">‹ Rooster</a>
+    <button type="button" data-print>Afdrukken</button>
+  </div>
   {% for person in people %}
   <section class="print-page">
     <header>

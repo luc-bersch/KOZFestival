@@ -1,22 +1,17 @@
 {% load datums %}<section class="data-section">
   <div class="section-heading">
     <div>
-      <h2>Signalen</h2>
-      <p>Patronen in de gegevens van de afgelopen {{ lookback_days }} dagen die het bekijken waard zijn.</p>
+      <h2>Signalen <details class="help-tip"><summary aria-label="Wat is een signaal?">i</summary><p>Patronen in de gegevens van de afgelopen {{ lookback_days }} dagen die het bekijken waard zijn. Een signaal is geen oordeel en verandert nooit zelf een registratie. Beoordeel het geval en gebruik daarna de gewone knoppen bij Beoordelen.</p></details></h2>
     </div>
     <span>{{ signals|length }} signa{{ signals|length|pluralize:"al,len" }}</span>
   </div>
 
-  <aside class="context-note signal-intro">
-    <p>Een signaal is geen oordeel en verandert nooit zelf een registratie. Beoordeel het geval en gebruik daarna de gewone knoppen bij <strong>Te beoordelen</strong>.</p>
-  </aside>
 
   <div class="signal-list" data-progressive-list data-list-key="signals">
     {% for signal in signals %}
       <article class="signal-row {% if signal.is_high %}is-high{% endif %}" data-progressive-item>
         <div class="signal-body">
-          <p class="signal-kind">{{ signal.severity|capfirst }}</p>
-          <strong>{{ signal.title }}</strong>
+          <strong>{{ signal.title }} <span class="badge {% if signal.is_high %}badge-high{% else %}badge-attention{% endif %}">{{ signal.severity|capfirst }}</span></strong>
           <span>{{ signal.detail }}</span>
           {% if signal.people|length > 1 %}
             <span class="signal-people">Betrokken: {{ signal.people|join:", " }}</span>

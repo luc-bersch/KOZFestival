@@ -12,12 +12,15 @@
           data-requires-passkey
           data-confirm="{{ clean_pending_count }} bewezen registratie(s) in één keer goedkeuren?">
       {% csrf_token %}
-      <div>
-        <strong>{{ clean_pending_count }} bewezen</strong>
-        <span>Gestart bij een klokpunt en door een controleur ter plekke uitgeklokt, of in én uit op een NFC-sticker zonder presentiecontrole ertussen. Handmatig geklokt of aangepast, niet aangetroffen, automatisch afgesloten en een NFC-tap na een lange stilte blijven staan voor beoordeling.</span>
+      <div class="bulk-approve-text">
+        <strong>{{ clean_pending_count }} met bewijs</strong>
+        <details class="help-tip">
+          <summary aria-label="Wat telt als bewezen?">i</summary>
+          <p>Gestart bij een klokpunt en door een controleur ter plekke uitgeklokt, of in én uit op een NFC-sticker zonder presentiecontrole ertussen. Handmatig geklokt of aangepast, niet aangetroffen, automatisch afgesloten en een NFC-tap na een lange stilte blijven staan voor beoordeling.</p>
+        </details>
       </div>
       <span class="button-group">
-        <button class="button secondary" type="submit">Alle {{ clean_pending_count }} goedkeuren</button>
+        <button class="button primary" type="submit">Alle {{ clean_pending_count }} goedkeuren</button>
         <span class="inline-feedback" aria-live="polite"></span>
       </span>
     </form>
@@ -36,9 +39,9 @@
           {% if self_review_blocked %}
             <small class="own-entry-note">Je eigen uren: een andere beheerder keurt ze goed.</small>
           {% else %}
-            <details data-dismiss-on-outside>
+            <details data-dismiss-on-outside class="row-menu row-menu-wide">
               <summary class="button small secondary">Zelf goedkeuren</summary>
-              <form method="post" action="{% url 'entry_approve' entry.pk %}" class="popover-form" data-requires-passkey>
+              <form method="post" action="{% url 'entry_approve' entry.pk %}" class="row-menu-panel popover-form" data-requires-passkey>
                 {% csrf_token %}
                 <label>Reden (je bent de enige actieve beheerder)<input name="self_approval_reason" required maxlength="300"></label>
                 <button class="button small primary">Goedkeuren met reden</button>
@@ -47,21 +50,23 @@
             </details>
           {% endif %}
         {% else %}
-        <a class="button small secondary" href="{% url 'admin_entry_edit' entry.pk %}">Aanpassen</a>
         <form method="post" action="{% url 'entry_approve' entry.pk %}" hx-post="{% url 'entry_approve' entry.pk %}" hx-target="closest article" hx-swap="outerHTML" hx-disabled-elt="button" data-requires-passkey>
           {% csrf_token %}
-          <button class="button small primary">Goedkeuren</button>
+          <button class="button small secondary approve-button"><svg class="icon icon-stroke" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg> Goedkeuren</button>
           <span class="inline-feedback" aria-live="polite"></span>
         </form>
         {% endif %}
-        <details data-dismiss-on-outside>
-          <summary class="button small secondary">Afwijzen</summary>
-          <form method="post" action="{% url 'entry_reject' entry.pk %}" class="popover-form" data-requires-passkey>
-            {% csrf_token %}
-            <label>Reden<input name="reason" required></label>
-            <button class="button small danger">Afwijzen</button>
-            <span class="inline-feedback" aria-live="polite"></span>
-          </form>
+        <details class="row-menu" data-dismiss-on-outside>
+          <summary aria-label="Meer acties voor de uren van {{ entry.volunteer.get_full_name }}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
+          <div class="row-menu-panel">
+            {% if entry.volunteer_id != request.user.pk %}<a class="row-menu-item" href="{% url 'admin_entry_edit' entry.pk %}">Aanpassen</a>{% endif %}
+            <form method="post" action="{% url 'entry_reject' entry.pk %}" class="popover-form" data-requires-passkey>
+              {% csrf_token %}
+              <label>Reden van afwijzen<input name="reason" required></label>
+              <button class="button small danger">Afwijzen</button>
+              <span class="inline-feedback" aria-live="polite"></span>
+            </form>
+          </div>
         </details>
       </div>
     </article>

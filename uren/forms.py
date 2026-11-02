@@ -416,6 +416,12 @@ class CreditRuleForm(forms.ModelForm):
         self.fields["excluded_special_days"].queryset = days
         for name in ("valid_from", "valid_through"):
             self.fields[name].input_formats = ("%Y-%m-%d",)
+        # "2.5000" uit de database tonen als "2.5": de vier decimalen zijn
+        # rekenprecisie, geen invoer van de beheerder.
+        for name in ("amount", "max_amount"):
+            value = getattr(self.instance, name, None)
+            if value is not None and not self.is_bound:
+                self.initial[name] = format(value.normalize(), "f")
 
     def clean(self):
         cleaned = super().clean()
@@ -461,6 +467,10 @@ class CreditConditionForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["special_day"].queryset = SpecialDay.objects.all()
         self.fields["special_day"].empty_label = "Geen — geldt voor de hele periode"
+        self.fields["kind"].choices = [
+            ("", "Kies een voorwaarde") if value == "" else (value, label)
+            for value, label in self.fields["kind"].choices
+        ]
         self.fields["moment"].input_formats = ("%Y-%m-%dT%H:%M",)
 
 

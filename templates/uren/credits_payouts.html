@@ -8,7 +8,7 @@
     <h1>Tegoeden</h1>
     <p>Een ronde legt de bedragen vast en haalt ze van de saldi af. Het bankbestand haal je daarna op.</p>
   </div>
-  <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
+  <a class="back-link" href="{% url 'admin_dashboard' %}"><span aria-hidden="true">‹</span> Beheer</a>
 </header>
 
 {% include "uren/_credits_tabs.html" %}
@@ -22,7 +22,7 @@
 
 <section class="data-section">
   <div class="section-heading"><div><h2>Klaar om uit te betalen</h2><p>{{ preview.candidates|length }} overboeking{{ preview.candidates|length|pluralize:"en" }}, samen {{ preview.total_label }}.</p></div></div>
-  <div class="table-wrap registrations-table">
+  <div class="table-wrap registrations-table compact-auto">
     <table>
       <thead><tr><th>Vrijwilliger</th><th>Tegoed</th><th>Bedrag</th><th>Rekening</th><th>Omschrijving</th></tr></thead>
       <tbody>
@@ -53,7 +53,7 @@
 {% if preview.blocked %}
 <section class="data-section">
   <div class="section-heading"><div><h2>Niet meegenomen</h2><p>Deze saldi blijven staan tot het bezwaar is opgelost.</p></div></div>
-  <div class="table-wrap registrations-table">
+  <div class="table-wrap registrations-table compact-auto">
     <table>
       <thead><tr><th>Vrijwilliger</th><th>Tegoed</th><th>Bedrag</th><th>Waarom niet</th></tr></thead>
       <tbody>
@@ -73,7 +73,7 @@
 
 <section class="data-section">
   <div class="section-heading"><div><h2>Eerdere rondes</h2><p>De laatste twintig.</p></div></div>
-  <div class="table-wrap registrations-table">
+  <div class="table-wrap registrations-table compact-auto">
     <table>
       <thead><tr><th>Kenmerk</th><th>Uitvoerdatum</th><th>Regels</th><th>Totaal</th><th>Status</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
       <tbody>

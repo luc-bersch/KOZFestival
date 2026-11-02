@@ -8,7 +8,7 @@
     <h1>{{ account.get_full_name }}</h1>
     <p>{{ summary.approved_minutes }} goedgekeurde minuten in de huidige urenperiode.</p>
   </div>
-  <a class="button secondary" href="{% url 'credit_balances' %}">Terug naar saldi</a>
+  <a class="back-link" href="{% url 'credit_balances' %}"><span aria-hidden="true">‹</span> Saldi</a>
 </header>
 
 {% if account.credits_excluded %}
@@ -17,18 +17,17 @@
 
 <section class="data-section">
   <div class="section-heading"><div><h2>Saldo per soort</h2><p>Verdiend is inclusief wat bij een urenreset is vastgelegd.</p></div></div>
-  <div class="table-wrap registrations-table">
+  <div class="table-wrap registrations-table compact-auto">
     <table>
-      <thead><tr><th>Tegoed</th><th>Verdiend</th><th>Correcties</th><th>Uitgekeerd</th><th>Saldo</th><th>Uitleg</th></tr></thead>
+      <thead><tr><th>Tegoed</th><th>Verdiend</th><th>Correcties</th><th>Uitgekeerd</th><th>Saldo</th></tr></thead>
       <tbody>
       {% for resultaat in summary.results %}
         <tr>
-          <td data-label="Tegoed"><span class="registration-label" aria-hidden="true">Tegoed</span><span class="registration-value"><strong>{{ resultaat.credit_type.name }}</strong></span></td>
+          <td data-label="Tegoed"><span class="registration-label" aria-hidden="true">Tegoed</span><span class="registration-value"><strong>{{ resultaat.credit_type.name }}</strong><span class="registration-reason">{% for uitkomst in resultaat.outcomes %}{{ uitkomst.explanation }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</span></span></td>
           <td data-label="Verdiend"><span class="registration-label" aria-hidden="true">Verdiend</span><span class="registration-value">{{ resultaat.total_earned_label }}</span></td>
           <td data-label="Correcties"><span class="registration-label" aria-hidden="true">Correcties</span><span class="registration-value">{{ resultaat.adjustments_label }}</span></td>
           <td data-label="Uitgekeerd"><span class="registration-label" aria-hidden="true">Uitgekeerd</span><span class="registration-value">{{ resultaat.paid_label }}</span></td>
           <td data-label="Saldo"><span class="registration-label" aria-hidden="true">Saldo</span><span class="registration-value"><strong>{{ resultaat.balance_label }}</strong></span></td>
-          <td data-label="Uitleg"><span class="registration-label" aria-hidden="true">Uitleg</span><span class="registration-value">{% for uitkomst in resultaat.outcomes %}{{ uitkomst.explanation }}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</span></td>
         </tr>
       {% endfor %}
       </tbody>
@@ -37,9 +36,9 @@
 </section>
 
 <section class="data-section">
-  <div class="section-heading"><div><h2>Uitbetaalgegevens</h2><p>De vrijwilliger geeft ze zelf op en is er zelf verantwoordelijk voor; of een naam bij een rekeningnummer hoort is buiten een bank om niet vast te stellen. Je beoordeelt hier één ding: of we geld overmaken naar een naam die afwijkt van de accountnaam.</p></div></div>
+  <div class="section-heading"><div><h2>Uitbetaalgegevens <details class="help-tip"><summary aria-label="Wat beoordeel je hier?">i</summary><p>De vrijwilliger geeft ze zelf op en is er zelf verantwoordelijk voor; of een naam bij een rekeningnummer hoort is buiten een bank om niet vast te stellen. Je beoordeelt hier één ding: of we geld overmaken naar een naam die afwijkt van de accountnaam.</p></details></h2></div></div>
   {% if payout %}
-    <div class="table-wrap registrations-table">
+    <div class="table-wrap registrations-table compact-auto">
       <table>
         <thead><tr><th>Tenaamstelling</th><th>Rekeningnummer</th><th>Status</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
         <tbody>
@@ -113,7 +112,7 @@
 
 <section class="data-section">
   <div class="section-heading"><div><h2>Grootboek</h2><p>De laatste vijftig regels.</p></div></div>
-  <div class="table-wrap registrations-table">
+  <div class="table-wrap registrations-table compact-auto">
     <table>
       <thead><tr><th>Wanneer</th><th>Soort</th><th>Wat</th><th>Bedrag</th><th>Reden</th><th>Door</th></tr></thead>
       <tbody>

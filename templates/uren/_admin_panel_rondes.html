@@ -7,7 +7,7 @@
         <span class="button-group">
           <span>{{ check.observations.all|length }} gecontroleerd · {% if check.cancelled_at %}geannuleerd{% elif check.completed_at %}afgerond{% else %}nog bezig{% endif %}</span>
           {% if not check.completed_at %}
-            <form method="post" action="{% url 'round_cancel' check.pk %}" data-requires-passkey data-confirm="Deze aanwezigheidscheck annuleren? Reeds vastgelegde uitkomsten blijven bewaard.">{% csrf_token %}<button class="button small secondary" type="submit">Annuleren</button><span class="inline-feedback" aria-live="polite"></span></form>
+            <details class="row-menu" data-dismiss-on-outside><summary aria-label="Meer acties voor deze check"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary><div class="row-menu-panel"><form method="post" action="{% url 'round_cancel' check.pk %}" data-requires-passkey data-confirm="Deze aanwezigheidscheck annuleren? Reeds vastgelegde uitkomsten blijven bewaard.">{% csrf_token %}<button class="button small danger" type="submit">Check annuleren</button><span class="inline-feedback" aria-live="polite"></span></form></div></details>
           {% endif %}
         </span>
       </div>

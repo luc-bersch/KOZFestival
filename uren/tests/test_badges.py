@@ -100,7 +100,7 @@ class BadgeAdminTests(TestCase):
         self.issue()
         response = self.client.get(reverse("admin_badges"))
         self.assertContains(response, 'name="reason"')
-        self.assertContains(response, "Reden, bijvoorbeeld")
+        self.assertContains(response, "Reden van intrekken")
 
     def test_revoking_needs_a_reason(self):
         mark_recent(self.client, self.key)

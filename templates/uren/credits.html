@@ -2,13 +2,14 @@
 {% block title %}Tegoeden · {{ platform_name }}{% endblock %}
 {% block content %}
 <header class="page-heading narrow">
+  {% if user.is_volunteer %}<a class="back-link" href="{% url 'my_hours' %}"><span aria-hidden="true">‹</span> Mijn uren</a>{% endif %}
   <div>
     
     <h1>Tegoeden</h1>
     {% if not credits_page.enabled %}<p>Deze pagina is nog niet zichtbaar voor vrijwilligers.</p>{% endif %}
   </div>
   {% if request.user.is_admin %}
-    <a class="button secondary" href="{% url 'credits_edit' %}">Tegoeden beheren</a>
+    <a class="button small secondary" href="{% url 'credits_edit' %}">Beheren</a>
   {% endif %}
 </header>
 <article class="reading-page">

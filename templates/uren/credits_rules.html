@@ -7,24 +7,27 @@
     <h1>Tegoeden</h1>
     <p>Hoe tegoeden verdiend worden. Binnen één tegoedsoort lopen regels van boven naar beneden: wie de laagste volgorde heeft, verbruikt als eerste.</p>
   </div>
-  <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
+  <a class="back-link" href="{% url 'admin_dashboard' %}"><span aria-hidden="true">‹</span> Beheer</a>
 </header>
 
 {% include "uren/_credits_tabs.html" %}
 
-<section class="data-section">
-  <div class="section-heading"><div><h2>Regel toevoegen</h2><p>Voorwaarden voeg je toe zodra de regel bestaat.</p></div></div>
-  <form method="post" class="form-panel" data-requires-passkey>
+<div class="toolbar">
+  <details class="creation-panel"{% if form.errors %} open{% endif %}>
+    <summary><span aria-hidden="true">+</span> Regel</summary>
+    <form method="post" class="form-panel" data-requires-passkey>
     {% csrf_token %}
     {% include "uren/partials/form_fields.html" %}
+    <p class="field-hint">Voorwaarden voeg je toe zodra de regel bestaat.</p>
     <button class="button primary" type="submit">Regel toevoegen</button>
     <span class="inline-feedback" aria-live="polite"></span>
   </form>
-</section>
+  </details>
+</div>
 
 <section class="data-section">
-  <div class="section-heading"><div><h2>Bestaande regels</h2><p>{{ rules|length }} regel{{ rules|length|pluralize:"s" }}.</p></div></div>
-  <div class="table-wrap registrations-table">
+  <p class="crew-muted list-count">{{ rules|length }} regel{{ rules|length|pluralize:"s" }}.</p>
+  <div class="table-wrap registrations-table compact-auto">
     <table>
       <thead><tr><th>Soort</th><th>Volgorde</th><th>Regel</th><th>Uitkering</th><th>Voorwaarden</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
       <tbody>
@@ -36,9 +39,9 @@
           <td data-label="Uitkering"><span class="registration-label" aria-hidden="true">Uitkering</span><span class="registration-value">{{ regel.payout_label }}{% if regel.hours_special_day %}<span class="registration-reason">op {{ regel.hours_special_day.name }}</span>{% endif %}</span></td>
           <td data-label="Voorwaarden"><span class="registration-label" aria-hidden="true">Voorwaarden</span><span class="registration-value">{% for voorwaarde in regel.conditions.all %}{{ voorwaarde.describe }}{% if not forloop.last %}<br>{% endif %}{% empty %}Geen{% endfor %}</span></td>
           <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value">
-            <span class="row-actions">
+            <span class="review-actions">
               <a class="button small secondary" href="{% url 'credit_rule_edit' regel.pk %}">Aanpassen</a>
-              <form method="post" action="{% url 'credit_rule_delete' regel.pk %}" data-requires-passkey data-confirm="Regel {{ regel.name }} verwijderen?">{% csrf_token %}<button class="link-danger" type="submit">Verwijderen</button></form>
+              <details class="row-menu" data-dismiss-on-outside><summary aria-label="Meer acties"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary><div class="row-menu-panel"><form method="post" action="{% url 'credit_rule_delete' regel.pk %}" data-requires-passkey data-confirm="Regel {{ regel.name }} verwijderen?">{% csrf_token %}<button class="button small danger" type="submit">Verwijderen</button><span class="inline-feedback" aria-live="polite"></span></form></div></details>
             </span>
           </span></td>
         </tr>

@@ -5,7 +5,7 @@
 <header class="page-heading narrow">
   <div>
     
-    <h1>Controleer wie er aanwezig is.</h1>
+    <h1>Aanwezigheidscheck</h1>
     <p>Hervat eerst een lopende check of start een nieuwe check voor één werkplek.</p>
   </div>
 </header>
@@ -26,20 +26,26 @@
           <small>Gestart {{ open_round.started_at|datum }} om {{ open_round.started_at|tijd }}</small>
         </span>
         <span class="button-group">
-          <a class="button small primary" href="{% url 'round_detail' open_round.pk %}">Verdergaan</a>
-          <form method="post" action="{% url 'round_cancel' open_round.pk %}" data-requires-passkey data-confirm="Deze aanwezigheidscheck annuleren? Reeds vastgelegde uitkomsten blijven bewaard.">
-            {% csrf_token %}
-            <button class="button small secondary" type="submit">Annuleren</button>
-            <span class="inline-feedback" aria-live="polite"></span>
-          </form>
+          <a class="button small secondary" href="{% url 'round_detail' open_round.pk %}">Verdergaan</a>
+          <details class="row-menu" data-dismiss-on-outside>
+            <summary aria-label="Meer acties voor de check op {{ open_round.location.name }}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
+            <div class="row-menu-panel">
+              <form method="post" action="{% url 'round_cancel' open_round.pk %}" data-requires-passkey data-confirm="Deze aanwezigheidscheck annuleren? Reeds vastgelegde uitkomsten blijven bewaard.">
+                {% csrf_token %}
+                <button class="button small danger" type="submit">Check annuleren</button>
+                <span class="inline-feedback" aria-live="polite"></span>
+              </form>
+            </div>
+          </details>
         </span>
       </div>
     {% endfor %}
   </div>
 </section>
 {% endif %}
-<section class="confirm-layout round-start-layout">
-  <div><p class="eyebrow">Nieuwe check</p><h2>Start op een werkplek.</h2><p>Je ziet alleen vrijwilligers die op de gekozen werkplek zijn ingeklokt.</p></div>
+<section class="data-section round-start-layout">
+  <h2>Nieuwe check</h2>
+  <p class="crew-muted">Je ziet alleen wie op de gekozen werkplek is ingeklokt.</p>
   <form method="post" class="form-panel" data-requires-passkey>
     {% csrf_token %}
     {% include "uren/partials/form_fields.html" %}

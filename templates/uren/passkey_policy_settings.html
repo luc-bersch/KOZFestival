@@ -7,7 +7,7 @@
     <h1>Passkeybeleid</h1>
     <p>Bepaal waar een passkey verplicht is, zonder gekoppelde toestellen te verwijderen.</p>
   </div>
-  <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
+  <a class="back-link" href="{% url 'admin_dashboard' %}"><span aria-hidden="true">‹</span> Beheer</a>
 </header>
 
 <section class="policy-status {% if platform.passkey_policy == 'disabled' %}is-emergency{% endif %}" aria-label="Huidig passkeybeleid">
@@ -110,7 +110,7 @@
           </div>
           <button class="button small primary" type="submit"{% if not row.form.effective_here %} disabled{% endif %}>Opslaan</button>
           {% if not row.form.effective_here %}
-            <p class="form-help policy-role-note">Deze instelling telt alleen bij het beleid <strong>Uitzonderingen voor vrijwilligers toestaan</strong>. Zet dat hierboven om als je per vrijwilliger wilt kunnen afwijken.</p>
+            {% if forloop.first %}<p class="form-help policy-role-note">Deze instelling telt alleen bij het beleid <strong>Uitzonderingen voor vrijwilligers toestaan</strong>. Zet dat hierboven om als je per vrijwilliger wilt kunnen afwijken.{% endif %}</p>
           {% elif row.account.is_admin or row.account.is_controller %}
             <p class="form-help policy-role-note">Beheer- en controlerechten sluiten een uitzondering uit.</p>
           {% endif %}

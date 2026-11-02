@@ -2,6 +2,7 @@
 {% block title %}{% if entry %}Uren wijzigen{% else %}Uren invoeren{% endif %} · {{ platform_name }}{% endblock %}
 {% block content %}
 <header class="page-heading narrow">
+  <a class="back-link" href="{% url 'my_hours' %}"><span aria-hidden="true">‹</span> Mijn uren</a>
   <div>
     
     <h1>{% if entry %}Uren aanpassen{% else %}Uren toevoegen{% endif %}</h1>

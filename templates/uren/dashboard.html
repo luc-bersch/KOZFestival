@@ -11,7 +11,7 @@
 <div class="crew-home">
 <header class="crew-greeting">
   <h1>Hoi {{ user.get_full_name.split.0|default:user.username }}</h1>
-  <span>{% now "l j F" %}</span>
+  <span>{% now "D j b" %}</span>
 </header>
 
 {% if not has_passkey %}

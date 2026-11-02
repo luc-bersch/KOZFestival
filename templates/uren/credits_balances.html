@@ -7,7 +7,7 @@
     <h1>Tegoeden</h1>
     <p>Wat iedereen heeft staan. Corrigeren en afvinken gaat per persoon.</p>
   </div>
-  <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
+  <a class="back-link" href="{% url 'admin_dashboard' %}"><span aria-hidden="true">‹</span> Beheer</a>
 </header>
 
 {% include "uren/_credits_tabs.html" %}
@@ -32,7 +32,7 @@
     </div>
   </form>
 
-  <div class="table-wrap registrations-table">
+  <div class="table-wrap registrations-table compact-auto">
     <table>
       <thead><tr><th>Vrijwilliger</th><th>Saldo</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
       <tbody>

@@ -192,6 +192,11 @@ class User(AbstractUser):
             raise ValidationError(self.LAST_ACTIVE_ADMIN_ERROR)
         return super().delete(*args, **kwargs)
 
+    def __str__(self):
+        # Keuzelijsten (rooster, filters, export) tonen de naam, niet de
+        # gebruikersnaam (screenshotaudit 2 november 2026).
+        return self.get_full_name() or self.username
+
     def get_full_name(self):
         return self.full_name or self.username
 
@@ -495,11 +500,9 @@ class SpecialDay(models.Model):
 
     @property
     def window_label(self):
-        start = timezone.localtime(self.starts_at)
-        end = timezone.localtime(self.ends_at)
-        if start.date() == end.date():
-            return f"{start:%d-%m-%Y %H:%M}–{end:%H:%M}"
-        return f"{start:%d-%m-%Y %H:%M} – {end:%d-%m-%Y %H:%M}"
+        from .timeutils import format_range
+
+        return format_range(self.starts_at, self.ends_at)
 
     @property
     def state(self):

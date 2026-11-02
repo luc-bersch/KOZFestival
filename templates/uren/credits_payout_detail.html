@@ -9,7 +9,7 @@
     <p>{{ lines|length }} overboeking{{ lines|length|pluralize:"en" }}, samen {{ batch.total_label }}, uit te voeren op {{ batch.execution_date|datum }}.</p>
   </div>
   <div class="button-group">
-    <a class="button secondary" href="{% url 'credit_payouts' %}">Terug naar uitbetalen</a>
+    <a class="back-link" href="{% url 'credit_payouts' %}"><span aria-hidden="true">‹</span> Uitbetalen</a>
     {% if batch.reversed %}
       <a class="button secondary" href="{% url 'credit_payout_overview' batch.pk %}">Overzicht (geen bankopdracht)</a>
     {% else %}
@@ -36,7 +36,7 @@
 
 <section class="data-section">
   <div class="section-heading"><div><h2>Overboekingen</h2><p>Naam, rekeningnummer en bedrag staan hier als momentopname.</p></div></div>
-  <div class="table-wrap registrations-table">
+  <div class="table-wrap registrations-table compact-auto">
     <table>
       <thead><tr><th>Vrijwilliger</th><th>Tenaamstelling</th><th>Rekening</th><th>Bedrag</th><th>Omschrijving</th></tr></thead>
       <tbody>

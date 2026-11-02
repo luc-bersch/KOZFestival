@@ -7,38 +7,40 @@
     <h1>Tegoeden</h1>
     <p>Welke soorten tegoed er bestaan: tickets, munten, een uitbetaling in geld of iets eigens.</p>
   </div>
-  <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
+  <a class="back-link" href="{% url 'admin_dashboard' %}"><span aria-hidden="true">‹</span> Beheer</a>
 </header>
 
 {% include "uren/_credits_tabs.html" %}
 
-<section class="data-section">
-  <div class="section-heading"><div><h2>Soort toevoegen</h2><p>De sleutel komt terug in placeholders en ligt na het aanmaken vast.</p></div></div>
-  <form method="post" class="form-panel" data-requires-passkey>
+<div class="toolbar">
+  <details class="creation-panel"{% if form.errors %} open{% endif %}>
+    <summary><span aria-hidden="true">+</span> Soort</summary>
+    <form method="post" class="form-panel" data-requires-passkey>
     {% csrf_token %}
     {% include "uren/partials/form_fields.html" %}
+    <p class="field-hint">De sleutel komt terug in placeholders en ligt na het aanmaken vast.</p>
     <button class="button primary" type="submit">Soort toevoegen</button>
     <span class="inline-feedback" aria-live="polite"></span>
   </form>
-</section>
+  </details>
+</div>
 
 <section class="data-section">
-  <div class="section-heading"><div><h2>Bestaande soorten</h2><p>{{ credit_types|length }} soort{{ credit_types|length|pluralize:"en" }}.</p></div></div>
-  <div class="table-wrap registrations-table">
+  <p class="crew-muted list-count">{{ credit_types|length }} soort{{ credit_types|length|pluralize:"en" }}.</p>
+  <div class="table-wrap registrations-table compact-auto">
     <table>
-      <thead><tr><th>Naam</th><th>Sleutel</th><th>Eenheid</th><th>Bij meerdere regels</th><th>Status</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
+      <thead><tr><th>Naam</th><th>Eenheid</th><th>Bij meerdere regels</th><th>Status</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
       <tbody>
       {% for soort in credit_types %}
         <tr{% if not soort.active %} class="is-cancelled"{% endif %}>
           <td data-label="Naam"><span class="registration-label" aria-hidden="true">Naam</span><span class="registration-value"><strong>{{ soort.name }}</strong></span></td>
-          <td data-label="Sleutel"><span class="registration-label" aria-hidden="true">Sleutel</span><span class="registration-value"><code>%TEGOED_{{ soort.key|upper }}</code></span></td>
           <td data-label="Eenheid"><span class="registration-label" aria-hidden="true">Eenheid</span><span class="registration-value">{{ soort.get_unit_display }}{% if soort.payable %} · uitbetaalbaar{% endif %}</span></td>
           <td data-label="Bij meerdere regels"><span class="registration-label" aria-hidden="true">Bij meerdere regels</span><span class="registration-value">{{ soort.get_combine_display }}</span></td>
           <td data-label="Status"><span class="registration-label" aria-hidden="true">Status</span><span class="registration-value">{% if soort.active %}In gebruik{% else %}Inactief{% endif %}{% if not soort.visible_on_page %}<span class="registration-reason">Niet zichtbaar op de pagina</span>{% endif %}</span></td>
           <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value">
-            <span class="row-actions">
+            <span class="review-actions">
               <a class="button small secondary" href="{% url 'credit_type_edit' soort.pk %}">Aanpassen</a>
-              <form method="post" action="{% url 'credit_type_delete' soort.pk %}" data-requires-passkey data-confirm="Tegoedsoort {{ soort.name }} verwijderen?">{% csrf_token %}<button class="link-danger" type="submit">Verwijderen</button></form>
+              <details class="row-menu" data-dismiss-on-outside><summary aria-label="Meer acties"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary><div class="row-menu-panel"><form method="post" action="{% url 'credit_type_delete' soort.pk %}" data-requires-passkey data-confirm="Tegoedsoort {{ soort.name }} verwijderen?">{% csrf_token %}<button class="button small danger" type="submit">Verwijderen</button><span class="inline-feedback" aria-live="polite"></span></form></div></details>
             </span>
           </span></td>
         </tr>

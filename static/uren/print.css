@@ -1,5 +1,12 @@
 /* Printable roster: one A4 page per volunteer. */
+@font-face { font-family: "Rubik"; src: url("fonts/rubik-latin-variable.woff2") format("woff2"); font-weight: 300 800; }
+@font-face { font-family: "Bebas Neue"; src: url("fonts/bebas-neue-latin.woff2") format("woff2"); }
 :root { color: #211a4a; background: #fff; font-family: Rubik, system-ui, sans-serif; }
+h1 { font-family: "Bebas Neue", Rubik, sans-serif; font-weight: 400; letter-spacing: .02em; }
+.print-toolbar { max-width: 180mm; margin: 0 auto 24px; display: flex; justify-content: space-between; align-items: center; }
+.print-toolbar a { color: #4e4775; font-weight: 600; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+.print-toolbar button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; background: #d4144a; color: #fff; font: 600 1rem Rubik, sans-serif; cursor: pointer; }
+.print-page { break-inside: avoid; }
 body { margin: 0; padding: 16px; }
 .print-page { max-width: 180mm; margin: 0 auto 32px; }
 .print-brand { font-weight: 700; letter-spacing: .04em; text-transform: uppercase; margin: 0; }
@@ -9,6 +16,7 @@ th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #d9d4e6; v
 th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
 .print-hint { margin-top: 24px; font-size: 14px; }
 @media print {
+  .print-toolbar { display: none; }
   body { padding: 0; }
   .print-page { break-after: page; margin: 0; }
   .print-page:last-child { break-after: auto; }

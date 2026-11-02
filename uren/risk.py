@@ -22,6 +22,15 @@ from django.db.models import Count, F
 from django.utils import timezone
 
 from .timeutils import format_date, format_datetime
+
+
+def _duration(minutes):
+    """"18 u" of "1 u 05 min", zoals overal in de app."""
+    hours, rest = divmod(int(minutes), 60)
+    if not hours:
+        return f"{rest} min"
+    return f"{hours} u" if not rest else f"{hours} u {rest:02d} min"
+
 from .models import (
     AttendanceProof,
     AuditEvent,
@@ -157,7 +166,7 @@ def excessive_daily_hours_signals(since):
                 title=f"{minutes // 60} uur op één dag",
                 detail=(
                     f"{names[volunteer_id]} staat op {format_date(day)} voor "
-                    f"{minutes // 60} uur en {minutes % 60} minuten geregistreerd. "
+                    f"{_duration(minutes)} geregistreerd. "
                     f"De grens staat op {limit} uur."
                 ),
                 people=[names[volunteer_id]],
@@ -563,7 +572,7 @@ def nfc_after_silence_signals(since):
         detail = (
             f"{name} opende om {format_datetime(proof.created_at)} een URL "
             f"van sticker ‘{proof.tag.name}’ bij {proof.location.name}, nadat die "
-            f"{hours} uur en {minutes} minuten stil had gelegen. Een uitgelezen URL kan "
+            f"{_duration(hours * 60 + minutes)} stil had gelegen. Een uitgelezen URL kan "
             "zo lang hebben klaargelegen."
         )
         if skipped:

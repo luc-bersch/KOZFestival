@@ -7,10 +7,8 @@
     <h1>Tegoeden</h1>
     <p>Bepaal of de pagina zichtbaar is en welke tekst vrijwilligers lezen.</p>
   </div>
-  <div class="button-group">
-    <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
-    <a class="button secondary" href="{% url 'credits' %}">Voorbeeld bekijken</a>
-  </div>
+  <a class="back-link" href="{% url 'admin_dashboard' %}"><span aria-hidden="true">‹</span> Beheer</a>
+  <a class="button small secondary" href="{% url 'credits' %}">Voorbeeld bekijken</a>
 </header>
 
 {% include "uren/_credits_tabs.html" %}
@@ -102,7 +100,9 @@
     <button class="button primary" type="submit">Wijzigingen opslaan</button>
     <p class="inline-feedback" aria-live="polite"></p>
   </form>
-  <aside class="context-note">
+  <details class="context-note explain">
+  <summary>Hoe werkt dit?</summary>
+  <div>
     <strong>Persoonlijke uren gebruiken</strong>
     <p><code>%AANTAL_UREN_GOEDGEKEURD</code> wordt vervangen door het aantal goedgekeurde uren. Bij 2 uur en 30 minuten toont dit 2,5, 2 of 3 — afhankelijk van de gekozen weergave.</p>
     <p>Voor een berekening gebruik je bijvoorbeeld <code>%10*AANTAL_UREN_GOEDGEKEURD</code>. Bij 1,5 uur toont dit zonder afronding 15, naar beneden 10 en naar boven 20.</p>
@@ -114,6 +114,7 @@
     <strong>Veilige tekst</strong>
     <p>De werkbalk ondersteunt koppen, vet, cursief, onderstrepen, lijsten en een beperkt kleurenpalet. Scripts en onveilige HTML worden bij opslaan verwijderd.</p>
     <p>Uitgeschakeld blijft de pagina als voorbeeld beschikbaar voor beheerders, maar verdwijnt hij voor vrijwilligers.</p>
-  </aside>
+  </div>
+</details>
 </div>
 {% endblock %}

@@ -8,31 +8,31 @@
     <h1>Activiteiten</h1>
     <p>De laatste beveiligings-, klok- en beheerhandelingen. Deze geschiedenis kan niet worden aangepast.</p>
   </div>
-  <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
+  <a class="back-link" href="{% url 'admin_dashboard' %}"><span aria-hidden="true">‹</span> Beheer</a>
 </header>
 
 <section class="data-section">
+  <details class="filter-toggle"{% if request.GET %} open{% endif %}>
+  <summary>Filter{% if request.GET %} (actief){% endif %}</summary>
   <form method="get" class="form-panel filter-panel">
     <div class="form-grid filter-grid">
       {% for field in form %}
         <div>
           {{ field.label_tag }}{{ field }}{{ field.errors }}
-          {% if field.field.widget.input_type == "date" %}<small class="field-hint">Dag, maand, jaar</small>{% endif %}
         </div>
       {% endfor %}
     </div>
-    <div class="export-actions">
-      <p class="form-help">{{ total }} gebeurtenis{{ total|pluralize:"sen" }} gevonden.</p>
-      <span class="button-group">
-        <button class="button primary" type="submit">Filteren</button>
-        <a class="button secondary" href="{% url 'admin_activity' %}">Wissen</a>
-      </span>
-    </div>
+    <span class="button-group">
+      <button class="button secondary" type="submit">Filteren</button>
+      <a class="button secondary" href="{% url 'admin_activity' %}">Wissen</a>
+    </span>
   </form>
+  </details>
+  <p class="crew-muted list-count">{{ total }} gebeurtenis{{ total|pluralize:"sen" }}.</p>
 </section>
 
 <section class="data-section">
-  <div class="table-wrap registrations-table">
+  <div class="table-wrap registrations-table compact-auto">
     <table>
       <thead><tr><th>Moment</th><th>Activiteit</th><th>Door</th><th>Onderdeel</th></tr></thead>
       <tbody>

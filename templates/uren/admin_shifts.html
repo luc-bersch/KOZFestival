@@ -4,86 +4,92 @@
 {% block content %}
 <header class="page-heading">
   <div>
-    
     <h1>Rooster</h1>
-    <p>Plan wie wanneer waar staat. Het rooster maakt zichtbaar wie niet is komen opdagen en wie buiten zijn dienst klokt.</p>
+    <p>{{ total }} dienst{{ total|pluralize:"en" }} in deze selectie.</p>
   </div>
-  <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
+  <a class="back-link" href="{% url 'admin_dashboard' %}"><span aria-hidden="true">‹</span> Beheer</a>
 </header>
 
-<section class="data-section">
-  <div class="section-heading"><div><h2>Snel vullen</h2><p>Importeer een rooster uit Excel of kopieer een dag die op een andere lijkt.</p></div></div>
-  <div class="form-panel">
-    <p><a class="button secondary" href="{% url 'roster_import' %}">Rooster importeren (CSV)</a>
-       <a class="button secondary" href="{% url 'roster_print' %}?{{ request.GET.urlencode }}">Dienstoverzicht afdrukken</a>
-       <a class="button secondary" href="{% url 'roster_print' %}?alleen_pasje=1">Afdrukken voor pasjeshouders</a></p>
-  </div>
-  <form method="post" action="{% url 'roster_copy' %}" class="form-panel" data-requires-passkey>
-    {% csrf_token %}
-    <input type="hidden" name="next" value="{{ request.get_full_path }}">
-    <div class="form-grid">
-      <div><label for="copy-source">Kopieer alle diensten van</label><input id="copy-source" name="source_day" type="date" required></div>
-      <div><label for="copy-target">naar deze dag(en)</label><input id="copy-target" name="target_days" type="text" placeholder="15-06-2027, 16-06-2027" required></div>
+{% comment %}
+Eerst de lijst, aanmaken achter knoppen (screenshotaudit 2 november 2026). De
+formulieren gaan open zodra ze een fout bevatten, zodat de melding zichtbaar is.
+{% endcomment %}
+<div class="toolbar">
+  <details class="creation-panel"{% if form.errors %} open{% endif %}>
+    <summary><span aria-hidden="true">+</span> Dienst</summary>
+    <form method="post" class="form-panel" data-requires-passkey>
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      <div class="form-grid shift-grid">
+        <div>{{ form.volunteer.label_tag }}{{ form.volunteer }}{{ form.volunteer.errors }}</div>
+        <div>{{ form.location.label_tag }}{{ form.location }}{{ form.location.errors }}</div>
+        <div>{{ form.starts_at.label_tag }}{{ form.starts_at }}{{ form.starts_at.errors }}</div>
+        <div>{{ form.ends_at.label_tag }}{{ form.ends_at }}{{ form.ends_at.errors }}</div>
+      </div>
+      {{ form.note.label_tag }}{{ form.note }}{{ form.note.errors }}
+      <p class="field-hint">Een dienst die een andere dienst van dezelfde vrijwilliger overlapt, wordt geweigerd.</p>
+      <button class="button primary" type="submit">Dienst inplannen</button>
+      <span class="inline-feedback" aria-live="polite"></span>
+    </form>
+  </details>
+  <details class="creation-panel">
+    <summary>Dag kopiëren</summary>
+    <form method="post" action="{% url 'roster_copy' %}" class="form-panel" data-requires-passkey>
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <div class="form-grid">
+        <div><label for="copy-source">Alle diensten van</label><input id="copy-source" name="source_day" type="date" required></div>
+        <div><label for="copy-target">Naar deze dag(en)</label><input id="copy-target" name="target_days" type="text" placeholder="Bijvoorbeeld 15-06-2027, 16-06-2027" required></div>
+      </div>
+      <button class="button primary" type="submit">Dag kopiëren</button>
+      <span class="inline-feedback" aria-live="polite"></span>
+    </form>
+  </details>
+  <details class="row-menu" data-dismiss-on-outside>
+    <summary aria-label="Meer rooster-acties"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
+    <div class="row-menu-panel">
+      <a class="row-menu-item" href="{% url 'roster_import' %}">Rooster importeren (CSV)</a>
+      <a class="row-menu-item" href="{% url 'roster_print' %}?{{ request.GET.urlencode }}">Dienstoverzicht afdrukken</a>
+      <a class="row-menu-item" href="{% url 'roster_print' %}?alleen_pasje=1">Afdrukken voor pasjeshouders</a>
     </div>
-    <button class="button primary" type="submit">Dag kopiëren</button>
-    <span class="inline-feedback" aria-live="polite"></span>
-  </form>
-</section>
+  </details>
+</div>
 
 <section class="data-section">
-  <div class="section-heading"><div><h2>Dienst inplannen</h2><p>Overlappende diensten voor dezelfde vrijwilliger worden geweigerd.</p></div></div>
-  <form method="post" class="form-panel" data-requires-passkey>
-    {% csrf_token %}
-    {{ form.non_field_errors }}
-    <div class="form-grid shift-grid">
-      <div>{{ form.volunteer.label_tag }}{{ form.volunteer }}{{ form.volunteer.errors }}</div>
-      <div>{{ form.location.label_tag }}{{ form.location }}{{ form.location.errors }}</div>
-      <div>{{ form.starts_at.label_tag }}{{ form.starts_at }}{{ form.starts_at.errors }}<small class="field-hint">Dag, maand, jaar en tijd</small></div>
-      <div>{{ form.ends_at.label_tag }}{{ form.ends_at }}{{ form.ends_at.errors }}<small class="field-hint">Dag, maand, jaar en tijd</small></div>
-    </div>
-    {{ form.note.label_tag }}{{ form.note }}{{ form.note.errors }}
-    <button class="button primary" type="submit">Dienst inplannen</button>
-    <span class="inline-feedback" aria-live="polite"></span>
-  </form>
-</section>
-
-<section class="data-section">
-  <div class="section-heading">
-    <div><h2>Ingeplande diensten</h2><p>{{ total }} dienst{{ total|pluralize:"en" }} in deze selectie.</p></div>
-  </div>
   {% if shifts_truncated %}
     <p class="empty-row list-truncation" role="status">Hieronder staan de eerste {{ shift_limit }} van {{ total }} diensten. Verfijn de selectie met de filters om de rest te zien.</p>
   {% endif %}
-  <form method="get" class="form-panel filter-panel">
-    <div class="form-grid filter-grid">
-      {% for field in filter_form %}
-        <div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
-      {% endfor %}
-    </div>
-    <div class="export-actions">
-      <span class="button-group">
-        <button class="button primary" type="submit">Filteren</button>
-        <a class="button secondary" href="{% url 'admin_shifts' %}">Wissen</a>
-      </span>
-    </div>
+  <form method="get" class="filter-bar">
+    {% for field in filter_form %}
+      <div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+    {% endfor %}
+    <span class="button-group">
+      <button class="button secondary" type="submit">Filteren</button>
+      {% if request.GET %}<a class="button secondary" href="{% url 'admin_shifts' %}">Wissen</a>{% endif %}
+    </span>
   </form>
 
-  <div class="table-wrap registrations-table">
+  <div class="table-wrap registrations-table compact-cards">
     <table>
       <thead><tr><th>Wanneer</th><th>Vrijwilliger</th><th>Werkplek</th><th>Duur</th><th>Status</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
       <tbody data-progressive-list data-list-key="shifts">
       {% for shift in shifts %}
         <tr data-progressive-item{% if shift.cancelled %} class="is-cancelled"{% endif %}>
-          <td data-label="Wanneer"><span class="registration-label" aria-hidden="true">Wanneer</span><span class="registration-value">{{ shift.starts_at|moment }}–{{ shift.ends_at|tijd }}</span></td>
+          <td data-label="Wanneer"><span class="registration-label" aria-hidden="true">Wanneer</span><span class="registration-value">{{ shift.starts_at|periode:shift.ends_at }}</span></td>
           <td data-label="Vrijwilliger"><span class="registration-label" aria-hidden="true">Vrijwilliger</span><span class="registration-value"><strong>{{ shift.volunteer.get_full_name }}</strong></span></td>
-          <td data-label="Werkplek"><span class="registration-label" aria-hidden="true">Werkplek</span><span class="registration-value">{{ shift.location.name }}</span></td>
+          <td data-label="Werkplek"><span class="registration-label" aria-hidden="true">Werkplek</span><span class="registration-value">{{ shift.location.name }}{% if shift.note %} · {{ shift.note }}{% endif %}</span></td>
           <td data-label="Duur"><span class="registration-label" aria-hidden="true">Duur</span><span class="registration-value">{{ shift.duration_label }}</span></td>
-          <td data-label="Status"><span class="registration-label" aria-hidden="true">Status</span><span class="registration-value"><span class="status status-shift-{{ shift.state }}">{{ shift.state_label }}</span>{% if shift.note %}<span class="registration-reason">{{ shift.note }}</span>{% endif %}</span></td>
+          <td data-label="Status"><span class="registration-label" aria-hidden="true">Status</span><span class="registration-value"><span class="status status-shift-{{ shift.state }}">{{ shift.state_label }}</span></span></td>
           <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value">
             {% if not shift.cancelled %}
-              <span class="row-actions">
+              <span class="review-actions">
                 <a class="button small secondary" href="{% url 'shift_edit' shift.pk %}">Aanpassen</a>
-                <form method="post" action="{% url 'shift_cancel' shift.pk %}" data-requires-passkey data-confirm="De dienst van {{ shift.volunteer.get_full_name }} op {{ shift.starts_at|date:'j b H:i' }} annuleren?">{% csrf_token %}<button class="link-danger" type="submit">Annuleren</button></form>
+                <details class="row-menu" data-dismiss-on-outside>
+                  <summary aria-label="Meer acties voor de dienst van {{ shift.volunteer.get_full_name }}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
+                  <div class="row-menu-panel">
+                    <form method="post" action="{% url 'shift_cancel' shift.pk %}" data-requires-passkey data-confirm="De dienst van {{ shift.volunteer.get_full_name }} op {{ shift.starts_at|moment }} annuleren?">{% csrf_token %}<button class="button small danger" type="submit">Dienst annuleren</button><span class="inline-feedback" aria-live="polite"></span></form>
+                  </div>
+                </details>
               </span>
             {% endif %}
           </span></td>

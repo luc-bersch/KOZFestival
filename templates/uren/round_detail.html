@@ -3,7 +3,8 @@
 {% block title %}Aanwezigheidscheck · {{ round.location.name }}{% endblock %}
 {% block content %}
 <header class="page-heading">
-  <div><p class="eyebrow">{% if round.cancelled_at %}Geannuleerd om {{ round.cancelled_at|tijd }}{% elif round.completed_at %}Afgerond om {{ round.completed_at|tijd }}{% else %}Gestart om {{ round.started_at|tijd }}{% endif %}</p><h1>Aanwezig op {{ round.location.name }}</h1></div>
+  <a class="back-link" href="{% url 'round_start' %}"><span aria-hidden="true">‹</span> Checks</a>
+  <div><h1>Aanwezig op {{ round.location.name }}</h1><p>{% if round.cancelled_at %}Geannuleerd om {{ round.cancelled_at|tijd }}{% elif round.completed_at %}Afgerond om {{ round.completed_at|tijd }}{% else %}Gestart om {{ round.started_at|tijd }}{% endif %}</p></div>
   {% comment %}
   De teller staat in _round_live.html, binnen de live-regio. Buiten die regio
   werd hij alleen door de htmx-respons van de eigen controleur bijgewerkt en

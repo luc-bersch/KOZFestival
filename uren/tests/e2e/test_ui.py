@@ -932,8 +932,9 @@ def test_admin_device_overview_uses_one_brand_and_centered_status(live_server, t
         assert status.evaluate(
             "node => Math.abs(node.getBoundingClientRect().height - 26) < 1"
         )
-        kiosk_actions = page.locator(".kiosk-actions")
-        assert kiosk_actions.locator("details").count() == 0
+        # Sinds november 2026: één actie per rij, de rest achter het ⋯-menu.
+        kiosk_actions = page.locator(".kiosk-actions").first
+        kiosk_actions.locator(".row-menu > summary").click()
         assert kiosk_actions.get_by_role("button", name="Uitschakelen").is_visible()
         assert kiosk_actions.get_by_role("button", name="Verwijderen").is_visible()
         page.screenshot(
@@ -980,6 +981,7 @@ def test_admin_can_make_a_new_link_for_an_existing_qr_screen(live_server):
             "uren.webauthn.verify_authentication_response",
             return_value=SimpleNamespace(new_sign_count=1),
         ):
+            page.get_by_label("Meer acties voor Scherm hoofdingang").click()
             page.get_by_role("button", name="Nieuwe koppellink").click()
             page.get_by_role("heading", name="Nieuwe koppellink gemaakt").wait_for()
         browser.close()
@@ -1097,7 +1099,7 @@ def test_admin_can_remove_an_account_from_people_and_access(live_server):
         page.get_by_role("button", name="Inloggen").click()
         page.goto(f"{live_server.url}/beheer/accounts/")
         row = page.locator(".account-row").filter(has_text="Vera Verwijderen")
-        row.get_by_text("Account beheren").click()
+        row.get_by_label("Account beheren: Vera Verwijderen").click()
         page.once("dialog", lambda dialog: dialog.accept())
         with patch(
             "uren.webauthn.verify_authentication_response",
@@ -1165,7 +1167,7 @@ def test_admin_can_start_a_new_hours_cycle_for_one_account(live_server):
             name="Alles op nul zetten",
         ).is_enabled()
         row = page.locator(".account-row").filter(has_text="Nora Nieuwjaar")
-        row.get_by_text("Account beheren").click()
+        row.locator(".account-menu-button").click()
         row.get_by_text("De urenteller is nog niet eerder gereset.").wait_for()
         page.once("dialog", lambda dialog: dialog.accept())
         with patch(
@@ -1376,7 +1378,7 @@ def test_desktop_can_pair_a_phone_with_one_time_qr_link(
         source.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         source.get_by_role("button", name="Inloggen").click()
         source.goto(f"{live_server.url}/passkeys/")
-        source.get_by_text("Van computer naar telefoon?", exact=False).wait_for()
+        source.get_by_role("heading", name="Ander toestel").wait_for()
         with patch(
             "uren.webauthn.verify_authentication_response",
             return_value=SimpleNamespace(new_sign_count=1),
@@ -1490,7 +1492,7 @@ def test_phone_passkey_can_authorize_adding_a_computer_without_sharing_link(
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         page.get_by_role("button", name="Inloggen").click()
         page.goto(f"{live_server.url}/passkeys/")
-        page.get_by_text("Van telefoon naar computer?", exact=False).wait_for()
+        page.get_by_role("heading", name="Dit toestel").wait_for()
         page.get_by_label("Naam van het toestel").fill("Werkcomputer")
         with patch(
             "uren.webauthn.verify_authentication_response",
@@ -2137,7 +2139,7 @@ def test_critical_text_and_account_actions_never_touch(
         target_row = page.locator(".account-row").filter(
             has_text=target.full_name
         )
-        target_row.get_by_text("Account beheren", exact=True).click()
+        target_row.locator(".account-menu-button").click()
         panel = target_row.locator(".account-action-panel")
         reset_button = panel.get_by_role(
             "button", name="Uren op nul zetten", exact=True
@@ -2425,7 +2427,7 @@ def test_badge_reader_falls_back_where_web_nfc_is_missing(live_server, tmp_path)
         page.get_by_role("button", name="Dit QR-scherm koppelen").click()
         page.wait_for_url(f"{live_server.url}/kiosk/{kiosk.pk}/")
         page.locator("[data-badge-state]").wait_for()
-        assert "geen pasjes lezen" in page.locator("[data-badge-state]").inner_text()
+        assert "niet beschikbaar" in page.locator("[data-badge-state]").inner_text()
         assert not page.locator("[data-badge-start]").is_visible()
         # En geen uitnodiging om een pasje aan te bieden aan een scherm dat er
         # niets mee kan.

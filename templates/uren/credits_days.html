@@ -7,24 +7,27 @@
     <h1>Tegoeden</h1>
     <p>Tijdvensters waarvoor aparte regels gelden. Een venster mag over middernacht lopen.</p>
   </div>
-  <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
+  <a class="back-link" href="{% url 'admin_dashboard' %}"><span aria-hidden="true">‹</span> Beheer</a>
 </header>
 
 {% include "uren/_credits_tabs.html" %}
 
-<section class="data-section">
-  <div class="section-heading"><div><h2>Speciale dag toevoegen</h2><p>Uren tellen mee zolang ze binnen het venster vallen, ook als de dienst er buiten begon.</p></div></div>
-  <form method="post" class="form-panel" data-requires-passkey>
+<div class="toolbar">
+  <details class="creation-panel"{% if form.errors %} open{% endif %}>
+    <summary><span aria-hidden="true">+</span> Speciale dag</summary>
+    <form method="post" class="form-panel" data-requires-passkey>
     {% csrf_token %}
     {% include "uren/partials/form_fields.html" %}
+    <p class="field-hint">Uren tellen mee zolang ze binnen het venster vallen, ook als de dienst er buiten begon.</p>
     <button class="button primary" type="submit">Speciale dag toevoegen</button>
     <span class="inline-feedback" aria-live="polite"></span>
   </form>
-</section>
+  </details>
+</div>
 
 <section class="data-section">
-  <div class="section-heading"><div><h2>Bestaande dagen</h2><p>{{ special_days|length }} dag{{ special_days|length|pluralize:"en" }}.</p></div></div>
-  <div class="table-wrap registrations-table">
+  <p class="crew-muted list-count">{{ special_days|length }} dag{{ special_days|length|pluralize:"en" }}.</p>
+  <div class="table-wrap registrations-table compact-auto">
     <table>
       <thead><tr><th>Naam</th><th>Sleutel</th><th>Venster</th><th>Status</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
       <tbody>
@@ -35,9 +38,9 @@
           <td data-label="Venster"><span class="registration-label" aria-hidden="true">Venster</span><span class="registration-value">{{ dag.window_label }}</span></td>
           <td data-label="Status"><span class="registration-label" aria-hidden="true">Status</span><span class="registration-value"><span class="status status-shift-{{ dag.state }}">{{ dag.state_label }}</span>{% if not dag.active %}<span class="registration-reason">Inactief</span>{% endif %}</span></td>
           <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value">
-            <span class="row-actions">
+            <span class="review-actions">
               <a class="button small secondary" href="{% url 'special_day_edit' dag.pk %}">Aanpassen</a>
-              <form method="post" action="{% url 'special_day_delete' dag.pk %}" data-requires-passkey data-confirm="Speciale dag {{ dag.name }} verwijderen?">{% csrf_token %}<button class="link-danger" type="submit">Verwijderen</button></form>
+              <details class="row-menu" data-dismiss-on-outside><summary aria-label="Meer acties"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary><div class="row-menu-panel"><form method="post" action="{% url 'special_day_delete' dag.pk %}" data-requires-passkey data-confirm="Speciale dag {{ dag.name }} verwijderen?">{% csrf_token %}<button class="button small danger" type="submit">Verwijderen</button><span class="inline-feedback" aria-live="polite"></span></form></div></details>
             </span>
           </span></td>
         </tr>

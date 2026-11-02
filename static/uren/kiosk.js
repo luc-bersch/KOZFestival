@@ -298,7 +298,9 @@
 
     if (!("NDEFReader" in window)) {
       startButton.hidden = true;
-      state.textContent = "Dit scherm kan geen pasjes lezen; gebruik Chrome op Android.";
+      state.textContent = "Pasjeslezer niet beschikbaar op dit toestel (alleen Chrome op Android).";
+      // Een melding voor wie het scherm instelt, niet voor het publiek.
+      window.setTimeout(() => { state.closest(".badge-status")?.setAttribute("hidden", ""); }, 15000);
     } else {
       startButton.addEventListener("click", async () => {
         startButton.disabled = true;

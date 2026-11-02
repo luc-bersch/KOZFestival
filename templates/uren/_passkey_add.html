@@ -2,15 +2,13 @@
   <div class="section-heading">
     <div>
       <h2>Toestel toevoegen</h2>
-      <p>Kies waar je de nieuwe passkey wilt gebruiken.</p>
     </div>
   </div>
   <div class="device-add-options">
     <article>
       <div>
-        <p class="eyebrow">Op dit scherm</p>
-        <h3>Dit toestel toevoegen</h3>
-        <p>Open deze pagina op het toestel dat je wilt koppelen. Van telefoon naar computer? Open de pagina op de computer; na je klik scan je de QR-code van de browser met je telefoon.</p>
+        <h3>Dit toestel</h3>
+        <p>Inloggen met de vingerafdruk, het gezicht of de pincode van het toestel waarop je dit nu leest.</p>
       </div>
       <label for="current-device-name">Naam van het toestel</label>
       <input id="current-device-name" class="device-name-input" value="{% if has_active_passkey %}Nieuw toestel{% else %}Mijn telefoon{% endif %}" maxlength="100">
@@ -24,15 +22,14 @@
       {% if registration_blocked %}
         <p class="device-add-hint">Je eerdere toestellen zijn ingetrokken. Vraag hieronder herstel aan; na goedkeuring kun je hier een nieuw toestel toevoegen.</p>
       {% elif not can_add %}
-        <p class="device-add-hint">Bevestig eerst met een al gekoppeld toestel. Op een computer kun je hiervoor de QR-code in het browservenster met je telefoon scannen.</p>
+        <p class="device-add-hint">Je bevestigt eerst met een toestel dat al gekoppeld is.</p>
       {% endif %}
     </article>
     {% if has_active_passkey %}
     <article>
       <div>
-        <p class="eyebrow">Vanaf dit scherm</p>
-        <h3>Ander toestel via een link</h3>
-        <p>Van computer naar telefoon? Scan de QR-code. Van telefoon naar telefoon? Maak de link en kies daarna ‘Link delen’. Log op het nieuwe toestel in en maak daar de passkey.</p>
+        <h3>Ander toestel</h3>
+        <p>Maak een QR-code of link en open die op het nieuwe toestel.</p>
       </div>
       <form method="post" action="{% url 'passkey_pairing_create' %}" data-requires-passkey data-passkey-purpose="passkey_management">
         {% csrf_token %}

@@ -7,7 +7,7 @@
     <h1>Pauzes</h1>
     <p>Bepaal of pauzes worden bijgehouden en of ze automatisch van lange diensten worden afgetrokken.</p>
   </div>
-  <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
+  <a class="back-link" href="{% url 'admin_dashboard' %}"><span aria-hidden="true">‹</span> Beheer</a>
 </header>
 <div class="form-layout">
   <form method="post" class="form-panel wide" data-requires-passkey>
@@ -37,13 +37,16 @@
     <button class="button primary" type="submit">Pauzeregels opslaan</button>
     <p class="inline-feedback" aria-live="polite"></p>
   </form>
-  <aside class="context-note">
+  <details class="context-note explain">
+  <summary>Hoe werkt dit?</summary>
+  <div>
     <strong>Hoe het werkt</strong>
     <p>Met pauzes aan verschijnt er bij <strong>Uren toevoegen</strong> een veld waarin een vrijwilliger zijn pauze invult. Die tijd telt niet mee.</p>
     <p>Zet je daarnaast de automatische aftrek aan, dan krijgt elke dienst vanaf de ingestelde lengte die pauze er automatisch af. Een zelf ingevulde pauze wordt daarbij nooit overschreven.</p>
     <strong>Bestaande uren</strong>
     <p>De aftrek gebeurt eenmalig bij het afsluiten van een registratie en wordt daar vastgelegd. Een latere wijziging van deze regels verandert dus niets aan uren die al zijn afgerond.</p>
     <p>Zet je pauzes helemaal uit, dan blijven eerder vastgelegde pauzes bij die oude registraties staan; alleen nieuwe registraties krijgen er geen meer.</p>
-  </aside>
+  </div>
+</details>
 </div>
 {% endblock %}

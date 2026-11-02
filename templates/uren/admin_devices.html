@@ -3,18 +3,18 @@
 {% block content %}
 <header class="page-heading">
   <div><h1>Klokpunten</h1><p>Beheer de werkplekken en manieren waarop vrijwilligers daar klokken.</p></div>
-  <a class="button secondary" href="{% url 'admin_dashboard' %}">Terug naar beheer</a>
+  <a class="back-link" href="{% url 'admin_dashboard' %}"><span aria-hidden="true">‹</span> Beheer</a>
 </header>
 <section class="data-section">
-  <div class="section-heading"><div><h2>Werkplekken</h2><p>Iedere NFC-sticker en ieder QR-scherm hoort bij een werkplek.</p></div><span>{{ locations|length }} aangemaakt</span></div>
+  <div class="section-heading"><div><h2>Werkplekken</h2></div><span>{{ locations|length }} aangemaakt</span></div>
   <div class="plain-list" data-progressive-list data-list-key="locations">
     {% for location in locations %}
-      <div data-progressive-item><strong>{{ location.name }}</strong><span class="button-group"><span class="status {% if location.active %}status-approved{% else %}status-rejected{% endif %}">{% if location.active %}Beschikbaar{% else %}Niet beschikbaar{% endif %}</span><a class="button small secondary" href="{% url 'location_edit' location.pk %}">Aanpassen</a></span></div>
+      <div class="device-row" data-progressive-item><span><span class="device-title"><strong>{{ location.name }}</strong><span class="status {% if location.active %}status-approved{% else %}status-rejected{% endif %}">{% if location.active %}Beschikbaar{% else %}Niet beschikbaar{% endif %}</span></span></span><span class="review-actions"><a class="button small secondary" href="{% url 'location_edit' location.pk %}">Aanpassen</a></span></div>
     {% empty %}
       <p class="empty-row">Maak eerst een werkplek aan voordat je een NFC-sticker of QR-scherm toevoegt.</p>
     {% endfor %}
   </div>
-  <details class="creation-panel"><summary>Werkplek toevoegen</summary><form method="post" action="{% url 'location_create' %}" class="form-panel" data-requires-passkey>{% csrf_token %}{% with form=location_form %}{% include "uren/partials/form_fields.html" %}{% endwith %}<button class="button primary">Werkplek toevoegen</button><span class="inline-feedback" aria-live="polite"></span></form></details>
+  <details class="creation-panel"><summary><span aria-hidden="true">+</span> Werkplek</summary><form method="post" action="{% url 'location_create' %}" class="form-panel" data-requires-passkey>{% csrf_token %}{% with form=location_form %}{% include "uren/partials/form_fields.html" %}{% endwith %}<button class="button primary">Werkplek toevoegen</button><span class="inline-feedback" aria-live="polite"></span></form></details>
 </section>
 <section class="device-columns">
   <div>
@@ -26,22 +26,23 @@
           <span class="inline-feedback" aria-live="polite"></span>
         </form>
       {% else %}
-        <span class="account-role">Instelapp nog niet gepubliceerd</span>
+        <span class="badge muted">Instelapp volgt</span>
       {% endif %}
     </div>
     <div class="plain-list" data-progressive-list data-list-key="nfc-tags">
       {% for tag in tags %}
       <div class="device-row" data-progressive-item>
         <span><span class="device-title"><strong>{{ tag.name }}</strong>{% if not tag.active %}<span class="status status-rejected">Uitgeschakeld</span>{% endif %}</span><small>{{ tag.location.name }} · {{ tag.get_clock_mode_display }} · {% if tag.configured_at %}klaar voor gebruik{% else %}nog instellen{% endif %}</small></span>
-        <span class="button-group">
-          <a class="button small secondary" href="{% url 'tag_edit' tag.pk %}">Aanpassen</a>
+        <span class="review-actions">
           <button class="button small secondary provision-tag" type="button" data-url="{% url 'tag_provision_link' tag.pk %}">{% if tag.configured_at %}Opnieuw instellen{% else %}Instellen{% endif %}</button>
-          <details class="device-actions" data-dismiss-on-outside>
-            <summary class="button small secondary">Meer</summary>
-            <div class="device-action-panel">
+          <details class="row-menu" data-dismiss-on-outside>
+            <summary aria-label="Meer acties voor {{ tag.name }}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
+            <div class="row-menu-panel">
+              <a class="row-menu-item" href="{% url 'tag_edit' tag.pk %}">Aanpassen</a>
               {% if tag.active %}
-              <form method="post" action="{% url 'tag_revoke' tag.pk %}" data-requires-passkey>{% csrf_token %}<button class="button small secondary">Uitschakelen</button><span class="inline-feedback" aria-live="polite"></span></form>
+              <form method="post" action="{% url 'tag_revoke' tag.pk %}" data-requires-passkey>{% csrf_token %}<button class="row-menu-item link-button">Uitschakelen</button><span class="inline-feedback" aria-live="polite"></span></form>
               {% endif %}
+              <hr>
               <form method="post" action="{% url 'tag_delete' tag.pk %}" data-requires-passkey data-confirm="NFC-sticker ‘{{ tag.name }}’ verwijderen? Historische uren blijven bewaard.">{% csrf_token %}<button class="button small danger">Verwijderen</button><span class="inline-feedback" aria-live="polite"></span></form>
             </div>
           </details>
@@ -49,7 +50,7 @@
       </div>
       {% empty %}<p class="empty-row">Nog geen NFC-stickers.</p>{% endfor %}
     </div>
-    <details class="creation-panel"><summary>NFC-sticker toevoegen</summary><form method="post" action="{% url 'tag_create' %}" class="form-panel" data-requires-passkey>{% csrf_token %}{% with form=tag_form %}{% include "uren/partials/form_fields.html" %}{% endwith %}<button class="button primary">Sticker toevoegen</button><span class="inline-feedback" aria-live="polite"></span></form></details>
+    <details class="creation-panel"><summary><span aria-hidden="true">+</span> NFC-sticker</summary><form method="post" action="{% url 'tag_create' %}" class="form-panel" data-requires-passkey>{% csrf_token %}{% with form=tag_form %}{% include "uren/partials/form_fields.html" %}{% endwith %}<button class="button primary">Sticker toevoegen</button><span class="inline-feedback" aria-live="polite"></span></form></details>
   </div>
   <div>
     <div class="section-heading"><div><h2>QR-schermen</h2><p>Een tablet toont steeds een nieuwe, kort geldige QR-code.</p></div></div>
@@ -57,18 +58,25 @@
       {% for kiosk in kiosks %}
       <div class="device-row" data-progressive-item>
         <span><span class="device-title"><strong>{{ kiosk.name }}</strong>{% if not kiosk.active %}<span class="status status-rejected">Uitgeschakeld</span>{% endif %}</span><small>{{ kiosk.location.name }} · {{ kiosk.get_clock_mode_display }}{% if kiosk.reads_badges %} · leest pasjes{% endif %} · {% if kiosk.enrolled_at %}klaar voor gebruik{% else %}nog koppelen{% endif %}</small></span>
-        <span class="button-group kiosk-actions">
-          {% if kiosk.enrolled_at and kiosk.active %}<a class="button small secondary" href="{% url 'kiosk_display' kiosk.pk %}" target="_blank" rel="noopener">Scherm openen</a>{% endif %}
-          <a class="button small secondary" href="{% url 'kiosk_edit' kiosk.pk %}">Aanpassen</a>
-          <form method="post" action="{% url 'kiosk_reenroll' kiosk.pk %}" data-requires-passkey{% if kiosk.enrolled_at %} data-confirm="Een nieuwe koppellink maken? De huidige koppeling van ‘{{ kiosk.name }}’ stopt direct."{% endif %}>{% csrf_token %}<button class="button small secondary">Nieuwe koppellink</button><span class="inline-feedback" aria-live="polite"></span></form>
-          {% if kiosk.active %}<form method="post" action="{% url 'kiosk_revoke' kiosk.pk %}" data-requires-passkey>{% csrf_token %}<button class="button small secondary">Uitschakelen</button><span class="inline-feedback" aria-live="polite"></span></form>{% endif %}
-          <form method="post" action="{% url 'kiosk_delete' kiosk.pk %}" data-requires-passkey data-confirm="QR-scherm ‘{{ kiosk.name }}’ verwijderen? Historische uren blijven bewaard.">{% csrf_token %}<button class="button small danger">Verwijderen</button><span class="inline-feedback" aria-live="polite"></span></form>
+        <span class="review-actions kiosk-actions">
+          {% if kiosk.enrolled_at and kiosk.active %}<a class="button small secondary" href="{% url 'kiosk_display' kiosk.pk %}" target="_blank" rel="noopener">Scherm openen</a>{% else %}
+          <form method="post" action="{% url 'kiosk_reenroll' kiosk.pk %}" data-requires-passkey>{% csrf_token %}<button class="button small secondary">Koppellink maken</button><span class="inline-feedback" aria-live="polite"></span></form>{% endif %}
+          <details class="row-menu" data-dismiss-on-outside>
+            <summary aria-label="Meer acties voor {{ kiosk.name }}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
+            <div class="row-menu-panel">
+              <a class="row-menu-item" href="{% url 'kiosk_edit' kiosk.pk %}">Aanpassen</a>
+              {% if kiosk.enrolled_at %}<form method="post" action="{% url 'kiosk_reenroll' kiosk.pk %}" data-requires-passkey data-confirm="Een nieuwe koppellink maken? De huidige koppeling van ‘{{ kiosk.name }}’ stopt direct.">{% csrf_token %}<button class="row-menu-item link-button">Nieuwe koppellink</button><span class="inline-feedback" aria-live="polite"></span></form>{% endif %}
+              {% if kiosk.active %}<form method="post" action="{% url 'kiosk_revoke' kiosk.pk %}" data-requires-passkey>{% csrf_token %}<button class="row-menu-item link-button">Uitschakelen</button><span class="inline-feedback" aria-live="polite"></span></form>{% endif %}
+              <hr>
+              <form method="post" action="{% url 'kiosk_delete' kiosk.pk %}" data-requires-passkey data-confirm="QR-scherm ‘{{ kiosk.name }}’ verwijderen? Historische uren blijven bewaard.">{% csrf_token %}<button class="button small danger">Verwijderen</button><span class="inline-feedback" aria-live="polite"></span></form>
+            </div>
+          </details>
         </span>
       </div>
       {% empty %}<p class="empty-row">Nog geen QR-schermen.</p>{% endfor %}
     </div>
-    <details class="creation-panel"><summary>QR-scherm toevoegen</summary><form method="post" action="{% url 'kiosk_create' %}" class="form-panel" data-requires-passkey>{% csrf_token %}{% with form=kiosk_form %}{% include "uren/partials/form_fields.html" %}{% endwith %}<button class="button primary">Scherm toevoegen</button><span class="inline-feedback" aria-live="polite"></span></form></details>
+    <details class="creation-panel"><summary><span aria-hidden="true">+</span> QR-scherm</summary><form method="post" action="{% url 'kiosk_create' %}" class="form-panel" data-requires-passkey>{% csrf_token %}{% with form=kiosk_form %}{% include "uren/partials/form_fields.html" %}{% endwith %}<button class="button primary">Scherm toevoegen</button><span class="inline-feedback" aria-live="polite"></span></form></details>
   </div>
 </section>
-<dialog id="provision-dialog"><button class="dialog-close" aria-label="Sluiten">×</button><p class="eyebrow">5 minuten geldig</p><h2>Open de app voor NFC-instelling</h2><p>Open de link op de Android-telefoon en houd die daarna bij de fysieke sticker.</p><a class="button primary" href="#">Sticker instellen</a></dialog>
+<dialog id="provision-dialog"><button class="dialog-close" aria-label="Sluiten">×</button><p class="crew-muted">5 minuten geldig</p><h2>Open de app voor NFC-instelling</h2><p>Open de link op de Android-telefoon en houd die daarna bij de fysieke sticker.</p><a class="button primary" href="#">Sticker instellen</a></dialog>
 {% endblock %}

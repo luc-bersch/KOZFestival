@@ -43,13 +43,13 @@
         dit blok is daar verborgen. Afmelden staat dan op de pagina Ik.
       {% endcomment %}
       <nav class="main-nav" aria-label="Hoofdnavigatie">
-        <a href="{% url 'dashboard' %}"{% if nav_active == 'dashboard' %} aria-current="page"{% endif %}>{% if nav_is_volunteer %}Klokken{% else %}Start{% endif %}</a>
-        {% if nav_is_volunteer %}<a href="{% url 'my_hours' %}"{% if nav_active == 'my_hours' %} aria-current="page"{% endif %}>Mijn uren</a>{% endif %}
-        {% if nav_credits_visible %}<a href="{% url 'credits' %}"{% if nav_active == 'credits' %} aria-current="page"{% endif %}>Tegoeden</a>{% endif %}
-        {% if nav_is_controller %}<a href="{% url 'round_start' %}"{% if nav_active == 'round_start' %} aria-current="page"{% endif %}>Aanwezigheidscheck</a>{% endif %}
-        {% if nav_is_admin %}<a href="{% url 'admin_dashboard' %}"{% if nav_active == 'admin_dashboard' %} aria-current="page"{% endif %}>Beheer</a>{% endif %}
-        <a href="{% url 'passkey_manage' %}"{% if nav_active == 'passkey_manage' %} aria-current="page"{% endif %}>Mijn account</a>
-        <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="link-button">Afmelden</button></form>
+        <a href="{% url 'dashboard' %}"{% if nav_active == 'dashboard' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>{% if nav_is_volunteer %}Klokken{% else %}Start{% endif %}</a>
+        {% if nav_is_volunteer %}<a href="{% url 'my_hours' %}"{% if nav_active == 'my_hours' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h9"/></svg>Mijn uren</a>{% endif %}
+        {% if nav_credits_visible %}<a href="{% url 'credits' %}"{% if nav_active == 'credits' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v10H4z"/><path d="M4 12h16M9 8V6h6v2"/></svg>Tegoeden</a>{% endif %}
+        {% if nav_is_controller %}<a href="{% url 'round_start' %}"{% if nav_active == 'round_start' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l2 2 4-4"/><rect x="4" y="4" width="16" height="16" rx="3"/></svg>Aanwezigheidscheck</a>{% endif %}
+        {% if nav_is_admin %}<a href="{% url 'admin_dashboard' %}"{% if nav_active == 'admin_dashboard' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Beheer</a>{% endif %}
+        <a href="{% url 'passkey_manage' %}"{% if nav_active == 'passkey_manage' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="4"/><path d="M5 20c1.5-3.5 4-5 7-5s5.5 1.5 7 5"/></svg>Mijn account</a>
+        <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="link-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>Afmelden</button></form>
       </nav>
     {% endif %}
   </header>
@@ -136,7 +136,6 @@
   <footer class="site-footer">
     <span>{{ platform_name }} · {{ platform_slogan }}</span>
     <a href="{% url 'privacy' %}">Privacy</a>
-    <span>Tijdzone: {{ display_time_zone }}</span>
   </footer>
 </body>
 </html>

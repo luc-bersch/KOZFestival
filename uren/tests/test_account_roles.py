@@ -234,4 +234,5 @@ class AccountRoleManagementTests(TestCase):
             content,
         )
         self.assertNotIn("<span>FeestBouwers Uren</span>", content)
-        self.assertIn("<span>Tijdzone: UTC</span>", content)
+        # De tijdzone staat sinds november 2026 niet meer in de voettekst.
+        self.assertNotIn("Tijdzone:", content)
