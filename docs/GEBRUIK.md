@@ -3,6 +3,25 @@
 De app bedienen: passkeys, roosters, uren beoordelen, signalen en beheer.
 Voor productie: [DEPLOY.md](DEPLOY.md).
 
+### Voor vrijwilligers in het kort
+
+Onderin staat een menubalk: **Klokken**, **Mijn uren**, en (afhankelijk van je
+rol) **Check** en **Beheer**, en **Ik**.
+
+- **Klokken**: je volgende dienst, of de lopende tijd als je aan het werk bent,
+  met onderin de grote knop *Scan om in te klokken* / *uit te klokken*. Geen
+  QR-scherm in de buurt? Klap *Geen QR-scherm in de buurt?* open voor
+  handmatig klokken of uren achteraf doorgeven.
+- **Mijn uren**: goedgekeurd en nog te bekijken, per periode, alle
+  registraties met *Aanpassen*, speciale dagen en downloads.
+- **Ik**: je naam, toestellen, e-mailadres, rekeningnummer en *Afmelden*.
+
+Wie nog geen passkey heeft, ziet op Klokken *Eerste keer?*: drie korte stappen
+(app op het beginscherm, inloggen met vingerafdruk of gezicht, en zo nodig het
+rekeningnummer). Elke stap kan worden overgeslagen; alles staat later ook onder
+Ik. Ben je automatisch uitgeklokt, dan krijg je een melding met een link om de
+eindtijd aan te passen.
+
 ### Op je telefoon zetten
 
 De app is een PWA en kan als los pictogram op het startscherm. Er komt geen
@@ -173,8 +192,38 @@ botsende dienst in de foutmelding; aansluitende diensten mogen wel. Een dienst
 wordt nooit verwijderd maar geannuleerd, zodat het rooster achteraf te
 reconstrueren blijft. `SHIFT_MAX_HOURS` (standaard 16) vangt typefouten af.
 
-De vrijwilliger ziet op zijn dashboard de lopende of eerstvolgende dienst, met
+De vrijwilliger ziet onder **Klokken** de lopende of eerstvolgende dienst, met
 een waarschuwing wanneer de dienst loopt maar er nog niet is ingeklokt.
+
+**Snel vullen.** Bovenaan het rooster staan drie hulpmiddelen:
+
+- *Rooster importeren (CSV)*: één regel per dienst met de kolommen
+  vrijwilliger (naam, gebruikersnaam of e-mailadres), werkplek, datum, begin,
+  eind en eventueel toelichting. Excel-CSV met puntkomma's, komma's of tabs en
+  UTF-16 worden herkend. Een eindtijd vóór de begintijd betekent de volgende
+  dag. Je ziet eerst elke regel met zijn probleem; er wordt niets opgeslagen
+  zolang er één fout in zit. Het voorbeeldbestand staat op dezelfde pagina.
+- *Dag kopiëren*: alle diensten van één dag naar één of meer andere dagen, op
+  dezelfde kloktijd (ook over zomer-/wintertijd). Wat zou overlappen, te lang
+  zou worden, of bij een uitgeschakelde werkplek of een verwijderd account
+  hoort, wordt overgeslagen en gemeld.
+- *Dienstoverzicht afdrukken*: één A4 per persoon met de eigen diensten, voor
+  wie alleen met een pasje werkt (ook als selectie *alleen pasjeshouders*).
+
+### Oefenmodus
+
+Onder **Beheer → Voorbereiden** (of Platform) zet een beheerder de oefenmodus
+aan. Daarna werkt alles echt — kiosk, scannen, uitklokken, beoordelen, signalen
+— maar wat er wordt geregistreerd en ná het begin van de oefening begint, is
+een *oefening*: het telt niet mee voor tegoeden, uitbetalingen en exports. Op
+elke pagina en op de kiosk staat een oranje balk.
+
+*Oefening beëindigen en wissen* verwijdert alle oefenregistraties met hun
+correcties, waarnemingen en scanbewijzen. Accounts, passkeys, kiosks, stickers,
+pasjes en diensten blijven staan: die instellen is juist het doel van de
+oefening. Tijdens de oefening kunnen de urentellers niet worden gereset.
+Echte uren van vóór de oefening die iemand tijdens de oefening doorgeeft,
+blijven echt.
 
 ### Pauzes
 
@@ -595,6 +644,22 @@ ingetrokken. Zonder die bevestiging blijven de bedragen van het saldo af. Een
 opgehaald bestand kan nog bij de bank liggen, en dan zou dezelfde uitbetaling
 er twee keer uitgaan. Dien een eenmaal teruggedraaid bestand nooit meer in.
 
+### Logo en pictogram
+
+Onder **Beheer → Platform** upload je het logo (PNG, JPG of WebP, hoogstens
+1 MB). Het staat in de kop, op de kiosk en op de poster. Het app-pictogram (het
+icoon op het beginscherm en in de browsertab) wordt uit het logo gemaakt op de
+achtergrondkleur die je kiest; een apart vierkant pictogram uploaden kan ook.
+Een telefoon die de app al op het beginscherm heeft, toont het nieuwe icoon
+soms pas na opnieuw installeren.
+
+### Poster voor de ingang
+
+**Beheer → Voorbereiden → Poster voor de ingang** maakt een A4 "Eerste keer
+crew?" met een QR-code. Plak er een algemene uitnodigingslink in (die zie je
+alleen bij het aanmaken, onder Mensen & toegang); zonder link verwijst de
+poster naar de startpagina. Afdrukken met Ctrl+P of *Delen › Afdrukken*.
+
 ### Platformnaam en slogan
 
 Onder **Beheer → Platform** kan een beheerder de naam en slogan aanpassen. De
@@ -637,6 +702,18 @@ niet naar de huidige — anders zou een correctie in een oude periode nooit
 botsen met haar eigen buren en dus ongemerkt dubbele uren kunnen opleveren.
 
 ## Beheerflow
+
+Het beheer is ingedeeld naar de fase van het evenement:
+
+- **Voorbereiden**: een checklist (crew, tweede beheerder, werkplekken, kiosk,
+  rooster, pasjes, tegoeden, rekening van de vereniging) met per stap een link,
+  de oefenmodus en de poster.
+- **Tijdens**: te beoordelen, nu aan het werk, signalen en aanwezigheidschecks.
+- **Afronden**: beoordelen, tegoeden controleren, uitbetalen, bewaren en de
+  urentellers op nul.
+
+Onderaan elke fase staan alle beheerpagina's. De stappen hieronder zijn de
+volledige route voor een nieuwe instantie.
 
 1. Activeer accounts en ken additieve rechten toe onder **Beheer → Mensen & toegang**; of maak een eenmalige uitnodiging. Een *algemene link* dient voor een hele groep tegelijk; daarbij hoort verplicht een maximum aantal accounts (1 tot en met 500). Die grens is er omdat een algemene link accounts oplevert die meteen actief zijn — er komt geen activatie door een beheerder meer aan te pas, dus één gelekte link zou zonder grens dertig dagen lang onbeperkt werkende accounts opleveren. De link sluit zichzelf zodra het maximum is bereikt en verdwijnt dan uit *Open uitnodigingen*. Beheerrechten blijven voorbehouden aan de eenmalige uitnodiging.
 2. Maak werkplekken onder **Beheer → Klokpunten**.

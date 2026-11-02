@@ -1,5 +1,67 @@
 # Changelog
 
+## [1.13.0] — 2026-11-02
+
+Nieuwe huisstijl en telefoonindeling, de verbeterpunten uit de beoordeling van
+2 november en de code-audit van dezelfde dag (`docs/AUDIT_20261102.md`).
+
+### Huisstijl en indeling
+
+- KOZ-huisstijl: crème en dieppaars uit het logo, roze-rood als actiekleur,
+  Bebas Neue en Rubik (zelf gehost, OFL). Donker volgt nog steeds het systeem.
+- Op de telefoon een menubalk onderin (Klokken, Mijn uren, Check, Beheer, Ik)
+  in plaats van het uitklapmenu; de scanknop staat binnen bereik van de duim.
+- **Klokken** toont alleen dienst, status en de scanknop; **Mijn uren** is een
+  eigen pagina met totalen, registraties, speciale dagen en downloads.
+- Welkomststappen voor de eerste keer: beginscherm, passkey, rekeningnummer.
+- Beheer ingedeeld naar fase: Voorbereiden (checklist, oefenmodus, poster),
+  Tijdens, Afronden. Alle oude panelen en links (`?deel=`) werken nog.
+- Kiosk: "Open de app, tik op Scan, richt op deze code".
+- Een A4-poster "Eerste keer crew?" met QR-code naar een uitnodiging.
+- Eigen logo en app-pictogram uploaden onder Platform.
+- Eén datumnotatie ("za 14 jun, 18:00") in schermen, signalen en meldingen.
+- `uren/tests/test_ui_inventory.py` bewaakt dat elke link, elk formulier, elk
+  veld en elke knop met gedrag uit de oude interface bereikbaar blijft per rol.
+  Bewust verplaatst: het periodefilter (van Klokken naar Mijn uren).
+
+### Nieuwe functies
+
+- Rooster importeren uit CSV (eerst controleren, dan alles of niets), een dag
+  kopiëren naar andere dagen, en een printbaar dienstoverzicht per persoon.
+- Oefenmodus: een generale repetitie met de echte kiosk die niet meetelt en
+  na afloop wordt gewist.
+- Melding aan de vrijwilliger bij automatisch uitklokken, met link om de
+  eindtijd aan te passen.
+- QR-respijt van 3 s (`QR_GRACE_SECONDS`) en een compacte QR-code (58 in plaats
+  van ~240 tekens) die grover is en sneller scant.
+
+### Audit 2 november 2026
+
+- Functiescheiding bij geld: geen correctie, uitreiking of rekeningakkoord op
+  het eigen account zolang er een andere beheerder is; een rekeningnummer dat
+  een beheerder voor een ander invult, wacht op een tweede beheerder.
+- Een controleur controleert zichzelf niet meer in een aanwezigheidscheck.
+- Andere beheerders krijgen een melding bij wijzigingen in beheertoegang; wie
+  een herstellink maakte, keurt het passkeyherstel van dat account niet goed.
+- Een tenaamstelling buiten het Latijnse schrift blokkeert niet langer de hele
+  uitbetaalronde; correcties met meer decimalen dan de soort worden geweigerd;
+  "uitgevoerd" kan pas na het downloaden van het bankbestand.
+- `EMAIL_TIMEOUT` (10 s), tmpfs voor `/tmp` in de back-upcontainer.
+- Pillow 13.0.0 en pyasn1 0.6.5 (bekende kwetsbaarheden in 12.3.0 en 0.6.4).
+- QR-code: alleen de canonieke base64-spelling wordt geaccepteerd.
+- Op de telefoon staat het actiepaneel van een account in de pagina; onderaan
+  de lijst viel het achter de tabbalk.
+- `make disaster-restore`: noodherstel naast de bestaande database, met
+  omwisselen; getest tegen een wegwerpdatabase.
+- `deploy.sh` weigert een werkboom met niet-gecommitte wijzigingen en bewaart
+  het vorige image als `:vorige`.
+
+### Migraties
+
+`0053` (oefenmodus, meldingssoorten) en `0054` (logo) voegen alleen kolommen
+met een databasestandaard toe. De oude code draait er tijdens de uitrol op door.
+Terug naar 0052 alleen na het beëindigen van de oefenmodus.
+
 ## [1.12.0] — 2026-10-10
 
 Afhandeling van de UI-audit (UI-FB-01 t/m 36) en de werkingsbeoordeling

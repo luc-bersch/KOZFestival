@@ -311,11 +311,14 @@ keten weegt zwaarder dan een exacte grens per regel.
 ### Back-up en herstel
 
 ```bash
-./scripts/backup.sh /beveiligde/backups
-./scripts/verify_restore.sh /beveiligde/backups/feestbouwers-DATUM.sql.gz.enc
-./scripts/restore.sh /beveiligde/backups/feestbouwers-DATUM.sql.gz.enc \
-  feestbouwers --confirm
+make backup                                   # nu een back-up
+make verify-restore                           # hersteltest op de nieuwste
+make disaster-restore BACKUP=/backups/feestbouwers-DATUM.sql.gz.enc
 ```
+
+De oude `scripts/restore.sh` laadt een dump in een bestaande database. Een dump
+zonder `--clean` faalt daar op de eerste `CREATE TABLE`, dus voor productie is
+dat géén herstelpad meer; zie [Noodherstel](#noodherstel).
 
 `BACKUP_ENCRYPTION_KEY_FILE` is verplicht en versleutelt iedere back-up
 streaming met AES-256-GCM; een onversleutelde fallback bestaat niet. Met
@@ -630,7 +633,7 @@ docker compose run --rm --no-deps \
   -e BACKUP_DATA_PATH=/backups \
   -e BACKUP_REMOTE_PATH=/remote-backups \
   backup python /app/scripts/production_preflight.py --from-environment
-docker compose run --rm web python manage.py check --deploy
+docker compose run --rm --no-deps web python manage.py check --deploy
 docker compose run --rm migrate python manage.py migrate --plan
 docker compose up -d
 docker compose ps
@@ -699,14 +702,53 @@ werken.
 
 ## Terugrollen
 
-Applicatiecode kan naar het vorige image worden teruggezet zolang de nieuwe
-migraties achterwaarts compatibel zijn. Bij een gegevensherstel:
+`scripts/deploy.sh` weigert een werkboom met niet-gecommitte wijzigingen en
+bewaart het draaiende image als `feestbouwers-web:vorige` en
+`feestbouwers-worker:vorige`. Code terugzetten:
 
-1. zet web en worker stil;
-2. maak ook van de foutieve toestand een forensische back-up;
-3. herstel uitsluitend een gecontroleerde back-up met `scripts/restore.sh`;
-4. voer migraties en `verify_audit` uit;
-5. start web en worker en controleer `/healthz`.
+```bash
+git checkout <vorige tag>
+docker tag feestbouwers-web:vorige feestbouwers-web:latest
+docker tag feestbouwers-worker:vorige feestbouwers-worker:latest
+docker compose up -d --no-build web worker
+```
+
+Dat kan zolang de nieuwe migraties achterwaarts compatibel zijn. Voor 1.13.0:
+`0053` en `0054` voegen alleen kolommen met een databasestandaard toe, dus de
+oude code draait er gewoon op. Draai `migrate uren 0052` alleen als het moet,
+en beëindig dan eerst de oefenmodus: anders worden oefenregistraties echte uren.
+
+### Noodherstel
+
+De productiedatabase vervangen door een back-up, bijvoorbeeld na corruptie of
+een verwijdering die terug moet:
+
+```bash
+docker compose exec backup ls -1 /backups        # kies de back-up
+make disaster-restore BACKUP=/backups/feestbouwers-DATUM.sql.gz.enc
+```
+
+Wat dat doet (`scripts/container_disaster_restore.sh`):
+
+1. web, worker en back-up stoppen;
+2. in de back-upcontainer de checksum controleren en ontsleutelen naar een tmpfs;
+3. de dump laden in een **nieuwe** database naast de huidige en tellen of er
+   accounts en registraties in staan — mislukt dat, dan is productie niet aangeraakt;
+4. de huidige database hernoemen naar `feestbouwers_voor_herstel_<tijd>` en de
+   nieuwe op haar plaats zetten;
+5. `migrate` (zet ook de rechten van de applicatierol), `up -d` en `verify_audit`.
+
+`verify_audit` meldt na een herstel naar een oudere back-up dat het ketenanker
+in de worker verder is dan de database. Dat klopt: de keten is teruggezet.
+Controleer dat de rest groen is en leg het anker daarna opnieuw vast met
+`docker compose exec worker python manage.py verify_audit --reset-checkpoint` (komt in het auditlog).
+
+Terug naar de toestand van vóór het herstel: stop web en worker en hernoem de
+twee databases andersom (`ALTER DATABASE … RENAME TO …` via
+`docker compose exec db psql -U feestbouwers postgres`).
+
+Maak, als het kan, eerst ook een back-up van de foutieve toestand (`make backup`):
+die is dan bewijs.
 
 Oefen deze procedure met `scripts/verify_restore.sh`; herstel nooit als eerste
 oefening rechtstreeks over productie.

@@ -6,6 +6,12 @@ Vrijwilligers zonder smartphone klokken met een pasje op een leesstation bij de 
 
 Verdiende uren zijn om te zetten in tegoeden — tickets, munten of geld — met eigen regels per tegoedsoort, speciale dagen, een grootboek voor correcties en uitkeringen, en een SEPA-batchbestand voor de bank. Zie [docs/GEBRUIK.md](docs/GEBRUIK.md#tegoeden) voor de bediening en [docs/DESIGN.md](docs/DESIGN.md#tegoeden) voor het waarom.
 
+De interface is in de huisstijl van KOZ Festival en primair voor de telefoon
+gemaakt: een menubalk onderin (Klokken, Mijn uren, Check, Beheer, Ik) en de
+scanknop binnen bereik van de duim. Op een laptop staat dezelfde navigatie
+bovenin. Logo, pictogram en naam zijn per installatie in te stellen onder
+Beheer → Platform.
+
 De responsive interface volgt automatisch de lichte of donkere
 systeeminstelling van de browser via `prefers-color-scheme`. Er is bewust geen
 aparte schakelaar in de app; de kioskweergave behoudt altijd haar contrastrijke
