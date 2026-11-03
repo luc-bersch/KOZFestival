@@ -37,7 +37,7 @@ class PasswordResetTests(TestCase):
         self.assertContains(login_page, "Wachtwoord vergeten?")
         self.assertContains(login_page, f'href="{reverse("password_help")}"', html=False)
         help_page = self.client.get(reverse("password_help"))
-        self.assertContains(help_page, "Vraag een beheerder om een herstellink.")
+        self.assertContains(help_page, "Vraag bij de crewbalie of een beheerder om een herstellink.")
         self.assertNotContains(help_page, "Herstellink aanvragen")
 
     def test_admin_link_resets_password_once_and_ends_existing_sessions(self):

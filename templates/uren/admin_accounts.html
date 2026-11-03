@@ -2,6 +2,23 @@
 {% block title %}Crew · {{ platform_name }}{% endblock %}
 {% block page_title %}Crew{% endblock %}
 {% block page_actions %}
+<details class="menu" data-dismiss-on-outside>
+  <summary class="icon-button" aria-label="Meer voor crew">{% icoon "meer" %}</summary>
+  <div class="menu-panel"><a class="menu-item" href="#pasjeshouder">{% icoon "pasje" %}Iemand zonder smartphone</a></div>
+</details>
+<details class="sheet" id="pasjeshouder"{% if request.GET.pasjeshouder %} open{% endif %}>
+  <summary hidden>Iemand zonder smartphone</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Iemand zonder smartphone</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form class="dialog-body" method="post" action="{% url 'crew_add_badge_person' %}" data-requires-passkey>
+      {% csrf_token %}
+      <p class="muted small">Maakt een account dat niet kan inloggen en alleen met een pasje bij de kiosk klokt. Daarna geef je het pasje uit.</p>
+      <div class="field"><label for="badge-person-name">Naam</label><input id="badge-person-name" name="full_name" required maxlength="150" autocomplete="off"></div>
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+    </form>
+  </div>
+</details>
 <details class="sheet invite-sheet"{% if request.GET.uitnodigen %} open{% endif %}>
   <summary class="fab">{% icoon "uitnodigen" %}Uitnodigen</summary>
   <div class="sheet-panel">
@@ -9,15 +26,15 @@
     <header class="dialog-head"><h2>Uitnodigen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
     <div class="dialog-body">
       <div class="segmented" role="radiogroup" aria-label="Soort uitnodiging">
-        <label><input type="radio" name="invite-kind" value="single" checked>Eén persoon</label>
-        <label><input type="radio" name="invite-kind" value="general">Groep</label>
+        <label><input type="radio" name="invite-kind" value="single"{% if request.GET.uitnodigen != "groep" %} checked{% endif %}>Eén persoon</label>
+        <label><input type="radio" name="invite-kind" value="general"{% if request.GET.uitnodigen == "groep" %} checked{% endif %}>Groep</label>
       </div>
       <form method="post" action="{% url 'invitation_create' %}" class="invite-single fields" data-requires-passkey>
         {% csrf_token %}<input type="hidden" name="invite_type" value="single">
         <p class="muted small">Een persoonlijke link die één keer werkt.</p>
         <div class="field"><label for="invite-email">E-mailadres (optioneel)</label><input id="invite-email" type="email" name="email" autocomplete="off"></div>
         <div class="field"><label for="invite-single-expiry">Geldig tot en met</label><input id="invite-single-expiry" type="date" name="expires_on" value="{{ invite_personal_default }}" min="{{ invite_expiry_min }}" max="{{ invite_personal_max }}"><span class="helptext">Hoogstens twee weken.</span></div>
-        <fieldset class="field"><legend>Mag</legend>
+        <fieldset class="field"><legend>Rechten</legend>
           <label class="check"><input type="checkbox" name="volunteer" checked><span>Eigen uren bijhouden</span></label>
           <label class="check"><input type="checkbox" name="controller"><span>Aanwezigheid controleren</span></label>
           <label class="check"><input type="checkbox" name="admin"><span>Beheren</span></label>
@@ -30,7 +47,7 @@
         <div class="field"><label for="invite-label">Naam van de link</label><input id="invite-label" type="text" name="label" maxlength="120" required placeholder="Bijv. Decorploeg 2026"></div>
         <div class="field"><label for="invite-max">Hoeveel mensen?</label><input id="invite-max" type="number" name="max_uses" min="1" max="500" value="25" required inputmode="numeric"><span class="helptext">Houd dit zo krap als de groep toelaat.</span></div>
         <div class="field"><label for="invite-general-expiry">Geldig tot en met</label><input id="invite-general-expiry" type="date" name="expires_on" value="{{ invite_general_default }}" min="{{ invite_expiry_min }}" max="{{ invite_general_max }}"><span class="helptext">Bijvoorbeeld tot het einde van het seizoen; hoogstens zes maanden.</span></div>
-        <fieldset class="field"><legend>Mag</legend>
+        <fieldset class="field"><legend>Rechten</legend>
           <label class="check"><input type="checkbox" name="volunteer" checked><span>Eigen uren bijhouden</span></label>
           <label class="check"><input type="checkbox" name="controller"><span>Aanwezigheid controleren</span></label>
         </fieldset>
@@ -49,14 +66,14 @@
 
 {% if recoveries %}
 <section class="section">
-  <div class="section-head"><h2>Toegang kwijt <span class="count">{{ recoveries|length }}</span> {% hulp "Deze mensen kunnen niet meer inloggen op hun toestel. Na goedkeuren kunnen ze binnen tien minuten een nieuw toestel koppelen. Laat het ze even weten." %}</h2></div>
+  <div class="section-head"><h2>Toegang kwijt <span class="count">{{ recoveries|length }}</span> {% hulp "Deze mensen kunnen hun gekoppelde toestel niet meer gebruiken. Na goedkeuren krijg je een link die één uur werkt: stuur die naar de persoon, die hem op het nieuwe toestel opent en het meteen koppelt. Kwijt? Maak een nieuwe link." %}</h2></div>
   <ul class="list">
     {% for recovery in recoveries %}
       <li>
         <span class="avatar" aria-hidden="true">{{ recovery.user.get_full_name|slice:":1" }}</span>
-        <div class="item-main"><span class="item-title">{{ recovery.user.get_full_name }}</span><span class="item-sub">Gevraagd {{ recovery.requested_at|moment }}</span><span class="inline-feedback" aria-live="polite"></span></div>
+        <div class="item-main"><span class="item-title">{{ recovery.user.get_full_name }}{% if recovery.status == "approved" %}<span class="tag neutral">Link gemaakt</span>{% endif %}</span><span class="item-sub">{% if recovery.status == "approved" %}Link werkt tot {{ recovery.expires_at|tijd }}{% else %}Gevraagd {{ recovery.requested_at|moment }}{% endif %}</span><span class="inline-feedback" aria-live="polite"></span></div>
         <div class="item-trail">
-          <form method="post" action="{% url 'passkey_recovery_approve' recovery.pk %}" data-requires-passkey>{% csrf_token %}<button class="button tonal">{% icoon "vink" %}Goedkeuren</button></form>
+          <form method="post" action="{% url 'passkey_recovery_approve' recovery.pk %}" data-requires-passkey>{% csrf_token %}<button class="button tonal">{% if recovery.status == "approved" %}{% icoon "link" %}Nieuwe link{% else %}{% icoon "vink" %}Goedkeuren{% endif %}</button></form>
           <details class="menu" data-dismiss-on-outside>
             <summary class="icon-button" aria-label="Meer voor {{ recovery.user.get_full_name }}">{% icoon "meer" %}</summary>
             <div class="menu-panel">

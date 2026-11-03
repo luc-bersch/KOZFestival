@@ -23,25 +23,6 @@
   </div>
   {% endfor %}
 
-  {% if special_days %}
-  <section class="section" aria-labelledby="speciale-dagen">
-    <div class="section-head"><h2 id="speciale-dagen">Speciale dagen</h2></div>
-    <ul class="list dense">
-    {% for rij in special_days %}
-      <li>
-        <div class="item-main">
-          <span class="item-title">{{ rij.day.name }}{% if rij.finished and rij.earned %}<span class="tag success">Gehaald</span>{% elif rij.finished and rij.rules %}<span class="tag neutral">Niet gehaald</span>{% endif %}</span>
-          <span class="item-sub">{{ rij.day.window_label }} · {{ rij.day.state_label }}</span>
-          {% for regel in rij.rules %}<span class="item-sub">{{ regel.name }}: {{ regel.payout_label }}</span>{% endfor %}
-          {% if rij.day.description %}<span class="item-sub">{{ rij.day.description }}</span>{% endif %}
-        </div>
-        <span class="item-value">{{ rij.hours_label }} u</span>
-      </li>
-    {% endfor %}
-    </ul>
-  </section>
-  {% endif %}
-
   <section class="section" aria-labelledby="registraties">
     <div class="section-head"><h2 id="registraties">Registraties</h2></div>
     {% if recent_entries %}
@@ -64,4 +45,23 @@
       <div class="empty">{% icoon "uren" %}<strong>Nog geen uren</strong><p>{% if hours_period == "month" or hours_period == "year" %}Niets in deze periode. Kies ‘{{ season.name }}’ voor het hele seizoen.{% else %}Scan bij de ingang om in te klokken, of geef je uren door.{% endif %}</p></div>
     {% endif %}
   </section>
+  {% if special_days %}
+  <details class="expand card outlined">
+    <summary>Speciale dagen{% icoon "omlaag" "expand-icon" %}</summary>
+    <ul class="list dense">
+    {% for rij in special_days %}
+      <li>
+        <div class="item-main">
+          <span class="item-title">{{ rij.day.name }}{% if rij.finished and rij.earned %}<span class="tag success">Gehaald</span>{% elif rij.finished and rij.rules %}<span class="tag neutral">Niet gehaald</span>{% endif %}</span>
+          <span class="item-sub">{{ rij.day.window_label }} · {{ rij.day.state_label }}</span>
+          {% for regel in rij.rules %}<span class="item-sub">{{ regel.name }}: {{ regel.payout_label }}</span>{% endfor %}
+          {% if rij.day.description %}<span class="item-sub">{{ rij.day.description }}</span>{% endif %}
+        </div>
+        <span class="item-value">{{ rij.hours_label }}</span>
+      </li>
+    {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+
 </div>

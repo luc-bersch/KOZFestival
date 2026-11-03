@@ -1,5 +1,19 @@
 {% with o=overview %}
-<p class="intro">{% if o.first_visit %}Welkom bij het beheer.{% else %}Sinds je laatste bezoek, {{ o.since|moment }}.{% endif %}</p>
+{% if not o.first_visit %}<p class="intro">Sinds je laatste bezoek, {{ o.since|moment }}.</p>{% endif %}
+
+{% if checklist and checklist_done < checklist|length %}
+<details class="expand card outlined" open>
+  <summary>Opstarten · {{ checklist_done }} van {{ checklist|length }} klaar{% icoon "omlaag" "expand-icon" %}</summary>
+  <ol class="list steps-list dense">
+    {% for step in checklist %}
+      <li>
+        <span class="step-mark{% if step.done %} done{% endif %}" aria-hidden="true">{% if step.done %}{% icoon "vink" %}{% else %}{{ forloop.counter }}{% endif %}</span>
+        <div class="item-main"><span class="item-title"><a class="item-link" href="{{ step.url }}">{{ step.title }}</a>{% if step.done %}<span class="visually-hidden"> (klaar)</span>{% endif %}</span><span class="item-sub">{{ step.detail }}</span></div>
+      </li>
+    {% endfor %}
+  </ol>
+</details>
+{% endif %}
 
 <section class="section">
   <div class="section-head"><h2>Te doen</h2></div>
@@ -8,7 +22,7 @@
     {% if o.pending_review.count %}
     <li>
       <span class="item-lead icon-tile">{% icoon "uren" %}</span>
-      <div class="item-main"><span class="item-title"><a class="item-link" href="?deel=beoordelen">Uren beoordelen</a>{% if o.pending_review.new %}<span class="tag warning">{{ o.pending_review.new }} nieuw</span>{% endif %}</span>
+      <div class="item-main"><span class="item-title"><a class="item-link" href="?deel=beoordelen">Uren beoordelen</a>{% if o.pending_review.new and o.pending_review.new < o.pending_review.count %}<span class="tag warning">{{ o.pending_review.new }} nieuw</span>{% endif %}</span>
         <span class="item-sub">{% if o.pending_review.with_risks %}{{ o.pending_review.with_risks }} met aandachtspunt{% else %}Zelf ingevoerd of aangepast{% endif %}</span></div>
       <span class="item-value">{{ o.pending_review.count }}</span>{% icoon "verder" "chevron" %}
     </li>
@@ -49,7 +63,7 @@
 
 <div class="stats">
   <a class="stat" href="?deel=werk"><span class="stat-value">{{ o.at_work.count }}</span><span class="stat-label">nu aan het werk</span></a>
-  <a class="stat" href="?deel=uren"><span class="stat-value">{{ o.season.approved|eenheid }}</span><span class="stat-label">goedgekeurd in {{ o.season.name }}</span></a>
+  <a class="stat" href="?deel=uren"><span class="stat-value">{{ o.season.approved|heleuren|eenheid }}</span><span class="stat-label">goedgekeurd in {{ o.season.name }}</span></a>
   <a class="stat" href="?deel=uren"><span class="stat-value">{{ o.season.active_volunteers }}</span><span class="stat-label">vrijwilligers aan de slag</span></a>
   {% if o.running_rounds.count %}<a class="stat" href="?deel=rondes"><span class="stat-value">{{ o.running_rounds.count }}</span><span class="stat-label">checks bezig</span></a>{% endif %}
 </div>
@@ -70,19 +84,6 @@
   {% endif %}
 </section>
 
-{% if checklist and checklist_done < checklist|length %}
-<details class="expand card outlined">
-  <summary>Opstarten · {{ checklist_done }} van {{ checklist|length }} klaar{% icoon "omlaag" "expand-icon" %}</summary>
-  <ol class="list steps-list dense">
-    {% for step in checklist %}
-      <li>
-        <span class="step-mark{% if step.done %} done{% endif %}" aria-hidden="true">{% if step.done %}{% icoon "vink" %}{% else %}{{ forloop.counter }}{% endif %}</span>
-        <div class="item-main"><span class="item-title"><a class="item-link" href="{{ step.url }}">{{ step.title }}</a>{% if step.done %}<span class="visually-hidden"> (klaar)</span>{% endif %}</span><span class="item-sub">{{ step.detail }}</span></div>
-      </li>
-    {% endfor %}
-  </ol>
-</details>
-{% endif %}
 
 <nav class="section phone-only" aria-label="Beheeronderdelen">
   <ul class="list dense">

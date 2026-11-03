@@ -245,6 +245,28 @@
     }
   });
 
+  // ---- Doorlopende tabs en chips: vervaagde rand zolang er meer is -----
+  const markScrollable = () => {
+    document.querySelectorAll(".tabs, .chips").forEach(strip => {
+      const scrolls = strip.scrollWidth > strip.clientWidth + 1;
+      strip.classList.toggle("is-scrollable", scrolls);
+      strip.classList.toggle("at-end", scrolls && strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 2);
+    });
+  };
+  markScrollable();
+  window.addEventListener("resize", markScrollable, {passive: true});
+  document.addEventListener("scroll", event => {
+    if (event.target.matches?.(".tabs, .chips")) markScrollable();
+  }, true);
+
+  // ---- Een melding of fout in een formulier in beeld brengen ------------
+  // Bijvoorbeeld de bevestiging bij meer dan twaalf uur: die viel op een
+  // telefoon onder de menubalk.
+  const alertInForm = document.querySelector("main form [role=alert], main form .has-error");
+  if (alertInForm && !alertInForm.closest("details:not([open]), dialog")) {
+    alertInForm.scrollIntoView({block: "center"});
+  }
+
   // ---- Bovenbalk ---------------------------------------------------------
   const topBar = document.querySelector(".top-bar");
   if (topBar) {

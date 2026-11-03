@@ -18,8 +18,8 @@
 {% block content %}
 {% include "uren/_credits_tabs.html" %}
 <div class="stats">
-  <div class="stat"><span class="stat-value">{{ summary.season.approved|eenheid }}</span><span class="stat-label">goedgekeurd</span></div>
-  <div class="stat{% if summary.season.pending_minutes %} attention{% endif %}"><span class="stat-value">{{ summary.season.pending|eenheid }}</span><span class="stat-label">te beoordelen</span></div>
+  <div class="stat"><span class="stat-value">{{ summary.season.approved|heleuren|eenheid }}</span><span class="stat-label">goedgekeurd</span></div>
+  <div class="stat{% if summary.season.pending_minutes %} attention{% endif %}"><span class="stat-value">{{ summary.season.pending|heleuren|eenheid }}</span><span class="stat-label">te beoordelen</span></div>
   <div class="stat"><span class="stat-value">{{ summary.season.active_volunteers }}</span><span class="stat-label">vrijwilligers</span></div>
 </div>
 
@@ -41,6 +41,7 @@
   {% if summary.practice_active %}<p class="banner warning">Beëindig eerst de oefenmodus.</p>{% endif %}
 </section>
 
+<div class="row"><button class="button tonal" type="submit" form="seizoen-export">{% icoon "downloaden" %}Excel downloaden</button></div>
 <form id="seizoen-export" method="get" action="{% url 'export_selection' %}" data-requires-passkey hidden>
   <input type="hidden" name="hours_cycle" value="current"><input type="hidden" name="file_type" value="xlsx"><input type="hidden" name="include_credits" value="on">
 </form>
@@ -48,8 +49,6 @@
   {% csrf_token %}<input type="hidden" name="actie" value="afsluiten">
   {% include "uren/partials/form_fields.html" with form=close_form %}
   <div class="form-actions">
-    <button class="button text" type="submit" form="seizoen-export">{% icoon "downloaden" %}Eerst downloaden</button>
-    <span class="spacer"></span>
     <span class="inline-feedback" aria-live="polite"></span>
     <button class="button danger" type="submit" {% if not summary.can_close %}disabled{% endif %}>Seizoen afsluiten</button>
   </div>

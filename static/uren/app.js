@@ -39,6 +39,21 @@
     if (!response.ok || data.ok === false) throw new Error(data.error || "Bevestigen is niet gelukt.");
     return data;
   };
+  // Browsers geven Engelse foutmeldingen ("NotAllowedError", "Registration
+  // failed - permission denied"). Een vrijwilliger moet weten wat te doen.
+  const readableError = (error, fallback) => {
+    const name = error && error.name;
+    if (name === "NotAllowedError") return "Geannuleerd of te lang gewacht. Probeer het opnieuw.";
+    if (name === "InvalidStateError") return "Dit toestel is al gekoppeld.";
+    if (name === "NotSupportedError") return "Dit toestel of deze browser kan dit niet. Probeer Safari of Chrome.";
+    if (name === "SecurityError") return "Dit kan alleen in de app via het juiste adres. Open de app opnieuw.";
+    if (name === "AbortError") return "Afgebroken. Probeer het opnieuw.";
+    const message = (error && error.message) || "";
+    if (/permission denied|denied/i.test(message)) return "Meldingen zijn geblokkeerd. Sta ze toe in de instellingen van je browser.";
+    // Eigen meldingen van de server zijn al Nederlands; Engelse niet tonen.
+    if (message && !/[a-z]+Error\b|failed|not allowed|the operation/i.test(message)) return message;
+    return fallback;
+  };
   const feedback = (button, text, error = false) => {
     // De dichtstbijzijnde plek: eigen formulier, anders het eigen blok. De
     // terugval op de eerste .inline-feedback van de pagina zette de melding van
@@ -168,7 +183,7 @@
         dialog.showModal();
       } catch (error) {
         if (target) {
-          target.textContent = error.message || "Bevestigen is niet gelukt.";
+          target.textContent = readableError(error, "Bevestigen is niet gelukt.");
           target.classList.add("error");
         }
       } finally {
@@ -480,7 +495,7 @@
       }
     } catch (error) {
       if (button) {
-        feedback(button, error.message || "Bevestiging geannuleerd.", true);
+        feedback(button, readableError(error, "Bevestiging geannuleerd."), true);
         button.disabled = false;
       }
       setPasskeyActionPending(false);
@@ -564,7 +579,7 @@
         350
       );
     } catch (error) {
-      feedback(button, error.message || "Bevestiging geannuleerd.", true);
+      feedback(button, readableError(error, "Bevestiging geannuleerd."), true);
       button.disabled = false;
     }
   });
@@ -913,7 +928,7 @@
         render(true);
         say("Dit toestel krijgt voortaan meldingen.");
       } catch (error) {
-        say(error.message || "Aanmelden voor meldingen is niet gelukt.");
+        say(readableError(error, "Aanmelden voor meldingen is niet gelukt."));
       } finally {
         toggle.disabled = false;
       }

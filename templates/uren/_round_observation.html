@@ -1,8 +1,7 @@
 <li id="vrijwilliger-{{ observation.volunteer_id }}" aria-live="polite">
   <span class="avatar" aria-hidden="true">{{ observation.volunteer.full_name|slice:":1" }}</span>
   <div class="item-main">
-    <span class="item-title">{{ observation.volunteer.get_full_name }}</span>
+    <span class="item-title">{{ observation.volunteer.get_full_name }}{% if observation.outcome == "present" %}<span class="tag success">Aanwezig</span>{% elif observation.outcome == "not_found" %}<span class="tag error">Niet aangetroffen</span>{% else %}<span class="tag neutral">Overgeslagen</span>{% endif %}</span>
     <span class="item-sub">{{ observation.checked_at|tijd }}{% if "uitgeklokt_door_controleur" in observation.entry.risks %} · uitgeklokt om {{ observation.entry.ended_at|tijd }}{% endif %}{% if observation.note %} · {{ observation.note }}{% endif %}</span>
   </div>
-  {% if observation.outcome == "present" %}<span class="tag success">Aanwezig</span>{% elif observation.outcome == "not_found" %}<span class="tag error">Niet aangetroffen</span>{% else %}<span class="tag neutral">Overgeslagen</span>{% endif %}
 </li>

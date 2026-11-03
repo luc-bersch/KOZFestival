@@ -797,7 +797,7 @@ class ServerErrorPageTests(TestCase):
         self.assertIn("Eigen slogan", body)
         # Onderscheidend: alleen de zelfstandige pagina heeft het tekenicoon.
         self.assertIn("Naar het begin", body)
-        self.assertNotIn('<div class="state-icon error" aria-hidden="true">!</div>', body)
+        self.assertNotIn('data-fallback-500', body)
 
     def test_falls_back_to_the_static_page_when_the_context_fails(self):
         with mock.patch(
@@ -823,7 +823,7 @@ class ServerErrorPageTests(TestCase):
         body = response.content.decode()
         self.assertIn("Er ging iets mis", body)
         # Onderscheidend: dit staat alleen in de zelfstandige pagina.
-        self.assertIn('<div class="state-icon error" aria-hidden="true">!</div>', body)
+        self.assertIn('data-fallback-500', body)
         self.assertIn("<title>Er ging iets mis</title>", body)
         self.assertIn('<a class="button filled large block" href="/">Naar het begin</a>', body)
         # De pagina blijft opgemaakt, ook zonder database.

@@ -2,7 +2,7 @@
 {% block title %}Pasjes · {{ platform_name }}{% endblock %}
 {% block page_title %}Crew{% endblock %}
 {% block page_actions %}
-<details class="sheet"{% if form.errors %} open{% endif %}>
+<details class="sheet"{% if form.errors or request.GET.nieuw %} open{% endif %}>
   <summary class="fab">{% icoon "plus" %}Pasje</summary>
   <div class="sheet-panel">
     <div class="sheet-handle" aria-hidden="true"></div>
@@ -10,6 +10,7 @@
     <form class="dialog-body" method="post" data-requires-passkey>
       {% csrf_token %}
       {% include "uren/partials/form_fields.html" %}
+      <div class="row"><span class="helptext">Staat de persoon er niet bij?</span><a class="button text" href="{% url 'admin_accounts' %}?pasjeshouder=1">{% icoon "plus" %}Persoon toevoegen</a></div>
       <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Uitgeven</button></div>
     </form>
   </div>

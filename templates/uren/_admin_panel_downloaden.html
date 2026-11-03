@@ -1,6 +1,14 @@
 <section class="section" id="exporteren">
   <div class="section-head"><h2>Downloaden {% hulp "Excel bevat alle registraties, totalen per vrijwilliger en, als je dat kiest, een tabblad Tegoeden. CSV bevat de losse registraties. Kies een eerder seizoen om uren van vóór het afsluiten op te halen." %}</h2></div>
-  <form method="get" action="{% url 'export_selection' %}" class="form-card stack" data-requires-passkey>
+  <form method="get" action="{% url 'export_selection' %}" class="card row" data-requires-passkey>
+    <input type="hidden" name="hours_cycle" value="current"><input type="hidden" name="file_type" value="xlsx"><input type="hidden" name="include_credits" value="on">
+    <div class="item-main"><span class="item-title">Alles van dit seizoen</span><span class="item-sub">Uren, totalen per persoon en tegoeden, in Excel</span></div>
+    <button class="button filled" type="submit">{% icoon "downloaden" %}Downloaden</button>
+    <span class="inline-feedback" aria-live="polite"></span>
+  </form>
+  <details class="expand card outlined"{% if export_form.errors %} open{% endif %}>
+  <summary>Zelf kiezen: periode, mensen, CSV{% icoon "omlaag" "expand-icon" %}</summary>
+  <form method="get" action="{% url 'export_selection' %}" class="expand-body stack" data-requires-passkey>
     {% include "uren/partials/form_fields.html" with form=export_form %}
     <div class="form-actions">
       <details class="menu" data-dismiss-on-outside>
@@ -12,7 +20,8 @@
       </details>
       <span class="spacer"></span>
       <span class="inline-feedback" aria-live="polite"></span>
-      <button class="button filled" type="submit">{% icoon "downloaden" %}Bestand maken</button>
+      <button class="button" type="submit">{% icoon "downloaden" %}Bestand maken</button>
     </div>
   </form>
+  </details>
 </section>

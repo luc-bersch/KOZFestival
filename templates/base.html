@@ -36,7 +36,7 @@
   {% if user.is_authenticated and not hide_navigation %}
   <nav class="nav-drawer" aria-label="Hoofdnavigatie">
     <a class="drawer-brand" href="{% url 'dashboard' %}">
-      {% if brand_has_logo %}<img src="{% url 'brand_logo' %}?v={{ brand_version }}" alt="">{% else %}<img src="{% static 'uren/icon.svg' %}" alt="">{% endif %}
+      <img src="{% url 'brand_icon' '192' %}?v={{ brand_version }}" alt="">
       <span>{{ platform_name }}</span>
     </a>
     <ul class="drawer-list">
@@ -76,7 +76,7 @@
       {# Een pagina onder een andere zet hier {% terug 'url_naam' 'Label' %}; zonder terugpijl staat het merk er (startpagina's). #}
       {% block back %}{% endblock %}
       <a class="top-bar-brand" href="{% url 'dashboard' %}">
-        {% if brand_has_logo %}<img src="{% url 'brand_logo' %}?v={{ brand_version }}" alt="">{% else %}<img src="{% static 'uren/icon.svg' %}" alt="">{% endif %}
+        <img src="{% url 'brand_icon' '192' %}?v={{ brand_version }}" alt="">
         <span class="visually-hidden">{{ platform_name }}</span>
       </a>
       <h1 class="top-bar-title">{% block page_title %}{{ platform_name }}{% endblock %}</h1>
@@ -140,7 +140,7 @@
     {% block footer %}{% endblock %}
   </div>
 
-  {% if messages %}
+  {% block messages %}{% if messages %}
     <div class="snackbars" aria-live="polite">
       {% for message in messages %}
         <div class="snackbar message {{ message.tags }}" data-message data-timeout="{% if 'error' in message.tags %}10000{% elif 'warning' in message.tags %}8000{% else %}5000{% endif %}" {% if 'error' in message.tags %}role="alert"{% else %}role="status"{% endif %}>
@@ -149,7 +149,7 @@
         </div>
       {% endfor %}
     </div>
-  {% endif %}
+  {% endif %}{% endblock %}
 
   {# Eén gedeelde dialoog. app.js laadt er formulieren in (data-dialog) en gebruikt hem voor bevestigingen. Zonder JavaScript openen dezelfde links een gewone pagina. #}
   <dialog class="app-dialog" id="app-dialog" aria-labelledby="app-dialog-title">

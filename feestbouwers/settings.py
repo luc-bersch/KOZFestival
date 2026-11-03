@@ -363,6 +363,9 @@ AUDIT_HEAD_WEBHOOK_URL = os.environ.get("AUDIT_HEAD_WEBHOOK_URL", "")
 # geeft `migrate` (dat als eigenaar draait) die rol na afloop precies de
 # rechten die de app nodig heeft; zie uren/db_roles.py.
 DATABASE_APP_ROLE = os.environ.get("DATABASE_APP_ROLE", "")
+# Alleen in de migrate-service: daarmee maakt die de rol aan of zet hij het
+# wachtwoord gelijk (uren.db_roles.ensure_app_role).
+DATABASE_APP_PASSWORD_FILE = os.environ.get("DATABASE_APP_PASSWORD_FILE", "")
 AUDIT_STORE_IP = os.environ.get("AUDIT_STORE_IP", "0") == "1"
 AUDIT_STORE_USER_AGENT = (
     os.environ.get("AUDIT_STORE_USER_AGENT", "0") == "1"

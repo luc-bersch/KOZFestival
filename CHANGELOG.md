@@ -1,5 +1,59 @@
 # Changelog
 
+## [2.0.1] — 2026-11-03
+
+Na een volledige screenshot- en functionele audit op productie (OnePlus Open
+dicht en open, laptop, licht en donker; alle schermen en overlays, met echte
+handelingen op een verse instantie).
+
+### Nieuw
+
+- **Uitklokken door een beheerder**: Beheer → Aan het werk → ⋯ → Nu uitklokken,
+  met een reden. De uren gaan ter beoordeling. Zonder dit kon een beheerder
+  iemand die vergat uit te klokken niet blokkeren en de oefenmodus niet starten.
+- **Iemand zonder smartphone toevoegen**: Crew → ⋯. Maakt een account dat alleen
+  met een pasje klokt, en opent daarna meteen het uitgeven van het pasje.
+- **Toestelherstel**: een beheerder kan een nieuwe herstellink maken zolang de
+  vorige niet gebruikt is; de vrijwilliger ziet wat te doen ("open de link die
+  je van de beheerder krijgt") en kan na verlopen opnieuw hulp vragen. Iemand
+  kon eerder blijvend vastlopen.
+- Downloaden: één knop voor het hele seizoen in Excel; de filters staan onder
+  *Zelf kiezen*. Een groepsuitnodiging is direct op de poster te zetten.
+
+### Opgelost
+
+- Een open ⋯-menu lag onder de knoppen van de volgende rij: een tik in het
+  menu kon de uren van een ander goedkeuren.
+- De kiosk was in de lichte stand van het toestel nauwelijks leesbaar; staand
+  viel de QR-code buiten beeld.
+- Uitleg (?) in de paginakop op een laptop liep buiten beeld.
+- Een tweede scan van dezelfde code gaf een foutpagina; nu een gewone melding.
+- Het signaal "tenaamstelling wijkt af" verscheen bij rekeningen die een
+  beheerder had ingevuld; het zegt nu dat een tweede beheerder moet kijken.
+- Een door beheer gecorrigeerde en goedgekeurde registratie werd niet gemeld.
+- Een ongeldig IBAN in de welkomstwizard gooide je uit de wizard.
+- Een geblokkeerd account kreeg bij inloggen de gewone foutmelding.
+- Engelse browsermeldingen (passkey, push) zijn vervangen door Nederlandse.
+- Tegoedsoort: enkelvoud en meervoud vult de app zelf in bij ticket, munt en
+  geld; een onbekende placeholder zien alleen beheerders.
+- Kleinere punten: "10 munten munten", decimale uren ("28,07 u"), bedragen
+  zonder €, de knop *Check afronden* terwijl er nog mensen open staan, het
+  rooster zonder lege staat, de standaardnaam van het volgende seizoen, een
+  werkplek die standaard op "Bar" stond bij inplannen, meldingen op de
+  inlogpagina die na vijf seconden verdwenen, en de vervaagde rand bij
+  doorlopende tabbladen.
+- Op een telefoon lag een geopende sheet in een lijst (zoals *Toestel
+  toevoegen*) onder de navigatiebalk; de onderste knop was niet te bereiken.
+- Een ⋯-menu in een lijst met één regel werd afgesneden.
+- De downloadknop bij *Seizoen afsluiten* was op het smalle scherm breder dan
+  het scherm.
+
+- Een verse installatie startte niet: het init-script van Postgres gaf de
+  applicatierol een leeg wachtwoord, omdat het als gebruiker `postgres` het
+  secret van de app niet kan lezen. De `migrate`-service maakt de rol nu aan en
+  zet het wachtwoord bij elke start gelijk; het init-script slaat een
+  onleesbaar secret over. Gevonden bij het opnieuw opbouwen van productie.
+
 ## [2.0.0] — 2026-11-03
 
 Een nieuwe interface en een app die past bij een opbouwseizoen van drie à vier

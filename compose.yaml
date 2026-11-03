@@ -251,6 +251,7 @@ services:
       DJANGO_SECRET_KEY_FILE: /run/secrets/django_secret_key
       INITIAL_ADMIN_PASSWORD_FILE: /run/secrets/initial_admin_password
       DATABASE_APP_ROLE: ${POSTGRES_APP_USER:-}
+      DATABASE_APP_PASSWORD_FILE: /run/secrets/postgres_app_password
     volumes:
       - type: bind
         source: ${SECRETS_PATH:-./secrets}/postgres_password
@@ -263,6 +264,12 @@ services:
       - type: bind
         source: ${SECRETS_PATH:-./secrets}/initial_admin_password
         target: /run/secrets/initial_admin_password
+        read_only: true
+      # Om de applicatierol aan te maken of zijn wachtwoord gelijk te zetten
+      # (uren/db_roles.py). Het init-script van Postgres kan dit secret niet lezen.
+      - type: bind
+        source: ${POSTGRES_APP_PASSWORD_PATH:-./deploy/secrets/empty}
+        target: /run/secrets/postgres_app_password
         read_only: true
     depends_on:
       db:

@@ -264,7 +264,7 @@ def reward_progress(user, *, now=None):
     """
     from decimal import Decimal
 
-    from .credits_engine import build_context, hours_label, summarise
+    from .credits_engine import build_context, summarise
     from .models import CreditCondition, CreditsPage, CreditType
 
     empty = {"visible": False, "next": None, "earned": []}
@@ -313,9 +313,9 @@ def reward_progress(user, *, now=None):
                         ),
                         "threshold_minutes": target,
                         "minutes_to_go": missing,
-                        "hours_to_go_label": f"{hours_label(missing)} u",
+                        "hours_to_go_label": duration_label(missing),
                         "progress_percent": min(100, int(approved * 100 / target)),
-                        "label": f"Nog {hours_label(missing)} u tot {rule.name}",
+                        "label": f"Nog {duration_label(missing)} tot {rule.name}",
                         "has_other_conditions": len(conditions) > 1,
                     }
                 )

@@ -9,4 +9,8 @@
   <button class="button filled large block" type="button" data-copy-link>{% icoon "kopie" %}Link kopiëren</button>
   <p class="inline-feedback" aria-live="polite"></p>
 {% endblock %}
-{% block auth_after %}<div class="auth-links"><a href="{% url 'dashboard' %}">Klaar</a></div>{% endblock %}
+{% block auth_after %}<div class="auth-links">
+  <p class="small">Bewaar of deel de link nu: hij is later niet meer op te vragen.</p>
+  {% if poster_url %}<a class="button" href="{{ poster_url }}">{% icoon "printer" %}Op de poster zetten</a>{% endif %}
+  <a class="button text" href="{{ done_url|default:'/' }}">Klaar</a>
+</div>{% endblock %}

@@ -40,6 +40,13 @@ from .timeutils import local_day_pieces, to_utc
 MINUTES_PER_HOUR = Decimal(60)
 
 
+def duration_text(minutes):
+    """"28 u 04 min": voor mensen, zoals de urentotalen elders in de app.
+    ``hours_label`` (met decimalen) blijft voor berekeningen in de uitleg."""
+    hours, remainder = divmod(int(minutes or 0), 60)
+    return f"{hours} u" if not remainder else f"{hours} u {remainder:02d} min"
+
+
 def hours_label(minutes):
     """Uren als leesbaar getal, met een komma en zonder nullen erachter."""
     hours = (Decimal(minutes) / MINUTES_PER_HOUR).quantize(Decimal("0.01"))
@@ -183,7 +190,7 @@ class CreditResult:
     def hours_to_go_label(self):
         if not self.minutes_to_go:
             return ""
-        return f"{hours_label(self.minutes_to_go)} uur"
+        return duration_text(self.minutes_to_go)
 
 
 @dataclass
@@ -1069,7 +1076,7 @@ def dashboard_special_days(user, summary, *, now=None, limit=4):
                 "day": day,
                 "rules": rules,
                 "minutes": summary.day_minutes.get(day.key, 0),
-                "hours_label": hours_label(summary.day_minutes.get(day.key, 0)),
+                "hours_label": duration_text(summary.day_minutes.get(day.key, 0)),
                 "earned": [
                     rule for rule in rules if rule.pk in awarded_rules
                 ],

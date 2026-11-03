@@ -27,7 +27,7 @@
   <div class="list">
     <details class="sheet"{% if email_form.errors %} open{% endif %}>
       <summary class="list-item">
-        <span class="item-lead">{% icoon "bel" %}</span>
+        <span class="item-lead">{% icoon "mail" %}</span>
         <span class="item-main"><span class="item-title">E-mailadres</span><span class="item-sub">{{ user.email|default:"Niet ingevuld" }}</span></span>
         {% icoon "verder" "chevron" %}
       </summary>
@@ -92,6 +92,7 @@
 <section class="section">
   <h2>Toestellen</h2>
   <ul class="list">
+    {% if not passkeys %}<li class="dense"><div class="item-main"><span class="item-sub">Nog geen toestel gekoppeld.</span></div></li>{% endif %}
     {% for passkey in passkeys %}
       <li>
         <span class="item-lead">{% icoon "toestel" %}</span>
@@ -137,13 +138,12 @@
       <span class="item-lead">{% icoon "sleutel" %}</span>
       <div class="item-main">
         <span class="item-title">Toestel kwijt?</span>
-        <span class="item-sub">{% if recovery.status == "pending" %}Je verzoek wacht op een beheerder.{% elif recovery.status == "approved" %}Goedgekeurd: voeg nu dit toestel toe.{% else %}Een beheerder helpt je een nieuw toestel te koppelen.{% endif %}</span>
+        <span class="item-sub">{% if recovery_state == "pending" %}Je verzoek wacht op een beheerder.{% elif recovery_state == "approved" %}Goedgekeurd. Open de link die je van de beheerder krijgt op je nieuwe toestel; die werkt een uur.{% else %}Een beheerder helpt je een nieuw toestel te koppelen.{% endif %}</span>
       </div>
-      {% if not recovery.status %}<form method="post" action="{% url 'passkey_recovery_request' %}">{% csrf_token %}<button class="button text" type="submit">Hulp vragen</button></form>{% endif %}
+      {% if not recovery_state %}<form method="post" action="{% url 'passkey_recovery_request' %}">{% csrf_token %}<button class="button text" type="submit">Hulp vragen</button></form>{% endif %}
     </li>
     {% endif %}
   </ul>
-  {% if recovery.status == "approved" and not has_active_passkey %}{% endif %}
 </section>
 
 <ul class="list">

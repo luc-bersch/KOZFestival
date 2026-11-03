@@ -229,8 +229,13 @@ eigenaar verbindt.
 
 **Nieuwe installatie.** Zet `POSTGRES_APP_USER` en
 `POSTGRES_APP_PASSWORD_PATH` in `.env` en maak het wachtwoordbestand vóór de
-eerste start (`openssl rand -base64 32`). Het init-script
-`deploy/postgres/initdb/10-app-role.sh` maakt de rol bij een lege database aan.
+eerste start (`openssl rand -base64 32`). De `migrate`-service maakt de rol
+aan en zet bij elke start zijn wachtwoord gelijk aan dat bestand
+(`uren/db_roles.py`). Het init-script `deploy/postgres/initdb/10-app-role.sh`
+kan dat bij een lege database niet: het draait als gebruiker `postgres`, die het
+bestand (eigendom 10001, `0400`/`0600`) niet mag lezen. Het slaat de rol dan
+over in plaats van hem een leeg wachtwoord te geven — tot 2.0.1 gebeurde dat
+wel en startte web op een verse installatie niet.
 
 **Bestaande installatie omzetten.** In deze volgorde; de stappen staan met
 verificatie en terugrollen in het runbook bij de release.

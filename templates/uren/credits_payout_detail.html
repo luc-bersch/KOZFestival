@@ -37,7 +37,7 @@
       <li>
         <div class="item-main">
           <span class="item-title">{{ regel.user.get_full_name }}</span>
-          <span class="item-sub">{{ regel.holder_name }} · {{ regel.iban_formatted }}</span>
+          <span class="item-sub">{% if regel.holder_name != regel.user.get_full_name %}{{ regel.holder_name }} · {% endif %}<span class="nowrap-iban">{{ regel.iban_formatted }}</span></span>
           <span class="item-sub">{{ regel.remittance_info }}</span>
         </div>
         <span class="item-value">{{ regel.amount_label }}</span>

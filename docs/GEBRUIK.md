@@ -468,6 +468,12 @@ zij het aandachtspunt **tijden achteraf zelf aangepast**. Zonder die markering
 hield een via QR of NFC vastgelegde registratie na het bijstellen haar schone
 uiterlijk en kon zij alsnog met de bulkactie meeliften.
 
+### Iemand uitklokken
+
+Vergat iemand uit te klokken? Onder **Beheer → Aan het werk → ⋯ → Nu uitklokken**
+klok je die persoon uit, met een reden. De uren gaan ter beoordeling en de
+vrijwilliger krijgt een melding. Het auditlog bewaart wie het deed en waarom.
+
 ### Activiteiten doorzoeken
 
 **Instellingen → Activiteiten** filtert het auditlog op uitvoerder, soort actie,
@@ -475,6 +481,10 @@ periode en vrije tekst, met honderd regels per pagina. Zonder filters is een
 log met een bewaartermijn van jaren onbruikbaar zodra je iets concreets zoekt.
 
 ### Pasjes
+
+**Iemand zonder smartphone.** Onder **Crew → ⋯ → Iemand zonder smartphone** maak
+je een account dat niet kan inloggen en alleen met een pasje klokt. Daarna opent
+meteen het uitgeven van het pasje voor die persoon.
 
 Voor vrijwilligers zonder smartphone. Het pasje is dezelfde chip als de
 stickers aan de muur — NTAG 424 DNA — maar in kaartformaat, en met een
@@ -909,11 +919,19 @@ filters en een melding bij het veld. CSV bevat de gefilterde detailregels met de
 regel; Excel bevat daarnaast een totalenblad met de goedgekeurde uren binnen
 dezelfde selectie.
 
+### Toestel kwijt
+
+Wie de gekoppelde telefoon kwijt is, kiest **Mijn account → Toestel kwijt? →
+Hulp vragen**. Onder **Crew → Toegang kwijt** keur je dat goed; je krijgt een
+link die één uur werkt. Stuur die naar de persoon, die hem op de nieuwe telefoon
+opent en hem daar meteen koppelt. Link kwijt of verlopen? Kies **Nieuwe link**;
+na een uur kan de vrijwilliger ook zelf opnieuw hulp vragen.
+
 ### Wachtwoord herstellen
 
 De link **Wachtwoord vergeten?** staat altijd op het inlogscherm. Als SMTP is
 ingesteld, kan de gebruiker zelf een herstellink per e-mail aanvragen. Zonder
-SMTP maakt een beheerder onder **Crew → Hulp bij toegang** een
+SMTP maakt een beheerder onder **Crew → persoon → Wachtwoord vergeten** een
 eenmalige link. "Zonder SMTP" betekent: `EMAIL_HOST` is leeg. De zelfservice-
 URL's worden dan niet geregistreerd, en de mailbackend valt terug op de
 dummy-backend — anders zou elke verzending blijven hangen op een verbinding
@@ -924,5 +942,5 @@ het nieuwe wachtwoord niet.
 Let op: het initiële wachtwoordsecret wordt alleen gebruikt wanneer het
 bootstrapaccount nog niet bestaat. Het aanpassen van
 `secrets/initial_admin_password` wijzigt dus bewust geen bestaand wachtwoord.
-Gebruik daarna **Crew → Hulp bij toegang** of voer eenmalig
+Gebruik daarna **Crew → persoon → Wachtwoord vergeten** of voer eenmalig
 `python manage.py changepassword GEBRUIKERSNAAM` uit.

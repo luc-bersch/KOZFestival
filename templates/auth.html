@@ -6,6 +6,7 @@
   met het merk erboven.
 {% endcomment %}
 {% block top_bar %}{% endblock %}
+{% block messages %}{% endblock %}
 {% block body_class %}auth-page{% endblock %}
 {% block content %}
 <div class="auth">
@@ -14,6 +15,7 @@
     <span>{{ platform_name }}</span>
   </a>
   <section class="auth-card">
+    {% if messages %}{% for message in messages %}<p class="banner {% if 'error' in message.tags %}error{% elif 'warning' in message.tags %}warning{% else %}info{% endif %} auth-message" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</p>{% endfor %}{% endif %}
     {% block auth_icon %}{% endblock %}
     <h1>{% block auth_title %}{% endblock %}</h1>
     {% block auth_lead %}{% endblock %}

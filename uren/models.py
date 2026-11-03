@@ -1309,6 +1309,8 @@ class PayoutAccount(models.Model):
             if self.filled_by_id:
                 return "ingevuld door beheer"
             return "akkoord door beheer"
+        if self.check_status == self.Check.MISMATCH and self.filled_by_id:
+            return "wacht op een tweede beheerder"
         if self.check_status == self.Check.MISMATCH:
             return "naam wijkt af — beoordelen"
         return "door de vrijwilliger opgegeven"
@@ -2226,6 +2228,7 @@ class TimeEntry(models.Model):
             "handmatig_aangepast": "tijden achteraf zelf aangepast",
             "niet_aangetroffen": "niet gevonden bij aanwezigheidscheck",
             "uitgeklokt_door_controleur": "uitgeklokt tijdens aanwezigheidscheck",
+            "uitgeklokt_door_beheer": "uitgeklokt door een beheerder",
             "automatisch_afgesloten": "automatisch afgesloten",
             "nfc_na_stilte": "NFC-tap na een lange stilte op die sticker",
             "langer_dan_normaal": "langer dan een normale dienst",
@@ -2783,6 +2786,8 @@ class AuditEvent(models.Model):
         "manual.submitted": "Uren toegevoegd",
         "manual.updated": "Uren aangepast",
         "entry.approved": "Uren goedgekeurd",
+        "entry.admin_clocked_out": "Uitgeklokt door een beheerder",
+        "account.badge_person_created": "Account voor pasjeshouder aangemaakt",
         "entry.auto_approved": "Bewezen uren automatisch goedgekeurd",
         "entry.approved_reverted": "Goedgekeurde uren alsnog afgewezen",
         "entry.admin_corrected_pending": "Uren gecorrigeerd, beoordeling blijft open",

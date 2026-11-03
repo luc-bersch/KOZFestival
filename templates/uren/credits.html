@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Tegoeden · {{ platform_name }}{% endblock %}
 {% block page_title %}{% if user.is_volunteer %}Mijn uren{% else %}Tegoeden{% endif %}{% endblock %}
-{% block page_actions %}{% if request.user.is_admin %}<a class="button text" href="{% url 'credits_edit' %}">{% icoon "potlood" %}Tekst</a>{% endif %}{% endblock %}
+{% block page_actions %}{% if user.is_volunteer %}<details class="menu" data-dismiss-on-outside><summary class="icon-button" aria-label="Downloaden">{% icoon "downloaden" %}</summary><div class="menu-panel"><p class="menu-label">Je tegoeden</p><a class="menu-item" href="{% url 'own_credits_export' 'xlsx' %}">{% icoon "downloaden" %}Excel</a><a class="menu-item" href="{% url 'own_credits_export' 'csv' %}">{% icoon "downloaden" %}CSV</a></div></details>{% endif %}{% if request.user.is_admin %}<a class="button text" href="{% url 'credits_edit' %}">{% icoon "potlood" %}Tekst</a>{% endif %}{% endblock %}
 {% block content %}
 {% if user.is_volunteer %}{% include "uren/_hours_tabs.html" with active="tegoeden" %}{% endif %}
 {% if not credits_page.enabled %}<p class="banner info">Vrijwilligers zien deze pagina nog niet.</p>{% endif %}

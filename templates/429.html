@@ -3,5 +3,5 @@
 {% block notification_strip %}{% endblock %}
 {% block auth_icon %}<div class="state-icon">{% icoon "klok" %}</div>{% endblock %}
 {% block auth_title %}Even wachten{% endblock %}
-{% block auth_lead %}<p>Er kwamen te veel verzoeken kort na elkaar. Probeer het over een minuut opnieuw.</p>{% endblock %}
+{% block auth_lead %}<p>Er kwamen te veel pogingen kort na elkaar. Wacht even en probeer het opnieuw; na te veel mislukte inlogpogingen kan dat een kwartier duren.</p>{% endblock %}
 {% block auth_body %}<a class="button filled large block" href="{% url 'dashboard' %}">Naar het begin</a>{% endblock %}

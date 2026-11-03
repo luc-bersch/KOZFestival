@@ -18,11 +18,15 @@ if [ "$app_user" = "${POSTGRES_USER:-postgres}" ]; then
   echo "10-app-role: POSTGRES_APP_USER mag niet gelijk zijn aan POSTGRES_USER." >&2
   exit 1
 fi
-if [ ! -s "$password_file" ]; then
-  echo "10-app-role: $password_file ontbreekt of is leeg." >&2
-  exit 1
+# Bij een verse database draait dit script als gebruiker postgres, die het
+# secret van de app (uid 10001, modus 0600) niet kan lezen. Dan geen rol met
+# een leeg wachtwoord maken: de migrate-service maakt hem aan (uren/db_roles.py).
+app_password="$(cat "$password_file" 2>/dev/null || true)"
+if [ -z "$app_password" ]; then
+  echo "10-app-role: $password_file niet leesbaar of leeg; de migrate-service maakt de rol aan."
+  exit 0
 fi
 psql -v ON_ERROR_STOP=1 --username "${POSTGRES_USER:-postgres}" --dbname "${POSTGRES_DB:-postgres}" \
-  -v app_user="$app_user" -v app_password="$(cat "$password_file")" \
+  -v app_user="$app_user" -v app_password="$app_password" \
   -f /docker-entrypoint-initdb.d/app-role.sql.inc
 echo "10-app-role: rol $app_user staat klaar; de rechten zet de migrate-service."

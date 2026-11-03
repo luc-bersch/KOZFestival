@@ -9,7 +9,7 @@
   </div>
   {% if pending_truncated %}<p class="banner info" role="status">De {{ pending_limit }} oudste van {{ pending_count }}. De volgende schuiven vanzelf in beeld.</p>{% endif %}
   {% if pending %}
-  <ul class="list" data-progressive-list data-list-key="pending-hours">
+  <ul class="list wide-text" data-progressive-list data-list-key="pending-hours">
   {% for entry in pending %}
     <li data-progressive-item>
       <span class="avatar" aria-hidden="true">{{ entry.volunteer.get_full_name|slice:":1" }}</span>

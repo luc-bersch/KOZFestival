@@ -161,8 +161,15 @@ class CreditsPageTests(TestCase):
         response = self.render("<p>Status: %IBAN_STATUS.</p>")
         self.assertContains(response, "Status: akkoord door beheer.")
 
-    def test_an_unknown_placeholder_stays_visible(self):
+    def test_an_unknown_placeholder_is_only_visible_to_admins(self):
+        # Een beheerder ziet de tikfout; een vrijwilliger hoeft "%ONBEKEND"
+        # niet te lezen (productie-audit, november 2026).
         response = self.render("<p>%TEGOED_BESTAATNIET en %UREN_OP_NERGENS</p>")
+        self.assertNotContains(response, "%TEGOED_BESTAATNIET")
+        self.assertNotContains(response, "%UREN_OP_NERGENS")
+        self.volunteer.is_admin = True
+        self.volunteer.save(update_fields=("is_admin",))
+        response = self.client.get(reverse("credits"))
         self.assertContains(response, "%TEGOED_BESTAATNIET")
         self.assertContains(response, "%UREN_OP_NERGENS")
 

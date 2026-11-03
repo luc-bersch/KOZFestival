@@ -7,7 +7,9 @@ bepaalt de beheerder per onderdeel (Tegoeden → Tekst).
     <section class="card credit-card" aria-label="{{ rij.credit_type.name }}">
       <div class="row"><span class="card-title">{{ rij.credit_type.name }}</span>{% if credits_page.show_next_milestone and rij.milestone_reached %}<span class="tag success">Gehaald</span>{% endif %}</div>
       {% if credits_page.show_balance %}<span class="big-number">{{ rij.balance_label|eenheid }}</span>{% endif %}
-      {% if credits_page.show_earned or credits_page.show_paid %}
+      {% if not rij.total_earned and not rij.paid %}
+        <span class="muted small">Nog niets verdiend</span>
+      {% elif credits_page.show_earned or credits_page.show_paid %}
         <span class="muted small">{% if credits_page.show_earned %}{{ rij.total_earned_label }} verdiend{% endif %}{% if credits_page.show_earned and credits_page.show_paid %} · {% endif %}{% if credits_page.show_paid %}{{ rij.paid_label }} uitgekeerd{% endif %}</span>
       {% endif %}
       {% if credits_page.show_next_milestone and rij.hours_to_go_label %}<span class="small">Nog {{ rij.hours_to_go_label }} te gaan</span>{% endif %}

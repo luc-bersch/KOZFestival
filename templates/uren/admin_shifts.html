@@ -64,7 +64,7 @@
 
 {% if shifts_truncated %}<p class="banner info" role="status">De eerste {{ shift_limit }} van {{ total }} diensten. Filter om de rest te zien.</p>{% endif %}
 
-{% if roster_days %}
+{% if total %}
 <ul class="list">
   {% for day in roster_days %}
     {% if day.shifts or day.build_day %}
@@ -76,7 +76,7 @@
       <li>
         <span class="avatar" aria-hidden="true">{{ shift.volunteer.get_full_name|slice:":1" }}</span>
         <div class="item-main">
-          <span class="item-title">{% if shift.cancelled %}{{ shift.volunteer.get_full_name }}<span class="tag neutral">Geannuleerd</span>{% else %}<a class="item-link" href="{% url 'shift_edit' shift.pk %}" data-dialog>{{ shift.volunteer.get_full_name }}</a>{% if shift.state == "running" %}<span class="tag live">Bezig</span>{% endif %}{% endif %}</span>
+          <span class="item-title">{% if shift.cancelled %}{{ shift.volunteer.get_full_name }}<span class="tag neutral">Geannuleerd</span>{% else %}<a class="item-link" href="{% url 'shift_edit' shift.pk %}" data-dialog>{{ shift.volunteer.get_full_name }}</a>{% endif %}</span>
           <span class="item-sub">{{ shift.starts_at|tijd }}–{{ shift.ends_at|tijd }} · {{ shift.location.name }}{% if shift.note %} · {{ shift.note }}{% endif %}</span>
           <span class="inline-feedback" aria-live="polite"></span>
         </div>

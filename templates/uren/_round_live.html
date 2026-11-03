@@ -48,4 +48,9 @@
     </ul>
   </section>
   {% endif %}
+  {% if not round.completed_at and not round.cancelled_at %}
+  <div class="bottom-action">
+    <form method="post" action="{% url 'round_complete' round.pk %}" data-requires-passkey>{% csrf_token %}<button class="button filled large block" type="submit"{% if active_entries %} disabled{% endif %}>{% if active_entries %}Nog {{ active_entries|length }} te controleren{% else %}Check afronden{% endif %}</button><span class="inline-feedback" aria-live="polite"></span></form>
+  </div>
+  {% endif %}
 </div>

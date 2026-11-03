@@ -353,13 +353,33 @@ class CreditTypeForm(forms.ModelForm):
             "unit_plural": forms.TextInput(attrs={"placeholder": "munten"}),
         }
 
+    # Bij een vaste eenheid vult de app enkelvoud en meervoud zelf in; alleen
+    # bij een eigen eenheid moet de beheerder ze opgeven (productie-audit: een
+    # placeholder "munten" leek al ingevuld, en het formulier weigerde stil).
+    UNIT_WORDS = {
+        CreditType.Unit.TICKET: ("ticket", "tickets"),
+        CreditType.Unit.TOKEN: ("munt", "munten"),
+        CreditType.Unit.MONEY: ("euro", "euro"),
+    }
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if self.instance.pk:
             del self.fields["key"]
+        self.fields["unit_singular"].required = False
+        self.fields["unit_plural"].required = False
+        self.fields["unit_singular"].help_text = "Alleen bij een eigen eenheid."
 
     def clean(self):
         cleaned = super().clean()
+        words = self.UNIT_WORDS.get(cleaned.get("unit"))
+        if words:
+            cleaned["unit_singular"] = cleaned.get("unit_singular") or words[0]
+            cleaned["unit_plural"] = cleaned.get("unit_plural") or words[1]
+        else:
+            for name in ("unit_singular", "unit_plural"):
+                if not cleaned.get(name):
+                    self.add_error(name, "Vul dit in voor een eigen eenheid.")
         # De eenheid bepaalt twee dingen die een beheerder niet zelf hoeft te
         # onthouden: geld heeft altijd twee decimalen, en alleen geld kan naar
         # een bankrekening. Corrigeren in plaats van afkeuren scheelt een

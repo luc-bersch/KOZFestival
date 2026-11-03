@@ -192,6 +192,7 @@ urlpatterns = [
     path("beheer/instellingen/", views.admin_settings, name="admin_settings"),
     path("beheer/accounts/", views.admin_accounts, name="admin_accounts"),
     path("beheer/accounts/<int:account_id>/", views.account_detail, name="account_detail"),
+    path("beheer/accounts/pasjeshouder/", views.crew_add_badge_person, name="crew_add_badge_person"),
     path("beheer/apparaten/", views.admin_devices, name="admin_devices"),
     path("beheer/pasjes/", views.admin_badges, name="admin_badges"),
     path(
@@ -312,6 +313,7 @@ urlpatterns = [
     ),
     path("beheer/uren/<int:entry_id>/goedkeuren/", views.entry_approve, name="entry_approve"),
     path("beheer/uren/<int:entry_id>/afwijzen/", views.entry_reject, name="entry_reject"),
+    path("beheer/uren/<int:entry_id>/uitklokken/", views.entry_clock_out, name="entry_clock_out"),
     path("beheer/uren/<int:entry_id>/corrigeren/", views.admin_entry_edit, name="admin_entry_edit"),
     path("beheer/exporteren/", views.export_selection, name="export_selection"),
     path(

@@ -9,7 +9,7 @@
 <form method="post" action="{% url 'account_activate' account.pk %}" class="stack" data-requires-passkey>
   {% csrf_token %}
   <fieldset class="field">
-    <legend>Mag</legend>
+    <legend>Rechten</legend>
     <label class="check"><input type="checkbox" name="volunteer" {% if account.is_volunteer %}checked{% endif %}><span>Eigen uren bijhouden</span></label>
     <label class="check"><input type="checkbox" name="controller" {% if account.is_controller %}checked{% endif %}><span>Aanwezigheid controleren</span></label>
     {% if account.pk == protected_admin_id %}

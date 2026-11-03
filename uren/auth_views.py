@@ -2,6 +2,9 @@ from django.contrib.auth.views import (
     INTERNAL_RESET_SESSION_TOKEN, LoginView, PasswordResetConfirmView, PasswordResetView,
 )
 
+from django import forms
+from django.contrib.auth.forms import AuthenticationForm
+
 from .locking import domain_transaction
 from .models import User
 
@@ -18,10 +21,36 @@ from .rate_limits import (
 )
 
 
+class LoginForm(AuthenticationForm):
+    """Zegt het als een account geblokkeerd is, maar alleen bij het juiste
+    wachtwoord: zonder dat wachtwoord blijft het de gewone foutmelding, zodat
+    niemand zo kan nagaan welke accounts bestaan."""
+
+    def clean(self):
+        try:
+            return super().clean()
+        except forms.ValidationError:
+            username = self.cleaned_data.get("username")
+            password = self.cleaned_data.get("password")
+            if username and password:
+                account = User.objects.filter(username__iexact=username).first()
+                if (
+                    account
+                    and account.status == User.Status.BLOCKED
+                    and account.check_password(password)
+                ):
+                    raise forms.ValidationError(
+                        "Je account is geblokkeerd. Vraag een beheerder of bij de crewbalie wat er aan de hand is.",
+                        code="blocked",
+                    ) from None
+            raise
+
+
 class RateLimitedLoginView(LoginView):
     """Protect password verification without penalising successful shared-IP logins."""
 
     template_name = "registration/login.html"
+    form_class = LoginForm
 
     def post(self, request, *args, **kwargs):
         self._account_identity = account_identity(request.POST.get("username", ""))

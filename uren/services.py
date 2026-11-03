@@ -417,6 +417,11 @@ def bind_badge_tap(kiosk, *, uid, counter, mac):
         raise PermissionDenied(str(exc)) from exc
 
 
+class QRAlreadyUsed(PermissionDenied):
+    """Dezelfde code nog eens gescand, meestal per ongeluk direct na de eerste
+    scan. Geen fout voor de vrijwilliger: de eerste scan is al verwerkt."""
+
+
 @serialised
 def bind_qr_scan(request, *, token):
     # Gemeten bij aankomst, niet na het wachten op de domeinlock (W-FB-05/06).
@@ -442,7 +447,7 @@ def bind_qr_scan(request, *, token):
         user=user,
         window=payload["window"],
     ).exists():
-        raise PermissionDenied("Je hebt deze QR-code al gebruikt.")
+        raise QRAlreadyUsed("Je hebt deze QR-code al gebruikt.")
     try:
         proof = AttendanceProof.objects.create(
             source=AttendanceProof.Source.QR,
@@ -456,7 +461,7 @@ def bind_qr_scan(request, *, token):
             expires_at=proof_expiry(),
         )
     except IntegrityError as exc:
-        raise PermissionDenied("Je hebt deze QR-code al gebruikt.") from exc
+        raise QRAlreadyUsed("Je hebt deze QR-code al gebruikt.") from exc
     record_event(
         "qr.scan_bound",
         target=proof,
@@ -1247,6 +1252,50 @@ def record_observation(*, round_obj, volunteer, outcome, note, clock_out=False):
             },
         )
         return observation
+
+
+@serialised
+def admin_clock_out(*, entry_id, actor, reason):
+    """Een beheerder klokt iemand uit die dat zelf vergat.
+
+    Zonder deze actie kon een beheerder iemand niet blokkeren of de
+    oefenmodus niet starten zolang die persoon ingeklokt stond. De uren gaan
+    altijd ter beoordeling, met de reden en wie het deed in het auditlog.
+    """
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValueError("Geef een reden.")
+    now = timezone.now()
+    entry = TimeEntry.objects.select_for_update().get(pk=entry_id)
+    if entry.ended_at:
+        raise ValueError("Deze persoon is al uitgeklokt.")
+    entry.ended_at = now
+    apply_automatic_break(entry)
+    entry.status = TimeEntry.Status.PENDING
+    entry.approved_by = None
+    entry.approved_at = None
+    risks = list(entry.risks)
+    if "uitgeklokt_door_beheer" not in risks:
+        risks.append("uitgeklokt_door_beheer")
+    entry.risks = risks
+    entry.save(
+        update_fields=(
+            "ended_at",
+            "status",
+            "risks",
+            "break_minutes",
+            "approved_by",
+            "approved_at",
+            "updated_at",
+        )
+    )
+    record_event(
+        "entry.admin_clocked_out",
+        actor=actor,
+        target=entry,
+        details={"reason": reason[:300], "volunteer": entry.volunteer.get_full_name()},
+    )
+    return entry
 
 
 @serialised

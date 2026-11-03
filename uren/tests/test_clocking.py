@@ -329,7 +329,9 @@ class QRAndClockTests(TestCase):
             {"proof_id": proof.pk, "idempotency_key": "one"},
         )
         response = client.get(reverse("qr_scan"), {"code": token})
-        self.assertEqual(response.status_code, 403)
+        # Geen tweede bewijs; wel een vriendelijke melding in plaats van een
+        # foutpagina, want de eerste scan is al verwerkt.
+        self.assertRedirects(response, reverse("dashboard"), fetch_redirect_response=False)
         self.assertEqual(AttendanceProof.objects.count(), 1)
 
     @freeze_time("2026-07-23 12:00:01 UTC")

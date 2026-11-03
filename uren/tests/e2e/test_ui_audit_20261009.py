@@ -494,6 +494,8 @@ def test_toast_and_tab_layout_on_a_tablet(live_server):
         sign_in(page, live_server, admin.username)
         page.goto(f"{live_server.url}/beheer/?deel=downloaden")
         page.wait_for_load_state("networkidle")
+        # Sinds 2.0.1 staat het zelf kiezen achter ‘Zelf kiezen’.
+        page.locator("#exporteren details.expand > summary").click()
         panel = page.locator("#exporteren form:has(.form-actions)").bounding_box()
         buttons = page.locator("#exporteren .form-actions .button").all()
         assert buttons

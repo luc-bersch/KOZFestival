@@ -409,7 +409,7 @@ class InvitationAndRecoveryTests(TestCase):
                 "admin": "on",
             },
         )
-        self.assertRedirects(response, f"{reverse('admin_accounts')}?uitnodigen=1")
+        self.assertRedirects(response, f"{reverse('admin_accounts')}?uitnodigen=groep")
         self.assertFalse(Invitation.objects.exists())
 
     def test_general_invitation_requires_a_usable_maximum(self):
@@ -425,7 +425,7 @@ class InvitationAndRecoveryTests(TestCase):
                     "volunteer": "on",
                 },
             )
-            self.assertRedirects(response, f"{reverse('admin_accounts')}?uitnodigen=1")
+            self.assertRedirects(response, f"{reverse('admin_accounts')}?uitnodigen=groep")
             self.assertFalse(Invitation.objects.exists(), invalid)
 
     def test_general_invitation_closes_itself_at_its_maximum(self):

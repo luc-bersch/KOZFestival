@@ -14,7 +14,7 @@
       <span class="muted small">{{ day.available_count }} beschikbaar · {{ day.scheduled_people_count }} ingepland</span>
     </div>
     {% if day.build_day.note %}<p class="muted small">{{ day.build_day.note }}</p>{% endif %}
-    <ul class="list">
+    <ul class="list wide-text">
     {% for part in day.parts %}
       <li class="list-group"><span>{{ part.label }} <span class="muted">{{ part.times }}</span></span><span class="group-meta">{{ part.available_count }} beschikbaar{% if part.scheduled_count %} · {{ part.scheduled_count }} ingepland{% endif %}</span></li>
       {% for person in part.people %}
@@ -37,6 +37,7 @@
             {% else %}
               <label class="visually-hidden" for="loc-{{ day.build_day.pk }}-{{ part.key }}-{{ person.volunteer.pk }}">Werkplek voor {{ person.volunteer.get_full_name }}</label>
               <select class="compact-select" id="loc-{{ day.build_day.pk }}-{{ part.key }}-{{ person.volunteer.pk }}" name="location" required>
+                <option value="">Werkplek…</option>
                 {% for location in locations %}<option value="{{ location.pk }}">{{ location.name }}</option>{% endfor %}
               </select>
             {% endif %}

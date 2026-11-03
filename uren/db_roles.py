@@ -90,10 +90,56 @@ def apply_app_role_grants(role, using_connection=None):
     return True
 
 
+def ensure_app_role(role, password, using_connection=None):
+    """Maak de applicatierol aan of zet zijn wachtwoord gelijk aan het secret.
+
+    Draait als eigenaar in de migrate-service. Het init-script van Postgres
+    kon dit bij een verse installatie niet: het draait als gebruiker
+    ``postgres`` en kan het secret van de app (uid 10001, modus 0600) niet
+    lezen, waarna de rol een leeg wachtwoord kreeg en web niet startte.
+    """
+    conn = using_connection or connection
+    if conn.vendor != "postgresql" or not role or not password:
+        return False
+    from psycopg import sql
+
+    conn.ensure_connection()
+    raw = conn.connection
+    with conn.cursor() as cursor:
+        cursor.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [role])
+        verb = "ALTER" if cursor.fetchone() else "CREATE"
+        cursor.execute(
+            sql.SQL(
+                "{} ROLE {} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE "
+                "NOREPLICATION NOBYPASSRLS PASSWORD {}"
+            )
+            .format(sql.SQL(verb), sql.Identifier(role), sql.Literal(password))
+            .as_string(raw)
+        )
+        cursor.execute(
+            sql.SQL("GRANT CONNECT ON DATABASE {} TO {}")
+            .format(sql.Identifier(conn.settings_dict["NAME"]), sql.Identifier(role))
+            .as_string(raw)
+        )
+    return True
+
+
+def _app_role_password(settings):
+    path = getattr(settings, "DATABASE_APP_PASSWORD_FILE", "")
+    if not path:
+        return ""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return handle.read().strip()
+    except OSError:
+        return ""
+
+
 def apply_grants_after_migrate(sender, using="default", **kwargs):
     from django.conf import settings
     from django.db import connections
 
     role = getattr(settings, "DATABASE_APP_ROLE", "")
     if role:
+        ensure_app_role(role, _app_role_password(settings), connections[using])
         apply_app_role_grants(role, connections[using])

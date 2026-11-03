@@ -422,13 +422,31 @@ def payout_account_signals(since):
     signals = []
     per_iban = defaultdict(list)
     accounts = (
-        PayoutAccount.objects.select_related("user")
+        PayoutAccount.objects.select_related("user", "filled_by")
         .exclude(user__status=User.Status.DELETED)
         .order_by("user__full_name")
     )
     for account in accounts:
         per_iban[account.iban].append(account)
-        if account.check_status == PayoutAccount.Check.MISMATCH:
+        if account.check_status == PayoutAccount.Check.MISMATCH and account.filled_by_id:
+            # Door een beheerder ingevuld: de naam kan best kloppen; het gaat
+            # om het vier-ogenprincipe. Het oude signaal zei hier ten onrechte
+            # dat de tenaamstelling afweek.
+            name = account.user.get_full_name()
+            signals.append(
+                Signal(
+                    kind="rekening_wacht_op_tweede_beheerder",
+                    severity="aandacht",
+                    title="Rekening wacht op een tweede beheerder",
+                    detail=(
+                        f"{account.filled_by.get_full_name()} vulde de rekening van {name} in. "
+                        "Een andere beheerder keurt die goed voordat er iets wordt overgemaakt."
+                    ),
+                    when=account.updated_at,
+                    people=[name],
+                )
+            )
+        elif account.check_status == PayoutAccount.Check.MISMATCH:
             name = account.user.get_full_name()
             signals.append(
                 Signal(

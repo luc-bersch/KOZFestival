@@ -50,7 +50,7 @@
 
 {% if tab == "werkplekken" %}
   <section class="section">
-    <div class="section-head"><h2>Werkplekken {% hulp "Een werkplek is een plek waar gewerkt wordt, zoals de loods of de bar. Elk QR-scherm en elke sticker hoort bij één werkplek." %}</h2></div>
+    <div class="section-head"><h2>{{ locations|length }} werkplek{{ locations|length|pluralize:"ken" }} {% hulp "Een werkplek is een plek waar gewerkt wordt, zoals de loods of de bar. Elk QR-scherm en elke sticker hoort bij één werkplek." %}</h2></div>
     {% if locations %}
     <ul class="list dense" data-progressive-list data-list-key="locations">
       {% for location in locations %}
@@ -70,7 +70,7 @@
 {% elif tab == "stickers" %}
   <section class="section">
     <div class="section-head">
-      <h2>NFC-stickers {% hulp "Vrijwilligers houden hun telefoon bij de sticker om te klokken. Een sticker stel je één keer in met de Android-instelapp." %}</h2>
+      <h2>{{ tags|length }} sticker{{ tags|length|pluralize:"s" }} {% hulp "Vrijwilligers houden hun telefoon bij de sticker om te klokken. Een sticker stel je één keer in met de Android-instelapp." %}</h2>
       {% if android_apk_available %}
         <form method="get" action="{% url 'android_apk' %}" data-requires-passkey><button class="button text" type="submit">{% icoon "downloaden" %}Instelapp</button><span class="inline-feedback" aria-live="polite"></span></form>
       {% endif %}
@@ -110,7 +110,7 @@
 
 {% else %}
   <section class="section">
-    <div class="section-head"><h2>QR-schermen {% hulp "Een tablet bij de ingang toont steeds een nieuwe QR-code. Vrijwilligers scannen die met de app om in en uit te klokken." %}</h2></div>
+    <div class="section-head"><h2>{{ kiosks|length }} scherm{{ kiosks|length|pluralize:"en" }} {% hulp "Een tablet bij de ingang toont steeds een nieuwe QR-code. Vrijwilligers scannen die met de app om in en uit te klokken." %}</h2></div>
     {% if kiosks %}
     <ul class="list" data-progressive-list data-list-key="kiosks">
       {% for kiosk in kiosks %}
@@ -122,14 +122,13 @@
           <span class="inline-feedback" aria-live="polite"></span>
         </div>
         <div class="item-trail">
-          {% if kiosk.enrolled_at and kiosk.active %}
-            <a class="button text" href="{% url 'kiosk_display' kiosk.pk %}" target="_blank" rel="noopener">Openen</a>
-          {% elif kiosk.active %}
+          {% if not kiosk.enrolled_at and kiosk.active %}
             <form method="post" action="{% url 'kiosk_reenroll' kiosk.pk %}" data-requires-passkey>{% csrf_token %}<button class="button text">Koppelen</button></form>
           {% endif %}
           <details class="menu" data-dismiss-on-outside>
             <summary class="icon-button" aria-label="Acties voor {{ kiosk.name }}">{% icoon "meer" %}</summary>
             <div class="menu-panel">
+              {% if kiosk.enrolled_at and kiosk.active %}<a class="menu-item" href="{% url 'kiosk_display' kiosk.pk %}" target="_blank" rel="noopener">{% icoon "kiosk" %}Scherm openen (op de tablet)</a>{% endif %}
               <a class="menu-item" href="{% url 'kiosk_edit' kiosk.pk %}" data-dialog>{% icoon "potlood" %}Aanpassen</a>
               {% if kiosk.enrolled_at %}<form method="post" action="{% url 'kiosk_reenroll' kiosk.pk %}" data-requires-passkey data-confirm="Nieuwe koppellink voor ‘{{ kiosk.name }}’?&#10;Het scherm stopt direct en moet opnieuw gekoppeld worden." data-confirm-label="Nieuwe link">{% csrf_token %}<button class="menu-item">{% icoon "link" %}Nieuwe koppellink</button></form>{% endif %}
               {% if kiosk.active %}<form method="post" action="{% url 'kiosk_revoke' kiosk.pk %}" data-requires-passkey data-confirm="‘{{ kiosk.name }}’ uitschakelen?&#10;Het scherm toont dan geen QR-codes meer." data-confirm-label="Uitschakelen">{% csrf_token %}<button class="menu-item">{% icoon "kruis" %}Uitschakelen</button></form>{% endif %}

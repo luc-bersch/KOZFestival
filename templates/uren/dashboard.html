@@ -34,7 +34,7 @@
         <span class="small">{{ nxt.label }}</span>
       {% endif %}{% endwith %}
       {% if reward_progress.earned %}
-        <span class="earned">{% for item in reward_progress.earned %}{% if item.balance %}<span class="tag success">{{ item.balance_label }} {{ item.name|lower }}</span>{% endif %}{% endfor %}</span>
+        <span class="earned">{% for item in reward_progress.earned %}{% if item.balance %}<span class="tag success">{{ item.name }}: {{ item.balance_label }}</span>{% endif %}{% endfor %}</span>
       {% endif %}
     </a>
     {% endif %}

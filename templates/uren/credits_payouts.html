@@ -18,7 +18,7 @@
         <span class="avatar" aria-hidden="true">{{ regel.user.get_full_name|slice:":1" }}</span>
         <div class="item-main">
           <span class="item-title">{{ regel.user.get_full_name }}</span>
-          <span class="item-sub">{{ regel.payout_account.holder_name }} · {{ regel.payout_account.iban_formatted }}</span>
+          <span class="item-sub">{% if regel.payout_account.holder_name != regel.user.get_full_name %}{{ regel.payout_account.holder_name }} · {% endif %}<span class="nowrap-iban">{{ regel.payout_account.iban_formatted }}</span></span>
           {% if regel.cap_note %}<span class="item-sub attention">{{ regel.cap_note }}</span>{% endif %}
         </div>
         <span class="item-value">{{ regel.amount_label }}</span>

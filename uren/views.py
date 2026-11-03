@@ -5,6 +5,7 @@ import io
 import json
 import logging
 import os
+import re
 import secrets
 import uuid
 from pathlib import Path
@@ -188,6 +189,8 @@ from .rate_limits import (
     user_identity,
 )
 from .services import (
+    QRAlreadyUsed,
+    admin_clock_out,
     badge_clock_location,
     bind_badge_tap,
     clock_with_badge,
@@ -452,6 +455,10 @@ def credits(request):
         page=page,
         user=request.user,
     )
+    if not request.user.is_admin:
+        # Een onbekende placeholder blijft voor beheerders zichtbaar staan (zo
+        # zie je de tikfout); een vrijwilliger hoeft "%ONBEKEND" niet te lezen.
+        rendered = re.sub(r"%[A-Z][A-Z0-9_]*(?:\|[a-z0-9]+)?", "", rendered)
     # %TEGOEDENTABEL bepaalt waar de tabel komt. Staat hij er niet, dan gaat de
     # tabel boven de tekst: die is de reden dat iemand de pagina opent.
     before, marker, after = rendered.partition(CREDIT_TABLE_MARKER)
@@ -2201,6 +2208,9 @@ def qr_scan(request):
         return limited
     try:
         proof = bind_qr_scan(request, token=request.GET.get("code", ""))
+    except QRAlreadyUsed:
+        messages.info(request, "Deze scan is al verwerkt. Hieronder zie je of je in- of uitgeklokt bent.")
+        return redirect("dashboard")
     except PermissionDenied as exc:
         return render(
             request,
@@ -2639,6 +2649,14 @@ def passkey_manage(request):
                 "Je uitbetaalgegevens zijn opgeslagen. Een beheerder controleert ze.",
             )
             return redirect(_safe_next(request) or "passkey_manage")
+    if request.method == "POST" and action == "uitbetaling" and payout_form.errors:
+        # Vanuit de welkomstwizard: terug naar de wizard met de fout, in plaats
+        # van midden in Mijn account te belanden (productie-audit).
+        next_url = _safe_next(request)
+        if next_url and next_url.startswith(reverse("welcome")):
+            errors = [error for field in payout_form.errors.values() for error in field]
+            messages.error(request, errors[0] if errors else "Controleer je rekeningnummer.")
+            return redirect(next_url)
 
     if request.method == "POST" and action == "email" and email_form.is_valid():
         new_email = email_form.cleaned_data["email"]
@@ -2717,6 +2735,10 @@ def passkey_manage(request):
             or has_active_pairing
             or bool(recent_passkey(request)),
             "recovery": request.user.passkey_recoveries.order_by("-requested_at").first(),
+            # Wat de vrijwilliger met een herstel kan: wachten, de link van de
+            # beheerder openen, of (na afwijzing, gebruik of verlopen) opnieuw
+            # hulp vragen. Een verlopen goedkeuring liet iemand eerder vastzitten.
+            "recovery_state": _recovery_state(request.user),
         },
     )
 
@@ -2870,6 +2892,32 @@ def passkey_recovery_request(request):
     return redirect("passkey_manage")
 
 
+def _next_season_name(current_name):
+    """De naam van het volgende seizoen: het jaartal in de huidige naam plus
+    één ("Opbouw KOZ 2027" -> "Opbouw KOZ 2028"), anders volgend jaar."""
+    match = re.search(r"(19|20)\d{2}", current_name or "")
+    if match:
+        year = int(match.group(0))
+        return f"{current_name[:match.start()]}{year + 1}{current_name[match.end():]}"
+    return f"Seizoen {timezone.localdate().year + 1}"
+
+
+def _recovery_state(user):
+    latest = user.passkey_recoveries.order_by("-requested_at").first()
+    if not latest:
+        return ""
+    if latest.status == PasskeyRecovery.Status.PENDING:
+        return "pending"
+    if (
+        latest.status == PasskeyRecovery.Status.APPROVED
+        and latest.used_at is None
+        and latest.expires_at
+        and latest.expires_at > timezone.now()
+    ):
+        return "approved"
+    return ""
+
+
 @active_operator_required
 @never_cache
 def passkey_recovery_authorize(request, token):
@@ -2900,10 +2948,13 @@ def passkey_recovery_authorize(request, token):
 def passkey_recovery_approve(request, recovery_id):
     require_recent_passkey(request)
     with transaction.atomic():
+        # Ook een goedgekeurd maar ongebruikt herstel: de link is maar één keer
+        # te zien, en wie hem kwijt is moet een nieuwe kunnen krijgen.
         recovery = get_object_or_404(
             PasskeyRecovery.objects.select_for_update(),
             pk=recovery_id,
-            status=PasskeyRecovery.Status.PENDING,
+            status__in=(PasskeyRecovery.Status.PENDING, PasskeyRecovery.Status.APPROVED),
+            used_at__isnull=True,
         )
         # Wie net een herstellink voor dit account maakte, keurt het herstel
         # van de passkey niet zelf goed: samen geven die twee stappen één
@@ -2945,8 +2996,9 @@ def passkey_recovery_approve(request, recovery_id):
         request,
         "uren/device_created.html",
         {
+            "done_url": reverse('admin_accounts'),
             "title": "Nieuw toestel toegestaan",
-            "explanation": "Geef deze eenmalige link alleen aan de accounteigenaar. Hij verloopt over één uur.",
+            "explanation": "Geef deze link alleen aan de persoon zelf. Die opent hem op het nieuwe toestel en koppelt dat meteen. De link werkt één uur.",
             "device_url": recovery_url,
         },
     )
@@ -3741,6 +3793,60 @@ def entry_approve(request, entry_id):
 
 @require_POST
 @admin_required
+def crew_add_badge_person(request):
+    """Iemand zonder smartphone toevoegen: een account dat niet kan inloggen
+    en alleen met een pasje klokt. Voorheen kon zo iemand alleen via een
+    uitnodiging op andermans telefoon een account krijgen."""
+    require_recent_passkey(request)
+    full_name = " ".join(request.POST.get("full_name", "").split())[:150]
+    if len(full_name) < 2:
+        messages.error(request, "Vul de naam in.")
+        return redirect(f"{reverse('admin_accounts')}?pasjeshouder=1")
+    base = re.sub(r"[^a-z0-9]+", "", full_name.lower())[:20] or "pasje"
+    username, suffix = base, 1
+    while User.objects.filter(username__iexact=username).exists():
+        suffix += 1
+        username = f"{base}{suffix}"
+    account = User(
+        username=username,
+        full_name=full_name,
+        status=User.Status.ACTIVE,
+        is_volunteer=True,
+        badge_only=True,
+    )
+    account.set_unusable_password()
+    account.save()
+    record_event("account.badge_person_created", target=account, details={"name": full_name})
+    messages.success(request, f"{full_name} is toegevoegd. Geef nu een pasje uit.")
+    return redirect(f"{reverse('admin_badges')}?voor={account.pk}&nieuw=1")
+
+
+@require_POST
+@admin_required
+def entry_clock_out(request, entry_id):
+    """Iemand uitklokken die nog aan het werk staat (Beheer → Aan het werk)."""
+    require_recent_passkey(request)
+    try:
+        entry = admin_clock_out(
+            entry_id=entry_id, actor=request.user, reason=request.POST.get("reason", "")
+        )
+    except TimeEntry.DoesNotExist:
+        raise Http404 from None
+    except ValueError as exc:
+        messages.error(request, str(exc))
+        return redirect(f"{reverse('admin_dashboard')}?deel=werk")
+    notify(
+        entry.volunteer,
+        kind=Notification.Kind.AUTO_CLOSED,
+        title="Een beheerder heeft je uitgeklokt",
+        body=f"Om {format_time(entry.ended_at)}. De uren worden nog bekeken.",
+    )
+    messages.success(request, f"{entry.volunteer.get_full_name()} is uitgeklokt; de uren staan bij Beoordelen.")
+    return redirect(f"{reverse('admin_dashboard')}?deel=werk")
+
+
+@require_POST
+@admin_required
 def entry_reject(request, entry_id):
     """Wijs uren af, ook als ze al (automatisch) zijn goedgekeurd.
 
@@ -3873,6 +3979,7 @@ def admin_entry_edit(request, entry_id):
                     "note": locked.note,
                     "status": locked.status,
                 }
+                old_range = format_range(locked.started_at, locked.ended_at)
                 locked.started_at = form.cleaned_data["started_at"]
                 locked.ended_at = form.cleaned_data["ended_at"]
                 # Het pauzeveld bestaat alleen wanneer de organisatie pauzes
@@ -3948,6 +4055,20 @@ def admin_entry_edit(request, entry_id):
             message = "; ".join(exc.messages) if hasattr(exc, "messages") else str(exc)
             form.add_error(None, message)
         else:
+            if locked.status == TimeEntry.Status.APPROVED and locked.volunteer_id != request.user.pk:
+                # Een correctie zonder bericht viel vrijwilligers pas op als
+                # het totaal niet klopte (productie-audit, november 2026).
+                new_range = format_range(locked.started_at, locked.ended_at)
+                notify(
+                    locked.volunteer,
+                    kind=Notification.Kind.ENTRY_APPROVED,
+                    title="Je uren zijn aangepast en goedgekeurd",
+                    body=(
+                        f"{new_range} ({locked.duration_label}), was {old_range}."
+                        if new_range != old_range
+                        else f"{locked.duration_label} op {format_date(locked.started_at)} is goedgekeurd."
+                    ),
+                )
             if locked.status == TimeEntry.Status.REJECTED:
                 notify(
                     locked.volunteer,
@@ -4060,8 +4181,13 @@ def admin_accounts(request):
             "protected_admin_id": protected_admin_id,
             "hours_reset_blocked_count": len(blocked_ids),
             "recoveries": PasskeyRecovery.objects.filter(
-                status=PasskeyRecovery.Status.PENDING
-            ).select_related("user"),
+                Q(status=PasskeyRecovery.Status.PENDING)
+                | Q(
+                    status=PasskeyRecovery.Status.APPROVED,
+                    used_at__isnull=True,
+                    expires_at__gt=timezone.now(),
+                )
+            ).select_related("user").order_by("requested_at"),
             "invitations": Invitation.objects.filter(
                 used_at__isnull=True,
                 revoked_at__isnull=True,
@@ -4436,7 +4562,7 @@ def season_close(request):
     de pagina zet de naam en einddatum van het seizoen en de automatische
     goedkeuring van bewezen uren.
     """
-    from .seasons import current_season_name, default_season_name, platform_season_totals
+    from .seasons import current_season_name, platform_season_totals
 
     platform, _ = PlatformSettings.objects.get_or_create(
         pk=1, defaults={"name": settings.PASSKEY_RP_NAME}
@@ -4453,11 +4579,7 @@ def season_close(request):
             "season_name": current_name,
             # Het volgende seizoen: dit jaartal, of het volgende als het
             # huidige seizoen al zo heet (afsluiten na het festival).
-            "next_season_name": (
-                default_season_name()
-                if default_season_name() != current_name
-                else f"Seizoen {timezone.localdate().year + 1}"
-            ),
+            "next_season_name": _next_season_name(current_name),
         },
     )
     if request.method == "POST":
@@ -4535,6 +4657,7 @@ def admin_password_reset_create(request, user_id):
         request,
         "uren/device_created.html",
         {
+            "done_url": reverse('admin_accounts'),
             "title": "Herstellink aangemaakt",
             "explanation": (
                 "Geef deze eenmalige link alleen aan de accounteigenaar. "
@@ -4777,17 +4900,17 @@ def invitation_create(request):
     ]
     if not roles:
         messages.error(request, "Kies minimaal één rol.")
-        return redirect(f"{reverse('admin_accounts')}?uitnodigen=1")
+        return redirect(f"{reverse('admin_accounts')}?uitnodigen={'groep' if request.POST.get('invite_type') == 'general' else '1'}")
     if multi_use and "admin" in roles:
         messages.error(
             request,
             "Een algemene link kan geen beheerrechten uitdelen. Gebruik daarvoor een eenmalige uitnodiging.",
         )
-        return redirect(f"{reverse('admin_accounts')}?uitnodigen=1")
+        return redirect(f"{reverse('admin_accounts')}?uitnodigen={'groep' if request.POST.get('invite_type') == 'general' else '1'}")
     label = request.POST.get("label", "").strip()[:120]
     if multi_use and not label:
         messages.error(request, "Geef de algemene link een herkenbare naam.")
-        return redirect(f"{reverse('admin_accounts')}?uitnodigen=1")
+        return redirect(f"{reverse('admin_accounts')}?uitnodigen={'groep' if request.POST.get('invite_type') == 'general' else '1'}")
     # Een algemene link maakt meteen actieve accounts aan. Zonder bovengrens is
     # één gelekte link genoeg voor onbeperkt werkende accounts, dertig dagen
     # lang. De grens is daarom verplicht en niet met een lege waarde te omzeilen.
@@ -4799,7 +4922,7 @@ def invitation_create(request):
                 request,
                 "Geef op hoeveel accounts deze link mag aanmaken: een getal van 1 tot en met 500.",
             )
-            return redirect(f"{reverse('admin_accounts')}?uitnodigen=1")
+            return redirect(f"{reverse('admin_accounts')}?uitnodigen={'groep' if request.POST.get('invite_type') == 'general' else '1'}")
         max_uses = int(requested_max)
     # Een opbouwseizoen duurt drie à vier maanden; een algemene link van dertig
     # dagen verliep halverwege. Nu een einddatum naar keuze: hoogstens zes
@@ -4819,12 +4942,12 @@ def invitation_create(request):
             end_day = datetime.strptime(requested_end, "%Y-%m-%d").date()
         except ValueError:
             messages.error(request, "Kies een geldige einddatum voor de link.")
-            return redirect(f"{reverse('admin_accounts')}?uitnodigen=1")
+            return redirect(f"{reverse('admin_accounts')}?uitnodigen={'groep' if request.POST.get('invite_type') == 'general' else '1'}")
         expires_at = timezone.make_aware(datetime.combine(end_day, time(23, 59)))
         limit = GENERAL_INVITE_MAX if multi_use else PERSONAL_INVITE_MAX
         if expires_at <= now:
             messages.error(request, "De einddatum van de link moet in de toekomst liggen.")
-            return redirect(f"{reverse('admin_accounts')}?uitnodigen=1")
+            return redirect(f"{reverse('admin_accounts')}?uitnodigen={'groep' if request.POST.get('invite_type') == 'general' else '1'}")
         if expires_at > now + limit + timedelta(days=1):
             messages.error(
                 request,
@@ -4832,7 +4955,7 @@ def invitation_create(request):
                 if multi_use
                 else "Een persoonlijke uitnodiging mag hoogstens veertien dagen geldig zijn.",
             )
-            return redirect(f"{reverse('admin_accounts')}?uitnodigen=1")
+            return redirect(f"{reverse('admin_accounts')}?uitnodigen={'groep' if request.POST.get('invite_type') == 'general' else '1'}")
     else:
         expires_at = default_invitation_expiry(now) if multi_use else now + PERSONAL_INVITE_DEFAULT
     raw = secrets.token_urlsafe(32)
@@ -4874,6 +4997,7 @@ def invitation_create(request):
         request,
         "uren/device_created.html",
         {
+            "done_url": reverse('admin_accounts'),
             "title": (
                 "Algemene uitnodigingslink gemaakt"
                 if multi_use
@@ -4889,6 +5013,10 @@ def invitation_create(request):
                 f"op {format_datetime(expires_at)}."
             ),
             "device_url": invite_url,
+            # Een groepslink hoort op de poster; daarna is hij niet meer op te vragen.
+            "poster_url": (
+                f"{reverse('poster')}?link={quote(invite_url, safe='')}" if multi_use else ""
+            ),
         },
     )
 
@@ -5287,6 +5415,7 @@ def kiosk_create(request):
         request,
         "uren/device_created.html",
         {
+            "done_url": f"{reverse('admin_devices')}",
             "title": "QR-scherm aangemaakt",
             "explanation": "Open deze link één keer op de tablet. Hij verloopt over 15 minuten.",
             "device_url": enrollment_url,
@@ -5338,6 +5467,7 @@ def kiosk_reenroll(request, kiosk_id):
         request,
         "uren/device_created.html",
         {
+            "done_url": f"{reverse('admin_devices')}",
             "title": "Nieuwe koppellink gemaakt",
             "explanation": (
                 "Open deze link één keer op het QR-scherm. "
@@ -6172,7 +6302,11 @@ def tag_provision_applink(request, token):
 
 @admin_required
 def admin_badges(request):
-    form = VolunteerBadgeForm(request.POST or None, prefix="pasje")
+    form = VolunteerBadgeForm(
+        request.POST or None,
+        prefix="pasje",
+        initial={"user": request.GET.get("voor")} if request.GET.get("voor") else None,
+    )
     if request.method == "POST" and form.is_valid():
         require_recent_passkey(request)
         badge = form.save(commit=False)
@@ -6186,7 +6320,7 @@ def admin_badges(request):
         messages.success(
             request,
             f"Pasje ‘{badge.label}’ is uitgegeven aan {badge.user.get_full_name()}. "
-            "Beschrijf de kaart met de beheerapp.",
+            "Beschrijf de kaart met de instelapp.",
         )
         return redirect("admin_badges")
     badges = (

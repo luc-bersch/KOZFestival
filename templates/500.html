@@ -16,11 +16,11 @@ juist de database de oorzaak van de fout is.
   <link rel="stylesheet" href="{% static 'uren/app.css' %}">
   <title>Er ging iets mis</title>
 </head>
-<body class="auth-page">
+<body class="auth-page" data-fallback-500>
   <main id="inhoud" class="page">
     <div class="auth">
       <section class="auth-card">
-        <div class="state-icon error" aria-hidden="true">!</div>
+        <div class="state-icon error" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg></div>
         <h1>Er ging iets mis</h1>
         <p>Er is niets opgeslagen. Probeer het over een minuut opnieuw; blijft het gebeuren, meld het dan bij een beheerder.</p>
         <a class="button filled large block" href="/">Naar het begin</a>

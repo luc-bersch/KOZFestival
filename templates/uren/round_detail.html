@@ -16,9 +16,4 @@
 {% block content %}
 <p class="intro">{% if round.cancelled_at %}Geannuleerd om {{ round.cancelled_at|tijd }}{% elif round.completed_at %}Afgerond om {{ round.completed_at|tijd }}{% else %}Gestart om {{ round.started_at|tijd }}{% endif %}</p>
 {% include "uren/_round_live.html" %}
-{% if not round.completed_at and not round.cancelled_at %}
-<div class="bottom-action">
-  <form method="post" action="{% url 'round_complete' round.pk %}" data-requires-passkey>{% csrf_token %}<button class="button filled large block" type="submit">Check afronden</button><span class="inline-feedback" aria-live="polite"></span></form>
-</div>
-{% endif %}
 {% endblock %}

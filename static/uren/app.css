@@ -1245,3 +1245,50 @@ form:has(select[name$="unit"]):not(:has(select[name$="unit"] option[value="money
 .balance-summary:empty::before { content: "Niets open"; }
 .list:has(> li:not(.balance-none)) > .balance-none { display: none; }
 .page > .tabs + .chips { margin-top: 12px; }
+
+/* ---- Productie-audit 3 november ---------------------------------------- */
+/* Een open ⋯-menu ligt boven de knoppen van de volgende rij; anders tikte je
+   door het menu heen op ✓ van iemand anders. */
+.item-trail:has(details[open]), .list > li:has(> details.menu[open]), .list > li:has(.item-trail details[open]) { z-index: 25; }
+.list > li:has(details[open]) { z-index: 3; }
+details.menu[open] { z-index: 30; }
+/* Uitleg in de paginakop op een laptop: rechts uitlijnen, anders liep hij
+   buiten beeld. */
+@media (min-width: 640px) { .top-bar-actions .help-panel { left: auto; right: 8px; } }
+/* Kiosk altijd donker, ook als het toestel licht staat. */
+.kiosk-root, .kiosk-screen { color-scheme: dark; }
+.kiosk-screen h1, .kiosk-screen h2, .kiosk-screen strong { color: #F5F3FB; }
+@media (orientation: portrait) and (min-width: 581px) { .qr-stage { width: min(72vw, 46vh, 600px); } }
+/* Sectiekop met een knop: knop mag onder de titel vallen, nooit eroverheen. */
+.section-head { flex-wrap: wrap; }
+/* Lijsten met lange tekst (beoordelen, beschikbaarheid): op een smalle telefoon
+   de acties onder de tekst in plaats van de tekst tot 85 px te knijpen. */
+@media (max-width: 399px) { .list.wide-text > li > .item-main { flex-basis: calc(100% - 56px); } }
+/* FAB laat de laatste rij vrij, ook op de rail. */
+@media (min-width: 640px) and (max-width: 900px) { body:has(.fab) .page { padding-bottom: 112px; } }
+/* Tabbladen die doorlopen: een vervaagde rand laat zien dat er meer is. */
+.tabs.is-scrollable, .chips.is-scrollable { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); }
+.tabs.is-scrollable.at-end, .chips.is-scrollable.at-end { -webkit-mask-image: none; mask-image: none; }
+/* Pagina's zonder navigatie in het midden. */
+body.no-nav .page, body.no-nav .top-bar { margin-inline: auto; }
+.steps.card { padding: 16px 16px 16px 36px; }
+.part-choices .chip { min-width: 44px; justify-content: center; }
+.nowrap-iban { white-space: nowrap; }
+@media (prefers-color-scheme: dark) { :root { --primary-container: #5A1B32; --on-primary-container: #FFD9E0; } }
+.auth-message { margin: 0; }
+.auth-brand img { width: auto; max-width: 220px; height: 48px; }
+form:has(select[name$="unit"]):not(:has(select[name$="unit"] option[value="custom"]:checked)) :is(.field-unit_singular, .field-unit_plural) { display: none; }
+
+/* Een open ⋯-menu in een lijst met één regel werd door de afgeronde lijst afgesneden. */
+.list:has(details.menu[open]), .expand-list:has(details.menu[open]) { overflow: visible; }
+
+/* Naar een veld of knop scrollen houdt rekening met de navigatiebalk onderaan. */
+@media (max-width: 639px) {
+  html:has(body.has-nav) { scroll-padding-bottom: calc(var(--nav-bar) + env(safe-area-inset-bottom) + 16px); }
+}
+
+/* Een open sheet in een lijstregel mag niet in de stapel van die regel
+   blijven hangen: anders lag hij onder de navigatiebalk en viel de knop
+   onderaan weg. */
+.list > li:has(details.sheet[open]), .list-item:has(details.sheet[open]),
+.item-trail:has(details.sheet[open]) { z-index: auto; }

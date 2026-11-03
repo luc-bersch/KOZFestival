@@ -13,14 +13,14 @@
   {% csrf_token %}
   {% if form.non_field_errors %}<div class="errorlist nonfield" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
   <div class="fields">
+    <fieldset class="field"><legend>{{ form.outcome.label }}</legend><div class="choices">{% for option in form.outcome %}<label class="choice">{{ option.tag }}<span>{{ option.choice_label }}</span></label>{% endfor %}</div>{{ form.outcome.errors }}</fieldset>
+    <div class="field field-rejection">{{ form.rejection_reason.label_tag }}{{ form.rejection_reason }}{{ form.rejection_reason.errors }}</div>
     <div class="field-row">
       <div class="field">{{ form.started_at.label_tag }}{{ form.started_at }}{{ form.started_at.errors }}</div>
       <div class="field">{{ form.ended_at.label_tag }}{{ form.ended_at }}{{ form.ended_at.errors }}</div>
     </div>
     {% if form.break_minutes %}<div class="field">{{ form.break_minutes.label_tag }}{{ form.break_minutes }}{{ form.break_minutes.errors }}<span class="helptext">{{ form.break_minutes.help_text }}</span></div>{% endif %}
     <div class="field">{{ form.note.label_tag }}{{ form.note }}{{ form.note.errors }}</div>
-    <fieldset class="field"><legend>{{ form.outcome.label }}</legend><div class="choices">{% for option in form.outcome %}<label class="choice">{{ option.tag }}<span>{{ option.choice_label }}</span></label>{% endfor %}</div>{{ form.outcome.errors }}</fieldset>
-    <div class="field field-rejection">{{ form.rejection_reason.label_tag }}{{ form.rejection_reason }}{{ form.rejection_reason.errors }}</div>
     {% include "uren/partials/manual_exception_fields.html" %}
   </div>
   <div class="form-actions">

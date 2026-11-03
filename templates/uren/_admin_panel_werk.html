@@ -5,7 +5,17 @@
     {% for entry in active %}
       <li data-progressive-item>
         <span class="avatar" aria-hidden="true">{{ entry.volunteer.get_full_name|slice:":1" }}</span>
-        <div class="item-main"><span class="item-title">{{ entry.volunteer.get_full_name }}{% if entry.assurance == "session" %}<span class="tag neutral">Zonder toestel</span>{% endif %}</span><span class="item-sub">{{ entry.start_location.name|default:"Geen werkplek" }} · sinds {{ entry.started_at|tijd }}</span></div>
+        <div class="item-main"><span class="item-title">{{ entry.volunteer.get_full_name }}{% if entry.assurance == "session" %}<span class="tag neutral">Zonder toestel</span>{% endif %}</span><span class="item-sub">{{ entry.start_location.name|default:"Geen werkplek" }} · sinds {{ entry.started_at|tijd }}</span><span class="inline-feedback" aria-live="polite"></span></div>
+        <div class="item-trail">
+          <details class="menu" data-dismiss-on-outside>
+            <summary class="icon-button" aria-label="Meer voor {{ entry.volunteer.get_full_name }}">{% icoon "meer" %}</summary>
+            <form class="menu-panel" method="post" action="{% url 'entry_clock_out' entry.pk %}" data-requires-passkey data-confirm="{{ entry.volunteer.get_full_name }} uitklokken?&#10;De uren gaan ter beoordeling, met jouw reden erbij." data-confirm-label="Uitklokken" data-confirm-danger="false">
+              {% csrf_token %}
+              <div class="menu-form field"><label for="uit-{{ entry.pk }}">Reden</label><input id="uit-{{ entry.pk }}" name="reason" required maxlength="300" placeholder="Bijv. vergeten uit te klokken"></div>
+              <div class="menu-form"><button class="button block" type="submit">{% icoon "klok" %}Nu uitklokken</button></div>
+            </form>
+          </details>
+        </div>
       </li>
     {% endfor %}
   </ul>
