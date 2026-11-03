@@ -1,28 +1,15 @@
 {% extends "base.html" %}
 {% block title %}Tegoeden · {{ platform_name }}{% endblock %}
+{% block page_title %}{% if user.is_volunteer %}Mijn uren{% else %}Tegoeden{% endif %}{% endblock %}
+{% block page_actions %}{% if request.user.is_admin %}<a class="button text" href="{% url 'credits_edit' %}">{% icoon "potlood" %}Tekst</a>{% endif %}{% endblock %}
 {% block content %}
-<header class="page-heading narrow">
-  {% if user.is_volunteer %}<a class="back-link" href="{% url 'my_hours' %}"><span aria-hidden="true">‹</span> Mijn uren</a>{% endif %}
-  <div>
-    
-    <h1>Tegoeden</h1>
-    {% if not credits_page.enabled %}<p>Deze pagina is nog niet zichtbaar voor vrijwilligers.</p>{% endif %}
-  </div>
-  {% if request.user.is_admin %}
-    <a class="button small secondary" href="{% url 'credits_edit' %}">Beheren</a>
-  {% endif %}
-</header>
-<article class="reading-page">
-  {% if credits_page.show_table and not table_inline %}
-    {% include "uren/_credits_table.html" %}
-  {% endif %}
-  {% if content_before %}{{ content_before|safe }}{% endif %}
-  {% if credits_page.show_table and table_inline %}
-    {% include "uren/_credits_table.html" %}
-  {% endif %}
-  {% if content_after %}{{ content_after|safe }}{% endif %}
-  {% if not content_before and not content_after and not credits_page.show_table %}
-    <p class="empty-row">Er is nog geen tekst toegevoegd.</p>
-  {% endif %}
-</article>
+{% if user.is_volunteer %}{% include "uren/_hours_tabs.html" with active="tegoeden" %}{% endif %}
+{% if not credits_page.enabled %}<p class="banner info">Vrijwilligers zien deze pagina nog niet.</p>{% endif %}
+{% if credits_page.show_table and not table_inline %}{% include "uren/_credits_table.html" %}{% endif %}
+{% if content_before %}<div class="rich-content">{{ content_before|safe }}</div>{% endif %}
+{% if credits_page.show_table and table_inline %}{% include "uren/_credits_table.html" %}{% endif %}
+{% if content_after %}<div class="rich-content">{{ content_after|safe }}</div>{% endif %}
+{% if not content_before and not content_after and not credits_page.show_table %}
+  <div class="empty">{% icoon "tegoed" %}<strong>Nog niets te zien</strong><p>Hier komt te staan wat je met je uren verdient.</p></div>
+{% endif %}
 {% endblock %}

@@ -108,3 +108,25 @@ def format_range(started_at, ended_at, *, today=None):
     if _local(started_at).date() == _local(ended_at).date():
         return f"{format_datetime(started_at, today=today)}–{format_time(ended_at)}"
     return f"{format_datetime(started_at, today=today)} – {format_datetime(ended_at, today=today)}"
+
+
+def local_day_pieces(started_at, ended_at):
+    """Een tijdvak opgeknipt op lokale middernacht.
+
+    Geeft per kalenderdag ``(begin, eind, datum)``, begin en eind in UTC. Een
+    dienst van zaterdag 20:00 tot zondag 02:00 levert dus twee stukken op. De
+    grens is middernacht in de lokale tijdzone, ook op de dag van een
+    klokwissel (die dag duurt dan 23 of 25 uur).
+    """
+    from datetime import datetime, time, timedelta
+
+    cursor = to_utc(started_at)
+    end = to_utc(ended_at)
+    while cursor < end:
+        day = timezone.localtime(cursor).date()
+        midnight = to_utc(
+            timezone.make_aware(datetime.combine(day + timedelta(days=1), time.min))
+        )
+        piece_end = min(end, midnight)
+        yield cursor, piece_end, day
+        cursor = piece_end

@@ -85,7 +85,7 @@ class OfflinePageTests(TestCase):
         response = self.client.get(reverse("offline"))
         self.assertEqual(response.status_code, 200)
         html = response.content.decode()
-        self.assertIn("Je bent offline.", html)
+        self.assertIn("<h1>Geen verbinding</h1>", html)
         self.assertNotIn("Olga", html)
         self.assertNotIn("csrfmiddlewaretoken", html)
 

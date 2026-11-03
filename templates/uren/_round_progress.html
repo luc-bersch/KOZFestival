@@ -1,0 +1,4 @@
+<div id="round-progress" class="round-progress"{% if oob %} hx-swap-oob="outerHTML"{% endif %}>
+  <div class="row"><strong>{{ checked_count }} van {{ checked_count|add:remaining_count }} gecontroleerd</strong></div>
+  <progress value="{{ checked_count }}" max="{{ checked_count|add:remaining_count|default:1 }}" aria-label="Voortgang">{{ checked_count }}</progress>
+</div>

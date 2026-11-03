@@ -1,77 +1,61 @@
-{% load datums %}<section class="data-section">
-  <div class="section-heading">
-    <div><h2>Te controleren uren</h2><p>Zelf ingevoerd, aangepast of met een aandachtspunt.</p></div>
-    <span>{{ pending_count }} open</span>
-  </div>
-  {% if pending_truncated %}
-    {% comment %}Zonder deze regel stond er "80 open" boven vijftig rijen, met eronder de mededeling dat alles werd getoond.{% endcomment %}
-    <p class="empty-row list-truncation" role="status">De {{ pending_limit }} oudste van {{ pending_count }} registraties staan hieronder. Beoordeel deze eerst; de volgende schuiven daarna vanzelf in beeld.</p>
-  {% endif %}
-  {% if clean_pending_count %}
-    <form method="post" action="{% url 'entries_approve_clean' %}" class="bulk-approve"
-          data-requires-passkey
-          data-confirm="{{ clean_pending_count }} bewezen registratie(s) in één keer goedkeuren?">
-      {% csrf_token %}
-      <div class="bulk-approve-text">
-        <strong>{{ clean_pending_count }} met bewijs</strong>
-        <details class="help-tip">
-          <summary aria-label="Wat telt als bewezen?">i</summary>
-          <p>Gestart bij een klokpunt en door een controleur ter plekke uitgeklokt, of in én uit op een NFC-sticker zonder presentiecontrole ertussen. Handmatig geklokt of aangepast, niet aangetroffen, automatisch afgesloten en een NFC-tap na een lange stilte blijven staan voor beoordeling.</p>
-        </details>
-      </div>
-      <span class="button-group">
-        <button class="button primary" type="submit">Alle {{ clean_pending_count }} goedkeuren</button>
-        <span class="inline-feedback" aria-live="polite"></span>
-      </span>
+<section class="section">
+  <div class="section-head">
+    <h2>Te beoordelen <span class="count">{{ pending_count }}</span> {% hulp "Hier staan uren die zelf zijn ingevoerd, zijn aangepast of een aandachtspunt hebben. Uren die in én uit bij een klokpunt zijn geregistreerd zonder bijzonderheden, worden automatisch goedgekeurd." %}</h2>
+    {% if clean_pending_count %}
+    <form method="post" action="{% url 'entries_approve_clean' %}" data-requires-passkey data-confirm="{{ clean_pending_count }} bewezen registratie{{ clean_pending_count|pluralize:'s' }} goedkeuren?&#10;Gestart bij een klokpunt en door een controleur uitgeklokt, of in én uit op een sticker." data-confirm-label="Goedkeuren" data-confirm-danger="false">
+      {% csrf_token %}<button class="button tonal" type="submit">{% icoon "vink" %}{{ clean_pending_count }} bewezen goedkeuren</button><span class="inline-feedback" aria-live="polite"></span>
     </form>
-  {% endif %}
-  <div class="review-list" data-progressive-list data-list-key="pending-hours">
+    {% endif %}
+  </div>
+  {% if pending_truncated %}<p class="banner info" role="status">De {{ pending_limit }} oudste van {{ pending_count }}. De volgende schuiven vanzelf in beeld.</p>{% endif %}
+  {% if pending %}
+  <ul class="list" data-progressive-list data-list-key="pending-hours">
   {% for entry in pending %}
-    <article class="review-row" data-progressive-item>
-      <div>
-        <strong>{{ entry.volunteer.get_full_name }}</strong>
-        <span>{{ entry.started_at|moment }}–{{ entry.ended_at|tijd }} · {{ entry.duration_label }} · {{ entry.source_label }}</span>
-        {% if entry.risks %}<small class="risk">Aandachtspunt: {{ entry.risk_labels|join:", " }}</small>{% endif %}
-        {% if entry.assurance == "session" %}<small class="assurance-warning">Zonder passkey bevestigd</small>{% endif %}
+    <li data-progressive-item>
+      <span class="avatar" aria-hidden="true">{{ entry.volunteer.get_full_name|slice:":1" }}</span>
+      <div class="item-main">
+        <span class="item-title">{{ entry.volunteer.get_full_name }}{% if entry.risks %}<span class="tag warning">Let op</span>{% endif %}{% if entry.assurance == "session" %}<span class="tag neutral">Zonder toestel</span>{% endif %}</span>
+        <span class="item-sub">{{ entry.range_label }} · {{ entry.duration_label }} · {{ entry.source_label }}</span>
+        {% if entry.review_signals %}<span class="item-sub attention">{{ entry.review_signals|join:" · " }}</span>{% endif %}
+        {% if entry.review_note %}<span class="item-note">“{{ entry.review_note }}”</span>{% endif %}
+        {% if entry.review_change %}<span class="item-sub">Was {{ entry.review_change.before.range_label }}{% if entry.review_change.before.break_minutes %}, pauze {{ entry.review_change.before.break_minutes }} min{% endif %} · aangepast door {{ entry.review_change.changed_by }}{% if entry.review_change.reason %}: {{ entry.review_change.reason }}{% endif %}</span>{% endif %}
+        <span class="inline-feedback" aria-live="polite"></span>
       </div>
-      <div class="review-actions">
+      <div class="item-trail">
         {% if entry.volunteer_id == request.user.pk %}
           {% if self_review_blocked %}
-            <small class="own-entry-note">Je eigen uren: een andere beheerder keurt ze goed.</small>
+            <span class="item-meta">Eigen uren · een andere beheerder keurt ze goed</span>
           {% else %}
-            <details data-dismiss-on-outside class="row-menu row-menu-wide">
-              <summary class="button small secondary">Zelf goedkeuren</summary>
-              <form method="post" action="{% url 'entry_approve' entry.pk %}" class="row-menu-panel popover-form" data-requires-passkey>
+            <details class="menu" data-dismiss-on-outside>
+              <summary class="button tonal">Zelf goedkeuren</summary>
+              <form method="post" action="{% url 'entry_approve' entry.pk %}" class="menu-panel" data-requires-passkey>
                 {% csrf_token %}
-                <label>Reden (je bent de enige actieve beheerder)<input name="self_approval_reason" required maxlength="300"></label>
-                <button class="button small primary">Goedkeuren met reden</button>
-                <span class="inline-feedback" aria-live="polite"></span>
+                <div class="menu-form field"><label for="self-{{ entry.pk }}">Reden (je bent de enige beheerder)</label><input id="self-{{ entry.pk }}" name="self_approval_reason" required maxlength="300"></div>
+                <div class="menu-form"><button class="button filled block" type="submit">Goedkeuren</button></div>
               </form>
             </details>
           {% endif %}
         {% else %}
-        <form method="post" action="{% url 'entry_approve' entry.pk %}" hx-post="{% url 'entry_approve' entry.pk %}" hx-target="closest article" hx-swap="outerHTML" hx-disabled-elt="button" data-requires-passkey>
-          {% csrf_token %}
-          <button class="button small secondary approve-button"><svg class="icon icon-stroke" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg> Goedkeuren</button>
-          <span class="inline-feedback" aria-live="polite"></span>
-        </form>
+          <form method="post" action="{% url 'entry_approve' entry.pk %}" hx-post="{% url 'entry_approve' entry.pk %}" hx-target="closest li" hx-swap="outerHTML swap:200ms" hx-disabled-elt="button" data-requires-passkey>
+            {% csrf_token %}<button class="icon-button tonal" type="submit" aria-label="Uren van {{ entry.volunteer.get_full_name }} goedkeuren">{% icoon "vink" %}</button>
+          </form>
         {% endif %}
-        <details class="row-menu" data-dismiss-on-outside>
-          <summary aria-label="Meer acties voor de uren van {{ entry.volunteer.get_full_name }}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
-          <div class="row-menu-panel">
-            {% if entry.volunteer_id != request.user.pk %}<a class="row-menu-item" href="{% url 'admin_entry_edit' entry.pk %}">Aanpassen</a>{% endif %}
-            <form method="post" action="{% url 'entry_reject' entry.pk %}" class="popover-form" data-requires-passkey>
+        <details class="menu" data-dismiss-on-outside>
+          <summary class="icon-button" aria-label="Meer voor de uren van {{ entry.volunteer.get_full_name }}">{% icoon "meer" %}</summary>
+          <div class="menu-panel">
+            {% if entry.volunteer_id != request.user.pk %}<a class="menu-item" href="{% url 'admin_entry_edit' entry.pk %}" data-dialog>{% icoon "potlood" %}Aanpassen</a><hr>{% endif %}
+            <form method="post" action="{% url 'entry_reject' entry.pk %}" data-requires-passkey>
               {% csrf_token %}
-              <label>Reden van afwijzen<input name="reason" required></label>
-              <button class="button small danger">Afwijzen</button>
-              <span class="inline-feedback" aria-live="polite"></span>
+              <div class="menu-form field"><label for="reject-{{ entry.pk }}">Reden van afwijzen</label><input id="reject-{{ entry.pk }}" name="reason" required placeholder="Bijv. niet aanwezig geweest"></div>
+              <div class="menu-form"><button class="button danger block" type="submit">Afwijzen</button></div>
             </form>
           </div>
         </details>
       </div>
-    </article>
-  {% empty %}
-    <p class="empty-row">Er zijn geen uren die gecontroleerd moeten worden.</p>
+    </li>
   {% endfor %}
-  </div>
+  </ul>
+  {% else %}
+    <div class="empty">{% icoon "vink" %}<strong>Alles is beoordeeld</strong><p>Nieuwe uren die aandacht nodig hebben, verschijnen hier vanzelf.</p></div>
+  {% endif %}
 </section>

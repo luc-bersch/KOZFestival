@@ -1,12 +1,7 @@
-{% extends "base.html" %}
+{% extends "auth.html" %}
 {% block title %}Formulier verlopen · {{ platform_name }}{% endblock %}
 {% block notification_strip %}{% endblock %}
-{% block content %}
-<section class="state-page error-state">
-  <div class="state-icon muted" aria-hidden="true">!</div>
-  <p class="eyebrow">Formulier verlopen</p>
-  <h1>Deze pagina stond te lang open.</h1>
-  <p>De beveiligingscontrole van het formulier is verlopen. Ga terug, vernieuw de pagina en verstuur je gegevens opnieuw. Er is niets opgeslagen.</p>
-  <a class="button secondary" href="{% url 'dashboard' %}">Terug naar overzicht</a>
-</section>
-{% endblock %}
+{% block auth_icon %}<div class="state-icon">{% icoon "klok" %}</div>{% endblock %}
+{% block auth_title %}Deze pagina stond te lang open{% endblock %}
+{% block auth_lead %}<p>Er is niets opgeslagen. Ga terug, vernieuw de pagina en probeer het opnieuw.</p>{% endblock %}
+{% block auth_body %}<a class="button filled large block" href="{% url 'dashboard' %}">Naar het begin</a>{% endblock %}

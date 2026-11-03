@@ -1,0 +1,5 @@
+<nav class="tabs" aria-label="Mijn uren">
+  <a href="{% url 'my_hours' %}"{% if active == "uren" %} aria-current="page"{% endif %}>Uren</a>
+  {% if nav_credits_visible %}<a href="{% url 'credits' %}"{% if active == "tegoeden" %} aria-current="page"{% endif %}>Tegoeden</a>{% endif %}
+  <a href="{% url 'availability' %}"{% if active == "beschikbaar" %} aria-current="page"{% endif %}>Wanneer kun je?</a>
+</nav>

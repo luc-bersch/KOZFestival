@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views
+from . import views, views_planning
 
 
 urlpatterns = [
@@ -112,6 +112,11 @@ urlpatterns = [
         name="credit_rule_edit",
     ),
     path(
+        "beheer/tegoeden/regels/<int:rule_id>/aan-uit/",
+        views.credit_rule_toggle,
+        name="credit_rule_toggle",
+    ),
+    path(
         "beheer/tegoeden/regels/<int:rule_id>/verwijderen/",
         views.credit_rule_delete,
         name="credit_rule_delete",
@@ -184,7 +189,9 @@ urlpatterns = [
         name="passkey_user_policy_update",
     ),
     path("beheer/activiteiten/", views.admin_activity, name="admin_activity"),
+    path("beheer/instellingen/", views.admin_settings, name="admin_settings"),
     path("beheer/accounts/", views.admin_accounts, name="admin_accounts"),
+    path("beheer/accounts/<int:account_id>/", views.account_detail, name="account_detail"),
     path("beheer/apparaten/", views.admin_devices, name="admin_devices"),
     path("beheer/pasjes/", views.admin_badges, name="admin_badges"),
     path(
@@ -220,6 +227,33 @@ urlpatterns = [
         views.shift_cancel,
         name="shift_cancel",
     ),
+    path("beheer/planning/", views_planning.admin_planning, name="admin_planning"),
+    path(
+        "beheer/planning/inplannen/",
+        views_planning.planning_schedule,
+        name="planning_schedule",
+    ),
+    path(
+        "beheer/planning/bouwdagen/",
+        views_planning.admin_build_days,
+        name="admin_build_days",
+    ),
+    path(
+        "beheer/planning/bouwdagen/<int:day_id>/aanpassen/",
+        views_planning.build_day_edit,
+        name="build_day_edit",
+    ),
+    path(
+        "beheer/planning/bouwdagen/<int:day_id>/verwijderen/",
+        views_planning.build_day_delete,
+        name="build_day_delete",
+    ),
+    path("beschikbaarheid/", views_planning.availability, name="availability"),
+    path(
+        "beschikbaarheid/<int:day_id>/",
+        views_planning.availability_save,
+        name="availability_save",
+    ),
     path("beheer/locaties/nieuw/", views.location_create, name="location_create"),
     path(
         "beheer/locaties/<int:location_id>/aanpassen/",
@@ -249,6 +283,7 @@ urlpatterns = [
         views.all_account_hours_reset,
         name="all_account_hours_reset",
     ),
+    path("beheer/seizoen/", views.season_close, name="season_close"),
     path(
         "beheer/accounts/<int:user_id>/uren/resetten/",
         views.account_hours_reset,

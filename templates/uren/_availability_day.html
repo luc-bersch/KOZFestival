@@ -1,0 +1,28 @@
+{% comment %}
+Eén bouwdag. Met htmx slaat elke wijziging direct op en komt dit blok
+bijgewerkt terug; zonder JavaScript is het een formulier met Opslaan.
+{% endcomment %}
+<form method="post" action="{% url 'availability_save' row.day.pk %}" id="dag-{{ row.day.pk }}" class="card availability-day{% if row.availability %} is-answered{% endif %}" hx-post="{% url 'availability_save' row.day.pk %}" hx-trigger="change, submit" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="button">
+  {% csrf_token %}
+  <div class="row">
+    <span class="item-title">{{ row.day.date|datum }}{% if row.is_today %} · vandaag{% endif %}</span>
+    {% if row.day.label %}<span class="muted small">{{ row.day.label }}</span>{% endif %}
+    <span class="spacer"></span>
+    {% if error %}<span class="tag error" role="alert">{{ error }}</span>{% elif saved %}<span class="tag success" role="status">{% icoon "vink" %}Bewaard</span>{% endif %}
+  </div>
+  {% if row.day.note %}<p class="muted small">{{ row.day.note }}</p>{% endif %}
+  <fieldset class="part-choices">
+    <legend class="visually-hidden">Ik kan op {{ row.day.date|datum }}</legend>
+    {% for part in row.parts %}
+      <label class="chip" title="{{ part.times }}"><input type="checkbox" name="parts" value="{{ part.key }}"{% if part.chosen %} checked{% endif %}><span>{{ part.label }}</span></label>
+    {% endfor %}
+    <button class="chip" type="submit" name="whole_day" value="1"{% if row.whole_day %} aria-pressed="true"{% endif %}>Hele dag</button>
+    {% if row.availability %}<button class="chip" type="submit" name="action" value="clear" aria-label="Wissen voor {{ row.day.date|datum }}">{% icoon "kruis" %}</button>{% endif %}
+  </fieldset>
+  <div class="field">
+    <label class="visually-hidden" for="note-{{ row.day.pk }}">Opmerking</label>
+    <input id="note-{{ row.day.pk }}" type="text" name="note" maxlength="120" value="{{ row.note }}" placeholder="Opmerking, bijv. pas na 10:00">
+  </div>
+  {% for shift in row.shifts %}<p class="small"><span class="tag success">Ingepland</span> {{ shift.starts_at|tijd }}–{{ shift.ends_at|tijd }} · {{ shift.location.name }}</p>{% endfor %}
+  <noscript><button class="button filled" type="submit">Opslaan</button></noscript>
+</form>

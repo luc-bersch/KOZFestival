@@ -144,7 +144,7 @@ class PayoutPageOutsideTheLockTests(TestCase):
         self.client.force_login(admin)
         response = self.client.post(reverse("credit_payouts"), {"execution_date": "2000-01-01"})
         self.assertIsInstance(response, TemplateResponse)
-        self.assertContains(response, "wacht elke klokactie")
+        self.assertContains(response, "klokken wacht dan even")
 
 
 class WorkerOperationsTests(TestCase):

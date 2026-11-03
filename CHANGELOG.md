@@ -1,5 +1,169 @@
 # Changelog
 
+## [2.0.0] — 2026-11-03
+
+Een nieuwe interface en een app die past bij een opbouwseizoen van drie à vier
+maanden in plaats van één festivalweekend. Vooraf getest met een
+screenshotaudit op de OnePlus Open (335 en 680 px) en de laptop, en een
+functionele doortest als vrijwilliger, controleur en beheerder.
+
+### Interface
+
+- Nieuw ontwerpsysteem naar Material 3 in de KOZ-kleuren (`docs/UI.md`): één
+  typografieschaal met drie letterdiktes, kleuren als rollen voor licht en
+  donker, lijsten, kaarten, chips, tabs, statuslabels, sheets en dialogen.
+  Koppen in Rubik; Bebas alleen nog voor het merk en grote getallen.
+- Navigatie per schermklasse: balk onderin (< 640 px), smalle balk links
+  (640–900 px), zijbalk met beheeronderdelen (> 900 px). Een bovenbalk met
+  terugpijl op elke pagina.
+- Beheer per taak: Overzicht ("sinds je laatste bezoek"), Planning, Crew,
+  Tegoeden en Instellingen, in plaats van de fases Voorbereiden/Tijdens/Afronden.
+- Aanmaken met een zwevende knop en een sheet; aanpassen in een dialoog;
+  bevestigen in een eigen dialoog met een duidelijke knop; meldingen onderin.
+- Uitleg staat achter ?-knoppen in plaats van in de pagina.
+- Crew: zoeken en filteren op rol, per persoon één scherm met rechten, toegang,
+  uren en verwijderen. Uitnodigen via één sheet voor één persoon of een groep.
+- Startscherm vrijwilliger: grote scanknop als je werkt of je dienst begint,
+  anders je seizoen, je voortgang naar de volgende beloning en je komende
+  bouwdagen. Mijn uren met tabbladen Uren, Tegoeden en Wanneer kun je?
+- Aanwezigheidscheck: per persoon ✓ of ✗ met een tik, voortgangsbalk en
+  afronden onderaan.
+- Nieuwe UI-test `test_ui_consistentie.py`: elke pagina, elke rol, drie breedtes.
+- *Pasjes beschrijven* gaf een JavaScript-fout (de dialoog bestond alleen op
+  Klokpunten); de dialoog wordt nu door het script gemaakt.
+- Na goedkeuren via de lijst verversen de tellers direct (B4).
+- Uitnodigingslinks heten niet langer allemaal "Eenmalige link" (B7).
+
+
+### Planning
+
+- Bouwdagen: de beheerder zet open bouwdagen klaar, los of als reeks ("elke
+  za en zo van 5 sep t/m 29 nov"), met een omschrijving en eventueel eigen
+  tijden per dagdeel (standaard ochtend 09:00–13:00, middag 13:00–18:00, avond
+  18:00–23:00). Eén dag aanpassen of verwijderen kan apart; alles staat in het
+  auditlog onder *Bouwdagen*.
+- Beschikbaarheid (optioneel): vrijwilligers kiezen per bouwdag van de komende
+  acht weken ochtend, middag, avond of hele dag, met een korte opmerking. Elke
+  wijziging slaat direct op (htmx), zonder JavaScript via *Opslaan*.
+- Planning per week: per bouwdag en dagdeel wie beschikbaar is, wie al is
+  ingepland en de bezetting. *Inplannen* maakt een dienst met de tijden van
+  het dagdeel en dezelfde controles als het rooster; de vrijwilliger krijgt de
+  melding "Je bent ingepland op …" (nieuw meldingtype *Ingepland*).
+- Rooster per week (`?week=2026-W45`, standaard de huidige week, of *Alles*),
+  gegroepeerd per dag met het aantal diensten en mensen per werkplek.
+- Nieuwe dienst: *Herhaal wekelijks tot en met*; botsende weken worden
+  overgeslagen en gemeld.
+- Dag kopiëren met datumvelden in plaats van een tekstveld met komma's. Een
+  herhaalde kopie toont niet langer een groene "0 diensten gekopieerd." naast
+  de waarschuwing.
+- Een dienst in het verleden aanmaken geeft een waarschuwing.
+- Startscherm: de komende diensten (tot tien) en een samenvatting van de
+  ingevulde beschikbaarheid zijn beschikbaar voor *Mijn rooster*.
+- Bij het verwijderen van een account verdwijnt ook de opgegeven
+  beschikbaarheid.
+
+### Uren en seizoen
+
+- **Bewezen uren keuren vanzelf goed.** In én uit bij een klokpunt (kiosk-QR,
+  pasje of NFC) zonder aandachtspunt: goedgekeurd bij het uitklokken, met een
+  auditregel `entry.auto_approved` zonder actor. Langer dan
+  `AUTO_APPROVE_MAX_HOURS` (12 u) of boven het dagmaximum krijgt het
+  aandachtspunt *langer dan een normale dienst*; een QR-venster met meer
+  accounts dan één scherm aankan krijgt *meerdere accounts op dezelfde
+  QR-code*. Uit te zetten onder Beheer → Seizoen. Goedgekeurde uren kunnen
+  achteraf worden afgewezen.
+- **Urenperiode heet seizoen.** Start en Mijn uren tonen standaard het
+  seizoenstotaal in plaats van *deze maand*; vorige seizoenen blijven
+  alleen-lezen te kiezen onder Mijn uren (na een reset leek de geschiedenis
+  leeg). Afgesloten seizoenen krijgen een naam (`HoursSeason`).
+- **Seizoen afsluiten** (`/beheer/seizoen/`): checklist met lopende en te
+  beoordelen uren, niet uitgereikte of uitbetaalde tegoeden en de laatste
+  export; afsluiten met bevestiging en passkey via dezelfde reset als
+  *Alle urentellers op nul*. Daar ook naam en einddatum van het seizoen.
+- **Start voor vrijwilligers**: seizoenstotaal, voortgang naar de volgende munt
+  of het volgende ticket ("Nog 12 u tot Weekendticket"), de komende vijf
+  diensten en `scan_prominent` (ingeklokt of een dienst binnen ±1 uur). Geld
+  staat alleen op Tegoeden.
+- **Beheeroverzicht "sinds je laatste bezoek"** (`uren/overview.py`): te
+  beoordelen, signalen, aanmeldingen en herstelverzoeken met wat er nieuw is,
+  plus aan het werk, lopende checks, bouwdagen van de komende week en het
+  seizoenstotaal. `User.admin_overview_seen_at` houdt het bezoek bij.
+- **Uitnodigingslinks**: een algemene link loopt tot een gekozen datum (hoogstens
+  zes maanden, standaard het einde van het seizoen of 120 dagen) in plaats van
+  vast dertig dagen; een persoonlijke link blijft 48 uur, met hoogstens
+  veertien dagen.
+- **Correctie door beheer** kiest de uitkomst: goedkeuren, beoordeling open
+  laten of afwijzen.
+- Beoordelen toont per registratie de opmerking van de vrijwilliger, de tijden
+  vóór en ná de laatste wijziging en de aandachtspunten.
+- Een zelf ingevoerde registratie van meer dan twaalf uur vraagt eerst om
+  bevestiging.
+- Migratie `0056_uren_seizoen`.
+
+### Opgelost
+
+- B5: afwijzen gaf geen bevestiging.
+- B6: een aanwezigheidscheck afronden gaf geen bevestiging.
+- B8: de tegel *niet aangetroffen* telde elke waarneming ooit; nu alleen
+  registraties die nog lopen of op beoordeling wachten.
+- B9: een ongeldig IBAN gaf twee meldingen ("klopt niet" en "Vul een
+  rekeningnummer in").
+- B10: het activiteitenlog toonde ruwe sleutels zoals *platform · branding
+  updated*; elke actie heeft nu een Nederlands label, bewaakt door een test.
+- B11: zelf ingevoerde uren sloegen de automatische pauzeregel over.
+- B12: een export met *vanaf* na *tot en met* sprong naar /beheer/ en verloor
+  de filters; nu blijft het downloadpaneel open met de fout bij het veld.
+- B13: een controleur zonder vrijwilligersrol kreeg een leeg startscherm; Start
+  en Mijn uren gaan nu naar de check.
+- Een dubbele scan binnen een minuut maakte een goedgekeurde registratie van
+  0 minuten; de registratie blijft nu lopen en de scan wordt gelogd.
+- Na het uitklokken stond er "Je bent nog niet ingeklokt" onder *Je dienst nu*;
+  nu "Uitgeklokt om 17:02".
+- *Annuleren* bij het aanpassen van uren ging naar Klokken in plaats van naar
+  Mijn uren.
+- Beoordelen toonde bij uren over middernacht geen einddatum.
+- De uitnodigingspagina zei "Na activatie kun je…" terwijl het account meteen
+  actief is.
+- Wachtwoordherstel sprak de lezer aan met "Uw"; nu overal "je", met een eigen
+  onderwerpregel en de platformnaam in de e-mail.
+- De oefenmodus startte zonder bevestiging en de tekst sprak van "een kleine
+  groep", terwijl hij voor het hele platform geldt.
+
+### Tegoeden
+
+- Uitreiken kan nooit meer dan er openstaat. 999 munten uitreiken bij 60
+  verdiend gaf een negatief saldo; nu zegt de app "Er staat nog 60 munten
+  open; meer uitreiken kan niet." De controle zit onder de domeinlock in
+  `payouts.record_handout`, niet alleen in het formulier.
+- Geld kan niet meer worden uitgereikt; dat gaat alleen via een
+  uitbetaalronde. De keuzelijst bij uitreiken toont alleen munten, tickets en
+  eigen eenheden.
+- Een nieuwe tegoedregel staat uit tot je hem aanzet, zodat eerst de
+  voorwaarden erbij kunnen. Bestaande regels blijven zoals ze zijn. Nieuw:
+  *Aanzetten*/*Uitzetten* in het menu van een regel.
+- Nieuwe uitkering: *per gewerkte dag met minstens X uur*. Telt per lokale
+  kalenderdag (een dienst over middernacht voor beide dagen met zijn eigen
+  deel), met afronding per dag, *Hoogstens*, geldigheid en verbruik zoals bij
+  de andere uitkeringen. Uitleg: "3 gewerkte dagen van ≥ 4 uur × 2 munten".
+- Jaarmaximum per persoon per kalenderjaar voor een tegoedsoort in geld,
+  bijvoorbeeld de belastingvrije vrijwilligersvergoeding. Wat erboven uitkomt
+  wordt niet verdiend ("begrensd op jaarmaximum"), en een uitbetaalronde
+  betaalt nooit meer dan het maximum min wat er in het jaar van de
+  uitvoerdatum al is uitbetaald.
+- Speciale dagen kunnen een reeks zijn: weekdagen, van/tot en dagelijkse
+  tijden, ook over middernacht. Voorwaarden over uren gelden per keer;
+  regels binnen een reeks rekenen per keer. Losse speciale dagen werken als
+  voorheen.
+- De omschrijving op het afschrift is standaard "Vrijwilligersvergoeding
+  {platform} {jaar}" (bijvoorbeeld *Vrijwilligersvergoeding KOZ Crew 2026*) in
+  plaats van "Vrijwilligersvergoeding periode 1 - naam". `{periode}` betekent
+  nu platform en jaar; langer dan 140 tekens wordt op een woordgrens
+  ingekort. Een omschrijving die nog op de oude standaard stond, wordt bij de
+  migratie omgezet.
+- Mislukt het vastleggen van een uitbetaalronde door één rekening, dan noemt
+  de melding de persoon.
+- Migratie `0055_credits_seizoen`.
+
 ## [1.14.1] — 2026-11-03
 
 Gemeten op de OnePlus Open: 335 px breed dichtgevouwen, 680 px opengevouwen.

@@ -17,6 +17,7 @@ gewoon munten op. Moet dat niet, dan zet een regel de speciale dag op zijn
 uitsluitlijst.
 """
 
+from bisect import bisect_right
 from dataclasses import dataclass, field, replace
 from datetime import datetime, time, timedelta
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
@@ -33,7 +34,7 @@ from .models import (
     TimeEntry,
 )
 from .locking import serialised
-from .timeutils import to_utc
+from .timeutils import local_day_pieces, to_utc
 
 
 MINUTES_PER_HOUR = Decimal(60)
@@ -84,6 +85,9 @@ class RuleOutcome:
     amount: Decimal
     minutes_used: int
     explanation: str
+    # Welke uren de regel meetelde, als (venster, minuten). Alleen gebruikt
+    # als de regel zijn uren verbruikt; ``None`` als venster is: overal.
+    consumption: list = field(default_factory=list)
 
 
 @dataclass
@@ -105,6 +109,25 @@ class CreditResult:
     adjustments: Decimal = Decimal(0)
     paid: Decimal = Decimal(0)
     has_rules: bool = False
+    # De regels samen kwamen boven het jaarmaximum van de soort uit.
+    annual_capped: bool = False
+
+    @property
+    def annual_cap_note(self):
+        if not self.annual_capped:
+            return ""
+        return (
+            "begrensd op jaarmaximum "
+            f"{self.credit_type.format_amount(self.credit_type.annual_max)}"
+        )
+
+    @property
+    def explanations(self):
+        """De uitleg per regel, met de begrenzing op het jaarmaximum erachter."""
+        lines = [outcome.explanation for outcome in self.outcomes]
+        if self.annual_capped:
+            lines.append(f"Samen {self.annual_cap_note}")
+        return lines
 
     @property
     def total_earned(self):
@@ -178,6 +201,51 @@ class CreditSummary:
         return None
 
 
+class _Windows:
+    """Een of meer losse vensters die zich gedragen als een speciale dag.
+
+    Gebruikt voor één keer uit een reeks en voor een kalenderdag binnen een
+    venster. Alles wat de pot met een dag doet, loopt via ``windows()``.
+    """
+
+    def __init__(self, spans, name=""):
+        self.spans = [(to_utc(start), to_utc(end)) for start, end in spans if end > start]
+        self.name = name
+
+    def windows(self):
+        return self.spans
+
+    @property
+    def starts_at(self):
+        return self.spans[0][0] if self.spans else None
+
+    @property
+    def ends_at(self):
+        return self.spans[-1][1] if self.spans else None
+
+
+def _windows(day):
+    """De vensters van een speciale dag, een reeks of een los tijdvak."""
+    windows = getattr(day, "windows", None)
+    if callable(windows):
+        return windows()
+    return [(to_utc(day.starts_at), to_utc(day.ends_at))]
+
+
+def _overlapping(windows, start, end):
+    """De vensters die [start, end) raken. ``windows`` is gesorteerd en overlapt niet."""
+    if len(windows) == 1:
+        window_start, window_end = windows[0]
+        return windows if window_start < end and window_end > start else []
+    ends = [window_end for _, window_end in windows]
+    index = bisect_right(ends, start)
+    found = []
+    while index < len(windows) and windows[index][0] < end:
+        found.append(windows[index])
+        index += 1
+    return found
+
+
 def _day_minutes(entry, day):
     """Hoeveel van de meetellende minuten van deze registratie binnen het venster vallen.
 
@@ -185,11 +253,13 @@ def _day_minutes(entry, day):
     kan de som van de dagdelen groter worden dan de duur die daadwerkelijk
     meetelt, en dan betaalt een dagregel meer uren uit dan er gewerkt zijn.
     """
-    start = max(entry.started_at, day.starts_at)
-    end = min(entry.ended_at, day.ends_at)
-    if end <= start:
-        return 0
-    return HourPot._minutes(entry, start, end)
+    total = 0
+    for window_start, window_end in _overlapping(_windows(day), entry.started_at, entry.ended_at):
+        start = max(entry.started_at, window_start)
+        end = min(entry.ended_at, window_end)
+        if end > start:
+            total += HourPot._minutes(entry, start, end)
+    return total
 
 
 class HourPot:
@@ -219,11 +289,20 @@ class HourPot:
 
     def _eligible(self, index, day, excluded):
         spans = self.spans[index]
-        if day:
-            spans = [(max(a, day.starts_at), min(b, day.ends_at))
-                     for a, b in spans if a < day.ends_at and b > day.starts_at]
+        if day is not None:
+            windows = _windows(day)
+            clipped = []
+            for left, right in spans:
+                for window_start, window_end in _overlapping(windows, left, right):
+                    clipped.append((max(left, window_start), min(right, window_end)))
+            spans = clipped
         for window in excluded:
-            spans = self._subtract(spans, window.starts_at, window.ends_at)
+            if not spans:
+                break
+            low = min(left for left, _ in spans)
+            high = max(right for _, right in spans)
+            for window_start, window_end in _overlapping(_windows(window), low, high):
+                spans = self._subtract(spans, window_start, window_end)
         return spans
 
     @staticmethod
@@ -246,6 +325,22 @@ class HourPot:
             for index, entry in enumerate(self.entries)
             for start, end in self._eligible(index, day, excluded)
         )
+
+    def minutes_per_local_day(self, day=None, excluded=()):
+        """Beschikbare minuten per lokale kalenderdag.
+
+        Een registratie over middernacht telt voor beide dagen mee, elk met
+        zijn eigen deel. Omdat ``_minutes`` cumulatief rekent, tellen de delen
+        precies op tot het geheel.
+        """
+        result = {}
+        for index, entry in enumerate(self.entries):
+            for start, end in self._eligible(index, day, excluded):
+                for piece_start, piece_end, date in local_day_pieces(start, end):
+                    minutes = self._minutes(entry, piece_start, piece_end)
+                    if minutes:
+                        result[date] = result.get(date, 0) + minutes
+        return result
 
     def consume(self, minutes, day=None, excluded=()):
         """Haal hoogstens ``minutes`` minuten uit de pot en geef terug hoeveel."""
@@ -271,14 +366,33 @@ class HourPot:
 
 
 @dataclass
+class _Occurrence:
+    """Wat iemand binnen één venster van een speciale dag werkte."""
+
+    starts_at: object
+    ends_at: object
+    minutes: int = 0
+    first_start: object = None
+    last_end: object = None
+
+
+@dataclass
 class _WorkFacts:
-    """Wat iemand écht gewerkt heeft. Verbruik raakt deze cijfers niet."""
+    """Wat iemand écht gewerkt heeft. Verbruik raakt deze cijfers niet.
+
+    ``occurrences`` geeft per speciale dag de cijfers per venster. Bij een
+    losse dag is dat er één; bij een reeks één per keer. ``narrowed`` noemt de
+    dagen waarvoor deze feiten tot één keer zijn ingeperkt.
+    """
 
     approved_minutes: int
     day_minutes: dict
     day_first_start: dict
     day_last_end: dict
     retained_conditions: dict = field(default_factory=dict)
+    occurrences: dict = field(default_factory=dict)
+    days: dict = field(default_factory=dict)
+    narrowed: dict = field(default_factory=dict)
 
 
 def _collect_entries(user, cycle):
@@ -313,47 +427,101 @@ def _build_facts(entries, days):
     day_minutes = {}
     day_first_start = {}
     day_last_end = {}
+    occurrences = {}
     for day in days:
-        minutes = 0
-        first_start = None
-        last_end = None
+        windows = _windows(day)
+        stats = [_Occurrence(start, end) for start, end in windows]
+        positions = {window: index for index, window in enumerate(windows)}
         for entry in entries:
-            share = _day_minutes(entry, day)
-            if share <= 0:
-                continue
-            minutes += share
-            if first_start is None or entry.started_at < first_start:
-                first_start = entry.started_at
-            if last_end is None or entry.ended_at > last_end:
-                last_end = entry.ended_at
-        day_minutes[day.pk] = minutes
-        day_first_start[day.pk] = first_start
-        day_last_end[day.pk] = last_end
+            for window in _overlapping(windows, entry.started_at, entry.ended_at):
+                start = max(entry.started_at, window[0])
+                end = min(entry.ended_at, window[1])
+                share = HourPot._minutes(entry, start, end) if end > start else 0
+                if share <= 0:
+                    continue
+                occurrence = stats[positions[window]]
+                occurrence.minutes += share
+                if occurrence.first_start is None or entry.started_at < occurrence.first_start:
+                    occurrence.first_start = entry.started_at
+                if occurrence.last_end is None or entry.ended_at > occurrence.last_end:
+                    occurrence.last_end = entry.ended_at
+        occurrences[day.pk] = stats
+        day_minutes[day.pk] = sum(item.minutes for item in stats)
+        starts = [item.first_start for item in stats if item.first_start is not None]
+        ends = [item.last_end for item in stats if item.last_end is not None]
+        day_first_start[day.pk] = min(starts) if starts else None
+        day_last_end[day.pk] = max(ends) if ends else None
     return _WorkFacts(
         approved_minutes=sum(entry.counted_minutes for entry in entries),
         day_minutes=day_minutes,
         day_first_start=day_first_start,
         day_last_end=day_last_end,
+        occurrences=occurrences,
+        days={day.pk: day for day in days},
     )
 
 
+def _narrow(facts, day_id, occurrence):
+    """Dezelfde feiten, maar voor deze dag alleen deze ene keer."""
+    return replace(
+        facts,
+        day_minutes={**facts.day_minutes, day_id: occurrence.minutes},
+        day_first_start={**facts.day_first_start, day_id: occurrence.first_start},
+        day_last_end={**facts.day_last_end, day_id: occurrence.last_end},
+        occurrences={**facts.occurrences, day_id: [occurrence]},
+        narrowed={**facts.narrowed, day_id: occurrence},
+    )
+
+
+def retained_condition_key(condition, occurrence=None):
+    """Sleutel van een behouden voorwaarde-uitkomst; per keer bij een reeks."""
+    if occurrence is None:
+        return str(condition.pk)
+    return f"{condition.pk}@{to_utc(occurrence.starts_at).isoformat()}"
+
+
 def _condition_minutes(condition, facts):
+    """Minuten waar een urenvoorwaarde naar kijkt.
+
+    Bij een reeks telt de beste keer en niet het totaal: "minimaal vier uur op
+    een zaterdag" is niet gehaald met vier zaterdagen van één uur.
+    """
     if condition.kind == CreditCondition.Kind.MIN_HOURS_TOTAL:
         return facts.approved_minutes
-    return facts.day_minutes.get(condition.special_day_id, 0)
+    occurrences = facts.occurrences.get(condition.special_day_id)
+    if occurrences is None:
+        return facts.day_minutes.get(condition.special_day_id, 0)
+    return max((item.minutes for item in occurrences), default=0)
 
 
 def _condition_met(condition, facts):
     if condition.kind in CreditCondition.HOUR_KINDS:
         threshold = Decimal(condition.threshold_hours) * MINUTES_PER_HOUR
         return Decimal(_condition_minutes(condition, facts)) >= threshold
-    if facts.retained_conditions.get(str(condition.pk)):
+    day = facts.days.get(condition.special_day_id)
+    narrowed = facts.narrowed.get(condition.special_day_id)
+    if narrowed is not None and day is not None and day.is_series:
+        if facts.retained_conditions.get(retained_condition_key(condition, narrowed)):
+            return True
+    elif facts.retained_conditions.get(str(condition.pk)):
         return True
-    if condition.kind == CreditCondition.Kind.CLOCK_IN_BEFORE:
-        start = facts.day_first_start.get(condition.special_day_id)
-        return start is not None and start <= condition.moment
-    end = facts.day_last_end.get(condition.special_day_id)
-    return end is not None and end >= condition.moment
+    occurrences = facts.occurrences.get(condition.special_day_id)
+    if occurrences is None:
+        occurrences = [_Occurrence(
+            None, None,
+            first_start=facts.day_first_start.get(condition.special_day_id),
+            last_end=facts.day_last_end.get(condition.special_day_id),
+        )]
+    for occurrence in occurrences:
+        moment = condition.moment
+        if day is not None and day.is_series and occurrence.starts_at is not None:
+            moment = day.moment_in_occurrence(condition.moment, occurrence.starts_at)
+        if condition.kind == CreditCondition.Kind.CLOCK_IN_BEFORE:
+            if occurrence.first_start is not None and occurrence.first_start <= moment:
+                return True
+        elif occurrence.last_end is not None and occurrence.last_end >= moment:
+            return True
+    return False
 
 
 def _rounded_hours(minutes, rounding):
@@ -365,68 +533,171 @@ def _rounded_hours(minutes, rounding):
     return hours
 
 
-def _scope_label(rule):
+def _scope_label(rule, anchor=None):
     if rule.hours_scope == CreditRule.HoursScope.DAY and rule.hours_special_day:
         return f" op {rule.hours_special_day.name}"
+    if anchor is not None:
+        return f" op {anchor.name}"
     return ""
 
 
-def _evaluate_rule(rule, pot, facts, credit_type):
-    """Wat levert deze regel op? ``None`` als hij niets uitkeert."""
-    conditions = list(rule.conditions.all())
-    if facts.approved_minutes <= 0:
+def _rule_anchor(rule):
+    """De reeks waarover deze regel per keer rekent, of ``None``.
+
+    Telt een regel alleen de uren binnen een reeks, dan rekent hij per keer:
+    afronden, voorwaarden en een vast bedrag gelden voor elke zaterdag apart.
+    Een vast bedrag met een voorwaarde over een reeks keert ook per keer uit
+    dat de voorwaarde klopt. Een bedrag per uur of per dag over álle uren
+    rekent één keer; een voorwaarde over een reeks is dan gehaald zodra één
+    keer hem haalt.
+    """
+    if rule.hours_scope == CreditRule.HoursScope.DAY and rule.hours_special_day_id:
+        day = rule.hours_special_day
+        if day is not None and day.is_series:
+            return day
         return None
-    if conditions:
-        met = [_condition_met(condition, facts) for condition in conditions]
-        satisfied = (
-            all(met)
-            if rule.condition_operator == CreditRule.Operator.ALL
-            else any(met)
-        )
-        if not satisfied:
-            return None
+    if rule.payout_kind != CreditRule.Payout.FIXED:
+        return None
+    for condition in rule.conditions.all():
+        if condition.kind in CreditCondition.DAY_KINDS and condition.special_day_id:
+            day = condition.special_day
+            if day is not None and day.is_series:
+                return day
+    return None
 
-    day = rule.hours_special_day if rule.hours_scope == CreditRule.HoursScope.DAY else None
-    excluded = list(rule.excluded_special_days.all())
-    available = pot.available(day, excluded)
 
+@dataclass
+class _Part:
+    """Wat een regel over één stuk uren oplevert, vóór plafond en afronding."""
+
+    quantity: Decimal
+    minutes_used: int
+    consumption: list
+
+
+def _conditions_hold(rule, conditions, facts):
+    if not conditions:
+        return True
+    met = [_condition_met(condition, facts) for condition in conditions]
+    return all(met) if rule.condition_operator == CreditRule.Operator.ALL else any(met)
+
+
+def _intersect(day, start, end):
+    """Het deel van [start, end) dat binnen ``day`` valt; ``day`` mag leeg zijn."""
+    if day is None:
+        return _Windows([(start, end)])
+    return _Windows([
+        (max(start, window_start), min(end, window_end))
+        for window_start, window_end in _overlapping(_windows(day), start, end)
+    ])
+
+
+def _local_day_bounds(date):
+    start = timezone.make_aware(datetime.combine(date, time.min))
+    end = timezone.make_aware(datetime.combine(date + timedelta(days=1), time.min))
+    return to_utc(start), to_utc(end)
+
+
+def _evaluate_part(rule, pot, facts, window, excluded, conditions):
+    if not _conditions_hold(rule, conditions, facts):
+        return None
     if rule.payout_kind == CreditRule.Payout.PER_HOUR:
+        available = pot.available(window, excluded)
         hours = _rounded_hours(available, rule.rounding)
         if hours <= 0:
             return None
-        amount = rule.amount * hours
         # Verbruikt wordt wat de regel meetelde, niet wat er is uitbetaald.
         # Rondt een regel naar beneden af of raakt hij zijn plafond, dan zijn
         # die uren toch aan deze regel opgegaan; ze doorschuiven naar de regel
         # eronder zou hetzelfde uur twee keer laten uitbetalen.
-        minutes_used = available
-        explanation = (
-            f"{hours_label(int(hours * MINUTES_PER_HOUR))} uur{_scope_label(rule)}"
-            f" × {credit_type.format_amount(rule.amount)}"
+        return _Part(hours, available, [(window, available)])
+    if rule.payout_kind == CreditRule.Payout.PER_DAY:
+        threshold = Decimal(rule.min_hours_per_day or 0)
+        if threshold <= 0:
+            return None
+        qualifying = [
+            (date, minutes)
+            for date, minutes in sorted(pot.minutes_per_local_day(window, excluded).items())
+            if _rounded_hours(minutes, rule.rounding) >= threshold
+        ]
+        if not qualifying:
+            return None
+        consumption = [
+            (_intersect(window, *_local_day_bounds(date)), minutes)
+            for date, minutes in qualifying
+        ]
+        return _Part(
+            Decimal(len(qualifying)),
+            sum(minutes for _, minutes in qualifying),
+            consumption,
         )
+    available = pot.available(window, excluded)
+    multiplier = 1
+    minutes_used = available
+    if rule.repeat_per_threshold:
+        condition = rule.threshold_condition
+        if condition is None:
+            return None
+        threshold_minutes = int(Decimal(condition.threshold_hours) * MINUTES_PER_HOUR)
+        actual = _condition_minutes(condition, facts)
+        multiplier = actual // threshold_minutes if threshold_minutes else 0
+        if multiplier < 1:
+            return None
+        minutes_used = min(available, multiplier * threshold_minutes)
+    return _Part(Decimal(multiplier), minutes_used, [(window, minutes_used)])
+
+
+def _evaluate_rule(rule, pot, facts, credit_type, excluded=None):
+    """Wat levert deze regel op? ``None`` als hij niets uitkeert."""
+    conditions = list(rule.conditions.all())
+    if facts.approved_minutes <= 0:
+        return None
+    if excluded is None:
+        excluded = list(rule.excluded_special_days.all())
+    scope = rule.hours_special_day if rule.hours_scope == CreditRule.HoursScope.DAY else None
+    anchor = _rule_anchor(rule)
+    parts = []
+    if anchor is None:
+        part = _evaluate_part(rule, pot, facts, scope, excluded, conditions)
+        if part:
+            parts.append(part)
     else:
-        multiplier = 1
-        minutes_used = available
-        if rule.repeat_per_threshold:
-            condition = rule.threshold_condition
-            if condition is None:
-                return None
-            threshold_minutes = int(
-                Decimal(condition.threshold_hours) * MINUTES_PER_HOUR
-            )
-            actual = _condition_minutes(condition, facts)
-            multiplier = actual // threshold_minutes if threshold_minutes else 0
-            if multiplier < 1:
-                return None
-            minutes_used = min(available, multiplier * threshold_minutes)
-        amount = rule.amount * multiplier
-        if multiplier > 1:
-            explanation = (
-                f"{multiplier} × {credit_type.format_amount(rule.amount)}"
-                f"{_scope_label(rule)}"
-            )
-        else:
-            explanation = f"vast bedrag{_scope_label(rule)}"
+        for occurrence in facts.occurrences.get(anchor.pk, []):
+            # Een keer waarop iemand niet werkte levert nooit iets op, ook niet
+            # bij een vast bedrag zonder voorwaarden.
+            if occurrence.minutes <= 0:
+                continue
+            narrowed = _narrow(facts, anchor.pk, occurrence)
+            window = scope
+            if scope is not None and scope.pk == anchor.pk:
+                window = _Windows([(occurrence.starts_at, occurrence.ends_at)], anchor.name)
+            part = _evaluate_part(rule, pot, narrowed, window, excluded, conditions)
+            if part:
+                parts.append(part)
+    if not parts:
+        return None
+
+    quantity = sum((part.quantity for part in parts), start=Decimal(0))
+    minutes_used = sum(part.minutes_used for part in parts)
+    consumption = [item for part in parts for item in part.consumption]
+    amount = rule.amount * quantity
+    scope_label = _scope_label(rule, anchor)
+    rate = credit_type.format_amount(rule.amount)
+    if rule.payout_kind == CreditRule.Payout.PER_HOUR:
+        explanation = (
+            f"{hours_label(int(quantity * MINUTES_PER_HOUR))} uur{scope_label} × {rate}"
+        )
+    elif rule.payout_kind == CreditRule.Payout.PER_DAY:
+        days = int(quantity)
+        explanation = (
+            f"{days} gewerkte {'dag' if days == 1 else 'dagen'} van ≥ "
+            f"{hours_label(int(Decimal(rule.min_hours_per_day) * MINUTES_PER_HOUR))} uur"
+            f"{scope_label} × {rate}"
+        )
+    elif quantity > 1:
+        explanation = f"{int(quantity)} × {rate}{scope_label}"
+    else:
+        explanation = f"vast bedrag{scope_label}"
 
     if rule.max_amount is not None and amount > rule.max_amount:
         amount = rule.max_amount
@@ -442,6 +713,7 @@ def _evaluate_rule(rule, pot, facts, credit_type):
         amount=amount,
         minutes_used=minutes_used,
         explanation=explanation,
+        consumption=consumption,
     )
 
 
@@ -580,7 +852,8 @@ def summarise(user, *, now=None, credit_types=None, context=None, with_pending=T
                     rule_facts = _build_facts(scoped, list(days.values()))
                     rule_facts.retained_conditions = retained_conditions
                     outcome = _evaluate_rule(
-                        rule, HourPot(scoped), rule_facts, credit_type
+                        rule, HourPot(scoped), rule_facts, credit_type,
+                        list(rule.excluded_special_days.all()),
                     )
                     if outcome:
                         candidates.append(outcome)
@@ -596,32 +869,28 @@ def summarise(user, *, now=None, credit_types=None, context=None, with_pending=T
                     rule_facts.retained_conditions = retained_conditions
                     # A validity window is an additional exclusion from the
                     # shared pot; consuming still applies to the same intervals.
-                    original_exclusions = list(rule.excluded_special_days.all())
-                    exclusions = original_exclusions + _validity_exclusions(rule)
-                    rule._prefetched_objects_cache["excluded_special_days"] = exclusions
-                    outcome = _evaluate_rule(rule, pot, rule_facts, credit_type)
+                    exclusions = list(rule.excluded_special_days.all()) + _validity_exclusions(rule)
+                    outcome = _evaluate_rule(rule, pot, rule_facts, credit_type, exclusions)
                     if not outcome:
-                        rule._prefetched_objects_cache["excluded_special_days"] = original_exclusions
                         continue
                     if rule.consumes_hours:
-                        day = (
-                            rule.hours_special_day
-                            if rule.hours_scope == CreditRule.HoursScope.DAY
-                            else None
-                        )
-                        pot.consume(
-                            outcome.minutes_used,
-                            day,
-                            list(rule.excluded_special_days.all()),
-                        )
+                        for window, minutes in outcome.consumption:
+                            pot.consume(minutes, window, exclusions)
                     outcomes.append(outcome)
                     earned += outcome.amount
-                    rule._prefetched_objects_cache["excluded_special_days"] = original_exclusions
+        annual_capped = False
+        annual_max = getattr(credit_type, "annual_max", None)
+        if annual_max is not None and earned > annual_max:
+            # Wat boven het jaarmaximum uitkomt wordt niet verdiend. De
+            # uitbetaalronde bewaakt daarnaast wat er dat jaar al is betaald.
+            earned = Decimal(annual_max)
+            annual_capped = True
         exists, reached, to_go = _milestone_state(type_rules, facts)
         results.append(
             CreditResult(
                 credit_type=credit_type,
                 earned=credit_type.quantize(earned),
+                annual_capped=annual_capped,
                 outcomes=outcomes,
                 milestone_rules_exist=exists,
                 milestone_reached=reached,

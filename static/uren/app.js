@@ -44,12 +44,30 @@
     // terugval op de eerste .inline-feedback van de pagina zette de melding van
     // "Dit toestel toevoegen" bij het e-mailformulier, buiten beeld (UI-FB-10).
     const target = button.closest("form")?.querySelector(".inline-feedback")
-      || button.closest("article, section, dialog")?.querySelector(".inline-feedback")
-      || document.querySelector(".inline-feedback");
+      || button.closest("li, article, section, dialog, .card, .sheet-panel")?.querySelector(".inline-feedback");
     if (target) {
       target.textContent = text;
       target.classList.toggle("error", error);
+      return;
     }
+    // Geen plek in de buurt (bv. een knop in de paginakop): een melding onderin.
+    let host = document.querySelector(".snackbars");
+    if (!host) {
+      host = document.createElement("div");
+      host.className = "snackbars";
+      host.setAttribute("aria-live", "polite");
+      document.body.append(host);
+    }
+    host.querySelectorAll("[data-feedback-snackbar]").forEach(node => node.remove());
+    const bar = document.createElement("div");
+    bar.className = `snackbar${error ? " error" : ""}`;
+    bar.dataset.feedbackSnackbar = "true";
+    bar.setAttribute("role", error ? "alert" : "status");
+    const span = document.createElement("span");
+    span.textContent = text;
+    bar.append(span);
+    host.append(bar);
+    window.setTimeout(() => bar.remove(), error ? 10000 : 5000);
   };
   const passkeysSupported = () => Boolean(
     window.PublicKeyCredential
@@ -91,13 +109,46 @@
   };
   const passkeyActionIsPending = () =>
     document.documentElement.dataset.passkeyActionPending === "true";
+  // Bij een htmx-actie blijft de pagina staan; zonder dit bleef de vlag
+  // "bezig met bevestigen" hangen en ververste de live-regio nooit meer.
+  document.addEventListener("htmx:afterRequest", () => setPasskeyActionPending(false));
   window.FeestBouwers = {
     confirmPrivileged: async () => {
       if (!privilegedPasskeyIsRecent()) await authenticate("privileged");
     }
   };
+  // Sticker of pasje beschrijven: de server geeft een kort geldige deeplink
+  // naar de Android-instelapp. De dialoog wordt hier gebouwd, zodat elke
+  // pagina met een .provision-tag-knop hem heeft (eerder alleen Klokpunten,
+  // waardoor "Beschrijven" op Pasjes een fout gaf).
+  const provisionDialog = () => {
+    let dialog = document.getElementById("provision-dialog");
+    if (dialog) return dialog;
+    dialog = document.createElement("dialog");
+    dialog.id = "provision-dialog";
+    dialog.className = "app-dialog";
+    dialog.setAttribute("aria-labelledby", "provision-title");
+    dialog.innerHTML = `
+      <div class="dialog-surface">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <header class="dialog-head"><h2 id="provision-title"></h2>
+          <button class="icon-button" type="button" data-provision-close aria-label="Sluiten">×</button></header>
+        <div class="dialog-body">
+          <p class="muted" data-provision-text></p>
+          <div class="form-actions"><a class="button filled" href="#">Instelapp openen</a></div>
+          <p class="small muted">De link is 5 minuten geldig.</p>
+        </div>
+      </div>`;
+    dialog.addEventListener("click", event => {
+      if (event.target === dialog || event.target.closest("[data-provision-close]")) dialog.close();
+    });
+    document.body.append(dialog);
+    return dialog;
+  };
   document.querySelectorAll(".provision-tag").forEach(button => {
     button.addEventListener("click", async () => {
+      const row = button.closest("li, .list-item, tr");
+      const target = row?.querySelector(".inline-feedback");
       try {
         button.disabled = true;
         await window.FeestBouwers.confirmPrivileged();
@@ -109,20 +160,22 @@
         if (!response.ok) {
           throw new Error(data.error || "De instellink kon niet worden gemaakt.");
         }
-        const dialog = document.getElementById("provision-dialog");
+        const dialog = provisionDialog();
+        dialog.querySelector("h2").textContent = button.dataset.dialogTitle || "Sticker instellen";
+        dialog.querySelector("[data-provision-text]").textContent = button.dataset.dialogText
+          || "Open de link op de Android-telefoon met de instelapp en houd die daarna bij de sticker.";
         dialog.querySelector("a").href = data.deep_link;
         dialog.showModal();
       } catch (error) {
-        window.alert(error.message || "Bevestigen is niet gelukt.");
+        if (target) {
+          target.textContent = error.message || "Bevestigen is niet gelukt.";
+          target.classList.add("error");
+        }
       } finally {
         button.disabled = false;
       }
     });
   });
-  document.querySelector(".dialog-close")?.addEventListener(
-    "click",
-    () => document.getElementById("provision-dialog")?.close()
-  );
   // Kan er op dit toestel überhaupt een passkey worden aangemaakt? Een
   // ingebouwde schermvergrendeling is daarvoor niet de enige weg: met de
   // hybride koppeling pakt de browser een telefoon erbij, en een
@@ -394,12 +447,16 @@
     if (!form || form.dataset.passkeyReady === "true") return;
     syncRichEditor(form);
     if (form.dataset.confirm && form.dataset.confirmed !== "true") {
-      if (!window.confirm(form.dataset.confirm)) {
-        event.preventDefault();
-        event.stopPropagation();
-        return;
-      }
+      event.preventDefault();
+      event.stopPropagation();
+      const submitter = event.submitter;
+      const ok = window.fbConfirm
+        ? await window.fbConfirm(form.dataset.confirm, form.dataset)
+        : window.confirm(form.dataset.confirm);
+      if (!ok) return;
       form.dataset.confirmed = "true";
+      form.requestSubmit(submitter && submitter.form === form ? submitter : undefined);
+      return;
     }
     const purpose = form.dataset.passkeyPurpose || "privileged";
     // Clocking and manual submissions are deliberately bound to one exact
@@ -435,7 +492,7 @@
     const shareButton = event.target.closest("[data-share-link]");
     const linkButton = copyButton || shareButton;
     if (linkButton) {
-      const surface = linkButton.closest(".state-page, .pairing-page");
+      const surface = linkButton.closest(".auth-card, .card, .state-page, .pairing-page");
       const input = surface?.querySelector(".copy-field input");
       const target = surface?.querySelector(".inline-feedback");
       const link = input?.value || "";
@@ -518,7 +575,7 @@
   // nergens in welk onderdeel hij zat. Zet hem daarom bij het laden midden in
   // het zicht. Alleen wanneer de strip echt scrollt, zodat de desktopweergave
   // ongemoeid blijft.
-  const activeTab = document.querySelector(".panel-tab.is-active");
+  const activeTab = document.querySelector(".tabs a[aria-current=\"page\"], .tabs a[aria-current=\"true\"]");
   if (activeTab) {
     const strip = activeTab.parentElement;
     if (strip && strip.scrollWidth > strip.clientWidth) {
@@ -624,7 +681,7 @@
       const label = durationLabel(
         Math.max(0, Math.floor((Date.now() - start) / 60000))
       );
-      if (!node.classList.contains("crew-huge")) {
+      if (!node.classList.contains("hero-number")) {
         node.textContent = label;
         return;
       }
@@ -661,13 +718,13 @@
       const storageKey = `feestbouwers:list:${list.dataset.listKey || location.pathname}`;
       let visible = Math.max(initial, Number(sessionStorage.getItem(storageKey) || 0));
       const controls = document.createElement("div");
-      controls.className = "progressive-controls";
+      controls.className = "list-more";
       controls.dataset.progressiveControls = "true";
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "button secondary";
+      button.className = "button text";
       controls.append(button);
-      const anchor = list.tagName === "TBODY" ? list.closest(".table-wrap") : list;
+      const anchor = list.tagName === "TBODY" ? list.closest(".table") : list;
       anchor.insertAdjacentElement("afterend", controls);
       const render = () => {
         items.forEach((item, index) => item.hidden = index >= visible);
@@ -682,6 +739,9 @@
         sessionStorage.setItem(storageKey, String(visible));
         render();
       });
+      // Zoeken of filteren (ui.js) toont alle treffers; daarna weer per tien.
+      list.progressiveRender = render;
+      list.progressiveControls = controls;
       render();
     });
   };
@@ -691,7 +751,7 @@
   // zijn en een naam hebben (axe: scrollable-region-focusable, UI-FB-03).
   // Alleen zolang hij echt scrolt: anders is het een loze tabstop.
   const markScrollableTables = () => {
-    document.querySelectorAll(".table-wrap").forEach(wrap => {
+    document.querySelectorAll(".table").forEach(wrap => {
       const scrolls = wrap.scrollWidth > wrap.clientWidth + 1;
       if (scrolls && !wrap.hasAttribute("tabindex")) {
         const heading = wrap.closest("section, article")?.querySelector("h2, h3");
@@ -757,6 +817,8 @@
       }
     };
     window.setInterval(refresh, 5000);
+    // Na een actie in de lijst (goedkeuren) meteen verversen, niet pas na vijf seconden.
+    document.body.addEventListener("uren-gewijzigd", () => window.setTimeout(refresh, 100));
   });
 
   document.body.addEventListener("htmx:responseError", event => {

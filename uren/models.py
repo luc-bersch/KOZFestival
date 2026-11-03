@@ -1,5 +1,6 @@
 import secrets
 import uuid
+from datetime import datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser, UserManager
@@ -90,6 +91,15 @@ class User(AbstractUser):
     )
     current_hours_cycle = models.PositiveIntegerField(default=1, editable=False)
     hours_cycle_started_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        editable=False,
+    )
+    # Wanneer deze beheerder het overzicht voor het laatst opende. Het
+    # overzicht laat zien wat er sinds dat moment is bijgekomen; beheerders
+    # kijken niet elke dag (uren/overview.py).
+    admin_overview_seen_at = models.DateTimeField(
+        "overzicht laatst bekeken",
         null=True,
         blank=True,
         editable=False,
@@ -369,6 +379,20 @@ class CreditType(models.Model):
         default=False,
         help_text="Alleen mogelijk bij de eenheid Geld.",
     )
+    # Een grens per persoon per kalenderjaar, over alle regels en rondes heen.
+    # Bedoeld voor de belastingvrije vrijwilligersvergoeding: wat erboven
+    # uitkomt wordt niet verdiend en gaat niet mee in een uitbetaalronde.
+    annual_max = models.DecimalField(
+        "jaarmaximum",
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text=(
+            "Hoogstens per persoon per kalenderjaar, bijvoorbeeld de "
+            "belastingvrije vrijwilligersvergoeding. Leeg betekent geen maximum."
+        ),
+    )
     visible_on_page = models.BooleanField(
         "tonen op de pagina Tegoeden",
         default=True,
@@ -407,12 +431,36 @@ class CreditType(models.Model):
             )
         if self.decimals > 4:
             raise ValidationError({"decimals": "Maximaal vier decimalen."})
+        if self.annual_max is not None:
+            if not self.payable:
+                raise ValidationError(
+                    {
+                        "annual_max": (
+                            "Een jaarmaximum hoort bij geld dat via een "
+                            "bankopdracht wordt uitbetaald."
+                        )
+                    }
+                )
+            if self.annual_max <= 0:
+                raise ValidationError(
+                    {"annual_max": "Het jaarmaximum moet groter dan nul zijn."}
+                )
         if self.key and self.key.endswith("_voluit"):
             # %TEGOED_X_VOLUIT toont het bedrag mét eenheid. Een sleutel die
             # zelf op _voluit eindigt maakt die twee placeholders ononderscheidbaar.
             raise ValidationError(
                 {"key": "Een sleutel mag niet op ‘_voluit’ eindigen."}
             )
+
+    @property
+    def handout_allowed(self):
+        """Mag dit tegoed aan de balie worden uitgereikt?
+
+        Geld nooit: dat gaat alleen via een uitbetaalronde, zodat het
+        jaarmaximum, de rekeningcontrole en het bankbestand niet te omzeilen
+        zijn.
+        """
+        return self.unit != self.Unit.MONEY and not self.payable
 
     @property
     def quantum(self):
@@ -443,15 +491,45 @@ class CreditType(models.Model):
         return f"{number} {label}".strip()
 
 
+WEEKDAY_NAMES = (
+    "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag",
+)
+MONTH_ABBREVIATIONS = (
+    "jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec",
+)
+
+
+def _dutch_list(items):
+    items = list(items)
+    if len(items) <= 1:
+        return "".join(items)
+    return f"{', '.join(items[:-1])} en {items[-1]}"
+
+
+def _short_date(value, *, year=True):
+    text = f"{value.day} {MONTH_ABBREVIATIONS[value.month - 1]}"
+    return f"{text} {value.year}" if year else text
+
+
 class SpecialDay(models.Model):
     """Een venster in de tijd waarvoor aparte tegoedregels gelden.
 
     Een venster en geen kalenderdatum: een opbouwdag loopt van donderdag 20:00
     tot vrijdag 04:00, en met een datum zou de helft van die uren op de
     verkeerde dag vallen.
+
+    Een speciale dag kan ook een reeks zijn: "elke zaterdag van 5 september
+    tot en met 28 november, 09:00–18:00". Elke keer is dan een eigen venster
+    (``windows``). ``starts_at`` en ``ends_at`` worden bij een reeks berekend:
+    het begin van de eerste en het einde van de laatste keer. Zo blijven de
+    sortering, de status en het dashboard werken zonder dat ze van reeksen
+    hoeven te weten.
     """
 
     KEY_VALIDATOR = CreditType.KEY_VALIDATOR
+    # Ruim een jaar dagelijks. Meer is vrijwel zeker een tikfout in een datum,
+    # en elke keer kost rekenwerk bij elke berekening.
+    MAX_OCCURRENCES = 400
 
     key = models.SlugField(
         "sleutel",
@@ -463,6 +541,23 @@ class SpecialDay(models.Model):
     name = models.CharField("naam", max_length=80)
     starts_at = models.DateTimeField("begint om")
     ends_at = models.DateTimeField("eindigt om")
+    # Reeks. Leeg betekent één venster van starts_at tot ends_at.
+    weekdays = models.CharField(
+        "herhalen op",
+        max_length=20,
+        blank=True,
+        default="",
+        help_text="Weekdagen als cijfers, 0 is maandag. Leeg voor één venster.",
+    )
+    repeat_from = models.DateField("eerste dag van de reeks", null=True, blank=True)
+    repeat_until = models.DateField("laatste dag van de reeks", null=True, blank=True)
+    daily_starts = models.TimeField("begint elke keer om", null=True, blank=True)
+    daily_ends = models.TimeField(
+        "eindigt elke keer om",
+        null=True,
+        blank=True,
+        help_text="Vóór de begintijd betekent: de volgende dag.",
+    )
     description = models.TextField(
         "toelichting",
         blank=True,
@@ -491,17 +586,170 @@ class SpecialDay(models.Model):
     def __str__(self):
         return self.name
 
+    @property
+    def is_series(self):
+        return bool(self.weekdays)
+
+    @property
+    def weekday_numbers(self):
+        numbers = set()
+        for part in (self.weekdays or "").split(","):
+            part = part.strip()
+            if part.isdigit() and int(part) < 7:
+                numbers.add(int(part))
+        return sorted(numbers)
+
+    @staticmethod
+    def series_windows(weekdays, repeat_from, repeat_until, daily_starts, daily_ends):
+        """Alle vensters van een reeks, in UTC, op volgorde.
+
+        Elke keer begint op de lokale kloktijd ``daily_starts``; ligt
+        ``daily_ends`` daarvóór, dan loopt het venster over middernacht. Via de
+        lokale tijdzone, zodat 09:00 ook na de overgang naar wintertijd 09:00
+        blijft.
+        """
+        if not (weekdays and repeat_from and repeat_until and daily_starts and daily_ends):
+            return []
+        if repeat_until < repeat_from or daily_starts == daily_ends:
+            return []
+        if (repeat_until - repeat_from).days > SpecialDay.MAX_OCCURRENCES * 7:
+            return []
+        result = []
+        day = repeat_from
+        while day <= repeat_until:
+            if day.weekday() in weekdays:
+                end_day = day if daily_ends > daily_starts else day + timedelta(days=1)
+                result.append((
+                    to_utc(timezone.make_aware(datetime.combine(day, daily_starts))),
+                    to_utc(timezone.make_aware(datetime.combine(end_day, daily_ends))),
+                ))
+            day += timedelta(days=1)
+        return result
+
+    def windows(self):
+        """De vensters van deze dag: één, of één per keer bij een reeks."""
+        if not self.is_series:
+            if self.starts_at is None or self.ends_at is None:
+                return []
+            return [(to_utc(self.starts_at), to_utc(self.ends_at))]
+        signature = (
+            self.weekdays,
+            self.repeat_from,
+            self.repeat_until,
+            self.daily_starts,
+            self.daily_ends,
+            timezone.get_current_timezone_name(),
+        )
+        cached = self.__dict__.get("_windows_cache")
+        if cached and cached[0] == signature:
+            return cached[1]
+        result = self.series_windows(
+            set(self.weekday_numbers),
+            self.repeat_from,
+            self.repeat_until,
+            self.daily_starts,
+            self.daily_ends,
+        )
+        self.__dict__["_windows_cache"] = (signature, result)
+        return result
+
+    def _apply_series_envelope(self):
+        windows = self.windows()
+        if windows:
+            self.starts_at = windows[0][0]
+            self.ends_at = windows[-1][1]
+
     def clean(self):
         super().clean()
+        if self.is_series:
+            errors = {}
+            for name, message in (
+                ("repeat_from", "Vul de eerste dag van de reeks in."),
+                ("repeat_until", "Vul de laatste dag van de reeks in."),
+                ("daily_starts", "Vul in hoe laat het elke keer begint."),
+                ("daily_ends", "Vul in hoe laat het elke keer eindigt."),
+            ):
+                if getattr(self, name) is None:
+                    errors[name] = message
+            if not self.weekday_numbers:
+                errors["weekdays"] = "Kies minstens één weekdag."
+            if errors:
+                raise ValidationError(errors)
+            if self.repeat_until < self.repeat_from:
+                raise ValidationError(
+                    {"repeat_until": "De laatste dag mag niet vóór de eerste liggen."}
+                )
+            if self.daily_starts == self.daily_ends:
+                raise ValidationError(
+                    {"daily_ends": "Begin- en eindtijd mogen niet gelijk zijn."}
+                )
+            if (self.repeat_until - self.repeat_from).days > self.MAX_OCCURRENCES * 7:
+                raise ValidationError(
+                    {"repeat_until": "Deze reeks is te lang; kies een kortere periode."}
+                )
+            windows = self.windows()
+            if not windows:
+                raise ValidationError(
+                    {"weekdays": "Tussen deze data valt geen enkele gekozen weekdag."}
+                )
+            if len(windows) > self.MAX_OCCURRENCES:
+                raise ValidationError(
+                    {
+                        "repeat_until": (
+                            f"Deze reeks heeft {len(windows)} keer; hoogstens "
+                            f"{self.MAX_OCCURRENCES} kan."
+                        )
+                    }
+                )
+            self._apply_series_envelope()
+            return
         if self.starts_at and self.ends_at and self.ends_at <= self.starts_at:
             raise ValidationError(
                 {"ends_at": "De eindtijd moet na de begintijd liggen."}
             )
 
+    def save(self, *args, **kwargs):
+        if self.is_series:
+            self._apply_series_envelope()
+            if kwargs.get("update_fields") is not None:
+                kwargs["update_fields"] = set(kwargs["update_fields"]) | {
+                    "starts_at", "ends_at",
+                }
+        elif kwargs.get("update_fields") is None:
+            self.repeat_from = self.repeat_until = None
+            self.daily_starts = self.daily_ends = None
+        return super().save(*args, **kwargs)
+
+    @property
+    def series_label(self):
+        """Bijvoorbeeld "elke zaterdag van 5 sep t/m 28 nov 2026, 09:00–18:00"."""
+        if not self.is_series:
+            return ""
+        days = _dutch_list(WEEKDAY_NAMES[number] for number in self.weekday_numbers)
+        first, last = self.repeat_from, self.repeat_until
+        period = ""
+        if first and last:
+            same_year = first.year == last.year
+            period = (
+                f" van {_short_date(first, year=not same_year)} t/m {_short_date(last)}"
+            )
+        times = ""
+        if self.daily_starts and self.daily_ends:
+            times = f", {self.daily_starts:%H:%M}–{self.daily_ends:%H:%M}"
+            if self.daily_ends < self.daily_starts:
+                times += " (tot de volgende dag)"
+        return f"elke {days}{period}{times}"
+
+    @property
+    def occurrence_count(self):
+        return len(self.windows())
+
     @property
     def window_label(self):
         from .timeutils import format_range
 
+        if self.is_series:
+            return self.series_label
         return format_range(self.starts_at, self.ends_at)
 
     @property
@@ -521,15 +769,38 @@ class SpecialDay(models.Model):
             "upcoming": "Komt eraan",
         }[self.state]
 
+    def contains(self, moment):
+        """Valt dit moment binnen een van de vensters?"""
+        moment = to_utc(moment)
+        return any(start <= moment <= end for start, end in self.windows())
+
+    def moment_in_occurrence(self, moment, occurrence_start):
+        """Hetzelfde kloktijdstip, maar dan bij de keer die op ``occurrence_start`` begint.
+
+        Een voorwaarde als "ingeklokt vóór 09:30" legt bij een reeks één
+        tijdstip vast, in een van de keren. Voor elke andere keer geldt
+        dezelfde lokale kloktijd; valt die vóór de begintijd, dan hoort hij bij
+        de dag erna (een venster over middernacht).
+        """
+        if not self.is_series or moment is None or self.daily_starts is None:
+            return moment
+        wall = timezone.localtime(moment).time().replace(tzinfo=None)
+        day = timezone.localtime(occurrence_start).date()
+        if wall < self.daily_starts:
+            day += timedelta(days=1)
+        return to_utc(timezone.make_aware(datetime.combine(day, wall)))
+
     def overlap_minutes(self, started_at, ended_at):
-        """Hoeveel hele minuten van dit tijdvak binnen het venster vallen."""
+        """Hoeveel hele minuten van dit tijdvak binnen de vensters vallen."""
         if not started_at or not ended_at:
             return 0
-        start = max(started_at, self.starts_at)
-        end = min(ended_at, self.ends_at)
-        if end <= start:
-            return 0
-        return elapsed_minutes(start, end)
+        total = 0
+        for window_start, window_end in self.windows():
+            start = max(to_utc(started_at), window_start)
+            end = min(to_utc(ended_at), window_end)
+            if end > start:
+                total += elapsed_minutes(start, end)
+        return total
 
 
 class CreditRule(models.Model):
@@ -544,6 +815,7 @@ class CreditRule(models.Model):
     class Payout(models.TextChoices):
         FIXED = "fixed", "Vast bedrag"
         PER_HOUR = "per_hour", "Bedrag per uur"
+        PER_DAY = "per_day", "Per gewerkte dag met minstens X uur"
 
     class HoursScope(models.TextChoices):
         ALL = "all", "Alle uren in de urenperiode"
@@ -575,7 +847,20 @@ class CreditRule(models.Model):
         "bedrag",
         max_digits=10,
         decimal_places=4,
-        help_text="Bij een bedrag per uur: de vergoeding voor één uur.",
+        help_text=(
+            "Bij een bedrag per uur: de vergoeding voor één uur. Per gewerkte "
+            "dag: de vergoeding voor één dag."
+        ),
+    )
+    # Alleen bij Payout.PER_DAY: vanaf hoeveel uur op één kalenderdag die dag
+    # meetelt.
+    min_hours_per_day = models.DecimalField(
+        "minstens uren per dag",
+        max_digits=4,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Een dag telt mee vanaf dit aantal uren, bijvoorbeeld 4.",
     )
     max_amount = models.DecimalField(
         "hoogstens",
@@ -689,7 +974,20 @@ class CreditRule(models.Model):
         if self.repeat_per_threshold and self.payout_kind != self.Payout.FIXED:
             errors["repeat_per_threshold"] = (
                 "Herhalen per drempel hoort bij een vast bedrag. Een bedrag per "
-                "uur schaalt al mee met de uren."
+                "uur of per dag schaalt al mee met de uren."
+            )
+        if self.payout_kind == self.Payout.PER_DAY:
+            if self.min_hours_per_day is None:
+                errors["min_hours_per_day"] = (
+                    "Vul in vanaf hoeveel uren een dag meetelt."
+                )
+            elif not Decimal(0) < self.min_hours_per_day <= Decimal(24):
+                errors["min_hours_per_day"] = (
+                    "Kies een aantal uren groter dan nul en hoogstens 24."
+                )
+        elif self.min_hours_per_day is not None:
+            errors["min_hours_per_day"] = (
+                "Het aantal uren per dag hoort bij een uitkering per gewerkte dag."
             )
         if errors:
             raise ValidationError(errors)
@@ -725,6 +1023,11 @@ class CreditRule(models.Model):
         amount = self.credit_type.format_amount(self.amount)
         if self.payout_kind == self.Payout.PER_HOUR:
             return f"{amount} per uur"
+        if self.payout_kind == self.Payout.PER_DAY:
+            return (
+                f"{amount} per gewerkte dag van minstens "
+                f"{_hours_label(self.min_hours_per_day)}"
+            )
         return amount
 
 
@@ -800,11 +1103,10 @@ class CreditCondition(models.Model):
         if self.kind in self.MOMENT_KINDS:
             if self.moment is None:
                 errors["moment"] = "Vul het tijdstip in."
-            elif self.special_day_id and not (
-                self.special_day.starts_at <= self.moment <= self.special_day.ends_at
-            ):
+            elif self.special_day_id and not self.special_day.contains(self.moment):
                 # Een moment buiten het venster is óf altijd waar óf nooit, en
-                # in beide gevallen is het niet wat de beheerder bedoelde.
+                # in beide gevallen is het niet wat de beheerder bedoelde. Bij
+                # een reeks telt de kloktijd; die moet in een van de keren vallen.
                 errors["moment"] = (
                     "Het tijdstip moet binnen het venster van de speciale dag liggen "
                     f"({self.special_day.window_label})."
@@ -819,9 +1121,14 @@ class CreditCondition(models.Model):
             return f"minimaal {_hours_label(self.threshold_hours)} in de urenperiode"
         day = self.special_day.name if self.special_day_id else "een speciale dag"
         if self.kind == self.Kind.MIN_HOURS_ON_DAY:
+            if self.special_day_id and self.special_day.is_series:
+                return f"minimaal {_hours_label(self.threshold_hours)} per keer op {day}"
             return f"minimaal {_hours_label(self.threshold_hours)} op {day}"
         moment = timezone.localtime(self.moment) if self.moment else None
         stamp = f"{moment:%d-%m %H:%M}" if moment else "het gekozen tijdstip"
+        if moment and self.special_day_id and self.special_day.is_series:
+            # Bij een reeks geldt de kloktijd voor elke keer.
+            stamp = f"{moment:%H:%M}"
         if self.kind == self.Kind.CLOCK_IN_BEFORE:
             return f"ingeklokt vóór {stamp} op {day}"
         return f"uitgeklokt ná {stamp} op {day}"
@@ -1233,6 +1540,13 @@ class CreditAwardNotice(models.Model):
         ]
 
 
+# "{periode}" leverde "periode 1" op: voor een ontvanger betekenisloos. Naam van
+# het platform plus het jaar van de uitvoerdatum zegt wél waar het geld vandaan
+# komt, bijvoorbeeld "Vrijwilligersvergoeding KOZ Crew 2026".
+REMITTANCE_DEFAULT = "Vrijwilligersvergoeding {platform} {jaar}"
+REMITTANCE_LEGACY_DEFAULT = "Vrijwilligersvergoeding {periode} - {naam}"
+
+
 class PlatformSettings(models.Model):
     class PasskeyPolicy(models.TextChoices):
         REQUIRED = "required", "Verplicht voor iedereen"
@@ -1305,7 +1619,8 @@ class PlatformSettings(models.Model):
     payout_remittance_template = models.CharField(
         "omschrijving op het afschrift",
         max_length=140,
-        default="Vrijwilligersvergoeding {periode} - {naam}",
+        # 140 tekens is de grens van een SEPA-omschrijving (Ustrd).
+        default=REMITTANCE_DEFAULT,
     )
     payout_account_required = models.BooleanField(
         "rekeningnummer verplicht voor vrijwilligers",
@@ -1347,6 +1662,34 @@ class PlatformSettings(models.Model):
         blank=True,
         on_delete=models.SET_NULL,
         related_name="+",
+    )
+    # Bewezen uren -- in én uit bij een klokpunt, zonder aandachtspunt --
+    # keuren bij het afsluiten vanzelf goed (services.proven_approval_blockers).
+    # Uit betekent: ook die gaan naar beoordeling.
+    auto_approve_proven = models.BooleanField(
+        "bewezen uren automatisch goedkeuren",
+        default=True,
+        db_default=True,
+        help_text=(
+            "In én uit via kiosk-QR, pasje of NFC, zonder aandachtspunt. "
+            "Zelf ingevoerde, aangepaste en automatisch gestopte uren worden "
+            "altijd beoordeeld."
+        ),
+    )
+    # Het seizoen is de urenperiode zoals vrijwilligers die kennen: de
+    # opbouw van drie à vier maanden. Leeg = "Seizoen <jaartal van de start>".
+    season_name = models.CharField(
+        "naam van het seizoen",
+        max_length=80,
+        blank=True,
+        default="",
+        db_default="",
+    )
+    season_ends_on = models.DateField(
+        "seizoen loopt tot",
+        null=True,
+        blank=True,
+        help_text="Alleen ter informatie, bijvoorbeeld als standaard einddatum van uitnodigingslinks.",
     )
 
     @property
@@ -1885,6 +2228,9 @@ class TimeEntry(models.Model):
             "uitgeklokt_door_controleur": "uitgeklokt tijdens aanwezigheidscheck",
             "automatisch_afgesloten": "automatisch afgesloten",
             "nfc_na_stilte": "NFC-tap na een lange stilte op die sticker",
+            "langer_dan_normaal": "langer dan een normale dienst",
+            "gedeelde_qr_code": "meerdere accounts op dezelfde QR-code",
+            "door_beheer_aangepast": "tijden aangepast door beheer",
         }
         return [labels.get(risk, risk.replace("_", " ")) for risk in self.risks]
 
@@ -1965,6 +2311,7 @@ class Notification(models.Model):
         AUTO_CLOSED = "auto_closed", "Automatisch uitgeklokt"
         ADMIN_ACCESS = "admin_access", "Beheertoegang gewijzigd"
         SHIFT_REMINDER = "shift_reminder", "Dienst begint binnenkort"
+        SHIFT_PLANNED = "shift_planned", "Ingepland"
         CREDIT_AWARDED = "credit_awarded", "Tegoed behaald"
 
     user = models.ForeignKey(
@@ -2116,6 +2463,164 @@ class Shift(models.Model):
             raise ValidationError("De eindtijd moet na de begintijd liggen.")
 
 
+class BuildDay(models.Model):
+    """Een open bouwdag: een dag waarop er gebouwd wordt.
+
+    Het opbouwseizoen bestaat uit tientallen losse dagen, vaak in het weekend
+    of 's avonds. Op een bouwdag kunnen vrijwilligers aangeven wanneer ze
+    kunnen (``Availability``); de beheerder plant daaruit diensten in. De
+    tijden per dagdeel zijn optioneel: leeg betekent de standaardtijden uit
+    ``uren.planning.DEFAULT_PART_TIMES``.
+    """
+
+    date = models.DateField("datum", unique=True)
+    label = models.CharField(
+        "omschrijving",
+        max_length=80,
+        blank=True,
+        help_text="Bijvoorbeeld: Decorbouw",
+    )
+    note = models.CharField("toelichting", max_length=200, blank=True)
+    morning_start = models.TimeField("ochtend vanaf", null=True, blank=True)
+    morning_end = models.TimeField("ochtend tot", null=True, blank=True)
+    afternoon_start = models.TimeField("middag vanaf", null=True, blank=True)
+    afternoon_end = models.TimeField("middag tot", null=True, blank=True)
+    evening_start = models.TimeField("avond vanaf", null=True, blank=True)
+    evening_end = models.TimeField("avond tot", null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("date",)
+
+    def __str__(self):
+        from .timeutils import format_date
+
+        return f"{format_date(self.date)}{f' · {self.label}' if self.label else ''}"
+
+    def part_times(self, part):
+        """Begin- en eindtijd (``time``) van een dagdeel op deze dag.
+
+        Een eindtijd die niet na de begintijd ligt, valt op de volgende dag
+        (avond tot 01:00).
+        """
+        from .planning import DEFAULT_PART_TIMES
+
+        default_start, default_end = DEFAULT_PART_TIMES[part]
+        return (
+            getattr(self, f"{part}_start") or default_start,
+            getattr(self, f"{part}_end") or default_end,
+        )
+
+
+class Availability(models.Model):
+    """Wanneer een vrijwilliger op een bouwdag kan.
+
+    Optioneel: wie niets invult, kan nog steeds worden ingeroosterd. Een rij
+    bestaat alleen zolang er minstens één dagdeel gekozen is; wissen
+    verwijdert de rij.
+    """
+
+    volunteer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="availabilities",
+    )
+    build_day = models.ForeignKey(
+        BuildDay,
+        on_delete=models.CASCADE,
+        related_name="availabilities",
+    )
+    morning = models.BooleanField("ochtend", default=False)
+    afternoon = models.BooleanField("middag", default=False)
+    evening = models.BooleanField("avond", default=False)
+    note = models.CharField("opmerking", max_length=120, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("build_day__date", "volunteer__full_name")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("volunteer", "build_day"),
+                name="unique_availability_per_day",
+            ),
+            models.CheckConstraint(
+                condition=Q(morning=True) | Q(afternoon=True) | Q(evening=True),
+                name="availability_has_a_part",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.volunteer_id} @ {self.build_day_id}: {self.parts_label}"
+
+    @property
+    def parts(self):
+        """De gekozen dagdelen, in de volgorde van de dag."""
+        from .planning import PART_KEYS
+
+        return [part for part in PART_KEYS if getattr(self, part)]
+
+    @property
+    def whole_day(self):
+        return self.morning and self.afternoon and self.evening
+
+    @property
+    def parts_label(self):
+        """"Hele dag" of bijvoorbeeld "Ochtend, middag"."""
+        from .planning import PART_LABELS
+
+        if self.whole_day:
+            return "Hele dag"
+        return ", ".join(PART_LABELS[part].lower() for part in self.parts).capitalize()
+
+class HoursSeason(models.Model):
+    """Een afgesloten seizoen (urenperiode) van één account.
+
+    De urenperiode is per account een teller (``User.current_hours_cycle``);
+    deze rij geeft een afgesloten periode haar naam en grenzen, zodat
+    vrijwilligers hun vorige seizoenen terugzien. Alleen een label: de uren
+    zelf staan met hun ``hours_cycle`` in ``TimeEntry`` en veranderen niet.
+    Ontbreekt de rij (een reset van vóór 2.0), dan leidt ``uren.seasons`` de
+    gegevens af uit de registraties.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="hours_seasons",
+    )
+    cycle = models.PositiveIntegerField()
+    name = models.CharField("naam", max_length=80)
+    started_at = models.DateTimeField(null=True, blank=True)
+    ended_at = models.DateTimeField()
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+
+    class Meta:
+        ordering = ("-cycle",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user", "cycle"), name="one_hours_season_per_cycle"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.user_id})"
+
+
 class TimeEntryRevision(models.Model):
     entry = models.ForeignKey(TimeEntry, on_delete=models.PROTECT, related_name="revisions")
     changed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
@@ -2252,8 +2757,9 @@ class AuditEvent(models.Model):
         "account.activated": "Account geactiveerd",
         "account.access_updated": "Toegang aangepast",
         "account.deleted": "Account verwijderd",
-        "account.hours_reset": "Urenperiode opnieuw gestart",
-        "account.hours_reset_all": "Urenperiode voor iedereen opnieuw gestart",
+        "account.hours_reset": "Seizoen afgesloten voor één account",
+        "account.hours_reset_all": "Seizoen voor iedereen afgesloten",
+        "account.season_closed": "Seizoen afgesloten",
         "account.password_reset_created": "Wachtwoordherstel gemaakt",
         "account.password_reset_completed": "Wachtwoord gewijzigd",
         "account.email_updated": "E-mailadres aangepast",
@@ -2273,9 +2779,13 @@ class AuditEvent(models.Model):
         "clock.manual_in": "Handmatig ingeklokt",
         "clock.manual_out": "Handmatig uitgeklokt",
         "clock.auto_closed": "Registratie automatisch gestopt",
+        "clock.duplicate_ignored": "Dubbele scan genegeerd",
         "manual.submitted": "Uren toegevoegd",
         "manual.updated": "Uren aangepast",
         "entry.approved": "Uren goedgekeurd",
+        "entry.auto_approved": "Bewezen uren automatisch goedgekeurd",
+        "entry.approved_reverted": "Goedgekeurde uren alsnog afgewezen",
+        "entry.admin_corrected_pending": "Uren gecorrigeerd, beoordeling blijft open",
         "entry.self_approved": "Eigen uren goedgekeurd (enige beheerder, met reden)",
         "entry.self_approval_refused": "Eigen uren goedkeuren geweigerd",
         "entry.bulk_approved": "Uren in bulk goedgekeurd",
@@ -2352,6 +2862,10 @@ class AuditEvent(models.Model):
         "credits.specialday_updated": "Speciale dag aangepast",
         "credits.specialday_deleted": "Speciale dag verwijderd",
         "platform.updated": "Platformgegevens aangepast",
+        "platform.branding_updated": "Logo en app-pictogram aangepast",
+        "platform.season_updated": "Seizoensinstellingen aangepast",
+        "practice.started": "Oefenmodus gestart",
+        "practice.ended": "Oefenmodus beëindigd en oefenuren gewist",
         "platform.breaks_updated": "Pauzeregels aangepast",
         "platform.payout_updated": "Uitbetaalrekening aangepast",
         "privacy.retention_enforced": "Bewaartermijn toegepast",
@@ -2360,6 +2874,12 @@ class AuditEvent(models.Model):
         "shift.created": "Dienst ingepland",
         "shift.updated": "Dienst aangepast",
         "shift.cancelled": "Dienst geannuleerd",
+        "shift.repeated": "Dienst wekelijks herhaald",
+        "planning.buildday_created": "Bouwdag toegevoegd",
+        "planning.buildday_updated": "Bouwdag aangepast",
+        "planning.buildday_deleted": "Bouwdag verwijderd",
+
+        "shift.imported": "Rooster geïmporteerd",
     }
 
     @property
@@ -2395,6 +2915,9 @@ class AuditEvent(models.Model):
             "uren.specialday": "speciale dag",
             "uren.platformsettings": "platform",
             "uren.shift": "dienst",
+            "uren.buildday": "bouwdag",
+
+            "uren.hoursseason": "seizoen",
         }
         return labels.get(self.target_type, "")
 

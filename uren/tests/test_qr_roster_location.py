@@ -7,7 +7,7 @@ volgt nu dezelfde regel.
 """
 from datetime import timedelta
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -69,7 +69,9 @@ class QrRosterLocationTests(TestCase):
         self._shift(self.bar)
         page = self._scan()
         self.assertEqual(page.context["workplace"], self.bar)
-        self.assertContains(page, "Werkplek (rooster)")
+        # Sinds 2.0: "Rooster: <werkplek>" onder de gescande plek.
+        self.assertContains(page, '<p class="hero-title">Ingang</p>', html=False)
+        self.assertContains(page, "Rooster: Bar ·")
         self._clock(page)
         entry = TimeEntry.objects.get(volunteer=self.piet)
         self.assertEqual(entry.start_location, self.bar)
@@ -97,7 +99,7 @@ class QrRosterLocationTests(TestCase):
 
     def test_without_a_shift_the_kiosk_location_stays(self):
         page = self._scan()
-        self.assertNotContains(page, "Werkplek (rooster)")
+        self.assertNotContains(page, "Rooster:")
         self._clock(page)
         self.assertEqual(TimeEntry.objects.get(volunteer=self.piet).start_location, self.entrance)
 
@@ -108,6 +110,8 @@ class QrRosterLocationTests(TestCase):
         self._clock(self._scan())
         self.assertEqual(TimeEntry.objects.get(volunteer=self.piet).start_location, self.entrance)
 
+    # In en uit direct na elkaar zou als dubbele scan gelden (2.0).
+    @override_settings(DOUBLE_SCAN_SECONDS=0)
     def test_clocking_out_lands_where_the_person_scans(self):
         self._shift(self.bar)
         self._clock(self._scan())

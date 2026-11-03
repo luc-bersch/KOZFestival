@@ -41,7 +41,7 @@ def test_download_confirms_identity_without_confirming_bank_execution(live_serve
         page.wait_for_url(f"{live_server.url}/")
         page.goto(f"{live_server.url}/beheer/tegoeden/uitbetalen/{batch.pk}/")
         with page.expect_download() as download:
-            page.get_by_role("button", name="Bankbestand ophalen").click()
+            page.get_by_role("button", name="Bankbestand", exact=True).click()
         assert download.value.suggested_filename == f"{batch.reference}.xml"
         assert download.value.failure() is None
         assert len(identity_requests) == 1

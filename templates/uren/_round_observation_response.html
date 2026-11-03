@@ -1,4 +1,2 @@
 {% include "uren/_round_observation.html" %}
-<span id="round-progress" class="account-role" hx-swap-oob="outerHTML">
-  {{ remaining_count }} te gaan · {{ checked_count }} vastgelegd
-</span>
+{% include "uren/_round_progress.html" with oob=True %}

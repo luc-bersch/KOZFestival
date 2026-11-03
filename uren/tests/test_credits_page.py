@@ -173,31 +173,41 @@ class CreditsPageTests(TestCase):
         self.assertContains(response, "44 munten")
 
     def test_the_table_shows_the_configured_columns(self):
+        # Sinds 2.0 is de tabel een kaart per tegoedsoort; de onderdelen
+        # blijven per stuk aan en uit te zetten.
         response = self.render("<p>Tekst</p>")
-        self.assertContains(response, "Verdiend")
-        self.assertContains(response, "Uitgekeerd")
-        self.assertContains(response, "Saldo")
+        self.assertContains(response, " verdiend")
+        self.assertContains(response, " uitgekeerd</span>", html=False)
+        self.assertContains(response, '<span class="big-number">', html=False)
         self.assertContains(response, "44 munten")
+        self.assertContains(response, "Hoe is dit berekend?")
 
         self.page.show_paid = False
         self.page.show_explanation = False
         self.page.save(update_fields=("show_paid", "show_explanation"))
         response = self.render("<p>Tekst</p>")
-        self.assertNotContains(response, "<th>Uitgekeerd</th>", html=False)
-        self.assertNotContains(response, "<th>Uitleg</th>", html=False)
+        self.assertContains(response, " verdiend</span>", html=False)
+        self.assertNotContains(response, "uitgekeerd")
+        self.assertNotContains(response, "Hoe is dit berekend?")
+
+        self.page.show_balance = False
+        self.page.save(update_fields=("show_balance",))
+        response = self.render("<p>Tekst</p>")
+        self.assertNotContains(response, '<span class="big-number">', html=False)
 
     def test_the_table_can_be_switched_off(self):
         self.page.show_table = False
         self.page.save(update_fields=("show_table",))
         response = self.render("<p>Alleen tekst</p>")
-        self.assertNotContains(response, "credits-table")
+        self.assertNotContains(response, "credit-cards")
+        self.assertNotContains(response, "credit-card")
         self.assertContains(response, "Alleen tekst")
 
     def test_the_table_marker_decides_where_the_table_lands(self):
         response = self.render("<p>Boven</p>%TEGOEDENTABEL<p>Onder</p>")
         body = response.content.decode()
-        self.assertLess(body.index("Boven"), body.index("credits-table"))
-        self.assertLess(body.index("credits-table"), body.index("Onder"))
+        self.assertLess(body.index("Boven"), body.index("credit-cards"))
+        self.assertLess(body.index("credit-cards"), body.index("Onder"))
 
     def test_a_type_without_rules_stays_out_of_the_table(self):
         # De startset bevat vier tickets waar nog geen regel voor is; die

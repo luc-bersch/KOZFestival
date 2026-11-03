@@ -1,18 +1,6 @@
-{% extends "base.html" %}
+{% extends "auth.html" %}
 {% block title %}Registreren · {{ platform_name }}{% endblock %}
-{% block content %}
-<section class="auth-layout">
-  <div class="auth-intro">
-    <p class="eyebrow">Nieuw bij de ploeg</p>
-    <h1>Maak je account.</h1>
-    <p>Een beheerder controleert en activeert je registratie voordat je kunt klokken.</p>
-  </div>
-  <form method="post" class="form-panel registration-form">
-    {% csrf_token %}
-    <h2>Registreren</h2>
-    {% include "uren/partials/form_fields.html" %}
-    <button class="button primary" type="submit">Account aanvragen</button>
-    <p class="form-help"><a href="{% url 'login' %}">Terug naar inloggen</a></p>
-  </form>
-</section>
-{% endblock %}
+{% block auth_title %}Account maken{% endblock %}
+{% block auth_lead %}<p>Een beheerder activeert je account; daarna kun je klokken.</p>{% endblock %}
+{% block auth_body %}<form method="post">{% csrf_token %}{% include "uren/partials/form_fields.html" %}<div class="form-actions"><button class="button filled large block" type="submit">Aanvragen</button></div></form>{% endblock %}
+{% block auth_after %}<div class="auth-links"><a href="{% url 'login' %}">Ik heb al een account</a></div>{% endblock %}

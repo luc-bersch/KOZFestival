@@ -1,26 +1,19 @@
-{% load datums %}<section class="data-section">
-  <div class="section-heading">
-    <div>
-      <h2>Signalen <details class="help-tip"><summary aria-label="Wat is een signaal?">i</summary><p>Patronen in de gegevens van de afgelopen {{ lookback_days }} dagen die het bekijken waard zijn. Een signaal is geen oordeel en verandert nooit zelf een registratie. Beoordeel het geval en gebruik daarna de gewone knoppen bij Beoordelen.</p></details></h2>
-    </div>
-    <span>{{ signals|length }} signa{{ signals|length|pluralize:"al,len" }}</span>
-  </div>
-
-
-  <div class="signal-list" data-progressive-list data-list-key="signals">
+<section class="section">
+  <div class="section-head"><h2>Signalen <span class="count">{{ signals|length }}</span> {% hulp "Patronen van de afgelopen dagen die het bekijken waard zijn. Een signaal is geen oordeel en verandert niets; beoordeel het geval bij Beoordelen." %}</h2></div>
+  {% if signals %}
+  <ul class="list" data-progressive-list data-list-key="signals">
     {% for signal in signals %}
-      <article class="signal-row {% if signal.is_high %}is-high{% endif %}" data-progressive-item>
-        <div class="signal-body">
-          <strong>{{ signal.title }} <span class="badge {% if signal.is_high %}badge-high{% else %}badge-attention{% endif %}">{{ signal.severity|capfirst }}</span></strong>
-          <span>{{ signal.detail }}</span>
-          {% if signal.people|length > 1 %}
-            <span class="signal-people">Betrokken: {{ signal.people|join:", " }}</span>
-          {% endif %}
+      <li data-progressive-item>
+        <span class="item-lead">{% icoon "let-op" %}</span>
+        <div class="item-main">
+          <span class="item-title">{{ signal.title }}{% if signal.is_high %}<span class="tag error">Hoog</span>{% endif %}</span>
+          <span class="item-sub">{{ signal.detail }}{% if signal.people|length > 1 %} · {{ signal.people|join:", " }}{% endif %}</span>
         </div>
-        {% if signal.when %}<time datetime="{{ signal.when|date:'c' }}">{{ signal.when|moment }}</time>{% endif %}
-      </article>
-    {% empty %}
-      <p class="empty-row">Geen signalen in de afgelopen {{ lookback_days }} dagen.</p>
+        {% if signal.when %}<time class="item-meta" datetime="{{ signal.when|date:'c' }}">{{ signal.when|datum }}</time>{% endif %}
+      </li>
     {% endfor %}
-  </div>
+  </ul>
+  {% else %}
+    <div class="empty">{% icoon "vink" %}<strong>Geen signalen</strong><p>De afgelopen {{ lookback_days }} dagen viel niets op.</p></div>
+  {% endif %}
 </section>

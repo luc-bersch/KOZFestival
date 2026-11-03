@@ -1,9 +1,12 @@
-{% extends "base.html" %}
-{% block content %}
-<section class="state-page">
-  <div class="state-icon">✓</div><p class="eyebrow">Eenmalige link</p><h1>{{ title }}</h1><p>{{ explanation }}</p>
-  <label class="copy-field">{{ device_label|default:"Koppellink" }}<input value="{{ device_url }}" readonly></label>
-  <button class="button primary" type="button" data-copy-link>Koppellink kopiëren</button>
+{% extends "auth.html" %}
+{% block title %}{{ title }} · {{ platform_name }}{% endblock %}
+{% block notification_strip %}{% endblock %}
+{% block auth_icon %}<div class="state-icon success">{% icoon "link" %}</div>{% endblock %}
+{% block auth_title %}{{ title }}{% endblock %}
+{% block auth_lead %}<p>{{ explanation }}</p>{% endblock %}
+{% block auth_body %}
+  <div class="field copy-field"><label for="device-link">{{ device_label|default:"Link" }}</label><input id="device-link" value="{{ device_url }}" readonly></div>
+  <button class="button filled large block" type="button" data-copy-link>{% icoon "kopie" %}Link kopiëren</button>
   <p class="inline-feedback" aria-live="polite"></p>
-</section>
 {% endblock %}
+{% block auth_after %}<div class="auth-links"><a href="{% url 'dashboard' %}">Klaar</a></div>{% endblock %}

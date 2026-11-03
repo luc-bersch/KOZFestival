@@ -68,10 +68,13 @@ class ReversedBatchFileTests(PayoutFixture, TestCase):
     def test_the_detail_page_hides_the_bank_file_button_once_reversed(self):
         batch = self.batch()
         page = self.client.get(reverse("credit_payout_detail", args=[batch.pk]))
-        self.assertContains(page, "Bankbestand ophalen")
+        self.assertContains(page, "Bankbestand</button>", html=False)
+        self.assertContains(
+            page, f'data-passkey-success-url="{reverse("credit_payout_file", args=[batch.pk])}"', html=False
+        )
         self.reverse(batch)
         page = self.client.get(reverse("credit_payout_detail", args=[batch.pk]))
-        self.assertNotContains(page, "Bankbestand ophalen")
+        self.assertNotContains(page, "Bankbestand</button>", html=False)
         self.assertNotContains(page, reverse("credit_payout_file", args=[batch.pk]))
         self.assertContains(page, reverse("credit_payout_overview", args=[batch.pk]))
 

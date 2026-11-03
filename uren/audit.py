@@ -87,9 +87,17 @@ def expected_hash(event, previous):
 
 
 @serialised
-def record_event(action, *, actor=None, target=None, details=None):
+def record_event(action, *, actor=None, target=None, details=None, system=False):
+    """Leg een gebeurtenis vast in de keten.
+
+    ``system=True`` markeert een gebeurtenis die de app zelf veroorzaakt, zoals
+    een automatische goedkeuring: er is dan geen actor, ook niet wanneer de
+    gebeurtenis binnen het verzoek van een gebruiker ontstaat.
+    """
     request = current_request.get()
-    if actor is None and request is not None:
+    if system:
+        actor = None
+    elif actor is None and request is not None:
         request_user = getattr(request, "user", None)
         actor = request_user if getattr(request_user, "is_authenticated", False) else None
     ip_address = None

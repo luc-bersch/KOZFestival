@@ -65,7 +65,14 @@ class ExportEdgeTests(TestCase):
                           (reverse("credits_export", args=["csv"]), {"volunteer": "999999"})):
             with self.subTest(url=url, data=data):
                 response = self.client.get(url, data)
-                self.assertRedirects(response, reverse("admin_dashboard"), fetch_redirect_response=False)
+                if url == reverse("export_selection"):
+                    # Sinds 2.0 terug naar het downloadpaneel met de filters
+                    # en de fout bij het veld, in plaats van naar /beheer/ (B12).
+                    self.assertEqual(response.status_code, 400)
+                    self.assertEqual(response.context["panel"], "downloaden")
+                    self.assertTrue(response.context["export_form"].errors)
+                else:
+                    self.assertRedirects(response, reverse("admin_dashboard"), fetch_redirect_response=False)
         self.assertFalse(AuditEvent.objects.filter(action="export.created").exists())
 
     def test_an_unknown_file_type_in_the_path_is_not_found(self):

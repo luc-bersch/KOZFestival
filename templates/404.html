@@ -1,12 +1,7 @@
-{% extends "base.html" %}
-{% block title %}Pagina niet gevonden · {{ platform_name }}{% endblock %}
+{% extends "auth.html" %}
+{% block title %}Niet gevonden · {{ platform_name }}{% endblock %}
 {% block notification_strip %}{% endblock %}
-{% block content %}
-<section class="state-page error-state">
-  <div class="state-icon muted" aria-hidden="true">?</div>
-  <p class="eyebrow">Niet gevonden</p>
-  <h1>Deze pagina bestaat niet.</h1>
-  <p>De link is mogelijk verlopen, ingetrokken of verkeerd overgenomen. Controleer de link of ga terug naar het overzicht.</p>
-  <a class="button secondary" href="{% url 'dashboard' %}">Terug naar overzicht</a>
-</section>
-{% endblock %}
+{% block auth_icon %}<div class="state-icon">{% icoon "zoeken" %}</div>{% endblock %}
+{% block auth_title %}Deze pagina bestaat niet{% endblock %}
+{% block auth_lead %}<p>De link is verlopen, ingetrokken of niet helemaal goed overgenomen.</p>{% endblock %}
+{% block auth_body %}<a class="button filled large block" href="{% url 'dashboard' %}">Naar het begin</a>{% endblock %}

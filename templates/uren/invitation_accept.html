@@ -1,8 +1,6 @@
-{% extends "base.html" %}
-{% block title %}Uitnodiging aannemen · {{ platform_name }}{% endblock %}
-{% block content %}
-<section class="auth-layout">
-  <div class="auth-intro"><p class="eyebrow">{% if invitation.multi_use %}Uitnodiging van {{ platform_name }}{% else %}Eenmalige uitnodiging{% endif %}</p><h1>Maak je account aan.</h1><p>Na activatie kun je {{ invitation.roles_sentence }}.</p></div>
-  <form method="post" class="form-panel registration-form">{% csrf_token %}<h2>Account afronden</h2>{% include "uren/partials/form_fields.html" %}<button class="button primary">Account activeren</button></form>
-</section>
-{% endblock %}
+{% extends "auth.html" %}
+{% block title %}Welkom bij {{ platform_name }}{% endblock %}
+{% block auth_title %}Maak je account{% endblock %}
+{% block auth_lead %}<p>Je account is meteen actief. Daarna kun je {{ invitation.roles_sentence }}.</p>{% endblock %}
+{% block auth_body %}<form method="post">{% csrf_token %}{% include "uren/partials/form_fields.html" %}<div class="form-actions"><button class="button filled large block" type="submit">Account maken</button></div></form>{% endblock %}
+{% block auth_after %}<div class="auth-links"><a href="{% url 'login' %}">Ik heb al een account</a></div>{% endblock %}

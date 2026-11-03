@@ -34,9 +34,15 @@ class AccountRoleManagementTests(TestCase):
         self.assertFalse(self.admin.is_superuser)
 
     def test_only_active_admin_is_disabled_in_role_form(self):
-        response = self.client.get(reverse("admin_accounts"))
-        self.assertContains(response, "Beheren (verplicht)")
+        # Sinds 2.0 staat het rechtenformulier op de pagina van het account.
+        response = self.client.get(reverse("account_detail", args=[self.admin.pk]))
+        self.assertContains(
+            response, f'action="{reverse("account_activate", args=[self.admin.pk])}"', html=False
+        )
+        self.assertContains(response, "laatste beheerder")
+        self.assertContains(response, '<input type="checkbox" checked disabled>', html=False)
         self.assertContains(response, 'name="admin" value="on"', html=False)
+        self.assertNotContains(response, '<input type="checkbox" name="admin"', html=False)
 
     def test_admin_can_demote_self_when_another_active_admin_exists(self):
         user(
@@ -229,10 +235,14 @@ class AccountRoleManagementTests(TestCase):
     def test_footer_uses_configured_timezone_and_short_name(self):
         response = self.client.get(reverse("dashboard"))
         content = response.content.decode()
-        self.assertIn(
-            "<span>FeestBouwers · We gaan een feestje bouwen!</span>",
-            content,
-        )
         self.assertNotIn("<span>FeestBouwers Uren</span>", content)
         # De tijdzone staat sinds november 2026 niet meer in de voettekst.
+        self.assertNotIn("Tijdzone:", content)
+        # Sinds 2.0 staat de voettekst (slogan en privacy) alleen op de
+        # losse schermen zonder navigatie, zoals inloggen.
+        self.client.logout()
+        content = self.client.get(reverse("login")).content.decode()
+        self.assertIn("<span>We gaan een feestje bouwen!</span>", content)
+        self.assertIn(f'href="{reverse("privacy")}"', content)
+        self.assertNotIn("<span>FeestBouwers Uren</span>", content)
         self.assertNotIn("Tijdzone:", content)

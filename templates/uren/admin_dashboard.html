@@ -1,88 +1,20 @@
 {% extends "base.html" %}
-{% load datums %}
 {% block title %}Beheer · {{ platform_name }}{% endblock %}
+{% block page_title %}Beheer{% endblock %}
 {% block content %}
-<header class="page-heading">
-  <div><h1>Beheer</h1></div>
-  <details class="row-menu" data-dismiss-on-outside>
-    <summary class="button small secondary">Alle onderdelen</summary>
-    <nav class="row-menu-panel" aria-label="Beheerpagina's">
-      <a class="row-menu-item" href="{% url 'admin_accounts' %}">Mensen &amp; toegang</a>
-      <a class="row-menu-item" href="{% url 'admin_shifts' %}">Rooster</a>
-      <a class="row-menu-item" href="{% url 'admin_devices' %}">Klokpunten</a>
-      <a class="row-menu-item" href="{% url 'admin_badges' %}">Pasjes</a>
-      <a class="row-menu-item" href="{% url 'credits_edit' %}">Tegoeden</a>
-      <a class="row-menu-item" href="{% url 'admin_activity' %}">Activiteiten</a>
-      <hr>
-      <a class="row-menu-item" href="{% url 'break_settings_edit' %}">Pauzes</a>
-      <a class="row-menu-item" href="{% url 'platform_settings_edit' %}">Platform &amp; logo</a>
-      <a class="row-menu-item" href="{% url 'passkey_policy_settings' %}">Beveiliging</a>
-    </nav>
-  </details>
-</header>
-
-<nav class="phase-tabs" aria-label="Fase van het evenement">
-  {% for name, label in phases %}
-    <a href="?fase={{ name }}"{% if name == phase %} aria-current="page"{% endif %}>{{ label }}</a>
+<nav class="tabs" aria-label="Beheer">
+  {% for name, label in panels %}
+    <a href="?deel={{ name }}"{% if name == panel %} aria-current="page"{% endif %}>{{ label }}{% if name == "beoordelen" and pending_count %} <span class="tab-count">{{ pending_count }}</span>{% elif name == "werk" and active_count %} <span class="tab-count">{{ active_count }}</span>{% endif %}</a>
   {% endfor %}
 </nav>
 
-{% if phase == "voorbereiden" %}
-  <ul class="checklist">
-    {% for step in checklist %}
-      <li><a href="{{ step.url }}"{% if step.next %} class="is-next"{% endif %}>
-        <span class="check-mark{% if step.done %} done{% endif %}" aria-hidden="true">{% if step.done %}✓{% else %}{{ forloop.counter }}{% endif %}</span>
-        <span class="checklist-text"><strong>{{ step.title }}</strong><small>{{ step.detail }}</small></span>
-        <span class="visually-hidden">{% if step.done %}klaar{% else %}nog te doen{% endif %}</span>
-      </a></li>
-    {% endfor %}
-    <li><a href="{% url 'poster' %}">
-      <span class="check-mark" aria-hidden="true">A4</span>
-      <span class="checklist-text"><strong>Poster voor de ingang</strong><small>“Eerste keer crew?” met een QR-code naar je uitnodiging</small></span>
-    </a></li>
-  </ul>
-
-  <section class="crew-card strong" aria-labelledby="oefenen">
-    <h2 id="oefenen">{% if platform.practice_active %}Oefenmodus staat aan{% else %}Eerst oefenen?{% endif %}</h2>
-    {% if platform.practice_active %}
-      <p class="crew-muted">Sinds {{ platform.practice_started_at|moment }}. {{ practice_summary.entries }} oefenregistratie{{ practice_summary.entries|pluralize:"s" }}. Beëindigen wist ze allemaal; accounts, kiosks, pasjes en diensten blijven.</p>
-    {% else %}
-      <p class="crew-muted">Laat een paar mensen in- en uitklokken met de echte kiosk. Niets telt mee en alles wordt na afloop gewist.</p>
-    {% endif %}
-    <form method="post" action="{% url 'practice_toggle' %}" data-requires-passkey{% if platform.practice_active %} data-confirm="Alle {{ practice_summary.entries }} oefenregistraties worden definitief gewist. Doorgaan?"{% endif %}>
-      {% csrf_token %}
-      <input type="hidden" name="next" value="{% url 'admin_dashboard' %}?fase=voorbereiden">
-      <input type="hidden" name="action" value="{% if platform.practice_active %}end{% else %}start{% endif %}">
-      <button class="button light" type="submit">{% if platform.practice_active %}Oefening beëindigen en wissen{% else %}Oefenmodus starten{% endif %}</button>
-      <span class="inline-feedback" aria-live="polite"></span>
-    </form>
-  </section>
+{% if panel == "overzicht" %}
+  {% include "uren/_admin_overview.html" %}
 {% else %}
-  {% if phase == "afronden" %}
-  <ol class="checklist">
-    {% for step in closing_steps %}
-      <li><a href="{{ step.url }}">
-        <span class="check-mark{% if step.done %} done{% endif %}" aria-hidden="true">{% if step.done %}✓{% else %}{{ forloop.counter }}{% endif %}</span>
-        <span class="checklist-text"><strong>{{ step.title }}</strong><small>{{ step.detail }}</small></span>
-      </a></li>
-    {% endfor %}
-  </ol>
-  {% endif %}
-
-  <nav class="panel-tabs" aria-label="Onderdelen">
-    {% for name, label in panels %}
-      <a href="?fase={{ phase }}&amp;deel={{ name }}"
-         class="panel-tab{% if name == panel %} is-active{% endif %}"
-         {% if name == panel %}aria-current="page"{% endif %}>{{ label }}</a>
-    {% endfor %}
-  </nav>
-
   {% include "uren/_admin_dashboard_live.html" %}
-
   {% if panel == "downloaden" %}
     {% comment %}Buiten de live-regio: dit formulier mag niet worden vervangen terwijl iemand het invult.{% endcomment %}
     {% include "uren/_admin_panel_downloaden.html" %}
   {% endif %}
 {% endif %}
-
 {% endblock %}

@@ -1,32 +1,20 @@
-{% load datums %}<section class="data-section volunteer-hours">
-  <div class="section-heading">
-    <div><h2>Uren per vrijwilliger</h2><p>Goedgekeurde uren en uren die nog gecontroleerd worden.</p></div>
-    <span class="live-label"><i></i> Actueel</span>
-  </div>
-  <div class="hours-table" role="table" aria-label="Uren per vrijwilliger" data-progressive-list data-list-key="volunteer-hours">
-    <div class="hours-row hours-header" role="row">
-      <span role="columnheader">Vrijwilliger</span>
-      <span role="columnheader">Goedgekeurd</span>
-      <span role="columnheader">In beoordeling</span>
-      <span role="columnheader">Laatste registratie</span>
-    </div>
-    {% for item in volunteer_overview %}
-      <div class="hours-row" role="row" data-progressive-item>
-        <span role="cell"><strong>{{ item.user.get_full_name }}</strong><small>@{{ item.user.username }}</small></span>
-        <span role="cell"><strong>{{ item.approved_label }}</strong></span>
-        <span role="cell">{{ item.pending_label }}</span>
-        <span role="cell">
-          {% if item.last_entry %}
-            {{ item.last_entry.started_at|datum }}
-            <small>{{ item.last_entry.status_label }}</small>
-            {% if item.last_entry.assurance == "session" %}<small class="assurance-warning">Zonder passkey</small>{% endif %}
-          {% else %}
-            <span class="muted">Nog geen uren</span>
-          {% endif %}
-        </span>
-      </div>
-    {% empty %}
-      <p class="empty-row">Er zijn nog geen vrijwilligers.</p>
-    {% endfor %}
+<section class="section">
+  <div class="section-head"><h2>Per persoon</h2><span class="tag live">Actueel</span></div>
+  <div class="table stack-on-phone">
+    <table>
+      <thead><tr><th>Vrijwilliger</th><th class="num">Goedgekeurd</th><th class="num">Te beoordelen</th><th>Laatst</th></tr></thead>
+      <tbody data-progressive-list data-list-key="volunteer-hours">
+      {% for item in volunteer_overview %}
+        <tr data-progressive-item>
+          <td>{{ item.user.get_full_name }}</td>
+          <td class="num" data-label="Goedgekeurd">{{ item.approved_label }}</td>
+          <td class="num" data-label="Te beoordelen">{{ item.pending_label }}</td>
+          <td data-label="Laatst">{% if item.last_entry %}{{ item.last_entry.started_at|datum }}{% else %}—{% endif %}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="4" class="empty-row">Nog geen vrijwilligers.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
   </div>
 </section>

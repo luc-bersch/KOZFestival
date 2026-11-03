@@ -588,23 +588,26 @@ class InterfaceRegressionTests(TestCase):
         self.assertContains(response, "Deze uren staan niet in het rooster.")
 
     def test_navigation_marks_the_current_section(self):
-        for route, expected in (
-            ("dashboard", "Klokken"),
-            ("admin_accounts", "Beheer"),
-            ("passkey_manage", "Mijn account"),
+        # Sinds 2.0: een zijbalk (laptop/rail) en een tabbalk onderin
+        # (telefoon). Beide markeren precies één bestemming.
+        for route, nav_class, expected in (
+            ("dashboard", "nav-drawer", "Klokken"),
+            ("admin_accounts", "nav-drawer", "Crew"),
+            ("passkey_manage", "nav-drawer", "Mijn account"),
+            ("dashboard", "nav-bar", "Klokken"),
+            ("admin_accounts", "nav-bar", "Beheer"),
+            ("passkey_manage", "nav-bar", "Ik"),
         ):
-            with self.subTest(route=route):
+            with self.subTest(route=route, nav=nav_class):
                 body = self.client.get(reverse(route)).content.decode()
-                # De bovenste navigatie; op een telefoon staat dezelfde
-                # markering in de tabbalk onderin.
-                body = body.split('class="main-nav"', 1)[1].split("</nav>", 1)[0]
+                body = body.split(f'<nav class="{nav_class}"', 1)[1].split("</nav>", 1)[0]
                 marked = [
                     fragment
                     for fragment in body.split("<a ")
                     if 'aria-current="page"' in fragment.split("</a>")[0]
                 ]
                 self.assertEqual(len(marked), 1, f"{route}: {len(marked)} gemarkeerd")
-                self.assertIn(expected, marked[0].split("</a>")[0])
+                self.assertIn(f"<span>{expected}</span>", marked[0].split("</a>")[0])
 
     def test_kiosk_payload_carries_a_relative_deadline(self):
         """Zie KioskCountdownTests; hier de koppeling met het venster zelf."""
@@ -646,19 +649,28 @@ class AdminPanelTests(TestCase):
         )
 
     def test_only_the_open_panel_is_rendered(self):
-        beoordelen = self.client.get(reverse("admin_dashboard"))
-        self.assertContains(beoordelen, "Te controleren uren")
-        self.assertNotContains(beoordelen, "Uren per vrijwilliger</h2>")
+        review_heading = "<h2>Te beoordelen <span"
+        hours_heading = "<h2>Per persoon</h2>"
+        # Sinds 2.0 opent beheer op het overzicht; de panelen zijn tabbladen.
+        overzicht = self.client.get(reverse("admin_dashboard"))
+        self.assertContains(overzicht, "<h2>Te doen</h2>", html=False)
+        self.assertNotContains(overzicht, review_heading, html=False)
+        self.assertNotContains(overzicht, hours_heading, html=False)
+        self.assertNotContains(overzicht, 'id="exporteren"')
+
+        beoordelen = self.client.get(f"{reverse('admin_dashboard')}?deel=beoordelen")
+        self.assertContains(beoordelen, review_heading, html=False)
+        self.assertNotContains(beoordelen, hours_heading, html=False)
         self.assertNotContains(beoordelen, 'id="exporteren"')
 
         uren = self.client.get(f"{reverse('admin_dashboard')}?deel=uren")
-        self.assertContains(uren, "Uren per vrijwilliger")
-        self.assertNotContains(uren, "Te controleren uren")
+        self.assertContains(uren, hours_heading, html=False)
+        self.assertNotContains(uren, review_heading, html=False)
 
     def test_unknown_panel_falls_back_to_the_default(self):
         response = self.client.get(f"{reverse('admin_dashboard')}?deel=onzin")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["panel"], "beoordelen")
+        self.assertEqual(response.context["panel"], "overzicht")
 
     def test_counters_stay_visible_on_every_panel(self):
         for name, _ in [("beoordelen", ""), ("uren", ""), ("werk", ""), ("rondes", ""), ("downloaden", "")]:
@@ -669,7 +681,8 @@ class AdminPanelTests(TestCase):
 
     def test_live_polling_targets_the_open_panel_only(self):
         response = self.client.get(f"{reverse('admin_dashboard')}?deel=werk")
-        self.assertContains(response, 'data-live-url="/beheer/?fase=tijdens&amp;deel=werk"')
+        self.assertContains(response, 'data-live-url="/beheer/?deel=werk"')
+        self.assertEqual(response.content.decode().count("data-live-url="), 1)
 
     def test_download_panel_is_excluded_from_live_polling(self):
         """Een formulier dat iemand aan het invullen is mag niet onder zijn
@@ -681,8 +694,10 @@ class AdminPanelTests(TestCase):
     def test_open_panel_is_marked_in_the_tab_strip(self):
         response = self.client.get(f"{reverse('admin_dashboard')}?deel=rondes")
         body = response.content.decode()
-        tabs = [f for f in body.split('class="panel-tab') if 'aria-current="page"' in f.split("</a>")[0]]
+        strip = body.split('<nav class="tabs" aria-label="Beheer">', 1)[1].split("</nav>", 1)[0]
+        tabs = [f for f in strip.split("<a ")[1:] if 'aria-current="page"' in f.split("</a>")[0]]
         self.assertEqual(len(tabs), 1)
+        self.assertIn('href="?deel=rondes"', tabs[0])
         self.assertIn("Checks", tabs[0].split("</a>")[0])
 
     def test_date_fields_carry_an_order_hint(self):
@@ -711,16 +726,21 @@ class DestructiveActionTests(TestCase):
         body = self.client.get(
             reverse("round_detail", args=[self.round.pk])
         ).content.decode()
-        cancel = body.split(reverse("round_cancel", args=[self.round.pk]))[1]
-        # Bevestiging aanwezig en geen knopvorm meer.
-        self.assertIn("data-confirm", body.split(reverse("round_cancel", args=[self.round.pk]))[0][-400:] + cancel[:200])
-        self.assertIn("link-danger", cancel[:400])
-        self.assertIn("round-abandon", body)
-        # De hoofdactie staat vóór de annuleeractie in de DOM.
-        self.assertLess(
-            body.index(reverse("round_complete", args=[self.round.pk])),
-            body.index(reverse("round_cancel", args=[self.round.pk])),
-        )
+        cancel_url = reverse("round_cancel", args=[self.round.pk])
+        before, after = body.split(f'action="{cancel_url}"', 1)
+        form_tag = after.split(">", 1)[0]
+        cancel_form = after.split("</form>", 1)[0]
+        # Sinds 2.0: annuleren staat apart in het ⋯-menu van de kop, met
+        # bevestiging en als rode menuregel, niet als knop naast "Check afronden".
+        self.assertIn("data-confirm=", form_tag)
+        self.assertIn("data-requires-passkey", form_tag)
+        self.assertIn('<details class="menu"', before[-600:])
+        self.assertIn('class="menu-item danger"', cancel_form)
+        self.assertNotIn('class="button', cancel_form)
+        complete_url = reverse("round_complete", args=[self.round.pk])
+        complete_form = body.split(f'action="{complete_url}"', 1)[1].split("</form>", 1)[0]
+        self.assertIn('class="button filled', complete_form)
+        self.assertNotIn(cancel_url, complete_form)
 
 
 class AccountListPresentationTests(TestCase):
@@ -733,22 +753,27 @@ class AccountListPresentationTests(TestCase):
         mark_recent(self.client, self.key)
 
     def test_only_pending_accounts_get_the_prominent_button(self):
-        user(username="actiefaccount", full_name="Aaa Actief")
-        user(username="wachtaccount", full_name="Zzz Wacht", status=User.Status.PENDING)
+        active = user(username="actiefaccount", full_name="Aaa Actief")
+        pending = user(username="wachtaccount", full_name="Zzz Wacht", status=User.Status.PENDING)
         body = self.client.get(reverse("admin_accounts")).content.decode()
-        rows = body.split('class="account-row')[1:]
+        # Sinds 2.0 is elke persoon een lijstrij die naar de accountpagina
+        # leidt; alleen een wachtend account krijgt een opvallend label.
+        listing = body.split('data-filter-list="accounts"', 1)[1].split("</ul>", 1)[0]
+        rows = listing.split("<li ")[1:]
         self.assertEqual(len(rows), 3)  # beheerder, actief, wachtend
 
-        pending_rows = [r for r in rows if "needs-action" in r.split(">")[0]]
+        pending_rows = [r for r in rows if 'tag warning">Wacht op activatie' in r]
         self.assertEqual(len(pending_rows), 1)
-        self.assertIn("Activeren", pending_rows[0])
-        self.assertIn("button small primary", pending_rows[0])
-
+        self.assertIn(reverse("account_detail", args=[pending.pk]), pending_rows[0])
         for row in rows:
-            if "needs-action" in row.split(">")[0]:
-                continue
-            self.assertIn("Rechten opslaan", row)
-            self.assertIn("button small secondary", row)
+            self.assertIn('class="item-link"', row)
+            self.assertNotIn('class="button', row)
+
+        pending_page = self.client.get(reverse("account_detail", args=[pending.pk]))
+        self.assertContains(pending_page, '<button class="button filled" type="submit">Activeren</button>', html=False)
+        active_page = self.client.get(reverse("account_detail", args=[active.pk]))
+        self.assertContains(active_page, '<button class="button filled" type="submit">Opslaan</button>', html=False)
+        self.assertNotContains(active_page, ">Activeren</button>", html=False)
 
 
 @override_settings(DEBUG=False, ROOT_URLCONF="uren.tests.urls_boom")
@@ -769,9 +794,10 @@ class ServerErrorPageTests(TestCase):
         self.assertIn("Er ging iets mis", body)
         # Dit is precies wat de statische pagina niet kan tonen.
         self.assertIn("Eigen Naam", body)
-        # Onderscheidend: alleen de variant met huisstijl heeft deze knop.
-        self.assertIn("Terug naar overzicht", body)
-        self.assertNotIn("Terug naar het begin", body)
+        self.assertIn("Eigen slogan", body)
+        # Onderscheidend: alleen de zelfstandige pagina heeft het tekenicoon.
+        self.assertIn("Naar het begin", body)
+        self.assertNotIn('<div class="state-icon error" aria-hidden="true">!</div>', body)
 
     def test_falls_back_to_the_static_page_when_the_context_fails(self):
         with mock.patch(
@@ -797,8 +823,9 @@ class ServerErrorPageTests(TestCase):
         body = response.content.decode()
         self.assertIn("Er ging iets mis", body)
         # Onderscheidend: dit staat alleen in de zelfstandige pagina.
-        self.assertIn("Terug naar het begin", body)
-        self.assertNotIn("Terug naar overzicht", body)
+        self.assertIn('<div class="state-icon error" aria-hidden="true">!</div>', body)
+        self.assertIn("<title>Er ging iets mis</title>", body)
+        self.assertIn('<a class="button filled large block" href="/">Naar het begin</a>', body)
         # De pagina blijft opgemaakt, ook zonder database.
         self.assertIn("/static/uren/app", body)
 

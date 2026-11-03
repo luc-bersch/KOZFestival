@@ -1,62 +1,51 @@
-{% load datums %}<div id="round-live" class="live-region" data-live-url="{% url 'round_detail' round.pk %}">
-  <section class="round-section" aria-labelledby="nog-controleren">
-    <div class="section-heading">
-      <div>
-        <h2 id="nog-controleren">Nog controleren</h2>
-        <p>Tik direct op de juiste uitkomst. Een opmerking of uitklokken is alleen nodig als er iets bijzonders is.</p>
-      </div>
-      <span id="round-progress" class="account-role">{% if round.cancelled_at %}Geannuleerd · {% elif round.completed_at %}Afgerond · {% endif %}{{ active_entries|length }} te gaan · {{ observations|length }} vastgelegd</span>
-    </div>
-    <div class="round-list" data-progressive-list data-list-key="round-{{ round.pk }}-open">
+<div id="round-live" class="live-region stack" data-live-url="{% url 'round_detail' round.pk %}">
+  {% include "uren/_round_progress.html" with remaining_count=active_entries|length checked_count=observations|length %}
+  <section class="section" aria-labelledby="nog-controleren">
+    <div class="section-head"><h2 id="nog-controleren">Nog controleren</h2></div>
+    {% if active_entries %}
+    <ul class="list">
     {% for entry in active_entries %}
-      <article class="round-person" id="vrijwilliger-{{ entry.volunteer_id }}" data-progressive-item>
-        <div class="person-summary">
-          <span class="avatar">{{ entry.volunteer.full_name|slice:":1" }}</span>
-          <div>
-            <h2>{{ entry.volunteer.get_full_name }}</h2>
-            <p>Ingeklokt om {{ entry.started_at|tijd }}{% if entry.ended_at %} · inmiddels uitgeklokt om {{ entry.ended_at|tijd }}{% endif %}{% if entry.start_location %} · {{ entry.start_location.name }}{% endif %}{% if entry.start_proof %} · laatste scan {{ entry.start_proof.created_at|tijd }}{% endif %}</p>
-          </div>
+      <li id="vrijwilliger-{{ entry.volunteer_id }}">
+        <span class="avatar" aria-hidden="true">{{ entry.volunteer.full_name|slice:":1" }}</span>
+        <div class="item-main">
+          <span class="item-title">{{ entry.volunteer.get_full_name }}</span>
+          <span class="item-sub">Sinds {{ entry.started_at|tijd }}{% if entry.start_location and entry.start_location.pk != round.location_id %} · {{ entry.start_location.name }}{% endif %}{% if entry.start_proof %} · laatste scan {{ entry.start_proof.created_at|tijd }}{% endif %}{% if entry.ended_at %} · uitgeklokt {{ entry.ended_at|tijd }}{% endif %}</span>
+          <span class="inline-feedback" aria-live="polite"></span>
         </div>
-        <form method="post" action="{% url 'observe' round.pk entry.volunteer_id %}" hx-post="{% url 'observe' round.pk entry.volunteer_id %}" hx-target="closest article" hx-swap="outerHTML" hx-disabled-elt="button" class="observation-form" data-requires-passkey>
+        <form method="post" action="{% url 'observe' round.pk entry.volunteer_id %}" hx-post="{% url 'observe' round.pk entry.volunteer_id %}" hx-target="closest li" hx-swap="outerHTML" hx-disabled-elt="button" class="item-trail observation-form" data-requires-passkey>
           {% csrf_token %}
-          <details class="check-options">
-            <summary>Opmerking of uitklokken</summary>
-            <div>
-              <input type="text" name="note" placeholder="Opmerking (optioneel)" aria-label="Opmerking over {{ entry.volunteer.get_full_name }}">
-              <label class="checkbox-line"><input type="checkbox" name="clock_out"> Nu uitklokken</label>
+          <div class="outcome-buttons" role="group" aria-label="Uitkomst voor {{ entry.volunteer.get_full_name }}">
+            <button type="submit" name="outcome" value="present" class="outcome present" aria-label="{{ entry.volunteer.get_full_name }} is aanwezig">{% icoon "vink" %}</button>
+            <button type="submit" name="outcome" value="not_found" class="outcome missing" aria-label="{{ entry.volunteer.get_full_name }} niet aangetroffen">{% icoon "kruis" %}</button>
+          </div>
+          <details class="menu" data-dismiss-on-outside>
+            <summary class="icon-button" aria-label="Meer voor {{ entry.volunteer.get_full_name }}">{% icoon "meer" %}</summary>
+            <div class="menu-panel">
+              <div class="menu-form field"><label for="note-{{ entry.pk }}">Opmerking</label><input id="note-{{ entry.pk }}" type="text" name="note" placeholder="Optioneel"></div>
+              <label class="check menu-form"><input type="checkbox" name="clock_out"><span>Nu uitklokken</span></label>
+              <hr>
+              <button type="submit" name="outcome" value="present" class="menu-item">{% icoon "vink" %}Aanwezig</button>
+              <button type="submit" name="outcome" value="not_found" class="menu-item">{% icoon "kruis" %}Niet aangetroffen</button>
+              <button type="submit" name="outcome" value="not_checked" class="menu-item">{% icoon "terug" %}Niet gecontroleerd</button>
             </div>
           </details>
-          <div class="check-choices" aria-label="Uitkomst voor {{ entry.volunteer.get_full_name }}">
-            <button type="submit" name="outcome" value="present" class="check-choice is-present">Aanwezig</button>
-            <button type="submit" name="outcome" value="not_found" class="check-choice is-missing">Niet aangetroffen</button>
-            <button type="submit" name="outcome" value="not_checked" class="check-choice is-skipped">Niet gecontroleerd</button>
-          </div>
-          <span class="inline-feedback" aria-live="polite"></span>
         </form>
-      </article>
-    {% empty %}
-      <div class="round-empty">
-        <strong>Iedereen is gecontroleerd.</strong>
-        <span>Je kunt de check nu afronden.</span>
-      </div>
+      </li>
     {% endfor %}
-    </div>
+    </ul>
+    {% elif observations %}
+      <div class="empty">{% icoon "vink" %}<strong>Iedereen is gecontroleerd</strong><p>Rond de check af.</p></div>
+    {% else %}
+      <div class="empty">{% icoon "check" %}<strong>Hier is niemand ingeklokt</strong><p>Rond de check af of annuleer hem.</p></div>
+    {% endif %}
   </section>
 
   {% if observations %}
-  <section class="round-section checked-section" aria-labelledby="al-gecontroleerd">
-    <div class="section-heading">
-      <div>
-        <h2 id="al-gecontroleerd">Al gecontroleerd</h2>
-        <p>Deze resultaten zijn vastgelegd en blijven zichtbaar.</p>
-      </div>
-      <span>{{ observations|length }} personen</span>
-    </div>
-    <div class="round-list" data-progressive-list data-list-key="round-{{ round.pk }}-checked">
-      {% for observation in observations %}
-        <div data-progressive-item>{% include "uren/_round_observation.html" %}</div>
-      {% endfor %}
-    </div>
+  <section class="section" aria-labelledby="al-gecontroleerd">
+    <div class="section-head"><h2 id="al-gecontroleerd">Gecontroleerd <span class="count">{{ observations|length }}</span></h2></div>
+    <ul class="list dense">
+      {% for observation in observations %}{% include "uren/_round_observation.html" %}{% endfor %}
+    </ul>
   </section>
   {% endif %}
 </div>

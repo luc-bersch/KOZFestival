@@ -1,34 +1,18 @@
-<section class="data-section" id="exporteren">
-  <div class="section-heading"><div><h2>Downloaden <details class="help-tip"><summary aria-label="Wat zit er in het bestand?">i</summary><p>Kies ‘Eerdere urenperioden’ om uren van vóór een reset terug te halen. Excel bevat een detailblad, totalen per vrijwilliger en — als je tegoeden meeneemt — een tabblad Tegoeden. CSV bevat alle geselecteerde detailregels; tegoeden staan daar in een eigen bestand. Voor een tegoedenbestand tellen alleen de vrijwilliger en de tegoedsoort mee — een tegoed hangt aan de hele urenperiode, niet aan losse registraties.</p></details></h2></div></div>
-  <form method="get" action="{% url 'export_selection' %}" class="form-panel export-panel" data-requires-passkey>
-    <div class="form-grid export-grid">
-      {% for field in export_form %}
-        <div>
-          {% if field.field.widget.input_type == "checkbox" %}
-            {# Het label naast het vakje en minstens 44 px hoog, net als elders (FB-013). #}
-            {{ field.errors }}<div class="toggle-field">{{ field }}{{ field.label_tag }}</div>
-          {% else %}
-          {{ field.errors }}{{ field.label_tag }}{{ field }}
-          {% endif %}
-          {% if field.field.widget.input_type == "date" %}
-            {% comment %}Het formaat van een native datumveld volgt de taal van de browser, niet die van de pagina. Deze hint maakt duidelijk welke volgorde bedoeld is.{% endcomment %}
-            <small class="field-hint">Dag, maand, jaar</small>
-          {% endif %}
+<section class="section" id="exporteren">
+  <div class="section-head"><h2>Downloaden {% hulp "Excel bevat alle registraties, totalen per vrijwilliger en, als je dat kiest, een tabblad Tegoeden. CSV bevat de losse registraties. Kies een eerder seizoen om uren van vóór het afsluiten op te halen." %}</h2></div>
+  <form method="get" action="{% url 'export_selection' %}" class="form-card stack" data-requires-passkey>
+    {% include "uren/partials/form_fields.html" with form=export_form %}
+    <div class="form-actions">
+      <details class="menu" data-dismiss-on-outside>
+        <summary class="button text">Alleen tegoeden</summary>
+        <div class="menu-panel up">
+          <button class="menu-item" type="submit" formaction="{% url 'credits_export' 'xlsx' %}">{% icoon "downloaden" %}Tegoeden (Excel)</button>
+          <button class="menu-item" type="submit" formaction="{% url 'credits_export' 'csv' %}">{% icoon "downloaden" %}Tegoeden (CSV)</button>
         </div>
-      {% endfor %}
+      </details>
+      <span class="spacer"></span>
+      <span class="inline-feedback" aria-live="polite"></span>
+      <button class="button filled" type="submit">{% icoon "downloaden" %}Bestand maken</button>
     </div>
-    <div class="export-actions">
-      <span class="button-group">
-        <button class="button primary" type="submit">Bestand maken</button>
-        <details class="row-menu" data-dismiss-on-outside>
-          <summary class="button secondary">Alleen tegoeden</summary>
-          <div class="row-menu-panel">
-            <button class="row-menu-item link-button" type="submit" formaction="{% url 'credits_export' 'xlsx' %}">Alleen tegoeden (Excel)</button>
-            <button class="row-menu-item link-button" type="submit" formaction="{% url 'credits_export' 'csv' %}">Alleen tegoeden (CSV)</button>
-          </div>
-        </details>
-      </span>
-    </div>
-    <span class="inline-feedback" aria-live="polite"></span>
   </form>
 </section>

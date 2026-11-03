@@ -1,16 +1,10 @@
-{% extends "base.html" %}
-{% block title %}Passkey toevoegen · {{ platform_name }}{% endblock %}
-{% block content %}
-<section class="state-page mobile-enrolment">
-  <p class="eyebrow">Op dit toestel</p>
-  <h1>Voeg dit toestel toe.</h1>
-  <p>De bevestiging op je andere toestel is gelukt. Geef dit toestel een herkenbare naam en maak de passkey aan.</p>
-  <div class="form-panel pairing-finish-panel">
-    <label for="paired-device-name">Naam van dit toestel
-      <input id="paired-device-name" value="Nieuw toestel" maxlength="100" autocomplete="off">
-    </label>
-    <button class="button primary" type="button" data-passkey-register data-passkey-name-input="#paired-device-name" data-passkey-success-url="{% url 'passkey_manage' %}">Passkey op dit toestel maken</button>
-    <p class="inline-feedback" aria-live="polite"></p>
-  </div>
-</section>
+{% extends "auth.html" %}
+{% block title %}Toestel toevoegen · {{ platform_name }}{% endblock %}
+{% block auth_icon %}<div class="state-icon">{% icoon "toestel" %}</div>{% endblock %}
+{% block auth_title %}Dit toestel toevoegen{% endblock %}
+{% block auth_lead %}<p>Geef het een naam die je herkent en bevestig met je vingerafdruk, gezicht of pincode.</p>{% endblock %}
+{% block auth_body %}
+  <div class="field"><label for="paired-device-name">Naam van dit toestel</label><input id="paired-device-name" value="Nieuw toestel" maxlength="100" autocomplete="off"></div>
+  <button class="button filled large block" type="button" data-passkey-register data-passkey-name-input="#paired-device-name" data-passkey-success-url="{% url 'passkey_manage' %}">Toevoegen</button>
+  <p class="inline-feedback" aria-live="polite"></p>
 {% endblock %}

@@ -1,25 +1,9 @@
-<fieldset class="exception-fields">
-  <legend>Uitzondering op de tijdcontrole <details class="help-tip">
-    <summary aria-label="Wanneer gebruik je deze uitzondering?">i</summary>
-    <div>
-      <p>Correcties op de uren van een ander worden direct goedgekeurd; daar is dit vinkje niet voor nodig. Gebruik het alleen om bewust één van deze blokkades te passeren:</p>
-      <ul>
-        <li>de tijden overlappen met een bestaande registratie;</li>
-        <li>de registratie duurt langer dan {{ form.max_hours|floatformat:"-1" }} uur;</li>
-        <li>de eindtijd ligt in de toekomst.</li>
-      </ul>
-      <p>Een eindtijd vóór of gelijk aan de begintijd kan nooit worden toegestaan.</p>
-    </div>
-  </details></legend>
-  <label class="checkbox-row">
-    {{ form.allow_conflict }}
-    <span>{{ form.allow_conflict.label }}</span>
-  </label>
-  {{ form.allow_conflict.errors }}
-  <div class="exception-reason">
-    {{ form.override_reason.label_tag }}
-    {{ form.override_reason }}
-    {{ form.override_reason.errors }}
-    <p class="form-help">Alleen nodig met het vinkje aan. De reden komt in het logboek.</p>
+<details class="expand card outlined exception-fields"{% if form.allow_conflict.value or form.allow_conflict.errors or form.override_reason.errors %} open{% endif %}>
+  <summary>Uitzondering op de tijdcontrole{% icoon "omlaag" "expand-icon" %}</summary>
+  <div class="expand-body fields">
+    <p class="helptext">Alleen om bewust een overlap, een registratie langer dan {{ form.max_hours|floatformat:"-1" }} uur of een eindtijd in de toekomst toe te staan. De reden komt in het logboek.</p>
+    <label class="check">{{ form.allow_conflict }}<span>{{ form.allow_conflict.label }}</span></label>
+    {{ form.allow_conflict.errors }}
+    <div class="field exception-reason">{{ form.override_reason.label_tag }}{{ form.override_reason }}{{ form.override_reason.errors }}</div>
   </div>
-</fieldset>
+</details>

@@ -1,10 +1,15 @@
-{% load datums %}<section class="data-section">
-  <div class="section-heading"><div><h2>Nu aan het werk</h2><p>Vrijwilligers met een lopende registratie.</p></div><span class="live-label"><i></i> Actueel</span></div>
-  <div class="plain-list" data-progressive-list data-list-key="active-volunteers">
+<section class="section">
+  <div class="section-head"><h2>Nu aan het werk <span class="count">{{ active|length }}</span></h2><span class="tag live">Actueel</span></div>
+  {% if active %}
+  <ul class="list dense" data-progressive-list data-list-key="active-volunteers">
     {% for entry in active %}
-      <div data-progressive-item><strong>{{ entry.volunteer.get_full_name }}</strong><span>{{ entry.start_location.name|default:"Geen locatie" }} · sinds {{ entry.started_at|tijd }}{% if entry.assurance == "session" %} · zonder passkey{% endif %}</span></div>
-    {% empty %}
-      <p class="empty-row">Niemand is ingeklokt.</p>
+      <li data-progressive-item>
+        <span class="avatar" aria-hidden="true">{{ entry.volunteer.get_full_name|slice:":1" }}</span>
+        <div class="item-main"><span class="item-title">{{ entry.volunteer.get_full_name }}{% if entry.assurance == "session" %}<span class="tag neutral">Zonder toestel</span>{% endif %}</span><span class="item-sub">{{ entry.start_location.name|default:"Geen werkplek" }} · sinds {{ entry.started_at|tijd }}</span></div>
+      </li>
     {% endfor %}
-  </div>
+  </ul>
+  {% else %}
+    <div class="empty">{% icoon "klok" %}<strong>Niemand ingeklokt</strong></div>
+  {% endif %}
 </section>

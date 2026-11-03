@@ -289,13 +289,19 @@ class AccountingRegressionTests(TestCase):
         self.assertEqual(account.check_status, "mismatch")
 
     def test_repeated_booking_is_exactly_once(self):
+        # Geld wordt sinds 2.0 nooit uitgereikt en uitreiken blijft binnen het
+        # saldo; de herhaalde boeking gaat daarom over munten met een saldo.
+        tokens = CreditType.objects.get(key="munten")
+        CreditEntry.objects.create(user=self.person, credit_type=tokens, kind=CreditEntry.Kind.ADJUSTMENT,
+                                   amount=Decimal("20"), hours_cycle=self.person.current_hours_cycle, reason="Start")
         operation = str(uuid.uuid4())
-        payload = {"actie": "uitreiken", "operation_id": operation, "uitreiken-credit_type": self.money.pk,
-                   "uitreiken-amount": "20", "uitreiken-reason": "Handmatig overgemaakt"}
+        payload = {"actie": "uitreiken", "operation_id": operation, "uitreiken-credit_type": tokens.pk,
+                   "uitreiken-amount": "20", "uitreiken-reason": "Opgehaald bij de balie"}
         for _ in range(2):
             self.assertEqual(self.client.post(reverse("credit_balance_detail", args=[self.person.pk]), payload).status_code, 302)
         self.assertEqual(CreditEntry.objects.filter(operation_id=operation).count(), 1)
-        self.assertEqual(self.balance(), Decimal("-20"))
+        self.person.refresh_from_db()
+        self.assertEqual(summarise(self.person).result_for("munten").balance, Decimal("0"))
 
     def test_both_sepa_versions_validate_and_remain_byte_stable(self):
         self.entry()

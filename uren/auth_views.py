@@ -58,11 +58,26 @@ class RateLimitedLoginView(LoginView):
 
 
 class RateLimitedPasswordResetView(PasswordResetView):
+    # Django's eigen onderwerp ("Wachtwoordherinitialisatie voor ...") is
+    # formeel en houterig; dit sjabloon zegt het in de toon van de app.
+    subject_template_name = "registration/password_reset_subject.txt"
+
     def post(self, request, *args, **kwargs):
         response = enforce(request, PUBLIC_FORM, f"ip:{ip_identity(request)}")
         if response:
             return response
         return super().post(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        # De e-mail wordt zonder request-context opgebouwd; zonder dit stond
+        # er "je wachtwoord voor  te wijzigen" met een gat voor de naam.
+        from .models import PlatformSettings
+
+        self.extra_email_context = {
+            **(self.extra_email_context or {}),
+            "platform_name": PlatformSettings.current().name,
+        }
+        return super().form_valid(form)
 
 
 class RevokingPasswordResetConfirmView(PasswordResetConfirmView):

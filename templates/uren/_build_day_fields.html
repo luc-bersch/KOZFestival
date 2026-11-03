@@ -1,0 +1,27 @@
+{% if form.non_field_errors %}<div class="errorlist nonfield" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+<div class="fields">
+  {% if form.first %}
+  <div class="field-row">
+    <div class="field{% if form.first.errors %} has-error{% endif %}">{{ form.first.label_tag }}{{ form.first }}{{ form.first.errors }}</div>
+    <div class="field{% if form.last.errors %} has-error{% endif %}">{{ form.last.label_tag }}{{ form.last }}{{ form.last.errors }}</div>
+  </div>
+  <fieldset class="field">
+    <legend>{{ form.weekdays.label }}</legend>
+    <div class="weekday-choices">{% for option in form.weekdays %}<label class="chip">{{ option.tag }}<span>{{ option.choice_label }}</span></label>{% endfor %}</div>
+    {{ form.weekdays.errors }}
+    <span class="helptext">Alleen nodig voor een reeks. Dagen die al bouwdag zijn, worden overgeslagen.</span>
+  </fieldset>
+  {% endif %}
+  {% if form.date %}<div class="field{% if form.date.errors %} has-error{% endif %}">{{ form.date.label_tag }}{{ form.date }}{{ form.date.errors }}</div>{% endif %}
+  <div class="field">{{ form.label.label_tag }}{{ form.label }}{{ form.label.errors }}</div>
+  <div class="field">{{ form.note.label_tag }}{{ form.note }}{{ form.note.errors }}</div>
+  <details class="expand card outlined"{% if form.morning_start.errors or form.afternoon_start.errors or form.evening_start.errors or form.morning_end.errors or form.afternoon_end.errors or form.evening_end.errors %} open{% endif %}>
+    <summary>Eigen tijden per dagdeel{% icoon "omlaag" "expand-icon" %}</summary>
+    <div class="expand-body fields">
+      <p class="helptext">Leeg: ochtend 09–13, middag 13–18, avond 18–23.</p>
+      <div class="field-row"><div class="field">{{ form.morning_start.label_tag }}{{ form.morning_start }}{{ form.morning_start.errors }}</div><div class="field">{{ form.morning_end.label_tag }}{{ form.morning_end }}{{ form.morning_end.errors }}</div></div>
+      <div class="field-row"><div class="field">{{ form.afternoon_start.label_tag }}{{ form.afternoon_start }}{{ form.afternoon_start.errors }}</div><div class="field">{{ form.afternoon_end.label_tag }}{{ form.afternoon_end }}{{ form.afternoon_end.errors }}</div></div>
+      <div class="field-row"><div class="field">{{ form.evening_start.label_tag }}{{ form.evening_start }}{{ form.evening_start.errors }}</div><div class="field">{{ form.evening_end.label_tag }}{{ form.evening_end }}{{ form.evening_end.errors }}</div></div>
+    </div>
+  </details>
+</div>

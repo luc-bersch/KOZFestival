@@ -1,44 +1,30 @@
 {% extends "base.html" %}
-{% block title %}{% if entry %}Uren wijzigen{% else %}Uren invoeren{% endif %} · {{ platform_name }}{% endblock %}
+{% block title %}{% if entry %}Uren aanpassen{% else %}Uren doorgeven{% endif %} · {{ platform_name }}{% endblock %}
+{% block back %}{% terug 'my_hours' 'Mijn uren' %}{% endblock %}
+{% block page_title %}{% if entry %}Uren aanpassen{% else %}Uren doorgeven{% endif %}{% endblock %}
+{% block page_actions %}{% hulp "Voor werk dat je niet bij een klokpunt hebt geregistreerd, bijvoorbeeld thuis voorbereiden. Een beheerder bekijkt de uren daarna." %}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
 {% block content %}
-<header class="page-heading narrow">
-  <a class="back-link" href="{% url 'my_hours' %}"><span aria-hidden="true">‹</span> Mijn uren</a>
-  <div>
-    
-    <h1>{% if entry %}Uren aanpassen{% else %}Uren toevoegen{% endif %}</h1>
-    {% if entry %}
-    <p>Pas de tijden of de opmerking van deze registratie aan. Na het indienen wordt hij opnieuw beoordeeld.</p>
-    {% else %}
-    <p>Registreer hier werkzaamheden die je niet via een klokpunt vastlegt, bijvoorbeeld voorbereiding of afronding.</p>
-    {% endif %}
-  </div>
-</header>
-<div class="form-layout">
-  <form method="post" class="form-panel wide" data-requires-passkey data-passkey-purpose="{{ passkey_purpose }}">
-    {% csrf_token %}
-    {{ form.non_field_errors }}
-    <div class="form-grid">
-      <div>{{ form.started_at.label_tag }}{{ form.started_at }}{{ form.started_at.errors }}</div>
-      <div>{{ form.ended_at.label_tag }}{{ form.ended_at }}{{ form.ended_at.errors }}</div>
-      {% if form.break_minutes %}
-      <div>
-        {{ form.break_minutes.label_tag }}{{ form.break_minutes }}{{ form.break_minutes.errors }}
-        <small class="field-hint">{{ form.break_minutes.help_text }}</small>
-      </div>
-      {% endif %}
+{% if entry.status == "approved" %}<p class="intro">Na de wijziging worden deze uren opnieuw bekeken.</p>{% endif %}
+<form method="post" class="form-card" data-requires-passkey data-passkey-purpose="{{ passkey_purpose }}">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="errorlist nonfield" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+  <div class="fields">
+    <div class="field-row">
+      <div class="field{% if form.started_at.errors %} has-error{% endif %}">{{ form.started_at.label_tag }}{{ form.started_at }}{{ form.started_at.errors }}</div>
+      <div class="field{% if form.ended_at.errors %} has-error{% endif %}">{{ form.ended_at.label_tag }}{{ form.ended_at }}{{ form.ended_at.errors }}</div>
     </div>
-    {{ form.note.label_tag }}{{ form.note }}{{ form.note.errors }}
-    {% if form.allow_conflict %}
-      {% include "uren/partials/manual_exception_fields.html" %}
+    {% if form.break_minutes %}<div class="field">{{ form.break_minutes.label_tag }}{{ form.break_minutes }}{{ form.break_minutes.errors }}<span class="helptext">{{ form.break_minutes.help_text }}</span></div>{% endif %}
+    <div class="field">{{ form.note.label_tag }}{{ form.note }}{{ form.note.errors }}</div>
+    {% if form.long_entry_warning or form.confirm_long.value %}
+      <div class="card warning" role="alert">{{ form.confirm_long.errors }}<label class="check">{{ form.confirm_long }}<span>{{ form.confirm_long.label }}</span></label></div>
     {% endif %}
-    <button class="button primary" type="submit">{% if entry %}Wijziging indienen{% else %}Uren indienen{% endif %}</button>
-    {% if entry %}<a class="button secondary form-cancel" href="{% url 'dashboard' %}">Annuleren</a>{% endif %}
-    <p class="inline-feedback" aria-live="polite"></p>
-  </form>
-  <aside class="context-note">
-    <strong>Goed om te weten</strong>
-    <p>{% if passkey_required %}We vragen zo nodig de schermvergrendeling van je toestel.{% else %}Voor jouw eigen uren is tijdelijk geen passkey nodig; beheer ziet dit bij de registratie.{% endif %}{% if request.user.is_admin %} Een andere beheerder controleert de uren daarna; je keurt je eigen uren niet zelf goed.{% else %} Een beheerder controleert de uren daarna.{% endif %}</p>
-    {% if entry.status == "approved" %}<p>Na een wijziging worden deze uren opnieuw gecontroleerd. De vorige gegevens blijven bewaard in het logboek.</p>{% endif %}
-  </aside>
-</div>
+    {% if form.allow_conflict %}{% include "uren/partials/manual_exception_fields.html" %}{% endif %}
+  </div>
+  <div class="form-actions">
+    <span class="inline-feedback" aria-live="polite"></span>
+    <a class="button text" href="{% url 'my_hours' %}" data-dialog-close>Annuleren</a>
+    <button class="button filled" type="submit">{% if entry %}Opslaan{% else %}Doorgeven{% endif %}</button>
+  </div>
+</form>
 {% endblock %}

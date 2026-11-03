@@ -1,135 +1,130 @@
 {% extends "base.html" %}
-{% load datums %}
-{% block title %}Tegoeden van {{ account.get_full_name }} · {{ platform_name }}{% endblock %}
-{% block content %}
-<header class="page-heading">
-  <div>
-    
-    <h1>{{ account.get_full_name }}</h1>
-    <p>{{ summary.approved_minutes }} goedgekeurde minuten in de huidige urenperiode.</p>
+{% block title %}{{ account.get_full_name }} · Tegoeden · {{ platform_name }}{% endblock %}
+{% block back %}{% terug 'credit_balances' 'Saldi' %}{% endblock %}
+{% block page_title %}{{ account.get_full_name }}{% endblock %}
+{% block page_actions %}
+<details class="menu" data-dismiss-on-outside>
+  <summary class="icon-button" aria-label="Meer voor {{ account.get_full_name }}">{% icoon "meer" %}</summary>
+  <div class="menu-panel">
+    <a class="menu-item" href="#correctie">{% icoon "potlood" %}Correctie boeken</a>
+    <a class="menu-item" href="#rekening">{% icoon "geld" %}Rekening invullen namens</a>
+    <a class="menu-item" href="#uitsluiten">{% icoon "kruis" %}{% if account.credits_excluded %}Weer laten meedoen{% else %}Uitsluiten van tegoeden{% endif %}</a>
   </div>
-  <a class="back-link" href="{% url 'credit_balances' %}"><span aria-hidden="true">‹</span> Saldi</a>
-</header>
-
-{% if account.credits_excluded %}
-  <div class="form-warning" role="alert"><strong>Verdient geen tegoeden</strong><p>{{ account.credits_excluded_reason }}</p></div>
-{% endif %}
-
-<section class="data-section">
-  <div class="section-heading"><div><h2>Saldo per soort</h2><p>Verdiend is inclusief wat bij een urenreset is vastgelegd.</p></div></div>
-  <div class="table-wrap registrations-table compact-auto">
-    <table>
-      <thead><tr><th>Tegoed</th><th>Verdiend</th><th>Correcties</th><th>Uitgekeerd</th><th>Saldo</th></tr></thead>
-      <tbody>
-      {% for resultaat in summary.results %}
-        <tr>
-          <td data-label="Tegoed"><span class="registration-label" aria-hidden="true">Tegoed</span><span class="registration-value"><strong>{{ resultaat.credit_type.name }}</strong><span class="registration-reason">{% for uitkomst in resultaat.outcomes %}{{ uitkomst.explanation }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</span></span></td>
-          <td data-label="Verdiend"><span class="registration-label" aria-hidden="true">Verdiend</span><span class="registration-value">{{ resultaat.total_earned_label }}</span></td>
-          <td data-label="Correcties"><span class="registration-label" aria-hidden="true">Correcties</span><span class="registration-value">{{ resultaat.adjustments_label }}</span></td>
-          <td data-label="Uitgekeerd"><span class="registration-label" aria-hidden="true">Uitgekeerd</span><span class="registration-value">{{ resultaat.paid_label }}</span></td>
-          <td data-label="Saldo"><span class="registration-label" aria-hidden="true">Saldo</span><span class="registration-value"><strong>{{ resultaat.balance_label }}</strong></span></td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
-
-<section class="data-section">
-  <div class="section-heading"><div><h2>Uitbetaalgegevens <details class="help-tip"><summary aria-label="Wat beoordeel je hier?">i</summary><p>De vrijwilliger geeft ze zelf op en is er zelf verantwoordelijk voor; of een naam bij een rekeningnummer hoort is buiten een bank om niet vast te stellen. Je beoordeelt hier één ding: of we geld overmaken naar een naam die afwijkt van de accountnaam.</p></details></h2></div></div>
-  {% if payout %}
-    <div class="table-wrap registrations-table compact-auto">
-      <table>
-        <thead><tr><th>Tenaamstelling</th><th>Rekeningnummer</th><th>Status</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
-        <tbody>
-          <tr>
-            <td data-label="Tenaamstelling"><span class="registration-label" aria-hidden="true">Tenaamstelling</span><span class="registration-value"><strong>{{ payout.holder_name }}</strong>{% if name_matches is False %}<span class="registration-reason">Wijkt af van de accountnaam {{ account.get_full_name }}</span>{% endif %}</span></td>
-            <td data-label="Rekeningnummer"><span class="registration-label" aria-hidden="true">Rekeningnummer</span><span class="registration-value">{{ payout.iban_formatted }}{% if not payout.in_sepa %}<span class="registration-reason">Buiten de SEPA-zone — handmatig overmaken</span>{% endif %}</span></td>
-            <td data-label="Status"><span class="registration-label" aria-hidden="true">Status</span><span class="registration-value">{{ payout.status_label }}{% if payout.checked_by %}<span class="registration-reason">Door {{ payout.checked_by.get_full_name }} op {{ payout.checked_at|moment }}</span>{% endif %}</span></td>
-            <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value">
-              <span class="row-actions">
-                {% if payout.check_status == "mismatch" %}
-                  <form method="post" data-requires-passkey data-confirm="Akkoord met overmaken naar {{ payout.holder_name }}?">{% csrf_token %}<input type="hidden" name="payout_fingerprint" value="{{ payout.fingerprint }}"><input type="hidden" name="actie" value="uitbetaling_goedkeuren"><button class="button small secondary" type="submit">Akkoord met deze naam</button></form>
-                {% else %}
-                  <form method="post" data-requires-passkey data-confirm="Deze rekening blokkeren voor uitbetaling?">{% csrf_token %}<input type="hidden" name="payout_fingerprint" value="{{ payout.fingerprint }}"><input type="hidden" name="actie" value="uitbetaling_afkeuren"><button class="link-danger" type="submit">Blokkeren</button></form>
-                {% endif %}
-              </span>
-            </span></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  {% else %}
-    <p class="empty-row">Dit account heeft nog geen uitbetaalgegevens ingevuld.{% if payout_required %} Ze zijn verplicht gesteld.{% endif %}</p>
-  {% endif %}
-  <details class="creation-panel">
-    <summary>{% if payout %}Gegevens aanpassen namens deze persoon{% else %}Invullen namens deze persoon{% endif %}</summary>
-    <p class="form-help">Voor wie niet kan inloggen, bijvoorbeeld een vrijwilliger met alleen een pasje. Neem de gegevens over van een bankpas of afschrift; jouw bevestiging telt hier als de controle.</p>
-    <form method="post" class="form-panel" data-requires-passkey>
-      {% csrf_token %}
-      <input type="hidden" name="actie" value="uitbetaling_invullen">
-      {% include "uren/partials/form_fields.html" with form=admin_payout_form %}
-      <button class="button primary" type="submit">Vastleggen</button>
-      <span class="inline-feedback" aria-live="polite"></span>
+</details>
+<details class="sheet" id="uitreiken"{% if handout_form.errors %} open{% endif %}>
+  <summary class="fab">{% icoon "tegoed" %}Uitreiken</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Uitreiken</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body" data-requires-passkey>
+      {% csrf_token %}<input type="hidden" name="actie" value="uitreiken"><input type="hidden" name="operation_id" value="{{ booking_handout }}">
+      <p class="muted small">Munten of tickets die je aan de balie meegeeft. Nooit meer dan het saldo; geld gaat via Uitbetalen.</p>
+      {% include "uren/partials/form_fields.html" with form=handout_form %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Vastleggen</button></div>
     </form>
-  </details>
-</section>
-
-<section class="data-section">
-  <div class="section-heading"><div><h2>Correctie boeken</h2><p>Regels worden niet gewijzigd; een fout wordt rechtgezet met een tegenboeking.</p></div></div>
-  <form method="post" class="form-panel" data-requires-passkey>
-    {% csrf_token %}
-    <input type="hidden" name="actie" value="correctie">
-    <input type="hidden" name="operation_id" value="{{ booking_adjustment }}">
-    {% include "uren/partials/form_fields.html" with form=adjustment_form %}
-    <button class="button primary" type="submit">Correctie boeken</button>
-    <span class="inline-feedback" aria-live="polite"></span>
-  </form>
-</section>
-
-<section class="data-section">
-  <div class="section-heading"><div><h2>Uitreiken vastleggen</h2><p>Voor tickets en munten die aan de balie worden meegegeven. Geld gaat via een uitbetaalronde.</p></div></div>
-  <form method="post" class="form-panel" data-requires-passkey>
-    {% csrf_token %}
-    <input type="hidden" name="actie" value="uitreiken">
-    <input type="hidden" name="operation_id" value="{{ booking_handout }}">
-    {% include "uren/partials/form_fields.html" with form=handout_form %}
-    <button class="button primary" type="submit">Uitreiken vastleggen</button>
-    <span class="inline-feedback" aria-live="polite"></span>
-  </form>
-</section>
-
-<section class="data-section">
-  <div class="section-heading"><div><h2>Uitsluiten van tegoeden</h2><p>Voor wie bewust niets aanneemt.</p></div></div>
-  <form method="post" class="form-panel" data-requires-passkey>
-    {% csrf_token %}
-    <input type="hidden" name="actie" value="uitsluiting">
-    {% include "uren/partials/form_fields.html" with form=exclusion_form %}
-    <button class="button primary" type="submit">Opslaan</button>
-    <span class="inline-feedback" aria-live="polite"></span>
-  </form>
-</section>
-
-<section class="data-section">
-  <div class="section-heading"><div><h2>Grootboek</h2><p>De laatste vijftig regels.</p></div></div>
-  <div class="table-wrap registrations-table compact-auto">
-    <table>
-      <thead><tr><th>Wanneer</th><th>Soort</th><th>Wat</th><th>Bedrag</th><th>Reden</th><th>Door</th></tr></thead>
-      <tbody>
-      {% for regel in ledger %}
-        <tr>
-          <td data-label="Wanneer"><span class="registration-label" aria-hidden="true">Wanneer</span><span class="registration-value">{{ regel.created_at|moment }}</span></td>
-          <td data-label="Soort"><span class="registration-label" aria-hidden="true">Soort</span><span class="registration-value">{{ regel.credit_type.name }}</span></td>
-          <td data-label="Wat"><span class="registration-label" aria-hidden="true">Wat</span><span class="registration-value">{{ regel.get_kind_display }}</span></td>
-          <td data-label="Bedrag"><span class="registration-label" aria-hidden="true">Bedrag</span><span class="registration-value">{{ regel.amount_label }}</span></td>
-          <td data-label="Reden"><span class="registration-label" aria-hidden="true">Reden</span><span class="registration-value">{{ regel.reason|default:"—" }}</span></td>
-          <td data-label="Door"><span class="registration-label" aria-hidden="true">Door</span><span class="registration-value">{% if regel.created_by %}{{ regel.created_by.get_full_name }}{% else %}systeem{% endif %}</span></td>
-        </tr>
-      {% empty %}
-        <tr><td colspan="6" class="empty-row">Nog geen boekingen.</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
   </div>
+</details>
+{% endblock %}
+{% block content %}
+{% if account.credits_excluded %}<p class="banner warning" role="status">Doet niet mee met tegoeden: {{ account.credits_excluded_reason }}</p>{% endif %}
+
+<section class="section">
+  <div class="section-head"><h2>Saldo {% hulp "Verdiend is inclusief wat bij het afsluiten van een vorig seizoen is vastgelegd. Een fout zet je recht met een correctie; regels worden nooit gewijzigd." %}</h2></div>
+  <ul class="list">
+    {% for resultaat in summary.results %}{% if resultaat.total_earned or resultaat.adjustments or resultaat.paid or resultaat.balance %}
+      <li>
+        <div class="item-main">
+          <span class="item-title">{{ resultaat.credit_type.name }}</span>
+          <span class="item-sub">{{ resultaat.total_earned_label }} verdiend{% if resultaat.adjustments %} · {{ resultaat.adjustments_label }} correctie{% endif %}{% if resultaat.paid %} · {{ resultaat.paid_label }} uitgekeerd{% endif %}</span>
+          {% if resultaat.explanations %}<details class="expand-inline"><summary>Berekening</summary><p class="small muted">{% for uitleg in resultaat.explanations %}{{ uitleg }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</p></details>{% endif %}
+        </div>
+        <span class="item-value">{{ resultaat.balance_label }}</span>
+      </li>
+    {% endif %}{% empty %}{% endfor %}
+    <li class="dense balance-none"><div class="item-main"><span class="item-sub">Nog niets verdiend.</span></div></li>
+  </ul>
 </section>
+
+<section class="section" id="rekening-sectie">
+  <div class="section-head"><h2>Rekening {% hulp "De vrijwilliger vult dit zelf in. Jij beoordeelt alleen of we geld mogen overmaken naar een naam die afwijkt van de accountnaam." %}</h2></div>
+  {% if payout %}
+  <ul class="list">
+    <li>
+      <span class="item-lead">{% icoon "geld" %}</span>
+      <div class="item-main">
+        <span class="item-title">{{ payout.holder_name }}{% if payout.check_status == "mismatch" %}<span class="tag warning">Naam wijkt af</span>{% elif payout.check_status == "verified" %}<span class="tag success">Akkoord</span>{% endif %}</span>
+        <span class="item-sub">{{ payout.iban_formatted }}{% if not payout.in_sepa %} · buiten SEPA, met de hand overmaken{% endif %}{% if payout.checked_by %} · {{ payout.checked_by.get_full_name }}, {{ payout.checked_at|datum }}{% endif %}</span>
+        <span class="inline-feedback" aria-live="polite"></span>
+      </div>
+      <div class="item-trail">
+        {% if payout.check_status == "mismatch" %}
+          <form method="post" data-requires-passkey data-confirm="Akkoord met overmaken naar {{ payout.holder_name }}?" data-confirm-label="Akkoord" data-confirm-danger="false">{% csrf_token %}<input type="hidden" name="payout_fingerprint" value="{{ payout.fingerprint }}"><input type="hidden" name="actie" value="uitbetaling_goedkeuren"><button class="button tonal" type="submit">Akkoord</button></form>
+        {% else %}
+          <form method="post" data-requires-passkey data-confirm="Deze rekening blokkeren?&#10;Er wordt niets meer naar overgemaakt tot de vrijwilliger hem aanpast." data-confirm-label="Blokkeren">{% csrf_token %}<input type="hidden" name="payout_fingerprint" value="{{ payout.fingerprint }}"><input type="hidden" name="actie" value="uitbetaling_afkeuren"><button class="button text danger" type="submit">Blokkeren</button></form>
+        {% endif %}
+      </div>
+    </li>
+  </ul>
+  {% else %}
+    <p class="muted small">Nog geen rekening ingevuld.{% if payout_required %} Die is verplicht.{% endif %}</p>
+  {% endif %}
+</section>
+
+<section class="section">
+  <div class="section-head"><h2>Boekingen</h2></div>
+  {% if ledger %}
+  <ul class="list dense">
+    {% for regel in ledger %}
+      <li>
+        <div class="item-main">
+          <span class="item-title">{{ regel.get_kind_display }} · {{ regel.credit_type.name }}</span>
+          <span class="item-sub">{{ regel.created_at|moment }} · {% if regel.created_by %}{{ regel.created_by.get_full_name }}{% else %}systeem{% endif %}{% if regel.reason %} · {{ regel.reason }}{% endif %}</span>
+        </div>
+        <span class="item-value">{{ regel.amount_label }}</span>
+      </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+    <p class="muted small">Nog geen boekingen.</p>
+  {% endif %}
+</section>
+
+<details class="sheet" id="correctie"{% if adjustment_form.errors %} open{% endif %}>
+  <summary hidden>Correctie boeken</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Correctie boeken</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body" data-requires-passkey>
+      {% csrf_token %}<input type="hidden" name="actie" value="correctie"><input type="hidden" name="operation_id" value="{{ booking_adjustment }}">
+      {% include "uren/partials/form_fields.html" with form=adjustment_form %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Boeken</button></div>
+    </form>
+  </div>
+</details>
+<details class="sheet" id="rekening"{% if admin_payout_form.errors %} open{% endif %}>
+  <summary hidden>Rekening invullen</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Rekening namens {{ account.get_full_name }}</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body" data-requires-passkey>
+      {% csrf_token %}<input type="hidden" name="actie" value="uitbetaling_invullen">
+      <p class="muted small">Voor wie niet kan inloggen. Neem het over van een bankpas of afschrift; jouw bevestiging telt als controle.</p>
+      {% include "uren/partials/form_fields.html" with form=admin_payout_form %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Vastleggen</button></div>
+    </form>
+  </div>
+</details>
+<details class="sheet" id="uitsluiten"{% if exclusion_form.errors %} open{% endif %}>
+  <summary hidden>Uitsluiten</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Meedoen met tegoeden</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body" data-requires-passkey>
+      {% csrf_token %}<input type="hidden" name="actie" value="uitsluiting">
+      <p class="muted small">Voor wie bewust niets aanneemt, zoals een bestuurslid.</p>
+      {% include "uren/partials/form_fields.html" with form=exclusion_form %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Opslaan</button></div>
+    </form>
+  </div>
+</details>
 {% endblock %}

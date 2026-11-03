@@ -124,7 +124,8 @@ class PracticeModeTests(TestCase):
         client = Client()
         client.force_login(self.admin)
         mark_recent(client, self.admin_key)
-        client.post(reverse("practice_toggle"), {"action": "start"})
+        # Starten vraagt een uitdrukkelijke bevestiging: het geldt voor iedereen.
+        client.post(reverse("practice_toggle"), {"action": "start", "confirm": "1"})
         self.assertTrue(PlatformSettings.current().practice_active)
         volunteer_client = Client()
         volunteer_client.force_login(self.volunteer)

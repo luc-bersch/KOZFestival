@@ -12,6 +12,7 @@ Hoe FeestBouwers fraudebestendigheid bereikt en waarom die keuzes zo zijn.
 - Passkeys: WebAuthn vereist user verification. Nieuwe passkeys vragen een recente bestaande passkey; beheerders kunnen credentials intrekken. Het platformbeleid is standaard verplicht, kan uitsluitend voor de eigen uren van aangewezen vrijwilligers worden versoepeld en heeft een expliciete, gelogde noodstand.
 - Controle: ‘niet aangetroffen’ markeert risico zonder automatisch uitklokken. Expliciet uitklokken door een controleur gaat altijd naar beoordeling.
 - Functiescheiding: niemand keurt zijn eigen uren goed, ook een beheerder niet. Uren met een aandachtspunt en alle handmatige uren van een beheerder gaan naar *te beoordelen*; `entry_approve`, de bulkactie en `admin_entry_edit` weigeren eigen uren zolang er een andere actieve beheerder is. Alleen de enige actieve beheerder kan het toch, met een verplichte reden, een auditregel (`entry.self_approved`) en een hoog risicosignaal. Uren lopen door naar tegoeden en SEPA-uitbetalingen; zonder deze grens stelde een beheerder zijn eigen uitbetaling vast, ook nadat een controleur hem als niet aangetroffen had gemarkeerd. Een schone klokregistratie keurt automatisch goed zoals bij iedereen: dat is de regel van de app, geen goedkeuring door de eigenaar.
+- Automatisch goedkeuren (2.0): bewezen uren — in én uit bij een klokpunt, zonder aandachtspunt — keuren bij het afsluiten vanzelf goed (`services.proven_approval`). De beslissing kijkt naar de aandachtspunten van de registratie zelf én naar de signalen die op die ene registratie te zien zijn: een duur boven `AUTO_APPROVE_MAX_HOURS` of een dagtotaal boven `RISK_MAX_DAILY_HOURS`, en een QR-venster met meer accounts dan `RISK_SHARED_QR_MAX_PLAUSIBLE`. Zo'n signaal komt als aandachtspunt bij de registratie. De drempel voor een gedeeld venster ligt bewust bij "fysiek onmogelijk" en niet bij de signaaldrempel van drie: drie mensen in twintig seconden is bij een aankomstpiek normaal (W-FB-09), en de automatische goedkeuring zou dan juist bij drukte wegvallen. In én uit via een NFC-sticker zonder presentiecontrole ertussen blijft wachten (FB-004): een SUN-URL is over te dragen. De goedkeuring staat in het auditlog als `entry.auto_approved` zonder actor (`record_event(..., system=True)`); een beheerder kan haar altijd terugdraaien door af te wijzen. Een uitklokscan binnen `DOUBLE_SCAN_SECONDS` (60) na het inklokken wordt genegeerd en gelogd als `clock.duplicate_ignored`, zodat een dubbele scan geen goedgekeurde registratie van 0 minuten oplevert.
 - Signalering: patronen in de al vastgelegde gegevens worden zichtbaar gemaakt onder **Beheer → Signalen**, waaronder meerdere accounts op hetzelfde kiosktijdvenster. Een signaal verandert nooit zelf een registratie.
 - Audit: applicatiegebeurtenissen vormen een SHA-256-keten. PostgreSQL-triggers blokkeren wijzigingen en ongecontroleerde verwijderingen van auditregels, waarnemingen en revisies. Alleen de bewaartermijnopruiming mag oude ketenprefixen verwijderen en verankert daarbij de laatste verwijderde hash; sinds 1.11.0 kan dat op PostgreSQL uitsluitend via de SECURITY DEFINER-functie `uren_prune_audit_prefix`, die alleen een prefix van minstens een jaar oud weghaalt. De volgorde van de keten is de kolom `sequence`, uniek afgedwongen door de database en toegekend onder een advisory lock; `occurred_at` is daarvoor ongeschikt omdat twee gebeurtenissen dezelfde microseconde kunnen delen. Om diezelfde reden snoeit de bewaartermijn op ketenpositie en niet op tijd: alleen zo blijft het verwijderde deel gegarandeerd een prefix.
 
@@ -105,6 +106,15 @@ een uitkering, een bevriezing — staat in één append-only grootboek. Die drie
 zijn hetzelfde ding: een ondertekend bedrag op een moment, met een reden en een
 auteur. Het saldo is dan één formule: berekend + grootboek.
 
+**Seizoen = urenperiode.** In de interface heet de urenperiode sinds 2.0
+*seizoen*. Technisch verandert er niets: een seizoen is de teller
+`current_hours_cycle` per account. Bij het afsluiten legt `HoursSeason` per
+account naam en grenzen van het afgesloten seizoen vast, zodat vrijwilligers
+het alleen-lezen terugzien (`uren/seasons.py`); voor resets van vóór 2.0
+worden die gegevens afgeleid uit de registraties. De begeleide stap
+*Seizoen afsluiten* gebruikt dezelfde reset als de knop onder Mensen &
+toegang, inclusief het bevriezen hieronder.
+
 **Bevriezen bij een urenreset** is de reden dat dat grootboek er moet zijn. De
 motor rekent alleen over de huidige periode, dus het verhogen van
 `current_hours_cycle` zou ieders openstaande tegoed laten verdampen. Vóór de
@@ -131,6 +141,39 @@ rato eraf — zonder die verhouding kan de som van de dagdelen groter worden dan
 de duur die meetelt. Voorwaarden over een tijdstip leggen om dezelfde reden een
 absoluut moment vast en geen kloktijd: bij een venster over middernacht zou
 "vóór 09:00" twee kandidaten hebben.
+
+**Een reeks is een rij vensters.** Een herhalende speciale dag ("elke zaterdag
+van 5 september t/m 28 november, 09:00–18:00") slaat de regel op en niet de
+keren; `SpecialDay.windows()` rekent ze uit in de lokale tijdzone, zodat 09:00
+ook na de klokwissel 09:00 blijft. `starts_at`/`ends_at` zijn bij een reeks het
+begin van de eerste en het einde van de laatste keer, zodat sortering, status
+en dashboard ongewijzigd werken. De motor kent per dag een lijst vensters;
+een losse dag heeft er één en rekent precies als vroeger. Een urenvoorwaarde
+op een reeks kijkt naar de beste keer, niet naar het totaal. Een regel met de
+reeks als urenbereik, of een vast bedrag met een voorwaarde over een reeks,
+rekent per keer en telt de keren op; het plafond geldt daarna voor het
+totaal. Een bedrag per uur of per dag over alle uren rekent één keer, anders
+zou dezelfde pot per keer opnieuw worden uitbetaald.
+
+**Per gewerkte dag** knipt de beschikbare uren uit de pot op lokale
+middernacht (`timeutils.local_day_pieces`). Omdat de pot cumulatief op hele
+minuten rekent, tellen de stukken van een dienst over middernacht precies op
+tot het geheel. Verbruik haalt alleen de uren van de dagen die meetelden uit de
+pot. Voor de financiële retentie komen er alleen middernachten bij als grens,
+nooit begin- of eindtijden van een registratie.
+
+**Het jaarmaximum** begrenst op twee plekken. De motor kapt de verdiensten van
+een periode af op het maximum, zodat de uitleg het zegt en het saldo niet
+meer belooft dan mag. De uitbetaalronde betaalt per persoon nooit meer dan het
+maximum min wat er in het kalenderjaar van de uitvoerdatum al is uitbetaald
+(teruggedraaide rondes tellen niet). Het jaar van de uitvoerdatum, omdat het
+geld dan bij de ontvanger binnenkomt.
+
+**Uitreiken blijft binnen het saldo**, gecontroleerd in
+`payouts.record_handout` onder de domeinlock en niet alleen in het formulier:
+tussen tonen en opslaan kan een goedkeuring of een tweede beheerder het saldo
+veranderen. Geld kan niet worden uitgereikt; dat loopt altijd via een ronde,
+anders zijn het jaarmaximum en de rekeningcontrole te omzeilen.
 
 **Placeholders** worden opgebouwd uit dezelfde bouwstenen als hun
 opmaak-tolerante variant, zodat een placeholder waarvan per ongeluk een deel is

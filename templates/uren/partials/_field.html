@@ -1,0 +1,32 @@
+{% comment %}Eén formulierveld in de opmaak van docs/UI.md; zie form_fields.html.{% endcomment %}  {% if field.is_hidden %}{{ field }}
+  {% elif field.field.widget.allow_multiple_selected and field.field.widget.input_type == "checkbox" %}
+    {% comment %}Een lijst met aankruisvakjes hoort onder één kop te staan.{% endcomment %}
+    <fieldset class="field field-{{ field.name }}{% if field.errors %} has-error{% endif %}">
+      <legend>{{ field.label }}</legend>
+      {% if field.name == "weekdays" or field.name == "repeat_weekdays" %}
+      <div class="weekday-choices">{% for option in field %}<label class="chip">{{ option.tag }}<span>{{ option.choice_label }}</span></label>{% endfor %}</div>
+      {% else %}
+      <div class="check-list">{% for option in field %}<label class="check">{{ option.tag }}<span>{{ option.choice_label }}</span></label>{% endfor %}</div>
+      {% endif %}
+      {{ field.errors }}
+      {% if field.help_text %}<span class="helptext"{% if field.auto_id %} id="{{ field.auto_id }}_helptext"{% endif %}>{{ field.help_text|safe }}</span>{% endif %}
+    </fieldset>
+  {% elif field.field.widget.input_type == "radio" %}
+    <fieldset class="field field-{{ field.name }}{% if field.errors %} has-error{% endif %}">
+      <legend>{{ field.label }}</legend>
+      <div class="choices">{% for option in field %}<label class="choice">{{ option.tag }}<span>{{ option.choice_label }}</span></label>{% endfor %}</div>
+      {{ field.errors }}
+      {% if field.help_text %}<span class="helptext"{% if field.auto_id %} id="{{ field.auto_id }}_helptext"{% endif %}>{{ field.help_text|safe }}</span>{% endif %}
+    </fieldset>
+  {% elif field.field.widget.input_type == "checkbox" %}
+    <div class="field field-{{ field.name }}{% if field.errors %} has-error{% endif %}">
+      <label class="check" for="{{ field.id_for_label }}">{{ field }}<span>{{ field.label }}</span></label>
+      {{ field.errors }}
+      {% if field.help_text %}<span class="helptext"{% if field.auto_id %} id="{{ field.auto_id }}_helptext"{% endif %}>{{ field.help_text|safe }}</span>{% endif %}
+    </div>
+  {% else %}
+    <div class="field field-{{ field.name }}{% if field.errors %} has-error{% endif %}">
+      {{ field.label_tag }}{{ field }}{{ field.errors }}
+      {% if field.help_text %}<span class="helptext"{% if field.auto_id %} id="{{ field.auto_id }}_helptext"{% endif %}>{{ field.help_text|safe }}</span>{% endif %}
+    </div>
+  {% endif %}

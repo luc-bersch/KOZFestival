@@ -1,0 +1,5 @@
+<nav class="tabs" aria-label="Planning">
+  <a href="{% url 'admin_shifts' %}"{% if active == "rooster" %} aria-current="page"{% endif %}>Rooster</a>
+  <a href="{% url 'admin_planning' %}"{% if active == "beschikbaarheid" %} aria-current="page"{% endif %}>Beschikbaarheid</a>
+  <a href="{% url 'admin_build_days' %}"{% if active == "bouwdagen" %} aria-current="page"{% endif %}>Bouwdagen</a>
+</nav>

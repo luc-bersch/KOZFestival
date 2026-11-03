@@ -233,3 +233,33 @@ class PayoutAccountRequiredMiddleware:
             "gewoon werken.",
         )
         return redirect("passkey_manage")
+
+
+class DialogRedirectMiddleware:
+    """Een formulier in de dialoog van ui.js mag na opslaan niet zelf de
+    redirect volgen: fetch zou de volgende pagina dan al ophalen en de
+    melding ("Dienst opgeslagen") daar verbruiken. Bij de kop ``X-Dialog``
+    wordt een redirect daarom een lege 204 met de bestemming in
+    ``X-Location``; het script navigeert er zelf heen.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        if (
+            request.headers.get("X-Dialog") == "1"
+            and response.status_code in (301, 302, 303)
+            and response.has_header("Location")
+        ):
+            from django.http import HttpResponse
+
+            replacement = HttpResponse(status=204)
+            replacement["X-Location"] = response["Location"]
+            for header in ("Cache-Control",):
+                if response.has_header(header):
+                    replacement[header] = response[header]
+            replacement.cookies = response.cookies
+            return replacement
+        return response

@@ -1,0 +1,7 @@
+<div class="stack passkey-add-this">
+  <div class="field"><label for="current-device-name">Naam van dit toestel</label><input id="current-device-name" class="device-name-input" value="{% if has_active_passkey %}Nieuw toestel{% else %}Mijn telefoon{% endif %}" maxlength="100"></div>
+  <button class="button filled block" type="button" {% if registration_blocked %}disabled{% elif can_add %}data-passkey-register{% else %}data-passkey-confirm-register{% endif %} data-passkey-name-input="#current-device-name">{% icoon "vink" %}{% if registration_blocked %}Vraag eerst hulp aan een beheerder{% else %}Dit toestel koppelen{% endif %}</button>
+  <p class="inline-feedback" aria-live="polite"></p>
+  {% if registration_blocked %}<p class="helptext">Je eerdere toestellen zijn ingetrokken. Vraag hieronder hulp; daarna kun je dit toestel koppelen.</p>
+  {% elif not can_add %}<p class="helptext">Je bevestigt eerst met een toestel dat al gekoppeld is.</p>{% endif %}
+</div>

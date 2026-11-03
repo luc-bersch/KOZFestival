@@ -62,7 +62,7 @@ def test_kiosk_eyebrow_and_running_badge_meet_aa(live_server):
         browser = playwright.chromium.launch()
         page = browser.new_page(viewport={"width": 390, "height": 844})
         page.goto(f"{live_server.url}/kiosk/{kiosk.pk}/enroll/koppeltoken/")
-        page.get_by_role("button", name="Dit QR-scherm koppelen").click()
+        page.get_by_role("button", name="Ja, koppelen").click()
         page.wait_for_url(f"{live_server.url}/kiosk/{kiosk.pk}/")
         # Sinds november 2026 geen eyebrow meer; de oranje stapnummers en de
         # uitlegregel zijn de kleinste gekleurde tekst op de kiosk.
@@ -78,8 +78,9 @@ def test_kiosk_eyebrow_and_running_badge_meet_aa(live_server):
             user_page.get_by_role("button", name="Inloggen", exact=True).click()
             user_page.wait_for_url(f"{live_server.url}/")
             user_page.goto(f"{live_server.url}/mijn-uren/")
-            badge = user_page.locator(".status-open").first
-            assert badge.inner_text().strip().lower() == "lopend"
+            # Sinds 2.0 heet de badge *Bezig* (.tag.live).
+            badge = user_page.locator(".tag.live").first
+            assert badge.inner_text().strip().lower() == "bezig"
             assert badge.evaluate(CONTRAST) >= 4.5, scheme
             context.close()
         browser.close()

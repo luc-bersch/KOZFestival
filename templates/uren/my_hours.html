@@ -1,11 +1,32 @@
 {% extends "base.html" %}
 {% block title %}Mijn uren · {{ platform_name }}{% endblock %}
+{% block page_title %}Mijn uren{% endblock %}
+{% block page_actions %}
+<details class="menu" data-dismiss-on-outside>
+  <summary class="icon-button" aria-label="Downloaden">{% icoon "downloaden" %}</summary>
+  <div class="menu-panel">
+    <p class="menu-label">Alles, ook eerdere seizoenen</p>
+    <a class="menu-item" href="{% url 'own_hours_export' 'xlsx' %}">{% icoon "downloaden" %}Excel</a>
+    <a class="menu-item" href="{% url 'own_hours_export' 'csv' %}">{% icoon "downloaden" %}CSV</a>
+  </div>
+</details>
+{% if not season_readonly %}<a class="fab" href="{% url 'manual_entry' %}" data-dialog>{% icoon "plus" %}Uren doorgeven</a>{% endif %}
+{% endblock %}
 {% block content %}
-<div class="crew-home hours-page">
-<header class="crew-greeting">
-  <h1>Mijn uren</h1>
-  {% if nav_credits_visible %}<a class="button small secondary" href="{% url 'credits' %}">Tegoeden</a>{% endif %}
-</header>
+{% include "uren/_hours_tabs.html" with active="uren" %}
 {% include "uren/_my_hours_live.html" %}
-</div>
+
+{% if roster_shifts %}
+<section class="section" id="rooster">
+  <div class="section-head"><h2>Mijn rooster</h2><a class="button text" href="{% url 'availability' %}">Wanneer kun je?</a></div>
+  <ul class="list dense">
+    {% for shift in roster_shifts %}
+      <li>
+        <span class="date-tile" aria-hidden="true"><span>{{ shift.starts_at|date:"D" }}</span><strong>{{ shift.starts_at|date:"j" }}</strong></span>
+        <div class="item-main"><span class="item-title">{{ shift.location.name }}</span><span class="item-sub">{{ shift.starts_at|datum }} · {{ shift.starts_at|tijd }}–{{ shift.ends_at|tijd }}{% if shift.note %} · {{ shift.note }}{% endif %}</span></div>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 {% endblock %}

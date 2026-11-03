@@ -1,85 +1,49 @@
-{% load datums %}
-<div id="dashboard-live" class="live-region crew-home{% if user.is_volunteer %} split{% endif %}" data-live-url="{{ dashboard_live_url }}">
+<div id="dashboard-live" class="live-region stack" data-live-url="{{ dashboard_live_url }}">
 {% if user.is_volunteer %}
-<div class="split-main">
   {% with shift=current_shift|default:next_shift %}
-  {% if shift and not open_entry %}
-  <section class="crew-card strong" aria-label="{% if current_shift %}Je dienst nu{% else %}Je volgende dienst{% endif %}">
-    <span class="crew-label">{% if current_shift %}Je dienst nu{% else %}Je volgende dienst{% endif %}</span>
-    <span class="crew-big">{{ shift.location.name }}</span>
-    <span class="crew-sub">{{ shift.starts_at|periode:shift.ends_at }} ({{ shift.duration_label }})</span>
-    {% if shift.note %}<span class="crew-muted">{{ shift.note }}</span>{% endif %}
-    {% if current_shift %}<span class="crew-muted">Je bent nog niet ingeklokt.</span>{% endif %}
-  </section>
+  {% if open_entry %}
+    <section class="card hero clock-card" aria-label="Nu aan het werk">
+      <span class="eyebrow-hero">Je bent aan het werk</span>
+      <strong class="hero-number live-duration" data-start="{{ open_entry.started_at|date:'c' }}">{{ open_entry.duration_label|eenheid }}</strong>
+      <span class="muted">{% if open_entry.start_location %}{{ open_entry.start_location.name }} · {% endif %}sinds {{ open_entry.started_at|tijd }}</span>
+    </section>
+  {% elif shift and scan_prominent %}
+    <section class="card hero clock-card" aria-label="{% if current_shift %}Je dienst nu{% else %}Je volgende dienst{% endif %}">
+      <span class="eyebrow-hero">{% if current_shift %}Je dienst nu{% else %}Straks{% endif %}</span>
+      <span class="hero-title">{{ shift.location.name }}</span>
+      <span class="muted">{{ shift.starts_at|tijd }}–{{ shift.ends_at|tijd }}{% if shift.note %} · {{ shift.note }}{% endif %}{% if current_shift %} · {{ clock_state.text }}{% endif %}</span>
+    </section>
+  {% elif clock_state.state == "clocked_out" %}
+    <p class="muted">{{ clock_state.text }}</p>
   {% endif %}
   {% endwith %}
 
-  {% if open_entry %}
-  <section class="crew-card strong running" aria-label="Nu aan het werk">
-    <span class="crew-label">Je bent aan het werk</span>
-    <strong class="crew-huge live-duration" data-start="{{ open_entry.started_at|date:'c' }}">{{ open_entry.duration_label|eenheid }}</strong>
-    <span class="crew-sub">{% if open_entry.start_location %}{{ open_entry.start_location.name }} · {% endif %}sinds {{ open_entry.started_at|tijd }}</span>
-    {% if current_shift %}<span class="crew-muted">Je dienst nu: {{ current_shift.location.name }}, {{ current_shift.starts_at|tijd }}–{{ current_shift.ends_at|tijd }}</span>{% endif %}
-  </section>
-  <p class="crew-help">Klaar? Scan bij het weggaan de QR-code bij de ingang.</p>
-  {% else %}
-  <p class="crew-help">Bij de ingang staat een scherm met een QR-code. Tik hieronder en richt je camera erop.</p>
-  {% endif %}
+  <button class="button {% if open_entry or scan_prominent %}filled large{% else %}tonal large{% endif %} block qr-scan-trigger" type="button" data-qr-scanner-open>
+    {% icoon "scan" %}{% if open_entry %}Scan om uit te klokken{% else %}Scan om in te klokken{% endif %}
+  </button>
 
-  <div class="crew-actions thumb-action">
-    <button class="button primary big qr-scan-trigger {% if open_entry %}dark{% endif %}" type="button" data-qr-scanner-open>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/><path d="M8 12h8"/></svg>
-      {% if open_entry %}Scan om uit te klokken{% else %}Scan om in te klokken{% endif %}
-    </button>
-  </div>
-
-</div>
-<div class="split-side">
-  {% if not open_entry %}
-  <section class="crew-stats" aria-label="Gewerkte uren voor {{ hours_period_label|lower }}">
-    <a class="crew-card" href="{% url 'my_hours' %}"><span class="crew-muted">{{ hours_period_label }}</span><span class="crew-big">{{ volunteer_totals.approved|eenheid }}</span><span class="crew-muted">goedgekeurd</span></a>
-    <a class="crew-card" href="{% url 'my_hours' %}"><span class="crew-muted">Nog te bekijken</span><span class="crew-big">{{ volunteer_totals.pending|eenheid }}</span><span class="crew-muted">in beoordeling</span></a>
-  </section>
-  {% endif %}
-  <details class="crew-more">
-    <summary>Geen QR-scherm in de buurt?</summary>
-    <p class="crew-muted">Een handmatige start of stop ziet beheer altijd, en wordt eerst beoordeeld.{% if not manual_clock_passkey_required %} Jouw persoonlijke uitzondering is actief: deze klokactie krijgt het niveau ‘zonder passkey’.{% endif %}</p>
-    <form
-      method="post"
-      action="{% url 'manual_clock_action' %}"
-      class="manual-clock-form"
-      data-requires-passkey
-      data-passkey-purpose="manual_clock:{{ manual_clock_action }}"
-      data-confirm="{{ manual_clock_label }}? Deze registratie moet worden beoordeeld."
-    >
-      {% csrf_token %}
-      <input type="hidden" name="action" value="{{ manual_clock_action }}">
-      <input type="hidden" name="idempotency_key" value="{{ manual_clock_idempotency_key }}">
-      <button class="button secondary" type="submit">{{ manual_clock_label }}</button>
-      <span class="inline-feedback" aria-live="polite"></span>
-    </form>
-    <a class="text-link" href="{% url 'manual_entry' %}">Gewerkte uren achteraf doorgeven</a>
+  <details class="expand card outlined manual-clock">
+    <summary>Geen QR-scherm in de buurt?{% icoon "omlaag" "expand-icon" %}</summary>
+    <div class="expand-body stack">
+      <p class="small">Een handmatige start of stop wordt altijd door een beheerder bekeken.</p>
+      <form method="post" action="{% url 'manual_clock_action' %}" class="row manual-clock-form" data-requires-passkey data-passkey-purpose="manual_clock:{{ manual_clock_action }}" data-confirm="{{ manual_clock_label }}?&#10;Een beheerder bekijkt deze registratie." data-confirm-label="{{ manual_clock_label }}" data-confirm-danger="false">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="{{ manual_clock_action }}">
+        <input type="hidden" name="idempotency_key" value="{{ manual_clock_idempotency_key }}">
+        <button class="button" type="submit">{{ manual_clock_label }}</button>
+        <span class="inline-feedback" aria-live="polite"></span>
+      </form>
+      <a class="button text" href="{% url 'manual_entry' %}">Uren achteraf doorgeven</a>
+    </div>
   </details>
-</div>
 {% endif %}
 
-{% if admin_stats %}
-<section class="metrics-line" aria-label="Beheerstatus">
-  <a href="{% url 'admin_dashboard' %}?fase=tijdens&amp;deel=werk"><strong>{{ admin_stats.active }}</strong><span>aan het werk</span></a>
-  <a href="{% url 'admin_accounts' %}"><strong>{{ admin_stats.pending_accounts }}</strong><span>wachten op toegang</span></a>
-  <a href="{% url 'admin_dashboard' %}?fase=tijdens&amp;deel=beoordelen"><strong>{{ admin_stats.pending_entries }}</strong><span>uren te beoordelen</span></a>
-  <a href="{% url 'admin_dashboard' %}?fase=tijdens&amp;deel=beoordelen"><strong>{{ admin_stats.auto_closed }}</strong><span>automatisch gestopt</span></a>
-</section>
-{% if not user.is_volunteer and not user.is_controller %}
-<section class="data-section admin-shortcuts" aria-labelledby="snel-naar">
-  <h2 id="snel-naar">Snel naar</h2>
-  <div class="button-group">
-    <a class="button primary" href="{% url 'admin_dashboard' %}?fase=tijdens&amp;deel=beoordelen">Te beoordelen</a>
-    <a class="button secondary" href="{% url 'admin_dashboard' %}?fase=tijdens&amp;deel=signalen">Signalen</a>
-    <a class="button secondary" href="{% url 'admin_accounts' %}">Mensen &amp; toegang</a>
-    <a class="button secondary" href="{% url 'admin_shifts' %}">Rooster</a>
+{% if admin_stats and not user.is_volunteer %}
+  <div class="stats">
+    <a class="stat" href="{% url 'admin_dashboard' %}#werk"><span class="stat-value">{{ admin_stats.active }}</span><span class="stat-label">aan het werk</span></a>
+    <a class="stat{% if admin_stats.pending_entries %} attention{% endif %}" href="{% url 'admin_dashboard' %}"><span class="stat-value">{{ admin_stats.pending_entries }}</span><span class="stat-label">te beoordelen</span></a>
+    <a class="stat{% if admin_stats.pending_accounts %} attention{% endif %}" href="{% url 'admin_accounts' %}"><span class="stat-value">{{ admin_stats.pending_accounts }}</span><span class="stat-label">wachten op toegang</span></a>
   </div>
-</section>
-{% endif %}
+  <a class="button filled block" href="{% url 'admin_dashboard' %}">{% icoon "overzicht" %}Naar het beheeroverzicht</a>
 {% endif %}
 </div>

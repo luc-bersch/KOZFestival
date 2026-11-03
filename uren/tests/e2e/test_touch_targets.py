@@ -83,6 +83,13 @@ MEASURE = """
     if (el.matches("input[type=checkbox], input[type=radio]")) {
       return el.closest("label") || (el.id && document.querySelector(`label[for="${el.id}"]`)) || el;
     }
+    // Een lijstrij (docs/UI.md): de link in de titel rekt met ::after uit
+    // over de hele rij; daar tikt je vinger op. De rij moet dan 44×44 halen.
+    if (el.matches(".item-link") && getComputedStyle(el, "::after").position === "absolute") {
+      for (let node = el.parentElement; node; node = node.parentElement) {
+        if (getComputedStyle(node).position !== "static") return node;
+      }
+    }
     return el;
   };
   const seen = new Set();
@@ -91,7 +98,7 @@ MEASURE = """
   for (const el of document.querySelectorAll(selector)) {
     if (!visible(el)) continue;
     // Tekst in de editor van de tegoedenpagina is inhoud, geen bediening.
-    if (el.closest("[contenteditable=true], .reading-page")) continue;
+    if (el.closest("[contenteditable=true], .reading-page, .rich-content")) continue;
     // De skiplink staat buiten beeld tot hij focus krijgt.
     if (el.classList.contains("skip-link")) continue;
     const target = targetFor(el);
@@ -100,7 +107,7 @@ MEASURE = """
     const box = target.getBoundingClientRect();
     if (box.height < 44 || box.width < 44) {
       const text = (target.innerText || target.getAttribute("aria-label") || target.name || target.id || "").trim().slice(0, 40);
-      small.push(`${target.tagName.toLowerCase()}.${[...target.classList].join(".")} "${text}" ${Math.round(box.width)}x${Math.round(box.height)}`);
+      small.push(`${target.tagName.toLowerCase()}.${[...target.classList].join(".")} "${text}" ${+box.width.toFixed(3)}x${+box.height.toFixed(3)}`);
     }
   }
   return small;
@@ -170,6 +177,8 @@ def walk(live_server, script, viewport=None):
                 page.goto(f"{live_server.url}{path}")
                 # Gevouwen panelen tellen ook: open ze, zodat hun inhoud meetelt.
                 page.evaluate("() => document.querySelectorAll('details').forEach(d => d.open = true)")
+                # Een sheet schuift op met een animatie; meet de eindstand.
+                page.evaluate("() => document.getAnimations().forEach(a => { try { a.finish(); } catch (e) {} })")
                 result = page.evaluate(script)
                 if result:
                     found[f"{account.username if account else 'anoniem'} {path}"] = result

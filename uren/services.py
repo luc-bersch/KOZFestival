@@ -1,8 +1,8 @@
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Q
+from django.db.models import Q, Sum
 from django.utils import timezone
 from .audit import record_event
 from .locking import domain_transaction, serialised
@@ -68,6 +68,118 @@ def _sticker_to_sticker_without_check(entry, end_proof):
     return not AttendanceObservation.objects.filter(
         entry=entry, outcome=AttendanceObservation.Outcome.PRESENT
     ).exists()
+
+
+def _shared_qr_window_crowded(proof, volunteer_id):
+    """Hangen er aan dit kiosktijdvenster meer accounts dan één scherm aankan?
+
+    Drie mensen in twintig seconden is bij een aankomstpiek normaal (W-FB-09)
+    en hoort een automatische goedkeuring niet tegen te houden. Meer dan
+    ``RISK_SHARED_QR_MAX_PLAUSIBLE`` accounts is fysiek niet te scannen en
+    wijst op een doorgestuurde code: hetzelfde hoge signaal als onder
+    Beheer → Signalen.
+    """
+    if proof is None or proof.source != AttendanceProof.Source.QR or proof.window is None:
+        return False
+    others = (
+        AttendanceProof.objects.filter(
+            source=AttendanceProof.Source.QR,
+            kiosk_id=proof.kiosk_id,
+            window=proof.window,
+            user__isnull=False,
+        )
+        .exclude(user_id=volunteer_id)
+        .values("user_id")
+        .distinct()
+        .count()
+    )
+    return others + 1 > settings.RISK_SHARED_QR_MAX_PLAUSIBLE
+
+
+def _day_total_too_long(entry):
+    """Komt deze persoon met deze registratie boven het plausibele dagtotaal?"""
+    day = timezone.localtime(entry.started_at).date()
+    start = timezone.make_aware(datetime.combine(day, time.min))
+    others = (
+        TimeEntry.objects.filter(
+            volunteer_id=entry.volunteer_id,
+            started_at__gte=start,
+            started_at__lt=start + timedelta(days=1),
+            ended_at__isnull=False,
+        )
+        .exclude(pk=entry.pk)
+        .exclude(status=TimeEntry.Status.REJECTED)
+        .aggregate(total=Sum("stored_duration_minutes"))["total"]
+        or 0
+    )
+    return others + entry.duration_minutes > settings.RISK_MAX_DAILY_HOURS * 60
+
+
+def proven_approval(entry, end_proof):
+    """Mag deze registratie bij het afsluiten vanzelf goedkeuren?
+
+    Bewezen uren: begonnen én geëindigd bij een klokpunt (kiosk-QR, pasje of
+    NFC), zonder aandachtspunt en binnen een normale duur. Geeft
+    ``(goedkeuren, nieuwe_aandachtspunten)`` terug. De nieuwe aandachtspunten
+    zijn de signalen uit ``uren.risk`` die op deze ene registratie te zien
+    zijn; ze komen bij de registratie te staan, zodat de beoordelaar ziet
+    waarom zij wacht.
+
+    Blijven altijd staan voor beoordeling: zelf ingevoerd of aangepast,
+    handmatig geklokt, automatisch gestopt, niet aangetroffen, een NFC-tap na
+    een lange stilte, in én uit via een sticker zonder controle ertussen
+    (FB-004), en alles zolang de platforminstelling uit staat.
+    """
+    from .models import PlatformSettings
+
+    extra = []
+    if (
+        entry.gross_duration_minutes > settings.AUTO_APPROVE_MAX_HOURS * 60
+        or _day_total_too_long(entry)
+    ):
+        extra.append("langer_dan_normaal")
+    if _shared_qr_window_crowded(
+        entry.start_proof, entry.volunteer_id
+    ) or _shared_qr_window_crowded(end_proof, entry.volunteer_id):
+        extra.append("gedeelde_qr_code")
+    extra = [risk for risk in extra if risk not in entry.risks]
+    approve = bool(
+        PlatformSettings.current().auto_approve_proven
+        and entry.start_proof_id
+        and end_proof is not None
+        and entry.source
+        in (TimeEntry.Source.NFC, TimeEntry.Source.QR, TimeEntry.Source.BADGE)
+        and not entry.auto_closed
+        and not entry.risks
+        and not extra
+        and not _sticker_to_sticker_without_check(entry, end_proof)
+    )
+    return approve, extra
+
+
+def _record_auto_approval(entry, end_proof):
+    """Auditregel voor een automatische goedkeuring: de app keurt, geen mens."""
+    record_event(
+        "entry.auto_approved",
+        target=entry,
+        system=True,
+        details={
+            "rule": "bewezen_uren",
+            "start_source": entry.start_proof.source if entry.start_proof_id else "",
+            "end_source": end_proof.source,
+            "minutes": entry.duration_minutes,
+        },
+    )
+
+
+def _is_double_scan(open_entry, now):
+    """Een uitklokscan vlak na het inklokken is bijna altijd een dubbele scan."""
+    return bool(
+        open_entry
+        and settings.DOUBLE_SCAN_SECONDS
+        and elapsed(open_entry.started_at, now)
+        < timedelta(seconds=settings.DOUBLE_SCAN_SECONDS)
+    )
 
 
 def other_active_admin_exists(user):
@@ -457,6 +569,33 @@ def clock_with_proof(request, *, proof_id, passkey, idempotency_key):
             .first()
         )
         action = _resolve_action(proof.clock_mode, bool(open_entry))
+        if action == "out" and _is_double_scan(open_entry, now):
+            # Twee keer scannen leverde een registratie van 0 minuten op die
+            # ook nog vanzelf goedkeurde. De registratie blijft nu lopen; het
+            # bewijs is wel verbruikt en de scan staat in het auditlog.
+            proof.user = request.user
+            proof.consumed_at = now
+            try:
+                proof.save(update_fields=("user", "consumed_at"))
+            except IntegrityError as exc:
+                raise PermissionDenied("Je hebt dit QR-venster al gebruikt.") from exc
+            ActionIdempotency.objects.create(
+                user=request.user, key=idempotency_key, result_entry=open_entry
+            )
+            record_event(
+                "clock.duplicate_ignored",
+                actor=request.user,
+                target=open_entry,
+                details={
+                    "proof": str(proof.pk),
+                    "source": proof.source,
+                    "seconds_after_start": int(
+                        elapsed(open_entry.started_at, now).total_seconds()
+                    ),
+                },
+            )
+            return open_entry, "duplicate"
+        approved_automatically = False
         if action == "in":
             workplace = qr_clock_in_location(request.user, proof, now=now)
             if workplace.pk != location.pk:
@@ -492,10 +631,12 @@ def clock_with_proof(request, *, proof_id, passkey, idempotency_key):
             # Ook voor een beheerder: een aandachtspunt gaat naar beoordeling
             # door iemand anders. Vroeger keurde een beheerder hier zijn eigen
             # registratie goed, zelfs na "niet aangetroffen" (FB-002).
+            approved_automatically, extra_risks = proven_approval(entry, proof)
+            entry.risks = [*entry.risks, *extra_risks]
             entry.status = (
-                TimeEntry.Status.PENDING
-                if entry.risks or _sticker_to_sticker_without_check(entry, proof)
-                else TimeEntry.Status.APPROVED
+                TimeEntry.Status.APPROVED
+                if approved_automatically
+                else TimeEntry.Status.PENDING
             )
             if entry.status == TimeEntry.Status.APPROVED:
                 entry.approved_at = now
@@ -535,6 +676,8 @@ def clock_with_proof(request, *, proof_id, passkey, idempotency_key):
                 "assurance": entry.assurance,
             },
         )
+        if approved_automatically:
+            _record_auto_approval(entry, proof)
         return entry, action
 
 
@@ -650,6 +793,12 @@ def clock_with_badge(proof, *, location, now=None):
         if _recent_badge_clock(user, now):
             raise ValidationError("Je hebt net al geklokt.")
         action = _resolve_action(proof.clock_mode, bool(open_entry))
+        if action == "out" and _is_double_scan(open_entry, now):
+            # Zie clock_with_proof: geen registratie van 0 minuten.
+            raise ValidationError(
+                "Je bent net ingeklokt en blijft ingeklokt. Uitklokken kan over een minuut."
+            )
+        approved_automatically = False
         if action == "in":
             entry = TimeEntry.objects.create(
                 volunteer=user,
@@ -670,10 +819,12 @@ def clock_with_badge(proof, *, location, now=None):
             # Beide tijden komen van een apparaat op locatie en niemand heeft
             # ze kunnen typen; dat is precies de voorwaarde waaronder een
             # registratie zonder aandachtspunt meteen goedkeurt.
+            approved_automatically, extra_risks = proven_approval(entry, proof)
+            entry.risks = [*entry.risks, *extra_risks]
             entry.status = (
-                TimeEntry.Status.PENDING
-                if entry.risks
-                else TimeEntry.Status.APPROVED
+                TimeEntry.Status.APPROVED
+                if approved_automatically
+                else TimeEntry.Status.PENDING
             )
             if entry.status == TimeEntry.Status.APPROVED:
                 entry.approved_at = now
@@ -685,6 +836,7 @@ def clock_with_badge(proof, *, location, now=None):
                     "end_proof",
                     "break_minutes",
                     "assurance",
+                    "risks",
                     "status",
                     "approved_by",
                     "approved_at",
@@ -705,6 +857,8 @@ def clock_with_badge(proof, *, location, now=None):
                 "assurance": entry.assurance,
             },
         )
+        if approved_automatically:
+            _record_auto_approval(entry, proof)
         return entry, action
 
 
@@ -956,6 +1110,15 @@ def submit_manual_entry(
             )
             action = "manual.updated"
         else:
+            if break_minutes is None:
+                # Leeg pauzeveld: dezelfde automatische aftrek als bij klokken.
+                # Acht uur geklokt kostte dertig minuten, acht uur ingevoerd
+                # niets (B11). Wie zelf een pauze invult -- ook 0 --, houdt die.
+                from .models import PlatformSettings
+
+                break_minutes = PlatformSettings.current().automatic_break_for(
+                    TimeEntry.minutes_between(started_at, ended_at)
+                )
             entry = TimeEntry.objects.create(
                 volunteer=locked_user,
                 started_at=started_at,

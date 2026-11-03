@@ -16,6 +16,7 @@ NAV_SECTIONS = {
     "round_start": "round_start",
     "round_detail": "round_start",
     "credits": "credits",
+    "availability": "availability",
     "passkey_manage": "passkey_manage",
     "passkey_pairing_create": "passkey_manage",
     "passkey_pairing_finish": "passkey_manage",
@@ -46,10 +47,51 @@ PRIVILEGED_PAGE_NAMES = {
     "admin_shifts",
     "shift_edit",
     "roster_import",
+    "admin_planning",
+    "admin_build_days",
+    "build_day_edit",
+    "planning_schedule",
     "passkey_policy_settings",
     "round_start",
     "round_detail",
+    "season_close",
 }
+
+
+# Beheer is ingedeeld per taak (besluit 2.0): de zijbalk en de hub op de
+# telefoon tonen dezelfde vijf onderdelen. Elke beheerpagina hoort bij precies
+# één onderdeel, zodat altijd zichtbaar is waar je bent.
+ADMIN_SECTIONS = {
+    "overzicht": {"admin_dashboard", "admin_entry_edit", "export_selection"},
+    "planning": {
+        "admin_shifts", "shift_edit", "shift_cancel", "roster_import",
+        "roster_copy", "roster_print", "admin_planning", "planning_schedule",
+        "admin_build_days", "build_day_edit", "build_day_delete",
+    },
+    "crew": {
+        "admin_accounts", "account_detail", "admin_badges", "invitation_create",
+        "admin_password_reset_create", "poster",
+    },
+    "tegoeden": {
+        "credits_edit", "credit_types", "credit_type_edit", "credit_rules",
+        "credit_rule_edit", "special_days", "special_day_edit",
+        "credit_balances", "credit_balance_detail", "credit_payouts",
+        "credit_payout_detail", "credit_payout_overview", "season_close",
+    },
+    "instellingen": {
+        "admin_settings", "admin_devices", "location_edit", "kiosk_edit",
+        "tag_edit", "break_settings_edit", "platform_settings_edit",
+        "passkey_policy_settings", "admin_activity",
+    },
+}
+
+
+def _admin_section(resolver_match):
+    name = (resolver_match.url_name or "") if resolver_match else ""
+    for section, names in ADMIN_SECTIONS.items():
+        if name in names:
+            return section
+    return ""
 
 
 def _active_section(resolver_match):
@@ -115,6 +157,25 @@ def navigation(request):
             or ""
         )
 
+    def review_count():
+        if not (authenticated and user.is_admin):
+            return 0
+        from .models import TimeEntry
+
+        return TimeEntry.objects.filter(status=TimeEntry.Status.PENDING).count()
+
+    def crew_count():
+        if not (authenticated and user.is_admin):
+            return 0
+        from .models import PasskeyRecovery, User
+
+        return (
+            User.objects.filter(status=User.Status.PENDING).count()
+            + PasskeyRecovery.objects.filter(
+                status=PasskeyRecovery.Status.PENDING
+            ).count()
+        )
+
     def has_active_passkey():
         return bool(
             authenticated
@@ -132,6 +193,9 @@ def navigation(request):
         "nav_is_admin": bool(authenticated and user.is_admin),
         "nav_credits_visible": SimpleLazyObject(credits_visible),
         "nav_active": _active_section(resolver_match),
+        "nav_admin_section": _admin_section(resolver_match),
+        "nav_review_count": SimpleLazyObject(review_count),
+        "nav_crew_count": SimpleLazyObject(crew_count),
         "unread_notifications": SimpleLazyObject(unread_notifications),
         "privileged_action_page": bool(
             resolver_match and resolver_match.url_name in PRIVILEGED_PAGE_NAMES

@@ -1,18 +1,25 @@
-{% load datums %}<section class="data-section">
-  <div class="section-heading"><div><h2>Recente aanwezigheidschecks</h2><p>Wie controleerde, waar en hoeveel mensen zijn bekeken.</p></div></div>
-  <div class="plain-list" data-progressive-list data-list-key="attendance-history">
+<section class="section">
+  <div class="section-head"><h2>Aanwezigheidschecks</h2><a class="button text" href="{% url 'round_start' %}">{% icoon "plus" %}Check</a></div>
+  {% if recent_rounds %}
+  <ul class="list dense" data-progressive-list data-list-key="attendance-history">
     {% for check in recent_rounds %}
-      <div data-progressive-item>
-        <span class="list-identity"><strong>{{ check.location.name }}</strong><small>{{ check.controller.get_full_name }} · {{ check.started_at|moment }}</small></span>
-        <span class="button-group">
-          <span>{{ check.observations.all|length }} gecontroleerd · {% if check.cancelled_at %}geannuleerd{% elif check.completed_at %}afgerond{% else %}nog bezig{% endif %}</span>
-          {% if not check.completed_at %}
-            <details class="row-menu" data-dismiss-on-outside><summary aria-label="Meer acties voor deze check"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary><div class="row-menu-panel"><form method="post" action="{% url 'round_cancel' check.pk %}" data-requires-passkey data-confirm="Deze aanwezigheidscheck annuleren? Reeds vastgelegde uitkomsten blijven bewaard.">{% csrf_token %}<button class="button small danger" type="submit">Check annuleren</button><span class="inline-feedback" aria-live="polite"></span></form></div></details>
-          {% endif %}
-        </span>
-      </div>
-    {% empty %}
-      <p class="empty-row">Er zijn nog geen aanwezigheidschecks uitgevoerd.</p>
+      <li data-progressive-item>
+        <span class="item-lead">{% icoon "check" %}</span>
+        <div class="item-main">
+          <span class="item-title">{{ check.location.name }}{% if check.cancelled_at %}<span class="tag neutral">Geannuleerd</span>{% elif not check.completed_at %}<span class="tag live">Bezig</span>{% endif %}</span>
+          <span class="item-sub">{{ check.controller.get_full_name }} · {{ check.started_at|moment }} · {{ check.observations.all|length }} gecontroleerd</span>
+          <span class="inline-feedback" aria-live="polite"></span>
+        </div>
+        {% if not check.completed_at and not check.cancelled_at %}
+        <details class="menu" data-dismiss-on-outside>
+          <summary class="icon-button" aria-label="Meer voor de check op {{ check.location.name }}">{% icoon "meer" %}</summary>
+          <div class="menu-panel"><form method="post" action="{% url 'round_cancel' check.pk %}" data-requires-passkey data-confirm="Deze check annuleren?&#10;Wat al is vastgelegd blijft bewaard." data-confirm-label="Check annuleren" data-confirm-cancel="Terug">{% csrf_token %}<button class="menu-item danger" type="submit">{% icoon "kruis" %}Check annuleren</button></form></div>
+        </details>
+        {% endif %}
+      </li>
     {% endfor %}
-  </div>
+  </ul>
+  {% else %}
+    <div class="empty">{% icoon "check" %}<strong>Nog geen checks</strong></div>
+  {% endif %}
 </section>

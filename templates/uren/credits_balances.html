@@ -1,52 +1,27 @@
 {% extends "base.html" %}
 {% block title %}Saldi · {{ platform_name }}{% endblock %}
+{% block page_title %}Tegoeden{% endblock %}
 {% block content %}
-<header class="page-heading">
-  <div>
-    
-    <h1>Tegoeden</h1>
-    <p>Wat iedereen heeft staan. Corrigeren en afvinken gaat per persoon.</p>
-  </div>
-  <a class="back-link" href="{% url 'admin_dashboard' %}"><span aria-hidden="true">‹</span> Beheer</a>
-</header>
-
 {% include "uren/_credits_tabs.html" %}
-
-<section class="data-section">
-  <div class="section-heading"><div><h2>Saldi</h2><p>{{ total }} account{{ total|pluralize:"s" }} in deze selectie.</p></div></div>
-  {% if truncated %}
-    <p class="empty-row list-truncation" role="status">Hieronder staan de eerste {{ limit }} van {{ total }} accounts. Zoek op naam om de rest te zien.</p>
-  {% endif %}
-  <form method="get" class="form-panel filter-panel">
-    <div class="form-grid filter-grid">
-      <div>
-        <label for="zoek">Zoeken op naam of gebruikersnaam</label>
-        <input id="zoek" type="search" name="zoek" value="{{ search }}" placeholder="bijvoorbeeld: Vera">
+<form method="get" class="search" role="search">
+  {% icoon "zoeken" %}
+  <input type="search" name="zoek" value="{{ search }}" placeholder="Zoek op naam" aria-label="Zoek op naam" data-live-search autocomplete="off">
+</form>
+{% if truncated %}<p class="banner info" role="status">De eerste {{ limit }} van {{ total }}. Zoek op naam voor de rest.</p>{% endif %}
+{% if rows %}
+<ul class="list">
+  {% for rij in rows %}
+    <li>
+      <span class="avatar" aria-hidden="true">{{ rij.account.get_full_name|slice:":1" }}</span>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'credit_balance_detail' rij.account.pk %}">{{ rij.account.get_full_name }}</a>{% if rij.account.credits_excluded %}<span class="tag neutral">Doet niet mee</span>{% endif %}</span>
+        <span class="item-sub balance-summary">{% for resultaat in rij.results %}{% if resultaat.balance %}<span>{{ resultaat.credit_type.name }} {{ resultaat.balance_label }}</span>{% endif %}{% endfor %}</span>
       </div>
-    </div>
-    <div class="export-actions">
-      <span class="button-group">
-        <button class="button primary" type="submit">Filteren</button>
-        <a class="button secondary" href="{% url 'credit_balances' %}">Wissen</a>
-      </span>
-    </div>
-  </form>
-
-  <div class="table-wrap registrations-table compact-auto">
-    <table>
-      <thead><tr><th>Vrijwilliger</th><th>Saldo</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
-      <tbody>
-      {% for rij in rows %}
-        <tr>
-          <td data-label="Vrijwilliger"><span class="registration-label" aria-hidden="true">Vrijwilliger</span><span class="registration-value"><strong>{{ rij.account.get_full_name }}</strong>{% if rij.account.credits_excluded %}<span class="registration-reason">Verdient geen tegoeden — {{ rij.account.credits_excluded_reason }}</span>{% endif %}</span></td>
-          <td data-label="Saldo"><span class="registration-label" aria-hidden="true">Saldo</span><span class="registration-value">{% for resultaat in rij.results %}{{ resultaat.credit_type.name }}: {{ resultaat.balance_label }}{% if not forloop.last %}<br>{% endif %}{% empty %}Geen tegoeden{% endfor %}</span></td>
-          <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value"><a class="button small secondary" href="{% url 'credit_balance_detail' rij.account.pk %}">Bekijken</a></span></td>
-        </tr>
-      {% empty %}
-        <tr><td colspan="3" class="empty-row">Geen accounts in deze selectie.</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
+      {% icoon "verder" "chevron" %}
+    </li>
+  {% endfor %}
+</ul>
+{% else %}
+  <div class="empty">{% icoon "zoeken" %}<strong>Niemand gevonden</strong></div>
+{% endif %}
 {% endblock %}

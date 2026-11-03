@@ -1,83 +1,75 @@
 {% extends "base.html" %}
 {% block title %}Welkom · {{ platform_name }}{% endblock %}
 {% block notification_strip %}{% endblock %}
+{% block body_class %}no-nav page-narrow{% endblock %}
+{% block top_bar %}
+<header class="top-bar wizard-bar">
+  {% if previous_url %}<a class="top-bar-back" href="{{ previous_url }}" aria-label="Vorige stap">{% icoon "terug" %}<span class="back-label">Vorige</span></a>{% else %}<span class="top-bar-brand"></span>{% endif %}
+  <div class="top-bar-title"><span class="visually-hidden">Welkom, </span>Stap {{ step_number }} van {{ steps|length }}</div>
+  <a class="button text" href="{% url 'dashboard' %}">Sluiten</a>
+</header>
+{% endblock %}
 {% block content %}
 <div class="wizard">
-  <header class="crew-greeting">
-    {% if previous_url %}<a class="text-link" href="{{ previous_url }}">← Terug</a>{% else %}<span></span>{% endif %}
-    <span>Stap {{ step_number }} van {{ steps|length }}</span>
-  </header>
-  <ol class="wizard-steps" aria-hidden="true">
-    {% for state in step_states %}<li class="{{ state }}">{{ forloop.counter }}</li>{% endfor %}
-  </ol>
+  <progress value="{{ step_number }}" max="{{ steps|length }}" aria-hidden="true"></progress>
 
   {% if step == "app" %}
-    <div class="wizard-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10 18.5h4"/></svg></div>
-    <h1>Zet de app op je beginscherm</h1>
-    <p class="wizard-lead">Dan open je hem straks bij de ingang met één tik, net als een gewone app.</p>
-    <section class="crew-card">
-      <strong>iPhone (Safari)</strong>
-      <ol class="install-steps">
-        <li>Tik onderin op de deelknop (vierkant met pijl omhoog).</li>
-        <li>Kies <strong>Zet op beginscherm</strong> en tik op <strong>Voeg toe</strong>.</li>
-      </ol>
-    </section>
-    <section class="crew-card">
-      <strong>Android (Chrome)</strong>
-      <ol class="install-steps">
-        <li>Tik rechtsboven op de drie puntjes.</li>
-        <li>Kies <strong>App installeren</strong> of <strong>Toevoegen aan startscherm</strong>.</li>
-      </ol>
-    </section>
-    <div class="crew-actions">
-      <a class="button primary big" href="{{ next_url }}">Gedaan, volgende</a>
-      <a class="text-link" href="{{ next_url }}">Overslaan</a>
+    <div class="state-icon">{% icoon "toestel" %}</div>
+    <h1 class="wizard-title">Zet de app op je beginscherm</h1>
+    <p class="muted">Dan open je hem bij de ingang met één tik.</p>
+    <ol class="steps card" data-platform-only="ios">
+      <li>Tik onderin op de deelknop <span class="muted">(vierkant met pijl)</span>.</li>
+      <li>Kies <strong>Zet op beginscherm</strong> en dan <strong>Voeg toe</strong>.</li>
+    </ol>
+    <ol class="steps card" data-platform-only="android">
+      <li>Tik rechtsboven op de drie puntjes.</li>
+      <li>Kies <strong>App installeren</strong> of <strong>Toevoegen aan startscherm</strong>.</li>
+    </ol>
+    <div class="wizard-actions">
+      <a class="button filled large block" href="{{ next_url }}">Klaar, volgende</a>
+      <a class="button text" href="{{ next_url }}">Overslaan</a>
     </div>
 
   {% elif step == "passkey" %}
-    <div class="wizard-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11V8a4 4 0 0 1 8 0v3"/><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M12 15v2"/></svg></div>
+    <div class="state-icon">{% icoon "schild" %}</div>
     {% if has_active_passkey %}
-      <h1>Je account is beveiligd</h1>
-      <p class="wizard-lead">Je logt voortaan in met je vingerafdruk, gezicht of pincode.</p>
-      <div class="crew-actions"><a class="button primary big" href="{{ next_url }}">Volgende</a></div>
+      <h1 class="wizard-title">Je telefoon is gekoppeld</h1>
+      <p class="muted">Je bevestigt voortaan met je vingerafdruk, gezicht of pincode.</p>
+      <div class="wizard-actions"><a class="button filled large block" href="{{ next_url }}">Volgende</a></div>
     {% else %}
-      <h1>Inloggen met je vingerafdruk</h1>
-      <p class="wizard-lead">Zo kan niemand anders jouw uren registreren. Je telefoon vraagt zo om je vingerafdruk, gezicht of pincode.</p>
-      <ul class="wizard-checks">
-        <li>Geen wachtwoord meer nodig</li>
-        <li>Je vingerafdruk blijft op je telefoon</li>
-        <li>Duurt tien seconden</li>
-      </ul>
-      <label for="welcome-device-name">Naam van dit toestel</label>
-      <input id="welcome-device-name" class="device-name-input" value="Mijn telefoon" maxlength="100">
-      <div class="crew-actions">
-        <button class="button primary big" type="button"
+      <h1 class="wizard-title">Koppel je telefoon</h1>
+      <p class="muted">Zo kan niemand anders voor jou klokken. Het duurt tien seconden en je vingerafdruk blijft op je telefoon.</p>
+      <div class="field"><label for="welcome-device-name">Naam van deze telefoon</label><input id="welcome-device-name" class="device-name-input" value="Mijn telefoon" maxlength="100"></div>
+      <div class="wizard-actions">
+        <button class="button filled large block" type="button"
           {% if registration_blocked %}disabled{% elif can_add %}data-passkey-register{% else %}data-passkey-confirm-register{% endif %}
           data-passkey-name-input="#welcome-device-name"
-          data-passkey-success-url="{{ next_url }}">{% if registration_blocked %}Herstel eerst je toegang via Ik{% else %}Instellen{% endif %}</button>
+          data-passkey-success-url="{{ next_url }}">{% if registration_blocked %}Vraag eerst hulp via Mijn account{% else %}Koppelen{% endif %}</button>
         <p class="inline-feedback" aria-live="polite"></p>
-        <a class="text-link" href="{{ next_url }}">Later doen</a>
+        <a class="button text" href="{{ next_url }}">Later</a>
       </div>
-      <p class="crew-muted" data-passkey-unsupported hidden>Deze browser ondersteunt dit niet. Open de pagina in Safari of Chrome en zet een schermvergrendeling aan.</p>
+      <p class="card error" data-passkey-unsupported hidden>Deze browser kan dit niet. Open de app in Safari of Chrome en zet een schermvergrendeling aan.</p>
     {% endif %}
 
   {% elif step == "rekening" %}
-    <div class="wizard-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg></div>
-    <h1>Waar mogen we je tegoed op storten?</h1>
-    <p class="wizard-lead">Alleen nodig als je uren in geld worden uitbetaald. Controleer het nummer goed.</p>
-    <form method="post" action="{% url 'passkey_manage' %}" class="form-panel" data-requires-passkey data-passkey-purpose="payout_account">
+    <div class="state-icon">{% icoon "geld" %}</div>
+    <h1 class="wizard-title">Je rekeningnummer</h1>
+    <p class="muted">Alleen nodig als je een deel in geld krijgt. Kan ook later, bij Mijn account.</p>
+    <form method="post" action="{% url 'passkey_manage' %}" class="fields" data-requires-passkey data-passkey-purpose="payout_account">
       {% csrf_token %}
       <input type="hidden" name="actie" value="uitbetaling">
       <input type="hidden" name="next" value="{{ next_url }}">
-      {{ payout_form.non_field_errors }}
-      {{ payout_form.holder_name.label_tag }}{{ payout_form.holder_name }}
-      {{ payout_form.iban.label_tag }}{{ payout_form.iban }}
-      <div class="toggle-field">{{ payout_form.confirmed }}{{ payout_form.confirmed.label_tag }}</div>
-      <button class="button primary big" type="submit" {% if payout_blocked %}disabled{% endif %}>Opslaan en klaar</button>
-      <p class="inline-feedback" aria-live="polite"></p>
-      {% if payout_blocked %}<p class="crew-muted">Stel eerst in stap 2 je vingerafdruk in; daarmee bevestig je dit nummer.</p>{% endif %}
+      {% if payout_form.non_field_errors %}<div class="errorlist nonfield">{{ payout_form.non_field_errors|join:" " }}</div>{% endif %}
+      <div class="field">{{ payout_form.holder_name.label_tag }}{{ payout_form.holder_name }}</div>
+      <div class="field">{{ payout_form.iban.label_tag }}{{ payout_form.iban }}</div>
+      <label class="check" for="{{ payout_form.confirmed.id_for_label }}">{{ payout_form.confirmed }}<span>{{ payout_form.confirmed.label }}</span></label>
+      {% if payout_blocked %}<p class="helptext">Koppel eerst je telefoon (stap 2); daarmee bevestig je dit nummer.</p>{% endif %}
+      <div class="wizard-actions">
+        <button class="button filled large block" type="submit" {% if payout_blocked %}disabled{% endif %}>Opslaan en klaar</button>
+        <p class="inline-feedback" aria-live="polite"></p>
+        <a class="button text" href="{{ next_url }}">Later</a>
+      </div>
     </form>
-    <a class="text-link" href="{{ next_url }}">Later doen</a>
   {% endif %}
 </div>
 {% endblock %}

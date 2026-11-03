@@ -9,11 +9,22 @@ Onderin staat een menubalk: **Klokken**, **Mijn uren**, en (afhankelijk van je
 rol) **Check** en **Beheer**, en **Ik**.
 
 - **Klokken**: je volgende dienst, of de lopende tijd als je aan het werk bent,
-  met onderin de grote knop *Scan om in te klokken* / *uit te klokken*. Geen
-  QR-scherm in de buurt? Klap *Geen QR-scherm in de buurt?* open voor
-  handmatig klokken of uren achteraf doorgeven.
-- **Mijn uren**: goedgekeurd en nog te bekijken, per periode, alle
-  registraties met *Aanpassen*, speciale dagen en downloads.
+  met onderin de grote knop *Scan om in te klokken* / *uit te klokken*. Na het
+  uitklokken staat er *Uitgeklokt om 17:02*. Geen QR-scherm in de buurt? Klap
+  *Geen QR-scherm in de buurt?* open voor handmatig klokken of uren achteraf
+  doorgeven. Op Start staan ook je seizoenstotaal, je komende bouwdagen en —
+  als de organisatie met tegoeden werkt — hoeveel uur je nog nodig hebt voor
+  de volgende munt of het volgende ticket. Geld staat alleen op Tegoeden.
+- **Mijn uren**: goedgekeurd en nog te bekijken in het huidige **seizoen**
+  (desgewenst alleen deze maand of dit jaar), alle registraties met
+  *Aanpassen*, speciale dagen en downloads. Vorige seizoenen kies je bovenaan;
+  die zijn alleen-lezen.
+
+Scan je per ongeluk twee keer binnen een minuut, dan blijf je gewoon
+ingeklokt: de tweede scan wordt genegeerd (en gelogd) in plaats van een
+registratie van 0 minuten te maken. Een zelf ingevoerde registratie van meer
+dan twaalf uur vraagt eerst om een bevestiging (*Ja, deze tijden kloppen*);
+een typefout als 08:00–04:00 is snel gemaakt.
 - **Ik**: je naam, toestellen, e-mailadres, rekeningnummer en *Afmelden*.
 
 Wie nog geen passkey heeft, ziet op Klokken *Eerste keer?*: drie korte stappen
@@ -80,7 +91,7 @@ De licentietekst staat in
 
 ### Configureerbaar passkeybeleid
 
-Onder **Beheer → Beveiliging** kiest een beheerder één van drie standen:
+Onder **Instellingen → Beveiliging** kiest een beheerder één van drie standen:
 
 - **Verplicht voor iedereen** is de standaard en aanbevolen productiestand.
 - **Uitzonderingen voor vrijwilligers toestaan** laat een beheerder per
@@ -183,7 +194,7 @@ eenmalig bruikbaar en verloopt na tien minuten.
 
 ### Rooster
 
-Onder **Beheer → Rooster** plant een beheerder wie wanneer waar staat. Zonder
+Onder **Planning → Rooster** plant een beheerder wie wanneer waar staat. Zonder
 rooster kent de app alleen wat er gebeurd is: een vrijwilliger die niet komt
 opdagen laat geen registratie achter en is daardoor onzichtbaar.
 
@@ -193,7 +204,23 @@ wordt nooit verwijderd maar geannuleerd, zodat het rooster achteraf te
 reconstrueren blijft. `SHIFT_MAX_HOURS` (standaard 16) vangt typefouten af.
 
 De vrijwilliger ziet onder **Klokken** de lopende of eerstvolgende dienst, met
-een waarschuwing wanneer de dienst loopt maar er nog niet is ingeklokt.
+een waarschuwing wanneer de dienst loopt maar er nog niet is ingeklokt, en
+onder *Mijn rooster* zijn komende diensten (tot tien).
+
+**Per week.** Het rooster toont standaard de huidige week, per dag gegroepeerd,
+met per dag het aantal diensten en mensen en de bezetting per werkplek. Met
+‹ en › blader je naar een andere week (`?week=2026-W45`); *Alles* toont alle
+diensten met het periodefilter (Vanaf nu, Vandaag, Geweest, Alles). Is een dag
+een bouwdag, dan staat erbij hoeveel vrijwilligers beschikbaar zijn.
+
+**Herhaal wekelijks.** Bij een nieuwe dienst kun je *Herhaal wekelijks tot en
+met* invullen: dezelfde dienst komt dan elke week op dezelfde dag en kloktijd
+terug, tot en met die datum (maximaal een jaar vooruit). Weken waarin de
+vrijwilliger al een overlappende dienst heeft, worden overgeslagen en gemeld,
+net als bij dag kopiëren.
+
+Een dienst in het verleden mag (bijvoorbeeld om achteraf vast te leggen wie er
+stond), maar je krijgt er een waarschuwing bij.
 
 **Snel vullen.** Bovenaan het rooster staan drie hulpmiddelen:
 
@@ -204,16 +231,55 @@ een waarschuwing wanneer de dienst loopt maar er nog niet is ingeklokt.
   dag. Je ziet eerst elke regel met zijn probleem; er wordt niets opgeslagen
   zolang er één fout in zit. Het voorbeeldbestand staat op dezelfde pagina.
 - *Dag kopiëren*: alle diensten van één dag naar één of meer andere dagen, op
-  dezelfde kloktijd (ook over zomer-/wintertijd). Wat zou overlappen, te lang
-  zou worden, of bij een uitgeschakelde werkplek of een verwijderd account
-  hoort, wordt overgeslagen en gemeld.
+  dezelfde kloktijd (ook over zomer-/wintertijd). Kies de doeldagen in de
+  datumvelden; lege velden tellen niet mee (maximaal 100 dagen tegelijk). Wat
+  zou overlappen, te lang zou worden, of bij een uitgeschakelde werkplek of een
+  verwijderd account hoort, wordt overgeslagen en gemeld. Is er niets
+  gekopieerd, dan zie je alleen die melding.
 - *Dienstoverzicht afdrukken*: één A4 per persoon met de eigen diensten, voor
   wie alleen met een pasje werkt (ook als selectie *alleen pasjeshouders*).
 
+### Bouwdagen en beschikbaarheid
+
+Het festival wordt in drie à vier maanden opgebouwd, op losse bouwdagen. Onder
+**Planning → Bouwdagen** zet een beheerder die dagen klaar:
+
+- één dag, of een reeks: vul *Herhalen tot en met* in en kies de weekdagen
+  (bijvoorbeeld elke za en zo van 5 sep t/m 29 nov; maximaal 200 dagen en een
+  jaar). Dagen die al een bouwdag zijn, worden overgeslagen en gemeld;
+- met een omschrijving ("Decorbouw") en eventueel een toelichting;
+- met eigen tijden per dagdeel. Leeg betekent de standaard: ochtend
+  09:00–13:00, middag 13:00–18:00, avond 18:00–23:00. Een eindtijd vóór de
+  begintijd loopt door tot de volgende dag.
+
+Eén bouwdag aanpassen of verwijderen kan per rij. Bij verwijderen vervalt de
+opgegeven beschikbaarheid; diensten op die dag blijven staan. Aanmaken,
+aanpassen en verwijderen staan in het auditlog (groep *Bouwdagen*) en vragen
+een recente bevestiging met de passkey, zoals elke beheeractie.
+
+**De vrijwilliger** ziet onder *Beschikbaarheid* de bouwdagen van de komende
+acht weken, per week. Per dag kiest hij ochtend, middag en/of avond (of *Hele
+dag*) en eventueel een korte opmerking ("kan pas na 10:00"). Elke wijziging
+wordt direct opgeslagen; zonder JavaScript met de knop *Opslaan*. *Wissen*
+haalt de dag weer leeg. Beschikbaarheid opgeven is niet verplicht, en dagen die
+voorbij zijn kunnen niet meer worden aangepast. Bij het verwijderen van een
+account verdwijnt ook de opgegeven beschikbaarheid.
+
+**Inplannen.** Onder **Planning → Beschikbaarheid** staat per week (of *Alles*: een half
+jaar vooruit) elke bouwdag met per dagdeel wie beschikbaar is, met de
+opmerking, wie daarvan al is ingepland en hoeveel mensen er in dat dagdeel op
+het rooster staan. Wie ingepland is zonder beschikbaarheid op te geven, staat
+apart. *Inplannen* maakt meteen een dienst met de tijden van het dagdeel bij
+de gekozen werkplek; *Andere tijd* opent het dienstformulier vooringevuld.
+Daarbij gelden dezelfde controles als in het rooster (geen overlap, niet
+langer dan `SHIFT_MAX_HOURS`). De vrijwilliger krijgt in de app de melding
+"Je bent ingepland op za 12 sep 09:00–13:00 (Loods)".
+
 ### Oefenmodus
 
-Onder **Beheer → Voorbereiden** (of Platform) zet een beheerder de oefenmodus
-aan. Daarna werkt alles echt — kiosk, scannen, uitklokken, beoordelen, signalen
+Onder **Instellingen → Naam, logo en oefenmodus** zet een beheerder de oefenmodus
+aan, na een uitdrukkelijke bevestiging: de oefenmodus geldt voor het hele
+platform en iedereen tegelijk, niet voor een groepje. Daarna werkt alles echt — kiosk, scannen, uitklokken, beoordelen, signalen
 — maar wat er wordt geregistreerd en ná het begin van de oefening begint, is
 een *oefening*: het telt niet mee voor tegoeden, uitbetalingen en exports. Op
 elke pagina en op de kiosk staat een oranje balk.
@@ -227,15 +293,17 @@ blijven echt.
 
 ### Pauzes
 
-Onder **Beheer → Pauzes** staat één hoofdschakelaar. Staat die uit — de
+Onder **Instellingen → Pauzes** staat één hoofdschakelaar. Staat die uit — de
 standaard — dan is er geen pauzeveld bij het invoeren van uren en wordt er
 nooit iets afgetrokken.
 
 Staat hij aan, dan verschijnt bij **Uren toevoegen** een veld waarin een
 vrijwilliger zijn pauze invult; die tijd telt niet mee. Optioneel trekt de app
-daarnaast automatisch pauze af vanaf een ingestelde dienstlengte. Een zelf
-ingevulde pauze wordt daarbij nooit overschreven, en de aftrek maakt een
-registratie nooit leeg.
+daarnaast automatisch pauze af vanaf een ingestelde dienstlengte. Dat geldt
+sinds 2.0 ook voor zelf ingevoerde uren met een **leeg** pauzeveld — acht uur
+geklokt en acht uur ingevoerd kosten dan allebei dezelfde pauze. Wie `0`
+invult, had geen pauze; een zelf ingevulde pauze wordt nooit overschreven, en
+de aftrek maakt een registratie nooit leeg.
 
 De aftrek gebeurt eenmalig bij het afsluiten van een registratie en wordt daar
 als concrete waarde vastgelegd. Een latere wijziging van het beleid verandert
@@ -350,7 +418,28 @@ iemand wordt vastgelegd, niet alleen over de uren.
 
 ### Uren beoordelen
 
-Onder **Beheer → Te beoordelen** kan een beheerder alle registraties **zonder
+**Bewezen uren keuren vanzelf goed.** Een registratie die begint én eindigt
+bij een klokpunt (kiosk-QR, pasje of NFC) zonder aandachtspunt, wordt bij het
+uitklokken automatisch goedgekeurd. In het auditlog staat dat als
+`entry.auto_approved` zonder actor: de app keurde, geen mens. Blijven altijd
+staan voor beoordeling: zelf ingevoerde of aangepaste uren, handmatig geklokt,
+automatisch gestopt, niet aangetroffen, een NFC-tap na een lange stilte, in én
+uit via een sticker zonder presentiecontrole ertussen, een registratie van meer
+dan `AUTO_APPROVE_MAX_HOURS` (12) uur of meer dan `RISK_MAX_DAILY_HOURS` op één
+dag (aandachtspunt *langer dan een normale dienst*), en een QR-venster waarop
+meer accounts zitten dan één scherm kan bedienen (*meerdere accounts op
+dezelfde QR-code*). De automatische goedkeuring staat aan; onder **Beheer →
+Seizoen** zet je haar uit. Automatisch goedgekeurde uren kun je achteraf
+gewoon **afwijzen** (⋯ → *Afwijzen*); de vrijwilliger krijgt dan een melding.
+
+Per registratie zie je de periode (met einddatum als zij over middernacht
+loopt), de opmerking van de vrijwilliger, bij een aanpassing de tijden van
+vóór en ná de laatste wijziging, en de aandachtspunten. Bij **Aanpassen**
+kies je wat er na de correctie gebeurt: *Goedkeuren* (standaard), *Beoordeling
+open laten* (gewijzigde tijden krijgen dan het aandachtspunt *tijden aangepast
+door beheer*) of *Afwijzen* met een reden.
+
+Onder **Beheer → Beoordelen** kan een beheerder alle registraties **zonder
 aandachtspunt** in één keer goedkeuren. Die bulkactie geldt uitsluitend voor
 registraties die via NFC of QR zijn geklokt en daarna door niemand zijn
 bijgesteld. Zelf ingevoerde uren vallen er altijd buiten: daar zit geen
@@ -381,7 +470,7 @@ uiterlijk en kon zij alsnog met de bulkactie meeliften.
 
 ### Activiteiten doorzoeken
 
-**Beheer → Activiteiten** filtert het auditlog op uitvoerder, soort actie,
+**Instellingen → Activiteiten** filtert het auditlog op uitvoerder, soort actie,
 periode en vrije tekst, met honderd regels per pagina. Zonder filters is een
 log met een bewaartermijn van jaren onbruikbaar zodra je iets concreets zoekt.
 
@@ -397,7 +486,7 @@ persoon. De presentieronde is het tegenwicht. Bij pasjes is die ronde dus geen
 extraatje maar het controlemiddel waar het model op leunt; instrueer de
 controleurs daarop.
 
-**Uitgeven.** Onder **Beheer → Pasjes** geef je een pasje uit aan een
+**Uitgeven.** Onder **Crew → Pasjes** geef je een pasje uit aan een
 vrijwilliger. De opdruk wordt voorgesteld met het eerstvolgende vrije nummer.
 Eén geldig pasje per persoon: een vervanger vraagt eerst om het oude in te
 trekken.
@@ -408,7 +497,7 @@ geen nieuwe versie voor nodig. Een chip kan maar één ding zijn: een kaart die
 al als klokpunt is ingesteld, wordt geweigerd.
 
 **Het leesstation.** Zet bij een QR-scherm het vinkje *Leest ook pasjes* aan
-onder **Beheer → Klokpunten**. Hetzelfde apparaat toont dan de roterende QR
+onder **Instellingen → Klokpunten**. Hetzelfde apparaat toont dan de roterende QR
 voor wie een telefoon heeft én leest pasjes voor wie er geen heeft. Druk bij
 het opstellen één keer op *Pasjeslezer starten*; daarna leest het scherm door
 zolang de pagina open staat.
@@ -468,7 +557,7 @@ op verzoek uit de export.
 
 ### Tegoeden
 
-Onder **Beheer → Tegoeden** staan zes tabbladen: *Tekst*, *Soorten*, *Regels*,
+Onder **Tegoeden** staan de tabbladen *Saldi*, *Uitbetalen*, *Seizoen afsluiten*, *Regels*, *Soorten*, *Speciale dagen* en *Tekst*; vroeger: *Tekst*, *Soorten*, *Regels*,
 *Speciale dagen*, *Saldi* en *Uitbetalen*.
 
 **Soorten.** Een tegoedsoort is een rij, geen keuzelijst in code: tickets,
@@ -478,15 +567,43 @@ placeholders terecht (`%TEGOED_MUNTEN`) en ligt na het aanmaken vast, zodat de
 tekst op de tegoedenpagina niet stilletjes stukgaat. Per soort kies je of
 meerdere regels bij elkaar worden opgeteld of dat alleen de hoogste telt.
 Alleen een soort met de eenheid *Geld* kan via een bankopdracht worden
-uitbetaald.
+uitbetaald. Zo'n soort kan een **jaarmaximum per persoon** hebben, bijvoorbeeld
+de belastingvrije vrijwilligersvergoeding. Wat de regels samen boven dat
+maximum opleveren wordt niet verdiend (de uitleg zegt dan *begrensd op
+jaarmaximum*), en een uitbetaalronde betaalt nooit meer dan het maximum min wat
+er in het kalenderjaar van de uitvoerdatum al is uitbetaald.
 
 **Speciale dagen.** Een venster in de tijd, geen kalenderdatum: een opbouwdag
 loopt van donderdag 20:00 tot vrijdag 04:00. Uren tellen mee voor zover ze
 binnen het venster vallen, ook als de dienst er buiten begon of eindigde. De
 pauze wordt naar rato afgetrokken.
 
-**Regels.** Een regel keert een vast bedrag uit of een bedrag per uur, onder
-nul of meer voorwaarden:
+Een speciale dag kan ook een **reeks** zijn: zet *Herhalen* aan, kies de
+weekdagen, van welke tot welke datum en hoe laat het elke keer begint en
+eindigt — bijvoorbeeld *elke zaterdag van 5 sep t/m 28 nov, 09:00–18:00*. Een
+eindtijd vóór de begintijd loopt door tot de volgende dag. Elke keer is een
+eigen venster: *minimaal 4 uur op Zaterdagen* betekent vier uur op één
+zaterdag, niet vier uur bij elkaar. Een regel die alleen de uren binnen een
+reeks telt, rekent per keer (afronding, voorwaarden en een vast bedrag per
+zaterdag); een vast bedrag met een voorwaarde over een reeks keert uit voor
+elke keer dat de voorwaarde klopt. Een bedrag per uur over álle uren rekent één
+keer: een voorwaarde over een reeks is dan gehaald zodra één keer hem haalt.
+Bij *ingeklokt vóór* kies je een tijdstip in een van de keren; dezelfde
+kloktijd geldt voor elke keer. Afbreekdagen met een toeslag zijn gewoon
+speciale dagen met een eigen regel.
+
+**Regels.** Een regel keert een vast bedrag uit, een bedrag per uur of een
+bedrag **per gewerkte dag met minstens X uur**, onder nul of meer voorwaarden.
+Bij per gewerkte dag telt elke kalenderdag waarop iemand minstens het gekozen
+aantal uren werkte één keer (*3 gewerkte dagen van ≥ 4 uur × 2 munten*); een
+dienst over middernacht telt voor beide dagen met zijn eigen deel. De
+afronding geldt voor de uren van elke dag, *Hoogstens* voor het totaal.
+
+**Een nieuwe regel staat uit.** Zo voeg je eerst de voorwaarden toe zonder dat
+de regel intussen al iedereen een tegoed geeft. Zet hem daarna aan met
+*In gebruik* of met *Aanzetten* in het menu van de regel.
+
+Voorwaarden:
 
 - minimaal *n* uur in de urenperiode;
 - minimaal *n* uur op een speciale dag;
@@ -556,7 +673,12 @@ worden en zou alleen een rij nullen opleveren.
 een handmatige correctie (altijd met een reden), leg je vast dat een ticket of
 munt is uitgereikt, keur je iemands uitbetaalgegevens goed of af, en sluit je
 een account uit van tegoeden. Regels worden nooit gewijzigd: een fout gaat er
-als tegenboeking bij, zodat de geschiedenis leesbaar blijft. Een saldo mag
+als tegenboeking bij, zodat de geschiedenis leesbaar blijft.
+
+**Uitreiken kan nooit meer dan er openstaat.** Staan er 60 munten open, dan
+weigert de app 61. Wil je iemand extra geven, boek dan eerst een correctie met
+een reden. Geld reik je nooit uit: dat gaat alleen via een uitbetaalronde,
+zodat het jaarmaximum en de rekeningcontrole niet te omzeilen zijn. Een saldo mag
 negatief worden — wordt een registratie afgekeurd nadat het tegoed al is
 uitgekeerd, dan blijft die schuld zichtbaar.
 
@@ -591,7 +713,7 @@ gaat hij er weer uit.
 Twee accounts met hetzelfde rekeningnummer en een rekening die vlak vóór een
 uitbetaalronde is aangepast leveren allebei een signaal op.
 
-**Verplicht stellen.** Onder **Beheer → Platform** kun je een rekeningnummer
+**Verplicht stellen.** Onder **Instellingen → Naam, logo en oefenmodus** kun je een rekeningnummer
 verplicht maken voor vrijwilligers. Wat er dan gebeurt:
 
 - **klokken en uren indienen blijven altijd werken.** Iemand die om zes uur bij
@@ -606,7 +728,7 @@ aanneemt of geen rekening heeft — en wie alleen met een pasje werkt, want die
 kan niet inloggen. Beheerders worden nooit weggeleid; anders zouden ze niet
 meer bij de schakelaar kunnen die ze zelf hebben omgezet.
 
-**Invullen namens iemand anders.** Onder **Beheer → Tegoeden → Saldi** kun je
+**Invullen namens iemand anders.** Onder **Tegoeden → Saldi** kun je
 per persoon de gegevens vastleggen. Dat is bedoeld voor wie niet kan inloggen.
 Neem ze over van een bankpas of afschrift en bevestig dat. Dat het door beheer
 is ingevuld blijft zichtbaar bij de status en staat in het auditlog — daar is
@@ -615,16 +737,26 @@ hoeven raden.
 
 ### Geld overmaken
 
-Vul eerst onder **Beheer → Platform** de rekening van de vereniging in; zonder
+Vul eerst onder **Instellingen → Naam, logo en oefenmodus** de rekening van de vereniging in; zonder
 naam en rekeningnummer weigert de bank het bestand.
 
-Onder **Beheer → Tegoeden → Uitbetalen** zie je wie er klaarstaat en wie niet,
+Onder **Tegoeden → Uitbetalen** zie je wie er klaarstaat en wie niet,
 met de reden erbij: geen gegevens ingevuld, een tenaamstelling die nog op
 akkoord wacht, een geblokkeerde rekening, een rekening buiten de SEPA-zone of
 een account dat is uitgesloten van tegoeden. Dat overzicht ís het concept — een ronde
 bestaat pas als je hem vastlegt, en op dat moment gaan de bedragen van de saldi
 af. Daarna haal je het bankbestand op (`pain.001.001.03`, de versie die elke
 Nederlandse bank accepteert).
+
+Op het afschrift van de ontvanger staat standaard *Vrijwilligersvergoeding
+KOZ Crew 2026*: de platformnaam en het jaar van de uitvoerdatum. In de
+omschrijving onder **Instellingen → Naam, logo en oefenmodus** kun je `{platform}`, `{jaar}`,
+`{naam}` en `{kenmerk}` gebruiken; een bank accepteert hoogstens 140 tekens, en
+wat langer wordt, wordt op een woordgrens ingekort. Met een jaarmaximum staat
+bij een bedrag dat lager is dan het saldo waarom (*begrensd op jaarmaximum …;
+… blijft staan*); wie zijn maximum al heeft gehad staat onder *Niet meegenomen*. Lukt
+het vastleggen van een ronde niet door één rekening, dan noemt de melding wie
+het is.
 
 Naam, rekeningnummer en bedrag staan als kopie op de regel, dus een tweede
 download levert exact hetzelfde bestand op, ook als iemand daarna van bank
@@ -646,7 +778,7 @@ er twee keer uitgaan. Dien een eenmaal teruggedraaid bestand nooit meer in.
 
 ### Logo en pictogram
 
-Onder **Beheer → Platform** upload je het logo (PNG, JPG of WebP, hoogstens
+Onder **Instellingen → Naam, logo en oefenmodus** upload je het logo (PNG, JPG of WebP, hoogstens
 1 MB). Het staat in de kop, op de kiosk en op de poster. Het app-pictogram (het
 icoon op het beginscherm en in de browsertab) wordt uit het logo gemaakt op de
 achtergrondkleur die je kiest; een apart vierkant pictogram uploaden kan ook.
@@ -655,14 +787,14 @@ soms pas na opnieuw installeren.
 
 ### Poster voor de ingang
 
-**Beheer → Voorbereiden → Poster voor de ingang** maakt een A4 "Eerste keer
+**Crew → Poster** maakt een A4 "Eerste keer
 crew?" met een QR-code. Plak er een algemene uitnodigingslink in (die zie je
-alleen bij het aanmaken, onder Mensen & toegang); zonder link verwijst de
+alleen bij het aanmaken, onder Crew); zonder link verwijst de
 poster naar de startpagina. Afdrukken met Ctrl+P of *Delen › Afdrukken*.
 
 ### Platformnaam en slogan
 
-Onder **Beheer → Platform** kan een beheerder de naam en slogan aanpassen. De
+Onder **Instellingen → Naam, logo en oefenmodus** kan een beheerder de naam en slogan aanpassen. De
 wijziging verschijnt in navigatie, paginatitels, inlogscherm, voettekst,
 deelacties en het PWA-manifest. De standaardwaarden zijn `FeestBouwers` en
 `We gaan een feestje bouwen!`.
@@ -680,11 +812,24 @@ direct geanonimiseerd. Historische uren en auditregels blijven alleen binnen de
 ingestelde bewaartermijn beschikbaar. Het eigen account, de laatste actieve
 beheerder en een account met een lopende teller kunnen niet worden verwijderd.
 
-### Een nieuwe urenperiode starten
+### Seizoen afsluiten (een nieuwe urenperiode starten)
 
-Onder **Beheer → Mensen & toegang** kan een beheerder de urenteller van één
+De urenperiode heet in de app **seizoen**: een opbouwseizoen van drie à vier
+maanden. **Tegoeden → Seizoen afsluiten** (`/beheer/seizoen/`) is de begeleide
+stap: een checklist met wie er nog ingeklokt is, wat er nog te beoordelen is,
+welke munten, tickets en bedragen nog niet zijn uitgereikt of uitbetaald en
+wanneer er voor het laatst is geëxporteerd. Alleen de eerste twee houden het
+afsluiten tegen; openstaande tegoeden worden bij het afsluiten bevroren en
+tellen door. Je geeft het seizoen een naam (bijvoorbeeld *Opbouw 2026*) en het
+nieuwe seizoen ook, vinkt de bevestiging aan en bevestigt met je passkey.
+Daarna zien vrijwilligers hun vorige seizoen alleen-lezen terug onder Mijn
+uren. Op dezelfde pagina stel je de naam en einddatum van het lopende seizoen
+in (de einddatum is de standaard voor algemene uitnodigingslinks) en de
+automatische goedkeuring van bewezen uren.
+
+Onder **Crew** kan een beheerder ook de urenteller van één
 account of van alle niet-verwijderde accounts op nul zetten. Dit start een
-nieuwe urenperiode; registraties uit eerdere perioden worden niet verwijderd.
+nieuw seizoen; registraties uit eerdere seizoenen worden niet verwijderd.
 Een reset is pas mogelijk nadat de betreffende personen zijn uitgeklokt en
 alle te beoordelen uren zijn afgehandeld. De actie vraagt een recente
 passkeybevestiging, een expliciete bevestiging in de browser en wordt in het
@@ -703,27 +848,39 @@ botsen met haar eigen buren en dus ongemerkt dubbele uren kunnen opleveren.
 
 ## Beheerflow
 
-Het beheer is ingedeeld naar de fase van het evenement:
+Het overzicht van beheer laat zien wat er **sinds je laatste bezoek** is
+bijgekomen (te beoordelen, signalen, aanmeldingen, herstelverzoeken) naast
+wat er nu loopt (aan het werk, checks, de bouwdagen van de komende week) en
+het seizoenstotaal. Het moment van je vorige bezoek wordt per beheerder
+bijgehouden; pagina's die je binnen een half uur na elkaar opent, horen bij
+hetzelfde bezoek. De teller *niet aangetroffen* telt alleen registraties waar
+nog iets mee moet: die nog lopen of op beoordeling wachten.
 
-- **Voorbereiden**: een checklist (crew, tweede beheerder, werkplekken, kiosk,
-  rooster, pasjes, tegoeden, rekening van de vereniging) met per stap een link,
-  de oefenmodus en de poster.
-- **Tijdens**: te beoordelen, nu aan het werk, signalen en aanwezigheidschecks.
-- **Afronden**: beoordelen, tegoeden controleren, uitbetalen, bewaren en de
-  urentellers op nul.
+Het beheer is per taak ingedeeld; op een laptop staan de onderdelen in de
+zijbalk, op de telefoon onder **Beheer**:
 
-Onderaan elke fase staan alle beheerpagina's. De stappen hieronder zijn de
-volledige route voor een nieuwe instantie.
+- **Overzicht**: wat sinds je laatste bezoek je aandacht nodig heeft (te
+  beoordelen uren, aanmeldingen, herstelverzoeken, signalen), wie er nu werkt,
+  de komende week en zolang die niet af is de opstart-checklist. Tabbladen voor
+  Beoordelen, Aan het werk, Signalen, Checks, Per persoon en Downloaden.
+- **Planning**: rooster, beschikbaarheid en bouwdagen.
+- **Crew**: mensen, uitnodigen, pasjes en de poster.
+- **Tegoeden**: saldi en uitreiken, uitbetalen, seizoen afsluiten, en de
+  inrichting (regels, soorten, speciale dagen, tekst).
+- **Instellingen**: klokpunten, pauzes, seizoen en automatisch goedkeuren,
+  naam en logo, oefenmodus, beveiliging en activiteiten.
 
-1. Activeer accounts en ken additieve rechten toe onder **Beheer → Mensen & toegang**; of maak een eenmalige uitnodiging. Een *algemene link* dient voor een hele groep tegelijk; daarbij hoort verplicht een maximum aantal accounts (1 tot en met 500). Die grens is er omdat een algemene link accounts oplevert die meteen actief zijn — er komt geen activatie door een beheerder meer aan te pas, dus één gelekte link zou zonder grens dertig dagen lang onbeperkt werkende accounts opleveren. De link sluit zichzelf zodra het maximum is bereikt en verdwijnt dan uit *Open uitnodigingen*. Beheerrechten blijven voorbehouden aan de eenmalige uitnodiging.
-2. Maak werkplekken onder **Beheer → Klokpunten**.
-2a. Plan desgewenst diensten onder **Beheer → Rooster**; dat maakt no-shows en klokken buiten het rooster zichtbaar.
-3. Maak NFC-stickers en QR-schermen onder **Beheer → Klokpunten**.
+De stappen hieronder zijn de opstart van een seizoen:
+
+1. Activeer accounts en ken additieve rechten toe onder **Crew**; of maak een eenmalige uitnodiging (standaard 48 uur geldig, hoogstens veertien dagen). Een *algemene link* dient voor een hele groep tegelijk; je kiest tot wanneer hij werkt (hoogstens zes maanden, standaard het einde van het seizoen als dat is ingesteld, anders 120 dagen), en er hoort verplicht een maximum aantal accounts bij (1 tot en met 500). Die grens is er omdat een algemene link accounts oplevert die meteen actief zijn — er komt geen activatie door een beheerder meer aan te pas, dus één gelekte link zou zonder grens maandenlang onbeperkt werkende accounts opleveren. De link sluit zichzelf zodra het maximum is bereikt en verdwijnt dan uit *Open uitnodigingen*. Beheerrechten blijven voorbehouden aan de eenmalige uitnodiging.
+2. Maak werkplekken onder **Instellingen → Klokpunten**.
+2a. Plan desgewenst diensten onder **Planning → Rooster**; dat maakt no-shows en klokken buiten het rooster zichtbaar.
+3. Maak NFC-stickers en QR-schermen onder **Instellingen → Klokpunten**.
 4. Open een kiosk-enrollmentlink één keer op de tablet. De intrekbare credential blijft alleen in de lokale browseropslag.
 5. Open voor een tag de vijf minuten geldige deep link op een Android 10+-toestel met de beheerapp en tap de fysieke tag.
 6. Publiceer uitsluitend een extern gesigneerde release-APK via de read-only mount uit `ANDROID_APK_PATH`. De signing-keystore hoort nooit in Git of het image.
-7. Heb je vrijwilligers zonder smartphone: zet bij één QR-scherm *Leest ook pasjes* aan, geef pasjes uit onder **Beheer → Pasjes**, beschrijf ze met de beheerapp en markeer die accounts als *Alleen met pasje*.
-8. Wil je met tegoeden werken: maak de soorten en eventueel speciale dagen onder **Beheer → Tegoeden**, zet de regels erbij en schakel de pagina in. Betaal je in geld uit, vul dan ook de rekening van de vereniging in onder **Beheer → Platform** en vraag vrijwilligers hun uitbetaalgegevens in te vullen onder **Mijn account**.
+7. Heb je vrijwilligers zonder smartphone: zet bij één QR-scherm *Leest ook pasjes* aan, geef pasjes uit onder **Crew → Pasjes**, beschrijf ze met de beheerapp en markeer die accounts als *Alleen met pasje*.
+8. Wil je met tegoeden werken: maak de soorten en eventueel speciale dagen onder **Tegoeden**, zet de regels erbij en schakel de pagina in. Betaal je in geld uit, vul dan ook de rekening van de vereniging in onder **Instellingen → Naam, logo en oefenmodus** en vraag vrijwilligers hun uitbetaalgegevens in te vullen onder **Mijn account**.
 
 De instellink uit stap 5 draagt kortlevend sleutelmateriaal. Standaard gebruikt
 hij het custom scheme `feestbouwers://`, dat een andere app op hetzelfde
@@ -746,8 +903,9 @@ Locatie en klokmodus worden bij iedere nieuwe scan server-side gelezen en vereis
 
 Onder **Beheer → Downloaden** kan de beheerder registraties selecteren op
 datumperiode, vrijwilliger, status, bron, in-/uitkloklocatie, risicomarkering en
-urenperiode. Kies **Huidige urenperiode**, **Eerdere urenperioden** of **Alle
-urenperioden**. CSV bevat de gefilterde detailregels met de urenperiode per
+seizoen. Kies **Huidig seizoen**, **Eerdere seizoenen** of **Alle seizoenen**.
+Staan de datums verkeerd om, dan blijf je op het downloadpaneel met je
+filters en een melding bij het veld. CSV bevat de gefilterde detailregels met de urenperiode per
 regel; Excel bevat daarnaast een totalenblad met de goedgekeurde uren binnen
 dezelfde selectie.
 
@@ -755,7 +913,7 @@ dezelfde selectie.
 
 De link **Wachtwoord vergeten?** staat altijd op het inlogscherm. Als SMTP is
 ingesteld, kan de gebruiker zelf een herstellink per e-mail aanvragen. Zonder
-SMTP maakt een beheerder onder **Mensen & toegang → Hulp bij toegang** een
+SMTP maakt een beheerder onder **Crew → Hulp bij toegang** een
 eenmalige link. "Zonder SMTP" betekent: `EMAIL_HOST` is leeg. De zelfservice-
 URL's worden dan niet geregistreerd, en de mailbackend valt terug op de
 dummy-backend — anders zou elke verzending blijven hangen op een verbinding
@@ -766,5 +924,5 @@ het nieuwe wachtwoord niet.
 Let op: het initiële wachtwoordsecret wordt alleen gebruikt wanneer het
 bootstrapaccount nog niet bestaat. Het aanpassen van
 `secrets/initial_admin_password` wijzigt dus bewust geen bestaand wachtwoord.
-Gebruik daarna **Mensen & toegang → Hulp bij toegang** of voer eenmalig
+Gebruik daarna **Crew → Hulp bij toegang** of voer eenmalig
 `python manage.py changepassword GEBRUIKERSNAAM` uit.

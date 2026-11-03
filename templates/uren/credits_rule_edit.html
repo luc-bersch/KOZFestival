@@ -1,55 +1,50 @@
 {% extends "base.html" %}
 {% block title %}{{ rule.name }} · {{ platform_name }}{% endblock %}
+{% block back %}{% terug 'credit_rules' 'Regels' %}{% endblock %}
+{% block page_title %}{{ rule.name }}{% endblock %}
+{% block page_actions %}
+<form method="post" action="{% url 'credit_rule_toggle' rule.pk %}" data-requires-passkey>{% csrf_token %}<input type="hidden" name="active" value="{% if rule.active %}0{% else %}1{% endif %}"><button class="button {% if not rule.active %}tonal{% endif %}" type="submit">{% if rule.active %}Uitzetten{% else %}{% icoon "vink" %}Aanzetten{% endif %}</button><span class="inline-feedback" aria-live="polite"></span></form>
+{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
 {% block content %}
-<header class="page-heading">
-  <div>
-    
-    <h1>{{ rule.name }}</h1>
-    <p>{{ rule.credit_type.name }} · {{ rule.payout_label }}</p>
-  </div>
-  <a class="back-link" href="{% url 'credit_rules' %}"><span aria-hidden="true">‹</span> Regels</a>
-</header>
+<p class="intro">{{ rule.credit_type.name }} · {{ rule.payout_label }}{% if not rule.active %} · <strong>staat uit</strong>{% endif %}</p>
 
-<section class="data-section">
-  <div class="section-heading"><div><h2>Voorwaarden</h2><p>{% if rule.condition_operator == 'all' %}Alle voorwaarden moeten kloppen.{% else %}Minstens één voorwaarde moet kloppen.{% endif %} Zonder voorwaarden geldt de regel altijd.</p></div></div>
-  {% if conditions %}
-  <div class="table-wrap registrations-table">
-    <table>
-      <tbody>
-      {% for voorwaarde in conditions %}
-        <tr>
-          <td data-label="Voorwaarde"><span class="registration-label" aria-hidden="true">Voorwaarde</span><span class="registration-value">{{ voorwaarde.describe }}</span></td>
-          <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value">
-            <form method="post" action="{% url 'credit_condition_delete' voorwaarde.pk %}" data-requires-passkey data-confirm="Deze voorwaarde verwijderen?">{% csrf_token %}<button class="button small danger" type="submit">Verwijderen</button></form>
-          </span></td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
+<section class="section">
+  <div class="section-head"><h2>Voorwaarden</h2>
+    <details class="sheet"{% if condition_form.errors %} open{% endif %}>
+      <summary class="button text">{% icoon "plus" %}Voorwaarde</summary>
+      <div class="sheet-panel">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <header class="dialog-head"><h2>Voorwaarde toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+        <form method="post" class="dialog-body" data-requires-passkey>
+          {% csrf_token %}<input type="hidden" name="actie" value="voorwaarde">
+          {% include "uren/partials/form_fields.html" with form=condition_form %}
+          <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+        </form>
+      </div>
+    </details>
   </div>
+  {% if conditions %}
+  <ul class="list dense">
+    {% for voorwaarde in conditions %}
+      <li>
+        <div class="item-main"><span class="item-title">{{ voorwaarde.describe }}</span></div>
+        <form method="post" action="{% url 'credit_condition_delete' voorwaarde.pk %}" data-requires-passkey data-confirm="Deze voorwaarde verwijderen?" data-confirm-label="Verwijderen">{% csrf_token %}<button class="icon-button" type="submit" aria-label="Voorwaarde verwijderen: {{ voorwaarde.describe }}">{% icoon "prullenbak" %}</button></form>
+      </li>
+    {% endfor %}
+  </ul>
+  <p class="muted small">{% if rule.condition_operator == 'all' %}Alle voorwaarden moeten kloppen.{% else %}Minstens één voorwaarde moet kloppen.{% endif %}</p>
   {% else %}
-  <p class="crew-muted">Geen voorwaarden: deze regel geldt altijd.</p>
+  <p class="muted small">Geen voorwaarden: de regel geldt voor iedereen met uren.</p>
   {% endif %}
-  <details class="creation-panel"{% if condition_form.errors %} open{% endif %}>
-    <summary><span aria-hidden="true">+</span> Voorwaarde</summary>
-    <form method="post" class="form-panel" data-requires-passkey>
-      {% csrf_token %}
-      <input type="hidden" name="actie" value="voorwaarde">
-      {% include "uren/partials/form_fields.html" with form=condition_form %}
-      <button class="button primary" type="submit">Voorwaarde toevoegen</button>
-      <span class="inline-feedback" aria-live="polite"></span>
-    </form>
-  </details>
 </section>
 
-<section class="data-section">
-  <div class="section-heading"><div><h2>Regel aanpassen</h2></div></div>
-  <form method="post" class="form-panel" data-requires-passkey>
-    {% csrf_token %}
-    <input type="hidden" name="actie" value="regel">
-    {% include "uren/partials/form_fields.html" %}
-    <button class="button primary" type="submit">Wijzigingen opslaan</button>
-    <span class="inline-feedback" aria-live="polite"></span>
+<section class="section">
+  <h2>Regel</h2>
+  <form method="post" class="form-card" data-requires-passkey>
+    {% csrf_token %}<input type="hidden" name="actie" value="regel">
+    {% include "uren/partials/_rule_fields.html" %}
+    <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Opslaan</button></div>
   </form>
 </section>
 {% endblock %}

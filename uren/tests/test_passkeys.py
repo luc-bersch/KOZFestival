@@ -54,8 +54,17 @@ class PasskeyCeremonyTests(TestCase):
         self.assertIn("herstel", response.json()["error"].lower())
         self.assertNotIn("webauthn_registration_challenge", self.client.session)
         manage = self.client.get(reverse("passkey_manage"))
-        self.assertContains(manage, "Herstel eerst je toegang")
-        self.assertContains(manage, "disabled", html=False)
+        # Sinds 2.0: de koppelknop is uitgeschakeld en verwijst naar het
+        # herstelverzoek bij een beheerder.
+        self.assertContains(manage, "Vraag eerst hulp aan een beheerder")
+        self.assertContains(
+            manage,
+            'type="button" disabled data-passkey-name-input="#current-device-name"',
+            html=False,
+        )
+        self.assertNotContains(manage, "data-passkey-register ", html=False)
+        self.assertNotContains(manage, "data-passkey-confirm-register", html=False)
+        self.assertContains(manage, f'action="{reverse("passkey_recovery_request")}"', html=False)
 
     @patch("uren.webauthn.verify_registration_response")
     def test_registration_is_rechecked_when_existing_key_is_revoked_mid_ceremony(
@@ -182,16 +191,18 @@ class PasskeyCeremonyTests(TestCase):
         self.user.save(update_fields=("is_admin",))
         key = passkey(self.user)
 
+        ribbon = "Koppel eerst een toestel om wijzigingen te kunnen opslaan."
         response = self.client.get(reverse("dashboard"))
-        self.assertNotContains(response, "Beveilig eerst je account")
+        self.assertNotContains(response, ribbon)
 
         response = self.client.get(reverse("admin_dashboard"))
-        self.assertNotContains(response, "Beveilig eerst je account")
+        self.assertNotContains(response, ribbon)
 
         key.revoked_at = timezone.now()
         key.save(update_fields=("revoked_at",))
         response = self.client.get(reverse("admin_dashboard"))
-        self.assertContains(response, "Beveilig eerst je account")
+        self.assertContains(response, ribbon)
+        self.assertContains(response, f'href="{reverse("passkey_manage")}"', html=False)
 
     def test_user_can_disconnect_an_old_device_but_not_the_last_one(self):
         first = passkey(self.user)
@@ -236,10 +247,10 @@ class PasskeyCeremonyTests(TestCase):
         self.assertContains(response, "laatste toestel")
         key.refresh_from_db()
         self.assertIsNone(key.revoked_at)
-        self.assertContains(
-            response,
-            "is je enige actieve toestel en kan hier niet worden losgekoppeld",
-        )
+        # De accountpagina biedt het loskoppelen van je enige toestel niet aan.
+        detail = self.client.get(reverse("account_detail", args=[self.user.pk]))
+        self.assertContains(detail, "Je enige toestel")
+        self.assertNotContains(detail, reverse("passkey_revoke", args=[key.pk]))
 
     def test_admin_can_disconnect_another_users_last_device_for_recovery(self):
         self.user.is_admin = True

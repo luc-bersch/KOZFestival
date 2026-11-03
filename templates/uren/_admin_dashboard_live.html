@@ -1,11 +1,4 @@
-<div id="admin-dashboard-live" class="live-region"{% if panel_is_live %} data-live-url="{{ live_url }}"{% endif %}>
-  <section class="metrics-line" aria-label="Beheerstatus">
-    <a href="?fase=tijdens&amp;deel=werk"><strong>{{ active_count }}</strong><small>aan het werk</small></a>
-    <a href="?fase={{ phase }}&amp;deel=beoordelen"><strong>{{ pending_count }}</strong><small>te beoordelen</small></a>
-    <span><strong>{{ missed_controls }}</strong><small>niet aangetroffen</small></span>
-    <a href="?fase={{ phase }}&amp;deel=beoordelen"><strong>{{ risk_entries }}</strong><small>aandacht nodig</small></a>
-  </section>
-
+<div id="admin-dashboard-live" class="live-region stack"{% if panel_is_live %} data-live-url="{{ live_url }}"{% endif %}>
   {% if panel == "beoordelen" %}{% include "uren/_admin_panel_beoordelen.html" %}
   {% elif panel == "signalen" %}{% include "uren/_admin_panel_signalen.html" %}
   {% elif panel == "uren" %}{% include "uren/_admin_panel_uren.html" %}

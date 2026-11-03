@@ -1,14 +1,6 @@
-{% extends "base.html" %}
-{% block content %}
-<section class="state-page">
-  <div class="state-icon muted">…</div>
-  <p class="eyebrow">Accountstatus</p>
-  {% if user.status == "blocked" %}
-    <h1>Je account is geblokkeerd.</h1>
-    <p>Neem contact op met een beheerder.</p>
-  {% else %}
-    <h1>Je account wacht op activatie.</h1>
-    <p>Een beheerder moet je toegang nog bevestigen.</p>
-  {% endif %}
-</section>
-{% endblock %}
+{% extends "auth.html" %}
+{% block title %}Account · {{ platform_name }}{% endblock %}
+{% block auth_icon %}<div class="state-icon{% if user.status == 'blocked' %} error{% endif %}">{% if user.status == "blocked" %}{% icoon "let-op" %}{% else %}{% icoon "klok" %}{% endif %}</div>{% endblock %}
+{% block auth_title %}{% if user.status == "blocked" %}Je account is geblokkeerd{% else %}Je account wacht op activatie{% endif %}{% endblock %}
+{% block auth_lead %}<p>{% if user.status == "blocked" %}Vraag een beheerder wat er aan de hand is.{% else %}Een beheerder moet je toegang nog bevestigen.{% endif %}</p>{% endblock %}
+{% block auth_body %}<form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="button block" type="submit">Afmelden</button></form>{% endblock %}

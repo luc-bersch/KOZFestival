@@ -1,77 +1,82 @@
 {% extends "base.html" %}
-{% load datums %}
-{% block title %}Platform beheren · {{ platform_name }}{% endblock %}
+{% block title %}Naam, logo en oefenmodus · {{ platform_name }}{% endblock %}
+{% block back %}{% terug 'admin_settings' 'Instellingen' %}{% endblock %}
+{% block page_title %}Naam, logo en oefenmodus{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
 {% block content %}
-<header class="page-heading">
-  <div>
-    
-    <h1>Platform</h1>
-    <p>Pas de naam en slogan aan die in het portaal en de installeerbare app worden getoond.</p>
-  </div>
-  <a class="back-link" href="{% url 'admin_dashboard' %}"><span aria-hidden="true">‹</span> Beheer</a>
-</header>
-<div class="form-layout">
-  {% comment %}Beide formulieren in de brede kolom, de uitleg ernaast. Als losse rasterkinderen viel de uitbetaalrekening in de smalle uitlegkolom van 330 px (UI-FB-13).{% endcomment %}
-  <div class="form-stack">
-  <form method="post" class="form-panel wide" data-requires-passkey>
-    {% csrf_token %}
-    {{ form.non_field_errors }}
-    <input type="hidden" name="actie" value="platform">
-    {{ form.name.label_tag }}{{ form.name }}{{ form.name.errors }}
-    {{ form.slogan.label_tag }}{{ form.slogan }}{{ form.slogan.errors }}
-
-
-    <button class="button primary" type="submit">Platform opslaan</button>
-    <p class="inline-feedback" aria-live="polite"></p>
-  </form>
-  <form method="post" class="form-panel wide" data-requires-passkey>
-    {% csrf_token %}
-    <input type="hidden" name="actie" value="uitbetaling">
-    <h2>Uitbetaalrekening</h2>
-    <p>Vanaf deze rekening worden tegoeden in geld overgemaakt. Zonder naam en rekeningnummer weigert de bank het bestand.</p>
-    {% include "uren/partials/form_fields.html" with form=payout_form %}
-    <button class="button primary" type="submit">Uitbetaalrekening opslaan</button>
-    <p class="inline-feedback" aria-live="polite"></p>
-  </form>
-  <form method="post" action="{% url 'branding_update' %}" enctype="multipart/form-data" class="form-panel wide" data-requires-passkey>
-    {% csrf_token %}
-    <h2>Logo en pictogram</h2>
-    <div class="brand-preview">
-      {% if platform.has_logo %}<img src="{% url 'brand_logo' %}?v={{ platform.branding_version }}" alt="Huidig logo">{% else %}<span class="crew-muted">Nog geen eigen logo.</span>{% endif %}
-      <img src="{% url 'brand_icon' '192' %}?v={{ platform.branding_version }}" alt="Huidig app-pictogram" class="brand-preview-icon">
+<div class="list">
+  <details class="sheet"{% if form.errors %} open{% endif %}>
+    <summary class="list-item">
+      <span class="item-lead icon-tile">{% icoon "potlood" %}</span>
+      <span class="item-main"><span class="item-title">Naam en slogan</span><span class="item-sub">{{ platform.name }}{% if platform.slogan %} · {{ platform.slogan }}{% endif %}</span></span>
+      {% icoon "verder" "chevron" %}
+    </summary>
+    <div class="sheet-panel">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <header class="dialog-head"><h2>Naam en slogan</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+      <form class="dialog-body" method="post" data-requires-passkey>
+        {% csrf_token %}<input type="hidden" name="actie" value="platform">
+        {% include "uren/partials/form_fields.html" %}
+        <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Opslaan</button></div>
+      </form>
     </div>
-    {% include "uren/partials/form_fields.html" with form=branding_form %}
-    <button class="button primary" type="submit">Logo en pictogram opslaan</button>
-    <p class="inline-feedback" aria-live="polite"></p>
-  </form>
-  <form method="post" action="{% url 'practice_toggle' %}" class="form-panel wide" data-requires-passkey
-    {% if platform.practice_active %}data-confirm="Alle {{ practice_summary.entries }} oefenregistraties worden definitief gewist. Doorgaan?"{% endif %}>
-    {% csrf_token %}
-    <h2>Oefenmodus</h2>
-    {% if platform.practice_active %}
-      <p>Staat aan sinds {{ platform.practice_started_at|moment }}. {{ practice_summary.entries }} oefenregistratie{{ practice_summary.entries|pluralize:"s" }} van {{ practice_summary.people }} persoon/personen{% if practice_summary.open %}, {{ practice_summary.open }} nog ingeklokt{% endif %}.</p>
-      <p>Beëindigen wist alle oefenregistraties. Accounts, passkeys, kiosks, pasjes en diensten blijven staan.</p>
-      <input type="hidden" name="action" value="end">
-      <button class="button primary" type="submit">Oefening beëindigen en wissen</button>
-    {% else %}
-      <p>Probeer de hele flow met een kleine groep: inklokken, uitklokken, beoordelen. Wat in de oefenmodus wordt geregistreerd, telt niet mee voor tegoeden, uitbetalingen of exports.</p>
-      <input type="hidden" name="action" value="start">
-      <button class="button primary" type="submit">Oefenmodus starten</button>
-    {% endif %}
-    <p class="inline-feedback" aria-live="polite"></p>
-  </form>
-  </div>
-  <details class="context-note explain">
-  <summary>Hoe werkt dit?</summary>
-  <div>
-    <strong>Waar wordt dit aangepast?</strong>
-    <p>De naam en slogan verschijnen in de kop, voettekst, paginatitels, het PWA-manifest en bij het aanmaken van nieuwe passkeys.</p>
-    <p>Het pictogram en reeds aangemaakte passkeys blijven ongewijzigd.</p>
-    <strong>Uitbetalen</strong>
-    <p>De rondes zelf staan bij <a href="{% url 'credit_payouts' %}">Beheer → Tegoeden → Uitbetalen</a>.</p>
-    <strong>Pauzes</strong>
-    <p>Die staan op een eigen pagina: <a href="{% url 'break_settings_edit' %}">Beheer → Pauzes</a>.</p>
-  </div>
-</details>
+  </details>
+
+  <details class="sheet"{% if branding_form.errors %} open{% endif %}>
+    <summary class="list-item">
+      <span class="item-lead">{% if platform.has_logo %}<img class="brand-thumb" src="{% url 'brand_icon' '192' %}?v={{ platform.branding_version }}" alt="">{% else %}<span class="icon-tile">{% icoon "afbeelding" %}</span>{% endif %}</span>
+      <span class="item-main"><span class="item-title">Logo en app-pictogram</span><span class="item-sub">{% if platform.has_logo %}Eigen logo{% else %}Nog geen eigen logo{% endif %}</span></span>
+      {% icoon "verder" "chevron" %}
+    </summary>
+    <div class="sheet-panel">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <header class="dialog-head"><h2>Logo en app-pictogram</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+      <form class="dialog-body" method="post" action="{% url 'branding_update' %}" enctype="multipart/form-data" data-requires-passkey>
+        {% csrf_token %}
+        <div class="brand-preview">
+          {% if platform.has_logo %}<img src="{% url 'brand_logo' %}?v={{ platform.branding_version }}" alt="Huidig logo">{% endif %}
+          <img src="{% url 'brand_icon' '192' %}?v={{ platform.branding_version }}" alt="Huidig app-pictogram" class="brand-preview-icon">
+        </div>
+        {% include "uren/partials/form_fields.html" with form=branding_form %}
+        <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Opslaan</button></div>
+      </form>
+    </div>
+  </details>
+
+  <details class="sheet"{% if payout_form.errors %} open{% endif %}>
+    <summary class="list-item">
+      <span class="item-lead icon-tile">{% icoon "geld" %}</span>
+      <span class="item-main"><span class="item-title">Uitbetaalrekening</span><span class="item-sub">{% if platform.payout_debtor_iban %}{{ platform.payout_debtor_name }}{% else %}Nodig om geld over te maken{% endif %}</span></span>
+      {% if not platform.payout_debtor_iban %}<span class="tag neutral">Leeg</span>{% endif %}
+      {% icoon "verder" "chevron" %}
+    </summary>
+    <div class="sheet-panel">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <header class="dialog-head"><h2>Uitbetaalrekening</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+      <form class="dialog-body" method="post" data-requires-passkey>
+        {% csrf_token %}<input type="hidden" name="actie" value="uitbetaling">
+        <p class="muted">Vanaf deze rekening gaat geld naar vrijwilligers.</p>
+        {% include "uren/partials/form_fields.html" with form=payout_form %}
+        <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Opslaan</button></div>
+      </form>
+    </div>
+  </details>
 </div>
+
+<section class="section" id="oefenen">
+  <div class="section-head"><h2>Oefenmodus {% hulp "Iedereen kan klokken en uren beoordelen zonder dat het meetelt. Bij beëindigen worden alle oefenregistraties gewist; accounts, kiosks, pasjes en diensten blijven." %}</h2></div>
+  <form method="post" action="{% url 'practice_toggle' %}" class="card" data-requires-passkey
+    {% if platform.practice_active %}data-confirm="Oefening beëindigen?&#10;Alle {{ practice_summary.entries }} oefenregistraties worden definitief gewist." data-confirm-label="Beëindigen en wissen"{% else %}data-confirm="Oefenmodus starten?&#10;Voor iedereen telt vanaf nu niets mee, totdat je de oefening beëindigt." data-confirm-label="Starten" data-confirm-danger="false"{% endif %}>
+    {% csrf_token %}
+    {% if platform.practice_active %}
+      <p><span class="tag warning">Staat aan</span> sinds {{ platform.practice_started_at|moment }} · {{ practice_summary.entries }} registratie{{ practice_summary.entries|pluralize:"s" }}{% if practice_summary.open %}, {{ practice_summary.open }} nog ingeklokt{% endif %}</p>
+      <input type="hidden" name="action" value="end">
+      <div class="row end"><span class="inline-feedback" aria-live="polite"></span><button class="button danger" type="submit">Beëindigen en wissen</button></div>
+    {% else %}
+      <p class="muted">Probeer klokken en beoordelen uit voordat het seizoen begint.</p>
+      <input type="hidden" name="action" value="start"><input type="hidden" name="confirm" value="1">
+      <div class="row end"><span class="inline-feedback" aria-live="polite"></span><button class="button" type="submit">Oefenmodus starten</button></div>
+    {% endif %}
+  </form>
+</section>
 {% endblock %}

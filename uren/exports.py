@@ -180,7 +180,7 @@ def credit_rows(users, file_type, credit_types=None):
                 _credit_number(result.adjustments, credit_type, file_type),
                 _credit_number(result.paid, credit_type, file_type),
                 _credit_number(result.balance, credit_type, file_type),
-                "; ".join(outcome.explanation for outcome in result.outcomes),
+                "; ".join(result.explanations),
                 payout.holder_name if payout else "",
                 payout.iban_formatted if payout else "",
                 payout.status_label if payout else "niet ingevuld",

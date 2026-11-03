@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Bouwdagen · {{ platform_name }}{% endblock %}
+{% block page_title %}Planning{% endblock %}
+{% block page_actions %}
+{% hulp "Bouwdagen zijn de dagen waarop gebouwd wordt. Vrijwilligers zien ze bij Beschikbaarheid en geven aan wanneer ze kunnen. Zet er meteen een hele reeks klaar, bijvoorbeeld elke zaterdag tot het festival." %}
+<details class="sheet"{% if form.errors %} open{% endif %}>
+  <summary class="fab">{% icoon "kalender-plus" %}Bouwdagen</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Bouwdagen toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body" data-requires-passkey>
+      {% csrf_token %}
+      {% include "uren/_build_day_fields.html" %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+    </form>
+  </div>
+</details>
+{% endblock %}
+{% block content %}
+{% include "uren/_planning_tabs.html" with active="bouwdagen" %}
+<div class="chips" role="group" aria-label="Welke dagen">
+  <a class="chip" href="{% url 'admin_build_days' %}"{% if not show_past %} aria-current="true"{% endif %}>Komend</a>
+  {% if past_count or show_past %}<a class="chip" href="{% url 'admin_build_days' %}?toon=geweest"{% if show_past %} aria-current="true"{% endif %}>Geweest{% if past_count %} ({{ past_count }}){% endif %}</a>{% endif %}
+</div>
+{% if build_days %}
+<ul class="list">
+  {% for day in build_days %}
+    <li>
+      <span class="item-lead icon-tile">{% icoon "planning" %}</span>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'build_day_edit' day.pk %}" data-dialog>{{ day.date|datum }}</a></span>
+        <span class="item-sub">{{ day.label|default:"Bouwdag" }} · {{ day.available }} beschikbaar{% if day.note %} · {{ day.note }}{% endif %}</span>
+        <span class="inline-feedback" aria-live="polite"></span>
+      </div>
+      <div class="item-trail">
+        <details class="menu" data-dismiss-on-outside>
+          <summary class="icon-button" aria-label="Meer voor {{ day.date|datum }}">{% icoon "meer" %}</summary>
+          <div class="menu-panel">
+            <a class="menu-item" href="{% url 'build_day_edit' day.pk %}" data-dialog>{% icoon "potlood" %}Aanpassen</a>
+            <hr>
+            <form method="post" action="{% url 'build_day_delete' day.pk %}" data-requires-passkey data-confirm="Bouwdag {{ day.date|datum }} verwijderen?{% if day.available %}&#10;De beschikbaarheid van {{ day.available }} vrijwilliger{{ day.available|pluralize:'s' }} vervalt.{% endif %}" data-confirm-label="Verwijderen">{% csrf_token %}<button class="menu-item danger" type="submit">{% icoon "prullenbak" %}Verwijderen</button></form>
+          </div>
+        </details>
+      </div>
+    </li>
+  {% endfor %}
+</ul>
+{% else %}
+  <div class="empty">{% icoon "planning" %}<strong>{% if show_past %}Nog geen bouwdagen geweest{% else %}Nog geen bouwdagen{% endif %}</strong>{% if not show_past %}<p>Zet de dagen klaar waarop gebouwd wordt.</p>{% endif %}</div>
+{% endif %}
+{% endblock %}

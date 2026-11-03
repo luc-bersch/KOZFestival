@@ -1,34 +1,24 @@
 {% extends "base.html" %}
-{% load datums %}
 {% block title %}{{ clock_action_label }} · {{ platform_name }}{% endblock %}
 {% block notification_strip %}{% endblock %}
+{% block page_title %}{{ clock_action_label }}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
 {% block content %}
-<section class="confirm-layout">
-  <div>
-    <p class="eyebrow">{{ proof.location.name }}</p>
-    <h1>{{ clock_action_label }}</h1>
-    <p>{% if is_clock_out %}Je rondt je lopende urenregistratie af.{% else %}Je start nu je urenregistratie.{% endif %}</p>
-    <dl class="proof-facts">
-      <div><dt>Locatie</dt><dd>{{ proof.location.name }}</dd></div>
-      {% if workplace and workplace.pk != proof.location_id %}<div><dt>Werkplek (rooster)</dt><dd>{{ workplace.name }}</dd></div>{% endif %}
-      <div><dt>Via</dt><dd>{% if proof.source == "nfc" %}NFC-sticker{% else %}QR-code{% endif %}</dd></div>
-      <div><dt>Gescand om</dt><dd>{{ proof.created_at|tijd }}</dd></div>
-    </dl>
-  </div>
-  <div class="confirm-action">
-    <svg class="confirmation-symbol" viewBox="0 0 48 48" aria-hidden="true">
-      <path d="M24 4 40 10v12c0 10.4-6.7 18.3-16 22-9.3-3.7-16-11.6-16-22V10l16-6Z"></path>
-      <path d="m16.5 24 5 5 10-11"></path>
-    </svg>
-    <h2>{% if passkey_required %}Bevestig dat jij het bent{% else %}Bevestig je klokactie{% endif %}</h2>
-    <p>{% if passkey_required %}Gebruik de vingerafdruk, gezichtsherkenning of pincode van dit toestel.{% else %}Voor jouw eigen uren is tijdelijk geen passkey nodig. De registratie krijgt in beheer het niveau ‘zonder passkey’.{% endif %}</p>
-    <form method="post" action="{% url 'clock_action' %}" data-requires-passkey data-passkey-purpose="{{ passkey_purpose }}">
-      {% csrf_token %}
-      <input type="hidden" name="proof_id" value="{{ proof.pk }}">
-      <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
-      <button class="button primary full" type="submit">{{ clock_action_label }}</button>
-      <p class="inline-feedback" aria-live="polite"></p>
-    </form>
-  </div>
+{% if just_clocked_in %}
+<div class="card warning stack" role="status"><strong>Je bent net ingeklokt</strong><p class="small">Een tweede scan binnen een minuut telt niet als uitklokken. Je blijft ingeklokt.</p><a class="button" href="{% url 'dashboard' %}">Terug</a></div>
+{% else %}
+<section class="card hero clock-confirm">
+  <span class="eyebrow-hero">{% if is_clock_out %}Je stopt met werken{% else %}Je begint met werken{% endif %}</span>
+  <p class="hero-title">{{ proof.location.name }}</p>
+  <p class="muted">{% if workplace and workplace.pk != proof.location_id %}Rooster: {{ workplace.name }} · {% endif %}{% if proof.source == "nfc" %}Sticker{% else %}QR-code{% endif %} gescand om {{ proof.created_at|tijd }}</p>
 </section>
+<form method="post" action="{% url 'clock_action' %}" class="stack" data-requires-passkey data-passkey-purpose="{{ passkey_purpose }}">
+  {% csrf_token %}
+  <input type="hidden" name="proof_id" value="{{ proof.pk }}">
+  <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
+  <button class="button filled large block" type="submit">{% icoon "vink" %}{{ clock_action_label }}</button>
+  <p class="muted small center">{% if passkey_required %}Bevestig daarna met je vingerafdruk, gezicht of pincode.{% else %}Voor jou is tijdelijk geen bevestiging nodig.{% endif %}</p>
+  <p class="inline-feedback" aria-live="polite"></p>
+</form>
+{% endif %}
 {% endblock %}

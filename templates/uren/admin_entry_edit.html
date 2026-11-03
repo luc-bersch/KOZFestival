@@ -1,7 +1,32 @@
 {% extends "base.html" %}
-{% block title %}Registratie corrigeren · {{ platform_name }}{% endblock %}
+{% block title %}Uren corrigeren · {{ platform_name }}{% endblock %}
+{% block back %}<a class="top-bar-back" href="{% url 'admin_dashboard' %}?deel=beoordelen" aria-label="Terug naar Beoordelen">{% icoon "terug" %}<span class="back-label">Beoordelen</span></a>{% endblock %}
+{% block page_title %}Uren van {{ entry.volunteer.get_full_name }}{% endblock %}
+{% block page_actions %}{% hulp "Je correctie wordt met de oude en nieuwe waarden vastgelegd. Kies daarna of je de uren goedkeurt, open laat of afwijst." %}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
 {% block content %}
-<header class="page-heading narrow"><a class="back-link" href="{% url 'admin_dashboard' %}?deel=beoordelen"><span aria-hidden="true">‹</span> Beheer</a><div><h1>Uren van {{ entry.volunteer.get_full_name }}</h1><p>Deze correctie wordt met oude en nieuwe waarden gelogd en direct goedgekeurd.</p></div></header>
-{% if own_entry %}<div class="form-warning" role="alert"><strong>Dit zijn je eigen uren</strong>{% if self_review_blocked %}<p>Een beheerdercorrectie keurt direct goed, en je eigen uren keur je niet zelf goed. Pas ze aan via <a href="{% url 'manual_entry_edit' entry.pk %}">je eigen urenoverzicht</a>; een andere beheerder beoordeelt ze daarna.</p>{% else %}<p>Je bent de enige actieve beheerder. Opslaan keurt je eigen uren goed en kan alleen met een reden in het veld <em>Verplichte reden</em>. Die reden komt in het auditlog en als signaal onder Beheer → Signalen.</p>{% endif %}</div>{% endif %}
-<div class="form-layout"><form method="post" class="form-panel wide" data-requires-passkey>{% csrf_token %}{{ form.non_field_errors }}<div class="form-grid"><div>{{ form.started_at.label_tag }}{{ form.started_at }}{{ form.started_at.errors }}</div><div>{{ form.ended_at.label_tag }}{{ form.ended_at }}{{ form.ended_at.errors }}</div>{% if form.break_minutes %}<div>{{ form.break_minutes.label_tag }}{{ form.break_minutes }}{{ form.break_minutes.errors }}<small class="field-hint">{{ form.break_minutes.help_text }}</small></div>{% endif %}</div>{{ form.note.label_tag }}{{ form.note }}{{ form.note.errors }}{% include "uren/partials/manual_exception_fields.html" %}<button class="button primary">Corrigeren en goedkeuren</button><span class="inline-feedback" aria-live="polite"></span></form><aside class="context-note"><strong>Wijzigingsgeschiedenis</strong><p>De oorspronkelijke tijden, opmerking en status blijven bewaard.</p></aside></div>
+{% if own_entry %}
+  <div class="card warning" role="alert"><strong>Je eigen uren</strong>
+    <p class="small">{% if self_review_blocked %}Pas ze aan via <a href="{% url 'manual_entry_edit' entry.pk %}">je eigen uren</a>; een andere beheerder beoordeelt ze.{% else %}Je bent de enige beheerder: opslaan kan alleen met een reden, die in het logboek komt.{% endif %}</p></div>
+{% endif %}
+<form method="post" class="form-card" data-requires-passkey>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="errorlist nonfield" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+  <div class="fields">
+    <div class="field-row">
+      <div class="field">{{ form.started_at.label_tag }}{{ form.started_at }}{{ form.started_at.errors }}</div>
+      <div class="field">{{ form.ended_at.label_tag }}{{ form.ended_at }}{{ form.ended_at.errors }}</div>
+    </div>
+    {% if form.break_minutes %}<div class="field">{{ form.break_minutes.label_tag }}{{ form.break_minutes }}{{ form.break_minutes.errors }}<span class="helptext">{{ form.break_minutes.help_text }}</span></div>{% endif %}
+    <div class="field">{{ form.note.label_tag }}{{ form.note }}{{ form.note.errors }}</div>
+    <fieldset class="field"><legend>{{ form.outcome.label }}</legend><div class="choices">{% for option in form.outcome %}<label class="choice">{{ option.tag }}<span>{{ option.choice_label }}</span></label>{% endfor %}</div>{{ form.outcome.errors }}</fieldset>
+    <div class="field field-rejection">{{ form.rejection_reason.label_tag }}{{ form.rejection_reason }}{{ form.rejection_reason.errors }}</div>
+    {% include "uren/partials/manual_exception_fields.html" %}
+  </div>
+  <div class="form-actions">
+    <span class="inline-feedback" aria-live="polite"></span>
+    <a class="button text" href="{% url 'admin_dashboard' %}?deel=beoordelen" data-dialog-close>Annuleren</a>
+    <button class="button filled" type="submit">Opslaan</button>
+  </div>
+</form>
 {% endblock %}

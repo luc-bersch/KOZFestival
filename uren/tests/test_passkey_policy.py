@@ -113,9 +113,24 @@ class PasskeyPolicyManagementTests(TestCase):
         response = self.client.get(reverse("passkey_policy_settings"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Passkeybeleid")
-        self.assertContains(response, "Beleid Lid")
+        # Sinds 2.0 heet de pagina "Beveiliging"; per persoon afwijken kan
+        # alleen in de stand "Uitzonderingen", dus alleen dan staat de lijst er.
+        self.assertContains(response, "<title>Beveiliging", html=False)
+        self.assertContains(response, 'name="passkey_policy"', html=False)
+        self.assertContains(response, 'data-passkey-purpose="security_policy"', html=False)
         self.assertContains(response, "Noodstand")
+        self.assertNotContains(response, "Beleid Lid")
+
+        PlatformSettings.objects.filter(pk=1).update(
+            passkey_policy=PlatformSettings.PasskeyPolicy.FLEXIBLE
+        )
+        response = self.client.get(reverse("passkey_policy_settings"))
+        self.assertContains(response, "Beleid Lid")
+        self.assertContains(
+            response,
+            f'action="{reverse("passkey_user_policy_update", args=[self.volunteer.pk])}"',
+            html=False,
+        )
 
     def test_global_policy_change_requires_matching_passkey_and_is_audited(self):
         denied = self.client.post(

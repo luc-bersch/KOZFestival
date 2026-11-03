@@ -284,7 +284,9 @@ class BulkApprovalTests(TestCase):
     def test_button_appears_with_the_right_count(self):
         response = self.client.get(f"{reverse('admin_dashboard')}?deel=beoordelen")
         self.assertEqual(response.context["clean_pending_count"], 2)
-        self.assertContains(response, "Alle 2 goedkeuren")
+        self.assertContains(response, "2 bewezen goedkeuren")
+        self.assertContains(response, f'action="{reverse("entries_approve_clean")}"', html=False)
+        self.assertContains(response, 'data-confirm="2 bewezen registraties goedkeuren?', html=False)
 
     def test_a_passkey_confirmation_is_required(self):
         session = self.client.session
@@ -576,7 +578,11 @@ class ShiftTests(TestCase):
             starts_at=started,
             ends_at=started + timedelta(hours=4),
         )
-        self.assertEqual(self.client.get(reverse("admin_shifts")).context["total"], 0)
+        # Sinds 2.0 toont het rooster standaard de hele huidige week, ook wat
+        # al geweest is; onder "Alles" blijft "Vanaf nu" de standaard.
+        self.assertEqual(
+            self.client.get(reverse("admin_shifts"), {"week": "alles"}).context["total"], 0
+        )
         self.assertEqual(
             self.client.get(f"{reverse('admin_shifts')}?period=past").context["total"],
             1,
@@ -601,18 +607,31 @@ class VolunteerShiftViewTests(TestCase):
             **extra,
         )
 
+    # Sinds 2.0: een dienst binnen een uur (of een lopende dienst) staat
+    # bovenaan als grote kaart; latere diensten staan onder "Je diensten".
     def test_next_shift_is_shown(self):
         self._shift(3, note="Neem een jas mee")
         response = self.client.get(reverse("dashboard"))
-        self.assertContains(response, "Je volgende dienst")
+        self.assertContains(response, "Je diensten")
         self.assertContains(response, "Kassa")
+        self.assertContains(response, "Neem een jas mee")
+        self.assertNotContains(response, "Je staat nog niet ingepland.")
+
+    def test_a_shift_within_the_hour_is_the_big_card(self):
+        self._shift(0.5, note="Neem een jas mee")
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, 'aria-label="Je volgende dienst"', html=False)
+        self.assertContains(response, '<span class="hero-title">Kassa</span>', html=False)
         self.assertContains(response, "Neem een jas mee")
 
     def test_running_shift_is_shown_as_current(self):
         self._shift(-1, hours=4)
         response = self.client.get(reverse("dashboard"))
         self.assertContains(response, "Je dienst nu")
-        self.assertContains(response, "nog niet ingeklokt")
+        self.assertContains(response, '<span class="hero-title">Kassa</span>', html=False)
+        # Nog niet ingeklokt: de knop nodigt uit om in te klokken.
+        self.assertContains(response, "Scan om in te klokken")
+        self.assertNotContains(response, "Je bent aan het werk")
 
     def test_running_shift_with_open_entry_shows_no_warning(self):
         self._shift(-1, hours=4)
@@ -623,7 +642,9 @@ class VolunteerShiftViewTests(TestCase):
             status=TimeEntry.Status.OPEN,
         )
         response = self.client.get(reverse("dashboard"))
-        self.assertContains(response, "Je dienst nu")
+        self.assertContains(response, "Je bent aan het werk")
+        self.assertContains(response, "Scan om uit te klokken")
+        self.assertNotContains(response, "Scan om in te klokken")
         self.assertNotContains(response, "nog niet ingeklokt")
 
     def test_past_and_cancelled_shifts_are_not_shown(self):
@@ -632,11 +653,16 @@ class VolunteerShiftViewTests(TestCase):
         response = self.client.get(reverse("dashboard"))
         self.assertNotContains(response, "Je volgende dienst")
         self.assertNotContains(response, "Je dienst nu")
+        self.assertNotContains(response, "Kassa")
+        self.assertContains(response, "Je staat nog niet ingepland.")
 
     def test_someone_elses_shift_is_not_shown(self):
         other = user(username="niet-ik", full_name="Nina Niet")
         self._shift(3, volunteer=other)
-        self.assertNotContains(self.client.get(reverse("dashboard")), "Je volgende dienst")
+        response = self.client.get(reverse("dashboard"))
+        self.assertNotContains(response, "Je volgende dienst")
+        self.assertNotContains(response, "Kassa")
+        self.assertContains(response, "Je staat nog niet ingepland.")
 
 
 @override_settings(
@@ -983,7 +1009,7 @@ class RiskSignalTests(TestCase):
         response = client.get(f"{reverse('admin_dashboard')}?deel=signalen")
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "accounts op één QR-venster")
-        self.assertContains(response, "verandert nooit zelf een registratie")
+        self.assertContains(response, "Een signaal is geen oordeel en verandert niets")
 
     def test_signal_panel_is_not_live_polled(self):
         admin = user(username="pollbeheer", is_admin=True)
@@ -1328,10 +1354,17 @@ class BreakMasterSwitchTests(TestCase):
     def test_settings_live_under_beheer_and_not_on_the_platform_page(self):
         platform_page = self.client.get(reverse("platform_settings_edit"))
         self.assertNotContains(platform_page, "Automatisch pauze aftrekken")
-        self.assertContains(platform_page, reverse("break_settings_edit"))
+        self.assertNotContains(platform_page, 'name="breaks_enabled"', html=False)
+        # Sinds 2.0: Beheer -> Instellingen -> Pauzes.
         self.assertContains(
             self.client.get(reverse("admin_dashboard")),
-            reverse("break_settings_edit"),
+            f'href="{reverse("admin_settings")}"',
+            html=False,
+        )
+        self.assertContains(
+            self.client.get(reverse("admin_settings")),
+            f'href="{reverse("break_settings_edit")}"',
+            html=False,
         )
 
     def test_existing_breaks_survive_switching_off(self):
@@ -1495,7 +1528,14 @@ class PasskeyPolicyClarityTests(TestCase):
         )
         self.assertFalse(row["form"].effective_here)
         self.assertTrue(row["form"].fields["passkey_requirement"].disabled)
-        self.assertContains(response, "telt alleen bij het beleid")
+        # Sinds 2.0 staat er geen (onbruikbaar) formulier per persoon, maar
+        # een verwijzing naar het beleid dat uitzonderingen toestaat.
+        self.assertContains(response, "om per persoon af te wijken")
+        self.assertNotContains(
+            response,
+            f'action="{reverse("passkey_user_policy_update", args=[self.volunteer.pk])}"',
+            html=False,
+        )
 
     def test_fields_are_editable_under_the_flexible_policy(self):
         self._set_policy(PlatformSettings.PasskeyPolicy.FLEXIBLE)
@@ -1548,7 +1588,10 @@ class UiPromiseTests(TestCase):
         self.assertNotContains(
             response, reverse("passkey_self_revoke", args=[only_key.pk])
         )
-        self.assertContains(response, "enige actieve toestel")
+        # Sinds 2.0 staat het toestel in de lijst zonder ⋯-menu.
+        self.assertContains(response, '<span class="item-title">Testtelefoon</span>', html=False)
+        self.assertNotContains(response, 'aria-label="Meer voor Testtelefoon"', html=False)
+        self.assertNotContains(response, "Loskoppelen")
 
     def test_a_second_passkey_unlocks_disconnecting(self):
         volunteer = user(username="tweetoestellen")

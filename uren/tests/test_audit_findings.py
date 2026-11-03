@@ -292,7 +292,7 @@ class TruncatedListTests(TestCase):
         response = self.client.get(f"{reverse('admin_dashboard')}?deel=beoordelen")
         self.assertTrue(response.context["pending_truncated"])
         self.assertEqual(len(response.context["pending"]), PENDING_PANEL_LIMIT)
-        self.assertContains(response, "van 55 registraties")
+        self.assertContains(response, f"De {PENDING_PANEL_LIMIT} oudste van {PENDING_PANEL_LIMIT + 5}.")
 
     def test_the_oldest_pending_entries_are_shown_first(self):
         """Met nieuwste-eerst viel de langst wachtende buiten de afkapping."""
@@ -333,10 +333,13 @@ class TruncatedListTests(TestCase):
                 for index in range(SHIFT_LIST_LIMIT + 3)
             ]
         )
-        response = self.client.get(reverse("admin_shifts"))
+        # Sinds 2.0 toont het rooster standaard één week; "Alles" is de lange lijst.
+        response = self.client.get(reverse("admin_shifts"), {"week": "alles"})
         self.assertTrue(response.context["shifts_truncated"])
         self.assertEqual(len(response.context["shifts"]), SHIFT_LIST_LIMIT)
-        self.assertContains(response, "Verfijn de selectie")
+        self.assertContains(
+            response, f"De eerste {SHIFT_LIST_LIMIT} van {SHIFT_LIST_LIMIT + 3} diensten. Filter om de rest te zien."
+        )
 
 
 class DashboardPeriodTests(TestCase):

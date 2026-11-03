@@ -69,7 +69,8 @@ class DashboardSpecialDayTests(TestCase):
         self.day.ends_at = now - timedelta(days=1)
         self.day.save(update_fields=("starts_at", "ends_at"))
         response = self.client.get(reverse("my_hours"))
-        self.assertContains(response, "Deze keer niet gehaald.")
+        self.assertContains(response, '<span class="tag neutral">Niet gehaald</span>', html=False)
+        self.assertNotContains(response, '<span class="tag success">Gehaald</span>', html=False)
 
         TimeEntry.objects.create(
             volunteer=self.volunteer,
@@ -79,7 +80,8 @@ class DashboardSpecialDayTests(TestCase):
             status=TimeEntry.Status.APPROVED,
         )
         response = self.client.get(reverse("my_hours"))
-        self.assertContains(response, "Gehaald.")
+        self.assertContains(response, '<span class="tag success">Gehaald</span>', html=False)
+        self.assertNotContains(response, "Niet gehaald")
 
     def test_the_live_fragment_skips_the_calculation(self):
         response = self.client.get(

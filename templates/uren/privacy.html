@@ -1,53 +1,42 @@
 {% extends "base.html" %}
 {% block title %}Privacy · {{ platform_name }}{% endblock %}
+{% block page_title %}Privacy{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
 {% block content %}
-<header class="page-heading narrow">
-  <div>
-    
-    <h1>Privacy</h1>
-    <p>Deze pagina beschrijft welke gegevens nodig zijn om uren veilig te registreren en te controleren.</p>
-  </div>
-</header>
-<div class="reading-page">
-  <section>
-    <h2>Welke gegevens gebruiken we?</h2>
-    <p>We verwerken je accountnaam, volledige naam, eventueel e-mailadres, rollen, geregistreerde tijden, werkplekken, klokmethode, bevestigingsniveau, beoordelingen en aanwezigheidschecks. Werk je met een pasje, dan leggen we vast welk pasje bij je hoort en waar en wanneer je ermee hebt geklokt; het pasje zelf bevat alleen een chipnummer en een sleutel, geen naam. Vul je uitbetaalgegevens in, dan bewaren we ook de tenaamstelling, het rekeningnummer en wie die combinatie heeft gecontroleerd; die gegevens zijn alleen zichtbaar voor jou en voor beheerders, en je kunt ze op elk moment zelf verwijderen. Verdiende tegoeden, handmatige correcties en uitkeringen worden per soort vastgelegd, met de reden en wie ze boekte. Een uitbetaalronde bewaart daarnaast een kopie van de tenaamstelling, het rekeningnummer en het bedrag, zodat achteraf te zien is wat er aan de bank is aangeboden. Als een beheerder een persoonlijke passkey-uitzondering instelt, bewaren we ook de gekozen stand, reden, eventuele einddatum en wie deze wijzigde. Passkeys worden als openbare cryptografische sleutel opgeslagen; je biometrie of toestel-PIN verlaat je toestel nooit.</p>
-  </section>
-  <section>
-    <h2>Waarom?</h2>
-    <p>Deze gegevens zijn nodig voor toegangsbeheer, een controleerbare vrijwilligersadministratie, het beoordelen en exporteren van uren en het onderzoeken van misbruik of technische fouten.</p>
-  </section>
-  <section>
-    <h2>Bewaren en verwijderen</h2>
-    <p>Individuele uren, beoordelingen, uitbetaalrondes en bijbehorende aanwezigheidscontroles worden maximaal {{ hours_retention_years }} jaar bewaard en daarna automatisch verwijderd, tenzij een toepasselijke wettelijke verplichting een andere termijn vereist. Verlopen tegoedboekingen worden samengevoegd tot openingssaldi. De voorwaarden van de financiële waardering en daarvoor benodigde geaggregeerde minuten blijven beschikbaar om bestaande aanspraken en latere financiële correcties te kunnen onderbouwen; hierin staan geen individuele kloktijdstippen, notities of chipgegevens. Een geblokkeerd account blijft herkenbaar maar kan niet meer inloggen. Open bankopdrachten moeten worden afgehandeld voordat een account kan worden verwijderd. Daarna worden profiel- en rekeninggegevens gewist of geanonimiseerd, inclusief naam, IBAN en omschrijving in eerdere bankrondes. Historische uren blijven zonder directe contactgegevens beschikbaar zolang de bewaartermijn loopt; gegevens in het auditlog volgen de onderstaande termijn.</p>
-  </section>
-  <section>
-    <h2>Beveiligingslogboek</h2>
-    <p>Belangrijke handelingen worden maximaal {{ audit_retention_years }} jaar in een controleerbare hashketen vastgelegd. Na verwijdering van verlopen regels blijft de resterende keten cryptografisch controleerbaar.{% if audit_network_data %} Voor beveiligingsonderzoek worden daarbij ook het IP-adres en/of browsertype bewaard.{% else %} Standaard worden daarbij geen IP-adres of browsertype opgeslagen.{% endif %}</p>
-  </section>
-  {% if user.is_authenticated and user.is_volunteer and user.is_active_operator %}
-  <section>
-    <h2>Je eigen gegevens inzien</h2>
-    <p>Je kunt al je urenregistraties op elk moment zelf downloaden, inclusief eerdere urenperioden. Het bestand bevat dezelfde gegevens als het beheeroverzicht, maar dan alleen die van jou.</p>
-    <p class="button-group">
-      <a class="button secondary" href="{% url 'own_hours_export' 'xlsx' %}">Download als Excel</a>
-      <a class="button secondary" href="{% url 'own_hours_export' 'csv' %}">Download als CSV</a>
-    </p>
-    <p>Je tegoeden staan in het Excel-bestand op een eigen tabblad. Als los bestand kan ook:</p>
-    <p class="button-group">
-      <a class="button secondary" href="{% url 'own_credits_export' 'xlsx' %}">Tegoeden als Excel</a>
-      <a class="button secondary" href="{% url 'own_credits_export' 'csv' %}">Tegoeden als CSV</a>
-    </p>
-  </section>
-  {% endif %}
-
-  <section>
-    <h2>Vragen of een verzoek?</h2>
-    {% if privacy_contact_name or privacy_contact_email %}
+<p class="intro">Welke gegevens we bewaren om uren eerlijk te registreren, en waarom.</p>
+<div class="expand-list">
+  <details class="expand" open>
+    <summary>Welke gegevens gebruiken we?{% icoon "omlaag" "expand-icon" %}</summary>
+    <div class="expand-body"><p>We verwerken je accountnaam, volledige naam, eventueel e-mailadres, rollen, geregistreerde tijden, werkplekken, klokmethode, bevestigingsniveau, beoordelingen en aanwezigheidschecks. Werk je met een pasje, dan leggen we vast welk pasje bij je hoort en waar en wanneer je ermee hebt geklokt; het pasje zelf bevat alleen een chipnummer en een sleutel, geen naam. Vul je uitbetaalgegevens in, dan bewaren we ook de tenaamstelling, het rekeningnummer en wie die combinatie heeft gecontroleerd; die gegevens zijn alleen zichtbaar voor jou en voor beheerders, en je kunt ze op elk moment zelf verwijderen. Verdiende tegoeden, handmatige correcties en uitkeringen worden per soort vastgelegd, met de reden en wie ze boekte. Een uitbetaalronde bewaart daarnaast een kopie van de tenaamstelling, het rekeningnummer en het bedrag, zodat achteraf te zien is wat er aan de bank is aangeboden. Als een beheerder een persoonlijke passkey-uitzondering instelt, bewaren we ook de gekozen stand, reden, eventuele einddatum en wie deze wijzigde. Passkeys worden als openbare cryptografische sleutel opgeslagen; je biometrie of toestel-PIN verlaat je toestel nooit.</p></div>
+  </details>
+  <details class="expand">
+    <summary>Waarom?{% icoon "omlaag" "expand-icon" %}</summary>
+    <div class="expand-body"><p>Deze gegevens zijn nodig voor toegangsbeheer, een controleerbare vrijwilligersadministratie, het beoordelen en exporteren van uren en het onderzoeken van misbruik of technische fouten.</p></div>
+  </details>
+  <details class="expand">
+    <summary>Bewaren en verwijderen{% icoon "omlaag" "expand-icon" %}</summary>
+    <div class="expand-body"><p>Individuele uren, beoordelingen, uitbetaalrondes en bijbehorende aanwezigheidscontroles worden maximaal {{ hours_retention_years }} jaar bewaard en daarna automatisch verwijderd, tenzij een toepasselijke wettelijke verplichting een andere termijn vereist. Verlopen tegoedboekingen worden samengevoegd tot openingssaldi. De voorwaarden van de financiële waardering en daarvoor benodigde geaggregeerde minuten blijven beschikbaar om bestaande aanspraken en latere financiële correcties te kunnen onderbouwen; hierin staan geen individuele kloktijdstippen, notities of chipgegevens. Een geblokkeerd account blijft herkenbaar maar kan niet meer inloggen. Open bankopdrachten moeten worden afgehandeld voordat een account kan worden verwijderd. Daarna worden profiel- en rekeninggegevens gewist of geanonimiseerd, inclusief naam, IBAN en omschrijving in eerdere bankrondes. Historische uren blijven zonder directe contactgegevens beschikbaar zolang de bewaartermijn loopt; gegevens in het auditlog volgen de onderstaande termijn.</p></div>
+  </details>
+  <details class="expand">
+    <summary>Beveiligingslogboek{% icoon "omlaag" "expand-icon" %}</summary>
+    <div class="expand-body"><p>Belangrijke handelingen worden maximaal {{ audit_retention_years }} jaar in een controleerbare hashketen vastgelegd. Na verwijdering van verlopen regels blijft de resterende keten cryptografisch controleerbaar.{% if audit_network_data %} Voor beveiligingsonderzoek worden daarbij ook het IP-adres en/of browsertype bewaard.{% else %} Standaard worden daarbij geen IP-adres of browsertype opgeslagen.{% endif %}</p></div>
+  </details>
+  <details class="expand">
+    <summary>Vragen of een verzoek?{% icoon "omlaag" "expand-icon" %}</summary>
+    <div class="expand-body">{% if privacy_contact_name or privacy_contact_email %}
       <p>Neem contact op met {% if privacy_contact_name %}{{ privacy_contact_name }}{% endif %}{% if privacy_contact_name and privacy_contact_email %} via {% endif %}{% if privacy_contact_email %}<a href="mailto:{{ privacy_contact_email }}">{{ privacy_contact_email }}</a>{% endif %} voor inzage, correctie, beperking of verwijdering.</p>
     {% else %}
-      <p>Neem hiervoor contact op met de organisatie die dit platform beheert. Vul vóór ingebruikname de privacycontactgegevens in de omgevingsconfiguratie in.</p>
-    {% endif %}
-  </section>
+      <p>Vraag het aan de crewbalie of een beheerder; die helpt je met inzage, correctie of verwijdering.</p>
+    {% endif %}</div>
+  </details>
 </div>
+{% if user.is_authenticated and user.is_volunteer and user.is_active_operator %}
+<section class="section">
+  <div class="section-head"><h2>Je eigen gegevens</h2></div>
+  <ul class="list dense">
+    <li><span class="item-lead">{% icoon "downloaden" %}</span><div class="item-main"><span class="item-title">Al je uren</span><span class="item-sub">Ook eerdere seizoenen; tegoeden op een eigen tabblad</span></div><div class="item-trail"><a class="button text" href="{% url 'own_hours_export' 'xlsx' %}">Excel</a><a class="button text" href="{% url 'own_hours_export' 'csv' %}">CSV</a></div></li>
+    <li><span class="item-lead">{% icoon "tegoed" %}</span><div class="item-main"><span class="item-title">Je tegoeden</span></div><div class="item-trail"><a class="button text" href="{% url 'own_credits_export' 'xlsx' %}">Excel</a><a class="button text" href="{% url 'own_credits_export' 'csv' %}">CSV</a></div></li>
+  </ul>
+</section>
+{% endif %}
 {% endblock %}

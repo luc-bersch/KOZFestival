@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Wanneer kun je? · {{ platform_name }}{% endblock %}
+{% block page_title %}Mijn uren{% endblock %}
+{% block page_actions %}{% hulp "Tik per bouwdag aan wanneer je kunt; het wordt meteen bewaard. Niet verplicht, maar het helpt bij het inplannen. Ben je ingepland, dan krijg je een melding." %}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block content %}
+{% include "uren/_hours_tabs.html" with active="beschikbaar" %}
+{% for week in availability_weeks %}
+  <section class="section">
+    <h2>{{ week.label }}</h2>
+    <div class="stack">{% for row in week.days %}{% include "uren/_availability_day.html" %}{% endfor %}</div>
+  </section>
+{% empty %}
+  <div class="empty">{% icoon "beschikbaar" %}<strong>Nog geen bouwdagen</strong><p>Zodra de bouwdagen bekend zijn, geef je hier aan wanneer je kunt.</p></div>
+{% endfor %}
+{% endblock %}

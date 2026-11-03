@@ -1,54 +1,47 @@
 {% extends "base.html" %}
 {% block title %}Tegoedsoorten · {{ platform_name }}{% endblock %}
+{% block page_title %}Tegoeden{% endblock %}
+{% block page_actions %}
+{% hulp "Wat vrijwilligers kunnen verdienen: tickets, munten, geld of iets eigens. Bij geld kun je een jaarmaximum per persoon instellen." %}
+<details class="sheet"{% if form.errors %} open{% endif %}>
+  <summary class="fab">{% icoon "plus" %}Soort</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Nieuwe soort</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body" data-requires-passkey>
+      {% csrf_token %}
+      {% include "uren/partials/form_fields.html" %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+    </form>
+  </div>
+</details>
+{% endblock %}
 {% block content %}
-<header class="page-heading">
-  <div>
-    
-    <h1>Tegoeden</h1>
-    <p>Welke soorten tegoed er bestaan: tickets, munten, een uitbetaling in geld of iets eigens.</p>
-  </div>
-  <a class="back-link" href="{% url 'admin_dashboard' %}"><span aria-hidden="true">‹</span> Beheer</a>
-</header>
-
 {% include "uren/_credits_tabs.html" %}
-
-<div class="toolbar">
-  <details class="creation-panel"{% if form.errors %} open{% endif %}>
-    <summary><span aria-hidden="true">+</span> Soort</summary>
-    <form method="post" class="form-panel" data-requires-passkey>
-    {% csrf_token %}
-    {% include "uren/partials/form_fields.html" %}
-    <p class="field-hint">De sleutel komt terug in placeholders en ligt na het aanmaken vast.</p>
-    <button class="button primary" type="submit">Soort toevoegen</button>
-    <span class="inline-feedback" aria-live="polite"></span>
-  </form>
-  </details>
-</div>
-
-<section class="data-section">
-  <p class="crew-muted list-count">{{ credit_types|length }} soort{{ credit_types|length|pluralize:"en" }}.</p>
-  <div class="table-wrap registrations-table compact-auto">
-    <table>
-      <thead><tr><th>Naam</th><th>Eenheid</th><th>Bij meerdere regels</th><th>Status</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
-      <tbody>
-      {% for soort in credit_types %}
-        <tr{% if not soort.active %} class="is-cancelled"{% endif %}>
-          <td data-label="Naam"><span class="registration-label" aria-hidden="true">Naam</span><span class="registration-value"><strong>{{ soort.name }}</strong></span></td>
-          <td data-label="Eenheid"><span class="registration-label" aria-hidden="true">Eenheid</span><span class="registration-value">{{ soort.get_unit_display }}{% if soort.payable %} · uitbetaalbaar{% endif %}</span></td>
-          <td data-label="Bij meerdere regels"><span class="registration-label" aria-hidden="true">Bij meerdere regels</span><span class="registration-value">{{ soort.get_combine_display }}</span></td>
-          <td data-label="Status"><span class="registration-label" aria-hidden="true">Status</span><span class="registration-value">{% if soort.active %}In gebruik{% else %}Inactief{% endif %}{% if not soort.visible_on_page %}<span class="registration-reason">Niet zichtbaar op de pagina</span>{% endif %}</span></td>
-          <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value">
-            <span class="review-actions">
-              <a class="button small secondary" href="{% url 'credit_type_edit' soort.pk %}">Aanpassen</a>
-              <details class="row-menu" data-dismiss-on-outside><summary aria-label="Meer acties"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary><div class="row-menu-panel"><form method="post" action="{% url 'credit_type_delete' soort.pk %}" data-requires-passkey data-confirm="Tegoedsoort {{ soort.name }} verwijderen?">{% csrf_token %}<button class="button small danger" type="submit">Verwijderen</button><span class="inline-feedback" aria-live="polite"></span></form></div></details>
-            </span>
-          </span></td>
-        </tr>
-      {% empty %}
-        <tr><td colspan="6" class="empty-row">Er is nog geen tegoedsoort.</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
+{% if credit_types %}
+<ul class="list">
+  {% for soort in credit_types %}
+    <li>
+      <span class="item-lead icon-tile">{% if soort.unit == "money" %}{% icoon "geld" %}{% else %}{% icoon "tegoed" %}{% endif %}</span>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'credit_type_edit' soort.pk %}" data-dialog>{{ soort.name }}</a>{% if not soort.active %}<span class="tag neutral">Uit</span>{% elif not soort.visible_on_page %}<span class="tag neutral">Verborgen</span>{% endif %}</span>
+        <span class="item-sub">{{ soort.get_unit_display }}{% if soort.payable %} · uitbetaalbaar{% endif %}{% if soort.annual_max %} · max {{ soort.annual_max }} per jaar{% endif %} · {{ soort.get_combine_display|lower }}</span>
+        <span class="inline-feedback" aria-live="polite"></span>
+      </div>
+      <div class="item-trail">
+        <details class="menu" data-dismiss-on-outside>
+          <summary class="icon-button" aria-label="Meer voor {{ soort.name }}">{% icoon "meer" %}</summary>
+          <div class="menu-panel">
+            <a class="menu-item" href="{% url 'credit_type_edit' soort.pk %}" data-dialog>{% icoon "potlood" %}Aanpassen</a>
+            <hr>
+            <form method="post" action="{% url 'credit_type_delete' soort.pk %}" data-requires-passkey data-confirm="‘{{ soort.name }}’ verwijderen?" data-confirm-label="Verwijderen">{% csrf_token %}<button class="menu-item danger" type="submit">{% icoon "prullenbak" %}Verwijderen</button></form>
+          </div>
+        </details>
+      </div>
+    </li>
+  {% endfor %}
+</ul>
+{% else %}
+  <div class="empty">{% icoon "tegoed" %}<strong>Nog geen soorten</strong></div>
+{% endif %}
 {% endblock %}

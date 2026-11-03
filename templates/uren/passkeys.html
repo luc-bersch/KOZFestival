@@ -1,151 +1,154 @@
 {% extends "base.html" %}
-{% load datums %}
-{% block title %}Mijn account · {{ platform_name }}<section class="data-section account-footer">
-  <ul class="link-list">
-    <li><a href="{% url 'welcome' %}">Uitleg voor de eerste keer</a></li>
-  </ul>
-  <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="button secondary" type="submit">Afmelden</button></form>
-</section>
-{% endblock %}
+{% block title %}Mijn account · {{ platform_name }}{% endblock %}
+{% block page_title %}Mijn account{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
 {% block content %}
-<header class="page-heading">
-  <div>
-    <h1>Mijn account</h1>
-    <p>{{ user.get_full_name|default:user.username }} · je gegevens, toestellen en rekeningnummer.</p>
-  </div>
-</header>
+<div class="row account-head">
+  <span class="avatar large" aria-hidden="true">{{ user.get_full_name|default:user.username|slice:":1" }}</span>
+  <div class="item-main"><span class="item-title">{{ user.get_full_name|default:user.username }}</span><span class="item-sub">@{{ user.username }}</span></div>
+</div>
 
-{% comment %}Zonder passkey staat het koppelen bovenaan: de melding na activatie zegt "Beveilig nu je account", en de formulieren hieronder zijn tot die tijd uitgeschakeld (W-FB-08).{% endcomment %}
-{% if not has_active_passkey %}{% include "uren/_passkey_add.html" %}{% endif %}
-<section class="data-section account-contact-section">
-  <div class="section-heading">
-    <div>
-      <h2>E-mailadres</h2>
-    </div>
-  </div>
-  <form method="post" class="account-email-form" data-requires-passkey data-passkey-purpose="account_email">
-    {% csrf_token %}
-    <input type="hidden" name="actie" value="email">
-    {{ email_form.non_field_errors }}
-    <div class="account-email-field">
-      {{ email_form.email.label_tag }}
-      <div class="account-email-row">
-        {{ email_form.email }}
-        <button class="button primary" type="submit" {% if account_email_passkey_required and not has_active_passkey %}disabled{% endif %}>E-mailadres opslaan</button>
-      </div>
-      {{ email_form.email.errors }}
-      <p class="field-hint">{% if email_recovery_available %}Hiermee herstel je zelf je wachtwoord.{% else %}Beheerders zien dit adres.{% endif %} Leeg laten verwijdert het.</p>
-    </div>
-    <span class="inline-feedback" aria-live="polite"></span>
-  </form>
-  {% if account_email_passkey_required and not has_active_passkey %}
-    <p class="account-security-note">Koppel bovenaan eerst een toestel om je e-mailadres veilig te kunnen wijzigen.</p>
-  {% elif not account_email_passkey_required %}
-    <p class="account-security-note">De passkeyvereiste staat tijdelijk uit. Deze wijziging wordt wel in het activiteitenlog vastgelegd.</p>
-  {% endif %}
-</section>
-
-<section class="data-section" id="uitbetaling">
-  <div class="section-heading">
-    <div>
-      <h2>Uitbetaling</h2>
-      <p>Alleen nodig als je een tegoed in geld wilt laten overmaken. Invullen is niet verplicht.</p>
-    </div>
-  </div>
-  {% if payout_account %}
-    <p class="account-security-note account-payout-current">
-      Nu vastgelegd: <strong>{{ payout_account.holder_name }}</strong> · {{ payout_account.iban_formatted }} —
-      {{ payout_account.status_label }}.{% if not payout_account.in_sepa %} Deze rekening ligt buiten de SEPA-zone en wordt handmatig overgemaakt.{% endif %}
-    </p>
-  {% endif %}
-  <form method="post" class="account-email-form account-payout-form" data-requires-passkey data-passkey-purpose="payout_account">
-    {% csrf_token %}
-    <input type="hidden" name="actie" value="uitbetaling">
-    {{ payout_form.non_field_errors }}
-    <div class="account-email-field">
-      {{ payout_form.holder_name.label_tag }}{{ payout_form.holder_name }}{{ payout_form.holder_name.errors }}
-      <p class="field-hint">Zoals bij de bank bekend. Op naam van iemand anders mag; dan kijkt een beheerder eerst.</p>
-    </div>
-    <div class="account-email-field">
-      {{ payout_form.iban.label_tag }}{{ payout_form.iban }}{{ payout_form.iban.errors }}
-      <p class="field-hint">Controleer het goed: een geldig maar verkeerd nummer stuurt het geld naar een ander.</p>
-    </div>
-    <div class="toggle-field">{{ payout_form.confirmed }}{{ payout_form.confirmed.label_tag }}</div>
-    {{ payout_form.confirmed.errors }}
-    <button class="button primary" type="submit" {% if payout_passkey_required and not has_active_passkey %}disabled{% endif %}>Uitbetaalgegevens opslaan</button>
-    <span class="inline-feedback" aria-live="polite"></span>
-  </form>
-  {% if payout_account %}
-    <form method="post" data-requires-passkey data-passkey-purpose="payout_account" data-confirm="Je uitbetaalgegevens verwijderen?">
-      {% csrf_token %}
-      <input type="hidden" name="actie" value="uitbetaling_wissen">
-      <button class="link-danger" type="submit">Uitbetaalgegevens verwijderen</button>
-    </form>
-  {% endif %}
-  {% if payout_passkey_required and not has_active_passkey %}
-    <p class="account-security-note">Koppel bovenaan eerst een toestel om je uitbetaalgegevens veilig te kunnen invullen.</p>
-  {% endif %}
-</section>
-<p class="browser-support-note" data-passkey-unsupported hidden>
-  Deze browser ondersteunt geen passkeys. Open deze pagina in een recente versie van Safari, Chrome of Edge en controleer of je toestel een pincode, patroon of biometrische schermvergrendeling heeft.
-</p>
 {% if not has_active_passkey %}
-  {% comment %}
-    Alleen tonen zolang er nog geen toestel gekoppeld is. Wie er al een heeft,
-    kan het kennelijk aanmaken; dan is deze tekst onterecht alarmerend.
-  {% endcomment %}
-  <p class="browser-support-note" data-platform-authenticator-unavailable hidden>
-    Dit toestel heeft geen ingebouwde schermvergrendeling die als passkey kan dienen, en de browser kan er ook geen telefoon bij pakken. Koppel een beveiligingssleutel met eigen pincode, of open deze pagina op een telefoon of laptop met pincode, patroon of biometrie.
-  </p>
+<section class="card hero">
+  <span class="eyebrow-hero">Nog één stap</span>
+  <h2>Koppel deze telefoon</h2>
+  <p class="muted">Daarmee bevestig je dat jij het bent als je klokt: met je vingerafdruk, gezicht of pincode.</p>
+  {% include "uren/_passkey_add_this.html" %}
+</section>
 {% endif %}
-<section class="data-section" data-push-section>
-  <div class="section-heading"><div><h2>Meldingen <details class="help-tip"><summary aria-label="Hoe werken meldingen?">i</summary><p>Meldingen staan altijd in de app: je ziet ze bovenaan zodra je hem opent, bijvoorbeeld wanneer je uren zijn beoordeeld of je vergat uit te klokken. Als pushmelding krijg je ze ook wanneer de app dicht is. De tekst gaat nooit via Google of Mozilla: die dienst wekt alleen de app.</p></details></h2></div></div>
-  <div class="push-panel">
-    <p data-push-extra hidden>Ook een melding op dit toestel krijgen wanneer de app dicht is?</p>
-    <span class="button-group">
-      <button class="button secondary" type="button" data-push-toggle hidden>Meldingen aanzetten</button>
-      <span class="inline-feedback" aria-live="polite"></span>
-    </span>
-    <p class="muted" data-push-unavailable>Je ziet meldingen bovenaan in de app.</p>
-  </div>
-</section>
 
-<section class="data-section">
-  <div class="section-heading"><div><h2>Mijn toestellen</h2></div></div>
-  <div class="key-list" data-progressive-list data-list-key="my-devices">
-  {% for passkey in passkeys %}
-    <div class="key-row" data-progressive-item>
-      <svg class="linked-device-icon" viewBox="0 0 40 40" aria-hidden="true">
-        <rect x="4.5" y="8.5" width="24" height="17" rx="2.5"></rect>
-        <path d="M2.5 29.5h26"></path>
-        <rect x="25.5" y="14.5" width="10" height="18" rx="2.5"></rect>
-        <path d="M29 29.5h3"></path>
-      </svg>
-      <div><strong>{{ passkey.name }}</strong><span>Toegevoegd {{ passkey.created_at|datum }}{% if passkey.last_used_at %} · laatst gebruikt {{ passkey.last_used_at|moment }}{% endif %}</span></div>
-      <div class="key-actions">
-        <span class="status {% if passkey.active %}status-approved{% else %}status-rejected{% endif %}">{% if passkey.active %}Actief{% else %}Ingetrokken{% endif %}</span>
-        {% if passkey.active and active_passkey_count <= 1 %}
-          <p class="form-help">Dit is je enige actieve toestel. Koppel eerst een ander toestel voordat je dit loskoppelt.</p>
-        {% elif passkey.active %}
-          <form method="post" action="{% url 'passkey_self_revoke' passkey.pk %}" data-requires-passkey data-passkey-purpose="passkey_management" data-confirm="‘{{ passkey.name }}’ loskoppelen? Je kunt dit toestel daarna niet meer gebruiken om acties te bevestigen.">
-            {% csrf_token %}
-            <button class="link-button danger-link" type="submit">Loskoppelen</button>
-            <span class="inline-feedback" aria-live="polite"></span>
-          </form>
-        {% endif %}
+<p class="card error" data-passkey-unsupported hidden>Deze browser kan geen toestel koppelen. Open de app in een recente Safari, Chrome of Edge, op een toestel met schermvergrendeling.</p>
+{% if not has_active_passkey %}
+<p class="card warning" data-platform-authenticator-unavailable hidden>Dit toestel heeft geen schermvergrendeling die we kunnen gebruiken. Open de app op je telefoon.</p>
+{% endif %}
+
+<section class="section">
+  <h2>Gegevens</h2>
+  <div class="list">
+    <details class="sheet"{% if email_form.errors %} open{% endif %}>
+      <summary class="list-item">
+        <span class="item-lead">{% icoon "bel" %}</span>
+        <span class="item-main"><span class="item-title">E-mailadres</span><span class="item-sub">{{ user.email|default:"Niet ingevuld" }}</span></span>
+        {% icoon "verder" "chevron" %}
+      </summary>
+      <div class="sheet-panel">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <header class="dialog-head"><h2>E-mailadres</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+        <form method="post" class="dialog-body" data-requires-passkey data-passkey-purpose="account_email">
+          {% csrf_token %}<input type="hidden" name="actie" value="email">
+          {% if email_form.non_field_errors %}<div class="errorlist nonfield">{{ email_form.non_field_errors|join:" " }}</div>{% endif %}
+          <div class="field">{{ email_form.email.label_tag }}{{ email_form.email }}{{ email_form.email.errors }}
+            <span class="helptext">{% if email_recovery_available %}Hiermee herstel je zelf je wachtwoord.{% else %}Alleen beheerders zien dit.{% endif %} Leeg laten verwijdert het.</span></div>
+          {% if account_email_passkey_required and not has_active_passkey %}<p class="helptext">Koppel eerst je telefoon.</p>{% endif %}
+          <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit" {% if account_email_passkey_required and not has_active_passkey %}disabled{% endif %}>Opslaan</button></div>
+        </form>
       </div>
+    </details>
+
+    <details class="sheet" id="uitbetaling"{% if payout_form.errors %} open{% endif %}>
+      <summary class="list-item">
+        <span class="item-lead">{% icoon "geld" %}</span>
+        <span class="item-main"><span class="item-title">Rekeningnummer</span><span class="item-sub">{% if payout_account %}{{ payout_account.iban_formatted }}{% else %}Alleen nodig voor uitbetaling in geld{% endif %}</span></span>
+        {% if payout_account %}{% if payout_account.status == "verified" %}<span class="tag success">Akkoord</span>{% elif payout_account.status == "mismatch" %}<span class="tag warning">Wordt bekeken</span>{% endif %}{% endif %}
+        {% icoon "verder" "chevron" %}
+      </summary>
+      <div class="sheet-panel">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <header class="dialog-head"><h2>Rekeningnummer</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+        <div class="dialog-body">
+          {% if payout_account and not payout_account.in_sepa %}<p class="card warning">Deze rekening ligt buiten de SEPA-zone; die wordt met de hand overgemaakt.</p>{% endif %}
+          <form method="post" class="fields" data-requires-passkey data-passkey-purpose="payout_account">
+            {% csrf_token %}<input type="hidden" name="actie" value="uitbetaling">
+            {% if payout_form.non_field_errors %}<div class="errorlist nonfield">{{ payout_form.non_field_errors|join:" " }}</div>{% endif %}
+            <div class="field">{{ payout_form.holder_name.label_tag }}{{ payout_form.holder_name }}{{ payout_form.holder_name.errors }}<span class="helptext">Zoals bij de bank bekend.</span></div>
+            <div class="field">{{ payout_form.iban.label_tag }}{{ payout_form.iban }}{{ payout_form.iban.errors }}<span class="helptext">Controleer het goed: een verkeerd nummer stuurt het geld naar een ander.</span></div>
+            <div class="field"><label class="check" for="{{ payout_form.confirmed.id_for_label }}">{{ payout_form.confirmed }}<span>{{ payout_form.confirmed.label }}</span></label>{{ payout_form.confirmed.errors }}</div>
+            {% if payout_passkey_required and not has_active_passkey %}<p class="helptext">Koppel eerst je telefoon.</p>{% endif %}
+            <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit" {% if payout_passkey_required and not has_active_passkey %}disabled{% endif %}>Opslaan</button></div>
+          </form>
+          {% if payout_account %}
+          <form method="post" data-requires-passkey data-passkey-purpose="payout_account" data-confirm="Rekeningnummer verwijderen?" data-confirm-label="Verwijderen">
+            {% csrf_token %}<input type="hidden" name="actie" value="uitbetaling_wissen">
+            <button class="button text danger" type="submit">Rekeningnummer verwijderen</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+    </details>
+
+    <div class="list-item" data-push-section>
+      <span class="item-lead">{% icoon "bel" %}</span>
+      <div class="item-main">
+        <span class="item-title">Meldingen op dit toestel {% hulp "Meldingen staan altijd in de app, bijvoorbeeld als je uren zijn goedgekeurd of je vergat uit te klokken. Met pushmeldingen krijg je ze ook als de app dicht is." %}</span>
+        <span class="item-sub" data-push-unavailable>Je ziet meldingen in de app.</span>
+        <span class="item-sub" data-push-extra hidden>Ook als de app dicht is.</span>
+        <span class="inline-feedback" aria-live="polite"></span>
+      </div>
+      <button class="button text" type="button" data-push-toggle hidden>Aanzetten</button>
     </div>
-  {% empty %}
-    <p class="empty-row">Er is nog geen toestel gekoppeld. Voeg het toestel toe waarmee je wilt klokken.</p>
-  {% endfor %}
   </div>
 </section>
 
-{% if has_active_passkey %}{% include "uren/_passkey_add.html" %}{% endif %}
-<section class="data-section account-footer">
-  <ul class="link-list">
-    <li><a href="{% url 'welcome' %}">Uitleg voor de eerste keer</a></li>
+<section class="section">
+  <h2>Toestellen</h2>
+  <ul class="list">
+    {% for passkey in passkeys %}
+      <li>
+        <span class="item-lead">{% icoon "toestel" %}</span>
+        <div class="item-main">
+          <span class="item-title">{{ passkey.name }}</span>
+          <span class="item-sub">{% if passkey.last_used_at %}Laatst gebruikt {{ passkey.last_used_at|moment }}{% else %}Toegevoegd {{ passkey.created_at|datum }}{% endif %}{% if passkey.active and active_passkey_count <= 1 %} · je enige toestel; koppel eerst een ander voordat je dit loskoppelt{% endif %}</span>
+          <span class="inline-feedback" aria-live="polite"></span>
+        </div>
+        {% if not passkey.active %}<span class="tag neutral">Ingetrokken</span>
+        {% elif active_passkey_count > 1 %}
+          <details class="menu" data-dismiss-on-outside>
+            <summary class="icon-button" aria-label="Meer voor {{ passkey.name }}">{% icoon "meer" %}</summary>
+            <div class="menu-panel">
+              <form method="post" action="{% url 'passkey_self_revoke' passkey.pk %}" data-requires-passkey data-passkey-purpose="passkey_management" data-confirm="‘{{ passkey.name }}’ loskoppelen?&#10;Met dit toestel kun je daarna niet meer klokken." data-confirm-label="Loskoppelen">{% csrf_token %}<button class="menu-item danger" type="submit">{% icoon "kruis" %}Loskoppelen</button></form>
+            </div>
+          </details>
+        {% endif %}
+      </li>
+    {% endfor %}
+    {% if has_active_passkey %}
+    <li>
+      <details class="sheet">
+        <summary class="list-item add-row"><span class="item-lead">{% icoon "plus" %}</span><span class="item-main"><span class="item-title">Toestel toevoegen</span></span></summary>
+        <div class="sheet-panel">
+          <div class="sheet-handle" aria-hidden="true"></div>
+          <header class="dialog-head"><h2>Toestel toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+          <div class="dialog-body">
+            <h3>Dit toestel</h3>
+            {% include "uren/_passkey_add_this.html" %}
+            <hr>
+            <h3>Een ander toestel</h3>
+            <p class="muted small">Je krijgt een QR-code en een link om op het nieuwe toestel te openen.</p>
+            <form method="post" action="{% url 'passkey_pairing_create' %}" data-requires-passkey data-passkey-purpose="passkey_management" data-no-dialog>
+              {% csrf_token %}<button class="button block" type="submit">{% icoon "link" %}QR-code en link maken</button><span class="inline-feedback" aria-live="polite"></span>
+            </form>
+          </div>
+        </div>
+      </details>
+    </li>
+    {% endif %}
+    {% if passkeys %}
+    <li>
+      <span class="item-lead">{% icoon "sleutel" %}</span>
+      <div class="item-main">
+        <span class="item-title">Toestel kwijt?</span>
+        <span class="item-sub">{% if recovery.status == "pending" %}Je verzoek wacht op een beheerder.{% elif recovery.status == "approved" %}Goedgekeurd: voeg nu dit toestel toe.{% else %}Een beheerder helpt je een nieuw toestel te koppelen.{% endif %}</span>
+      </div>
+      {% if not recovery.status %}<form method="post" action="{% url 'passkey_recovery_request' %}">{% csrf_token %}<button class="button text" type="submit">Hulp vragen</button></form>{% endif %}
+    </li>
+    {% endif %}
   </ul>
-  <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="button secondary" type="submit">Afmelden</button></form>
+  {% if recovery.status == "approved" and not has_active_passkey %}{% endif %}
 </section>
+
+<ul class="list">
+  <li><span class="item-lead">{% icoon "info" %}</span><div class="item-main"><a class="item-link item-title" href="{% url 'welcome' %}">Uitleg voor de eerste keer</a></div>{% icoon "verder" "chevron" %}</li>
+  <li><span class="item-lead">{% icoon "schild" %}</span><div class="item-main"><a class="item-link item-title" href="{% url 'privacy' %}">Privacy</a></div>{% icoon "verder" "chevron" %}</li>
+  <li><span class="item-lead">{% icoon "afmelden" %}</span><form class="item-main" action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="item-button" type="submit">Afmelden</button></form></li>
+</ul>
 {% endblock %}

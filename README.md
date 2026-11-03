@@ -6,38 +6,19 @@ Vrijwilligers zonder smartphone klokken met een pasje op een leesstation bij de 
 
 Verdiende uren zijn om te zetten in tegoeden — tickets, munten of geld — met eigen regels per tegoedsoort, speciale dagen, een grootboek voor correcties en uitkeringen, en een SEPA-batchbestand voor de bank. Zie [docs/GEBRUIK.md](docs/GEBRUIK.md#tegoeden) voor de bediening en [docs/DESIGN.md](docs/DESIGN.md#tegoeden) voor het waarom.
 
-De interface is in de huisstijl van KOZ Festival en primair voor de telefoon
-gemaakt: een menubalk onderin (Klokken, Mijn uren, Check, Beheer, Ik) en de
-scanknop binnen bereik van de duim. Opengevouwen of op een tablet krijgen
-pagina's twee kolommen en echte tabellen; op een laptop staat de navigatie in
-een zijbalk links. De afspraken staan in [docs/UI.md](docs/UI.md). Logo, pictogram en naam zijn per installatie in te stellen onder
-Beheer → Platform.
+De interface volgt Material 3 in de huisstijl van KOZ Festival en is in de
+eerste plaats voor de telefoon gemaakt: een balk onderin (Klokken, Mijn uren,
+Check, Beheer, Ik) en de scanknop binnen bereik van de duim. Opengevouwen of op
+een tablet staat de navigatie als smalle balk links; op een laptop is het een
+zijbalk met ook de beheeronderdelen (Overzicht, Planning, Crew, Tegoeden,
+Instellingen). Aanmaken gaat via een zwevende knop en een sheet, aanpassen in
+een dialoog, uitleg achter een ?-knop. De afspraken staan in
+[docs/UI.md](docs/UI.md); `uren/tests/e2e/test_ui_consistentie.py` bewaakt ze
+op elke pagina, op 335, 680 en 1440 px. Logo, pictogram en naam zijn per
+installatie in te stellen onder Instellingen → Naam, logo en oefenmodus.
 
-De responsive interface volgt automatisch de lichte of donkere
-systeeminstelling van de browser via `prefers-color-scheme`. Er is bewust geen
-aparte schakelaar in de app; de kioskweergave behoudt altijd haar contrastrijke
-donkerblauwe scanmodus.
-
-Voor de weergave op een telefoon gelden drie afspraken, alle drie afgedekt door
-de Playwright-suite:
-
-- geen enkele pagina scrollt zijwaarts, ook niet wanneer een popover openstaat;
-- ieder bedienbaar element haalt minimaal 44×44 CSS-pixels;
-- een formulierpaneel sluit af met een knop over de volle panelbreedte
-  (`.form-panel > .button.primary`). Knoppen die genest in een groep staan,
-  zoals *Filteren* en *Wissen*, houden hun eigen breedte.
-
-Tabbladen hebben korte namen en lopen op een smal scherm door naar een tweede
-regel; ze worden nooit afgekapt.
-
-Sinds 1.12.0 meet de suite ook boven de telefoonbreedte, want daar zaten de
-zwaarste fouten van de UI-audit van 9 oktober 2026: Mijn account op 390,
-844×390 (liggend), 820 en 1440 px, en tabellen op 820, 1024 en 1440 px. Tabellen
-passen in hun kolom, en een
-tabel die toch zijwaarts moet scrollen, toont een schaduwrand en is met het
-toetsenbord bereikbaar. De raakvlakken van 44×44 worden ook op 820 px gemeten.
-Tabellen staan alleen onder 640 px als kaarten; vanaf 640 px (opengevouwen
-OnePlus Open, 680 px breed, en tablets) zijn het echte tabellen.
+De interface volgt automatisch de lichte of donkere systeeminstelling van de
+browser; de kiosk houdt altijd zijn donkere scanweergave.
 
 ## Bediening
 

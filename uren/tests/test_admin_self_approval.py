@@ -185,5 +185,7 @@ class AdminSelfApprovalTests(TestCase):
         self.second_admin()
         entry = self.pending_own_entry()
         page = logged_in(self.admin, self.key).get(f"{reverse('admin_dashboard')}?deel=beoordelen")
-        self.assertContains(page, "een andere beheerder keurt ze goed")
+        # Sinds 2.0 staat in de rij het label "Eigen uren" in plaats van de knop.
+        self.assertContains(page, '<span class="item-meta">Eigen uren · een andere beheerder keurt ze goed</span>', html=False)
         self.assertNotContains(page, reverse("entry_approve", args=[entry.pk]))
+        self.assertNotContains(page, 'name="self_approval_reason"', html=False)

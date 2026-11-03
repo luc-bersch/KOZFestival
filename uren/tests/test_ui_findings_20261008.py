@@ -56,7 +56,7 @@ class ConfirmTextTests(TestCase):
                              ends_at=start + timedelta(hours=4), created_by=admin)
         html = self.client.get(reverse("admin_shifts")).content.decode()
         confirms = [attrs["data-confirm"] for _, attrs in elements(html) if "data-confirm" in attrs]
-        texts = [text for text in confirms if "dienst van" in text]
+        texts = [text for text in confirms if "dienst van" in text.lower()]
         self.assertEqual(len(texts), 1)
         self.assertIn("Anne-Marie van 't Hof", texts[0])
         self.assertNotIn("\\u", texts[0])
@@ -102,12 +102,20 @@ class LabelTargetTests(TestCase):
 
     def test_the_brand_link_is_named_by_its_visible_text(self):
         html = self.client.get(reverse("dashboard"), follow=True).content.decode()
-        brand = [attrs for tag, attrs in elements(html) if tag == "a" and attrs.get("class") == "brand"]
-        self.assertEqual(len(brand), 1)
-        self.assertNotIn("aria-label", brand[0])
-        # Sinds de huisstijl van november 2026 staat alleen de naam in de kop;
-        # de slogan staat in de voettekst.
-        self.assertIn("<span><strong>", html)
+        # Sinds 2.0: het merk staat in de zijbalk (zichtbare naam) en in de
+        # bovenbalk van de telefoon (naam alleen voor schermlezers).
+        brand_classes = ("drawer-brand", "top-bar-brand")
+        brand = [attrs for tag, attrs in elements(html) if tag == "a" and attrs.get("class") in brand_classes]
+        self.assertEqual(sorted(attrs["class"] for attrs in brand), sorted(brand_classes))
+        for attrs in brand:
+            self.assertNotIn("aria-label", attrs)
+            self.assertEqual(attrs["href"], reverse("dashboard"))
+        drawer = html.split('class="drawer-brand"', 1)[1].split("</a>", 1)[0]
+        self.assertIn("<span>FeestBouwers</span>", drawer)
+        top = html.split('class="top-bar-brand"', 1)[1].split("</a>", 1)[0]
+        self.assertIn('<span class="visually-hidden">FeestBouwers</span>', top)
+        # Het logo-plaatje zelf heeft een lege alt: de naam staat ernaast.
+        self.assertIn('alt=""', drawer)
 
 
 class DutchDateTests(TestCase):

@@ -1,14 +1,7 @@
-{% extends "base.html" %}
+{% extends "auth.html" %}
 {% block title %}Geen toegang · {{ platform_name }}{% endblock %}
 {% block notification_strip %}{% endblock %}
-{% block content %}
-<section class="state-page error-state">
-  <div class="state-icon muted" aria-hidden="true">!</div>
-  <p class="eyebrow">Geen toegang</p>
-  <h1>Je mag deze pagina niet openen.</h1>
-  <p>
-    {% if exception %}{{ exception }}{% else %}Dit onderdeel hoort bij een rol die jouw account niet heeft. Vraag een beheerder om de juiste rechten.{% endif %}
-  </p>
-  <a class="button secondary" href="{% url 'dashboard' %}">Terug naar overzicht</a>
-</section>
-{% endblock %}
+{% block auth_icon %}<div class="state-icon error">{% icoon "schild" %}</div>{% endblock %}
+{% block auth_title %}Geen toegang{% endblock %}
+{% block auth_lead %}<p>{% if exception %}{{ exception }}{% else %}Dit hoort bij een rol die jouw account niet heeft. Vraag een beheerder als je denkt dat dit niet klopt.{% endif %}</p>{% endblock %}
+{% block auth_body %}<a class="button filled large block" href="{% url 'dashboard' %}">Naar het begin</a>{% endblock %}

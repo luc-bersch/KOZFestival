@@ -1,247 +1,126 @@
 {% extends "base.html" %}
-{% load datums %}
-{% block title %}Mensen & toegang · {{ platform_name }}{% endblock %}
-{% block content %}
-<header class="page-heading">
-  <div><h1>Mensen & toegang</h1><p>Activeer accounts, kies wat iemand mag en help bij verloren toegang.</p></div>
-  <a class="back-link" href="{% url 'admin_dashboard' %}"><span aria-hidden="true">‹</span> Beheer</a>
-</header>
-<details class="creation-panel invitation-panel">
-  <summary class="button secondary invitation-trigger">Uitnodigingslink maken</summary>
-  <div class="invitation-options">
-    <form method="post" action="{% url 'invitation_create' %}" class="invitation-option" data-requires-passkey>
-      {% csrf_token %}
-      <input type="hidden" name="invite_type" value="single">
-      <div><p class="eyebrow">Eén account</p><h2>Eén persoon uitnodigen</h2><p>De link werkt één keer en verloopt na 48 uur.</p></div>
-      <label>E-mailadres (optioneel)<input type="email" name="email"></label>
-      <div class="role-form"><label><input type="checkbox" name="volunteer" checked> Eigen uren bijhouden</label><label><input type="checkbox" name="controller"> Aanwezigheid controleren</label><label><input type="checkbox" name="admin"> Beheren</label></div>
-      <button class="button primary">Eenmalige link maken</button>
-      <span class="inline-feedback" aria-live="polite"></span>
-    </form>
-    <form method="post" action="{% url 'invitation_create' %}" class="invitation-option" data-requires-passkey>
-      {% csrf_token %}
-      <input type="hidden" name="invite_type" value="general">
-      <div><p class="eyebrow">Meerdere accounts</p><h2>Algemene link</h2><p>Iedereen met de link kan een account maken, tot het opgegeven aantal is bereikt of de link na 30 dagen verloopt.</p></div>
-      <label>Naam van de link<input type="text" name="label" maxlength="120" required placeholder="Bijvoorbeeld: vrijwilligers zomerfestival"></label>
-      <label>Hoeveel accounts mag deze link aanmaken?<input type="number" name="max_uses" min="1" max="500" value="25" required inputmode="numeric"></label>
-      <div class="role-form"><label><input type="checkbox" name="volunteer" checked> Eigen uren bijhouden</label><label><input type="checkbox" name="controller"> Aanwezigheid controleren</label></div>
-      <p class="form-help">De accounts zijn meteen actief; er komt geen activatie door een beheerder meer aan te pas. Houd het aantal daarom zo krap als de groep toelaat. Beheerrechten zijn alleen via een eenmalige link beschikbaar.</p>
-      <button class="button primary">Algemene link maken</button>
-      <span class="inline-feedback" aria-live="polite"></span>
-    </form>
+{% block title %}Crew · {{ platform_name }}{% endblock %}
+{% block page_title %}Crew{% endblock %}
+{% block page_actions %}
+<details class="sheet invite-sheet"{% if request.GET.uitnodigen %} open{% endif %}>
+  <summary class="fab">{% icoon "uitnodigen" %}Uitnodigen</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Uitnodigen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <div class="dialog-body">
+      <div class="segmented" role="radiogroup" aria-label="Soort uitnodiging">
+        <label><input type="radio" name="invite-kind" value="single" checked>Eén persoon</label>
+        <label><input type="radio" name="invite-kind" value="general">Groep</label>
+      </div>
+      <form method="post" action="{% url 'invitation_create' %}" class="invite-single fields" data-requires-passkey>
+        {% csrf_token %}<input type="hidden" name="invite_type" value="single">
+        <p class="muted small">Een persoonlijke link die één keer werkt.</p>
+        <div class="field"><label for="invite-email">E-mailadres (optioneel)</label><input id="invite-email" type="email" name="email" autocomplete="off"></div>
+        <div class="field"><label for="invite-single-expiry">Geldig tot en met</label><input id="invite-single-expiry" type="date" name="expires_on" value="{{ invite_personal_default }}" min="{{ invite_expiry_min }}" max="{{ invite_personal_max }}"><span class="helptext">Hoogstens twee weken.</span></div>
+        <fieldset class="field"><legend>Mag</legend>
+          <label class="check"><input type="checkbox" name="volunteer" checked><span>Eigen uren bijhouden</span></label>
+          <label class="check"><input type="checkbox" name="controller"><span>Aanwezigheid controleren</span></label>
+          <label class="check"><input type="checkbox" name="admin"><span>Beheren</span></label>
+        </fieldset>
+        <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Link maken</button></div>
+      </form>
+      <form method="post" action="{% url 'invitation_create' %}" class="invite-general fields" data-requires-passkey>
+        {% csrf_token %}<input type="hidden" name="invite_type" value="general">
+        <p class="muted small">Eén link voor een hele groep, bijvoorbeeld op de poster. Accounts zijn meteen actief.</p>
+        <div class="field"><label for="invite-label">Naam van de link</label><input id="invite-label" type="text" name="label" maxlength="120" required placeholder="Bijv. Decorploeg 2026"></div>
+        <div class="field"><label for="invite-max">Hoeveel mensen?</label><input id="invite-max" type="number" name="max_uses" min="1" max="500" value="25" required inputmode="numeric"><span class="helptext">Houd dit zo krap als de groep toelaat.</span></div>
+        <div class="field"><label for="invite-general-expiry">Geldig tot en met</label><input id="invite-general-expiry" type="date" name="expires_on" value="{{ invite_general_default }}" min="{{ invite_expiry_min }}" max="{{ invite_general_max }}"><span class="helptext">Bijvoorbeeld tot het einde van het seizoen; hoogstens zes maanden.</span></div>
+        <fieldset class="field"><legend>Mag</legend>
+          <label class="check"><input type="checkbox" name="volunteer" checked><span>Eigen uren bijhouden</span></label>
+          <label class="check"><input type="checkbox" name="controller"><span>Aanwezigheid controleren</span></label>
+        </fieldset>
+        <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Link maken</button></div>
+      </form>
+    </div>
   </div>
 </details>
-{% if invitations %}
-<section class="data-section">
-  <div class="section-heading"><div><h2>Open uitnodigingen</h2></div><span>{{ invitations|length }} open</span></div>
-  <div class="plain-list" data-progressive-list data-list-key="open-invitations">
-    {% for invitation in invitations %}
-      <div data-progressive-item>
-        <span>
-          <strong>{% if invitation.multi_use %}{{ invitation.label }}{% else %}{{ invitation.email|default:"Zonder vast e-mailadres" }}{% endif %}</strong>
-          <small>{% if invitation.multi_use %}Algemene link · {{ invitation.use_count }} account{{ invitation.use_count|pluralize:"s" }} aangemaakt{% if invitation.remaining_uses is not None %}, nog {{ invitation.remaining_uses }} te gaan{% else %}, zonder bovengrens{% endif %}{% else %}Eenmalig{% endif %}{% if invitation.role_labels %} · {{ invitation.role_labels|join:", " }}{% endif %} · geldig tot {{ invitation.expires_at|moment }}</small>
-        </span>
-        <form method="post" action="{% url 'invitation_revoke' invitation.pk %}" data-requires-passkey>
-          {% csrf_token %}
-          <button class="button small danger" type="submit">Intrekken</button>
-          <span class="inline-feedback" aria-live="polite"></span>
-        </form>
-      </div>
-    {% endfor %}
-  </div>
-</section>
-{% endif %}
+{% endblock %}
+{% block content %}
+<nav class="tabs" aria-label="Crew">
+  <a href="{% url 'admin_accounts' %}" aria-current="page">Mensen</a>
+  <a href="{% url 'admin_badges' %}">Pasjes</a>
+  <a href="{% url 'poster' %}">Poster</a>
+</nav>
+
 {% if recoveries %}
-<section class="data-section"><div class="section-heading"><div><h2>Herstelverzoeken</h2></div><span>{{ recoveries|length }} open</span></div><div class="plain-list" data-progressive-list data-list-key="recovery-requests">
-  {% for recovery in recoveries %}
-    <div data-progressive-item>
-      <span><strong>{{ recovery.user.get_full_name }}</strong><small>Aangevraagd {{ recovery.requested_at|moment }}</small></span>
-      <span class="review-actions">
-        <form method="post" action="{% url 'passkey_recovery_approve' recovery.pk %}" data-requires-passkey>
-          {% csrf_token %}
-          <button class="button small secondary approve-button"><svg class="icon icon-stroke" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg> Goedkeuren</button>
-          <span class="inline-feedback" aria-live="polite"></span>
-        </form>
-        <details class="row-menu" data-dismiss-on-outside>
-          <summary aria-label="Meer acties voor het herstel van {{ recovery.user.get_full_name }}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
-          <div class="row-menu-panel">
-            <form method="post" action="{% url 'passkey_recovery_reject' recovery.pk %}" data-requires-passkey data-confirm="Het herstelverzoek van {{ recovery.user.get_full_name }} afwijzen?">
-              {% csrf_token %}
-              <button class="button small danger">Afwijzen</button>
-              <span class="inline-feedback" aria-live="polite"></span>
-            </form>
-          </div>
-        </details>
-      </span>
-    </div>
-  {% endfor %}
-</div></section>
+<section class="section">
+  <div class="section-head"><h2>Toegang kwijt <span class="count">{{ recoveries|length }}</span> {% hulp "Deze mensen kunnen niet meer inloggen op hun toestel. Na goedkeuren kunnen ze binnen tien minuten een nieuw toestel koppelen. Laat het ze even weten." %}</h2></div>
+  <ul class="list">
+    {% for recovery in recoveries %}
+      <li>
+        <span class="avatar" aria-hidden="true">{{ recovery.user.get_full_name|slice:":1" }}</span>
+        <div class="item-main"><span class="item-title">{{ recovery.user.get_full_name }}</span><span class="item-sub">Gevraagd {{ recovery.requested_at|moment }}</span><span class="inline-feedback" aria-live="polite"></span></div>
+        <div class="item-trail">
+          <form method="post" action="{% url 'passkey_recovery_approve' recovery.pk %}" data-requires-passkey>{% csrf_token %}<button class="button tonal">{% icoon "vink" %}Goedkeuren</button></form>
+          <details class="menu" data-dismiss-on-outside>
+            <summary class="icon-button" aria-label="Meer voor {{ recovery.user.get_full_name }}">{% icoon "meer" %}</summary>
+            <div class="menu-panel">
+              <form method="post" action="{% url 'passkey_recovery_reject' recovery.pk %}" data-requires-passkey data-confirm="Verzoek van {{ recovery.user.get_full_name }} afwijzen?" data-confirm-label="Afwijzen">{% csrf_token %}<button class="menu-item danger">{% icoon "kruis" %}Afwijzen</button></form>
+            </div>
+          </details>
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
 {% endif %}
 
-<section class="account-list" data-progressive-list data-list-key="accounts">
-{% for account in accounts %}
-  <article class="account-row{% if account.status == "pending" %} needs-action{% endif %}" data-progressive-item>
-    <div class="account-identity">
-      <strong>{{ account.get_full_name }}</strong>
-      <span>@{{ account.username }} · {{ account.get_status_display }}{% if account.email %} · {{ account.email }}{% endif %}</span>
-      <span class="role-badges">
-        {% if account.is_admin %}<span class="badge">Beheerder</span>{% endif %}
-        {% if account.is_controller %}<span class="badge">Controleur</span>{% endif %}
-        {% if account.is_volunteer %}<span class="badge">Vrijwilliger</span>{% endif %}
-        {% if account.badge_only %}<span class="badge">Alleen pasje</span>{% endif %}
-        {% if not account.email %}<span class="badge muted">Geen e-mailadres</span>{% endif %}
-      </span>
-    </div>
-    {% if account.status == "pending" %}
-    <form method="post" action="{% url 'account_activate' account.pk %}" class="role-form" data-requires-passkey>
-      {% csrf_token %}
-      <label><input type="checkbox" name="volunteer" {% if account.is_volunteer %}checked{% endif %}> Eigen uren</label>
-      <label><input type="checkbox" name="controller" {% if account.is_controller %}checked{% endif %}> Controleren</label>
-      <label title="Voor wie geen smartphone heeft: het account kan niet inloggen en klokt met een pasje"><input type="checkbox" name="badge_only" {% if account.badge_only %}checked{% endif %}> Alleen met pasje</label>
-      {% if account.pk == protected_admin_id %}
-        <input type="hidden" name="admin" value="on">
-        <input type="hidden" name="status" value="active">
-        <label title="Er moet altijd minimaal één actieve beheerder overblijven"><input type="checkbox" checked disabled> Beheren (verplicht)</label>
-        <label>Status <select disabled><option>Actief</option></select></label>
-      {% else %}
-        <label><input type="checkbox" name="admin" {% if account.is_admin %}checked{% endif %}> Beheren</label>
-        <label>Status
-          <select name="status">
-            <option value="active" {% if account.status == "active" %}selected{% endif %}>Actief</option>
-            <option value="blocked" {% if account.status == "blocked" %}selected{% endif %}>Geblokkeerd</option>
-          </select>
-        </label>
-      {% endif %}
-      {% comment %}Alleen een account dat op activatie wacht krijgt de opvallende knop. Zeventien identieke primaire knoppen onder elkaar lieten juist niets opvallen.{% endcomment %}
-      <button class="button small {% if account.status == "pending" %}primary{% else %}secondary{% endif %}" type="submit">{% if account.status == "pending" %}Activeren{% else %}Rechten opslaan{% endif %}</button>
-      <span class="inline-feedback" aria-live="polite"></span>
-    </form>
-    {% endif %}
-    <details class="account-actions" data-dismiss-on-outside>
-      <summary class="account-menu-button" aria-label="Account beheren: {{ account.get_full_name }}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
-      <div class="account-action-panel">
-        {% if account.status != "pending" %}
-        <div class="account-action-group">
-          <strong>Rechten</strong>
-          <form method="post" action="{% url 'account_activate' account.pk %}" class="role-form" data-requires-passkey>
-            {% csrf_token %}
-            <label><input type="checkbox" name="volunteer" {% if account.is_volunteer %}checked{% endif %}> Eigen uren</label>
-            <label><input type="checkbox" name="controller" {% if account.is_controller %}checked{% endif %}> Controleren</label>
-            <label title="Voor wie geen smartphone heeft: het account kan niet inloggen en klokt met een pasje"><input type="checkbox" name="badge_only" {% if account.badge_only %}checked{% endif %}> Alleen met pasje</label>
-            {% if account.pk == protected_admin_id %}
-              <input type="hidden" name="admin" value="on">
-              <input type="hidden" name="status" value="active">
-              <label title="Er moet altijd minimaal één actieve beheerder overblijven"><input type="checkbox" checked disabled> Beheren (verplicht)</label>
-              <label>Status <select disabled><option>Actief</option></select></label>
-            {% else %}
-              <label><input type="checkbox" name="admin" {% if account.is_admin %}checked{% endif %}> Beheren</label>
-              <label>Status
-                <select name="status">
-                  <option value="active" {% if account.status == "active" %}selected{% endif %}>Actief</option>
-                  <option value="blocked" {% if account.status == "blocked" %}selected{% endif %}>Geblokkeerd</option>
-                </select>
-              </label>
-            {% endif %}
-            {% comment %}Alleen een account dat op activatie wacht krijgt de opvallende knop. Zeventien identieke primaire knoppen onder elkaar lieten juist niets opvallen.{% endcomment %}
-            <button class="button small {% if account.status == "pending" %}primary{% else %}secondary{% endif %}" type="submit">{% if account.status == "pending" %}Activeren{% else %}Rechten opslaan{% endif %}</button>
-            <span class="inline-feedback" aria-live="polite"></span>
-          </form>
-        </div>
-        {% endif %}
-        <div class="account-action-group">
-          <strong>Toegang</strong>
-          <p>Maak een eenmalige link waarmee {{ account.get_full_name }} zelf een nieuw wachtwoord kiest. De link verloopt na één uur.</p>
-          <form method="post" action="{% url 'admin_password_reset_create' account.pk %}" data-requires-passkey>
-            {% csrf_token %}
-            <button class="button small secondary" type="submit">Herstellink maken</button>
-            <span class="inline-feedback" aria-live="polite"></span>
-          </form>
-          {% for passkey in account.passkeys.all %}
-            {% if passkey.active %}
-              {% if account.pk == user.pk and account.active_passkey_count == 1 %}
-                <p class="form-help">{{ passkey.name }} is je enige actieve toestel en kan hier niet worden losgekoppeld.</p>
-              {% else %}
-                <form method="post" action="{% url 'passkey_revoke' passkey.pk %}" data-requires-passkey>
-                  {% csrf_token %}
-                  <button class="button small danger" type="submit">{{ passkey.name }} loskoppelen</button>
-                  <span class="inline-feedback" aria-live="polite"></span>
-                </form>
-              {% endif %}
-            {% endif %}
-          {% endfor %}
-        </div>
-        <div class="account-action-group">
-          <strong>Urenperiode</strong>
-          <p>
-            {% if account.hours_cycle_started_at %}
-              Huidige teller gestart op {{ account.hours_cycle_started_at|moment }}.
-            {% else %}
-              De urenteller is nog niet eerder gereset.
-            {% endif %}
-          </p>
-          {% if account.hours_reset_blocked_reason %}
-            <p class="form-help">{{ account.hours_reset_blocked_reason }}</p>
-          {% else %}
-            <form
-              method="post"
-              action="{% url 'account_hours_reset' account.pk %}"
-              data-requires-passkey
-              data-confirm="De urenteller van {{ account.get_full_name }} op nul zetten? Eerdere uren blijven bewaard en kunnen later nog worden geëxporteerd."
-            >
-              {% csrf_token %}
-              <button class="button small secondary" type="submit">Uren op nul zetten</button>
-              <span class="inline-feedback" aria-live="polite"></span>
-            </form>
-          {% endif %}
-        </div>
-        <div class="account-action-group account-danger-group">
-          <strong>Account verwijderen</strong>
-          {% if account.deletion_blocked_reason %}
-            <p class="form-help">{{ account.deletion_blocked_reason }}</p>
-          {% else %}
-            <p>Inloggen is daarna niet meer mogelijk. Historische uren en activiteiten blijven bewaard.</p>
-            <form
-              method="post"
-              action="{% url 'account_delete' account.pk %}"
-              data-requires-passkey
-              data-confirm="Het account van {{ account.get_full_name }} verwijderen? Inloggen is daarna niet meer mogelijk. Historische uren en activiteiten blijven bewaard."
-            >
-              {% csrf_token %}
-              <button class="button small danger" type="submit">Account verwijderen</button>
-              <span class="inline-feedback" aria-live="polite"></span>
-            </form>
-          {% endif %}
-        </div>
-      </div>
-    </details>
-  </article>
-{% endfor %}
-</section>
-<section class="data-section hours-reset-section">
-  <div class="section-heading">
-    <div>
-      <h2>Nieuwe urenperiode <details class="help-tip"><summary aria-label="Wat doet een nieuwe urenperiode?">i</summary><p>Begin met lege urentellers, bijvoorbeeld aan het begin van een nieuw jaar. Eerdere registraties blijven bewaard voor export en controle.</p></details></h2>
-    </div>
+<section class="section">
+  <div class="section-head"><h2>Mensen <span class="count">{{ accounts|length }}</span></h2></div>
+  <div class="search">{% icoon "zoeken" %}<input type="search" placeholder="Zoek op naam of e-mail" aria-label="Zoek in crew" data-filter-input="accounts" autocomplete="off"></div>
+  <div class="chips" role="group" aria-label="Filter op rol">
+    <button class="chip" type="button" aria-pressed="true" data-filter-chip="accounts" data-filter-value="">Iedereen</button>
+    {% for account in accounts %}{% if account.status == "pending" and forloop.first %}<button class="chip" type="button" aria-pressed="false" data-filter-chip="accounts" data-filter-value="wacht">Wacht op activatie</button>{% endif %}{% endfor %}
+    <button class="chip" type="button" aria-pressed="false" data-filter-chip="accounts" data-filter-value="beheerder">Beheerders</button>
+    <button class="chip" type="button" aria-pressed="false" data-filter-chip="accounts" data-filter-value="controleur">Controleurs</button>
+    <button class="chip" type="button" aria-pressed="false" data-filter-chip="accounts" data-filter-value="pasje">Alleen pasje</button>
+    <button class="chip" type="button" aria-pressed="false" data-filter-chip="accounts" data-filter-value="geblokkeerd">Geblokkeerd</button>
   </div>
-  <div class="hours-reset-bar">
-    <div>
-      <strong>Alle accounts tegelijk</strong>
-      {% if hours_reset_blocked_count %}
-        <span>Rond eerst de openstaande uren van {{ hours_reset_blocked_count }} account{{ hours_reset_blocked_count|pluralize }} af.</span>
-      {% else %}
-        <span>{{ accounts|length }} account{{ accounts|length|pluralize }} beginnen daarna weer op nul.</span>
-      {% endif %}
-    </div>
-    <form
-      method="post"
-      action="{% url 'all_account_hours_reset' %}"
-      data-requires-passkey
-      data-confirm="De urentellers van alle accounts op nul zetten? Eerdere uren blijven bewaard en kunnen later nog worden geëxporteerd."
-    >
-      {% csrf_token %}
-      <button class="button small danger" type="submit" {% if hours_reset_blocked_count %}disabled{% endif %}>Alles op nul zetten</button>
-      <span class="inline-feedback" aria-live="polite"></span>
-    </form>
-  </div>
+  <ul class="list" data-filter-list="accounts" data-progressive-list data-list-key="accounts">
+    {% for account in accounts %}
+      <li data-progressive-item data-filter-text="{{ account.get_full_name|lower }} {{ account.username|lower }} {{ account.email|lower }}" data-filter-tags="{% if account.status == 'pending' %}wacht {% endif %}{% if account.status == 'blocked' %}geblokkeerd {% endif %}{% if account.is_admin %}beheerder {% endif %}{% if account.is_controller %}controleur {% endif %}{% if account.badge_only %}pasje{% endif %}">
+        <span class="avatar" aria-hidden="true">{{ account.get_full_name|slice:":1" }}</span>
+        <div class="item-main">
+          <span class="item-title"><a class="item-link" href="{% url 'account_detail' account.pk %}" data-dialog aria-label="Account beheren: {{ account.get_full_name }}">{{ account.get_full_name }}</a>{% if account.status == "pending" %}<span class="tag warning">Wacht op activatie</span>{% elif account.status == "blocked" %}<span class="tag error">Geblokkeerd</span>{% endif %}</span>
+          <span class="item-sub">{% if account.is_admin %}Beheerder{% elif account.is_controller %}Controleur{% elif account.badge_only %}Alleen pasje{% else %}Vrijwilliger{% endif %}{% if account.is_admin and account.is_controller %} · controleur{% endif %}{% if account.email %} · {{ account.email }}{% endif %}</span>
+        </div>
+        {% icoon "verder" "chevron" %}
+      </li>
+    {% endfor %}
+  </ul>
+  <div class="empty" data-filter-empty="accounts" hidden>{% icoon "zoeken" %}<strong>Niemand gevonden</strong></div>
 </section>
+
+{% if invitations %}
+<section class="section">
+  <div class="section-head"><h2>Uitnodigingslinks <span class="count">{{ invitations|length }}</span></h2></div>
+  <ul class="list">
+    {% for invitation in invitations %}
+      <li>
+        <span class="item-lead">{% icoon "link" %}</span>
+        <div class="item-main">
+          <span class="item-title">{% if invitation.multi_use %}{{ invitation.label }}{% else %}{{ invitation.email|default:"Eén persoon" }}{% endif %}</span>
+          <span class="item-sub">{% if invitation.multi_use %}{{ invitation.use_count }} aangemaakt{% if invitation.remaining_uses is not None %} · nog {{ invitation.remaining_uses }}{% endif %}{% else %}Eén persoon{% endif %} · tot {{ invitation.expires_at|datum }}</span>
+        </div>
+        <div class="item-trail">
+          <details class="menu" data-dismiss-on-outside>
+            <summary class="icon-button" aria-label="Meer voor deze link">{% icoon "meer" %}</summary>
+            <div class="menu-panel">
+              <form method="post" action="{% url 'invitation_revoke' invitation.pk %}" data-requires-passkey data-confirm="Deze uitnodigingslink intrekken?&#10;Wie hem nog niet gebruikte, kan zich er niet meer mee aanmelden." data-confirm-label="Intrekken">{% csrf_token %}<button class="menu-item danger">{% icoon "kruis" %}Intrekken</button></form>
+            </div>
+          </details>
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+
+
 {% endblock %}

@@ -1,5 +1,4 @@
-{% load static %}
-<!doctype html>
+{% load static %}<!doctype html>
 <html lang="nl">
 <head>
   <meta charset="utf-8">
@@ -21,121 +20,147 @@
   <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
   <script src="{% static 'uren/htmx.min.js' %}" defer></script>
   <script src="{% static 'uren/app.js' %}" defer></script>
+  <script src="{% static 'uren/ui.js' %}" defer></script>
   {% block page_scripts %}{% endblock %}
   <title>{% block title %}{{ platform_name }}{% endblock %}</title>
 </head>
-<body data-privileged-passkey-valid-until="{{ privileged_passkey_valid_until|default:0 }}" data-platform-name="{{ platform_name }}">
+{% comment %}
+  Indeling (docs/UI.md): onder 640 px een tabbalk onderin, van 640 tot 900 px
+  een smalle balk links (navigation rail), daarboven een zijbalk met ook de
+  beheeronderdelen. De bovenbalk toont de paginatitel met terugpijl of, op
+  een startpagina, het merk. Op een laptop is diezelfde balk de paginakop.
+{% endcomment %}
+<body class="{% if user.is_authenticated and not hide_navigation %}has-nav{% endif %} {% block body_class %}{% endblock %}" data-privileged-passkey-valid-until="{{ privileged_passkey_valid_until|default:0 }}" data-platform-name="{{ platform_name }}">
   <a class="skip-link" href="#inhoud">Naar inhoud</a>
-  <header class="site-header">
-    {# Geen aria-label: de toegankelijke naam moet met de zichtbare tekst beginnen, anders vindt spraakbediening de link niet (WCAG 2.5.3, FB-016). #}
-    <a class="brand" href="{% url 'dashboard' %}">
-      {% if brand_has_logo %}
-        <img class="brand-logo" src="{% url 'brand_logo' %}?v={{ brand_version }}" alt="">
-      {% else %}
-        <img class="brand-mark" src="{% static 'uren/icon.svg' %}" alt="">
-      {% endif %}
-      <span><strong>{{ platform_name }}</strong></span>
+
+  {% if user.is_authenticated and not hide_navigation %}
+  <nav class="nav-drawer" aria-label="Hoofdnavigatie">
+    <a class="drawer-brand" href="{% url 'dashboard' %}">
+      {% if brand_has_logo %}<img src="{% url 'brand_logo' %}?v={{ brand_version }}" alt="">{% else %}<img src="{% static 'uren/icon.svg' %}" alt="">{% endif %}
+      <span>{{ platform_name }}</span>
     </a>
-    {% if user.is_authenticated %}
-      {% comment %}
-        Op een laptop staat de navigatie bovenin. Op een telefoon (tot 900 px)
-        staat dezelfde navigatie als tabbalk onderin, binnen bereik van de duim;
-        dit blok is daar verborgen. Afmelden staat dan op de pagina Ik.
-      {% endcomment %}
-      <nav class="main-nav" aria-label="Hoofdnavigatie">
-        <a href="{% url 'dashboard' %}"{% if nav_active == 'dashboard' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>{% if nav_is_volunteer %}Klokken{% else %}Start{% endif %}</a>
-        {% if nav_is_volunteer %}<a href="{% url 'my_hours' %}"{% if nav_active == 'my_hours' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h9"/></svg>Mijn uren</a>{% endif %}
-        {% if nav_credits_visible %}<a href="{% url 'credits' %}"{% if nav_active == 'credits' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v10H4z"/><path d="M4 12h16M9 8V6h6v2"/></svg>Tegoeden</a>{% endif %}
-        {% if nav_is_controller %}<a href="{% url 'round_start' %}"{% if nav_active == 'round_start' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l2 2 4-4"/><rect x="4" y="4" width="16" height="16" rx="3"/></svg>Aanwezigheidscheck</a>{% endif %}
-        {% if nav_is_admin %}<a href="{% url 'admin_dashboard' %}"{% if nav_active == 'admin_dashboard' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Beheer</a>{% endif %}
-        <a href="{% url 'passkey_manage' %}"{% if nav_active == 'passkey_manage' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="4"/><path d="M5 20c1.5-3.5 4-5 7-5s5.5 1.5 7 5"/></svg>Mijn account</a>
-        <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="link-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>Afmelden</button></form>
-      </nav>
+    <ul class="drawer-list">
+      {% if nav_is_volunteer or nav_is_admin %}<li><a href="{% url 'dashboard' %}"{% if nav_active == 'dashboard' %} aria-current="page"{% endif %}>{% icoon "klok" %}<span>{% if nav_is_volunteer %}Klokken{% else %}Start{% endif %}</span></a></li>{% endif %}
+      {% if nav_is_volunteer %}<li><a href="{% url 'my_hours' %}"{% if nav_active == 'my_hours' or nav_active == 'manual_entry' %} aria-current="page"{% endif %}>{% icoon "uren" %}<span>Mijn uren</span></a></li>{% endif %}
+      {% if nav_credits_visible %}<li><a href="{% url 'credits' %}"{% if nav_active == 'credits' %} aria-current="page"{% endif %}>{% icoon "tegoed" %}<span>{% if nav_is_admin %}Mijn tegoeden{% else %}Tegoeden{% endif %}</span></a></li>{% endif %}
+      {% if nav_is_controller %}<li><a href="{% url 'round_start' %}"{% if nav_active == 'round_start' %} aria-current="page"{% endif %}>{% icoon "check" %}<span>Check</span></a></li>{% endif %}
+    </ul>
+    {% if nav_is_admin %}
+    <p class="drawer-heading">Beheer</p>
+    <ul class="drawer-list">
+      <li><a href="{% url 'admin_dashboard' %}"{% if nav_admin_section == 'overzicht' %} aria-current="page"{% endif %}>{% icoon "overzicht" %}<span>Overzicht</span>{% if nav_review_count %}<span class="nav-count" aria-label="{{ nav_review_count }} te beoordelen">{{ nav_review_count }}</span>{% endif %}</a></li>
+      <li><a href="{% url 'admin_shifts' %}"{% if nav_admin_section == 'planning' %} aria-current="page"{% endif %}>{% icoon "planning" %}<span>Planning</span></a></li>
+      <li><a href="{% url 'admin_accounts' %}"{% if nav_admin_section == 'crew' %} aria-current="page"{% endif %}>{% icoon "crew" %}<span>Crew</span>{% if nav_crew_count %}<span class="nav-count" aria-label="{{ nav_crew_count }} wacht op jou">{{ nav_crew_count }}</span>{% endif %}</a></li>
+      <li><a href="{% url 'credit_balances' %}"{% if nav_admin_section == 'tegoeden' %} aria-current="page"{% endif %}>{% icoon "tegoed" %}<span>Tegoeden</span></a></li>
+      <li><a href="{% url 'admin_settings' %}"{% if nav_admin_section == 'instellingen' %} aria-current="page"{% endif %}>{% icoon "instellingen" %}<span>Instellingen</span></a></li>
+    </ul>
     {% endif %}
-  </header>
+    <ul class="drawer-list drawer-foot">
+      <li><a href="{% url 'passkey_manage' %}"{% if nav_active == 'passkey_manage' %} aria-current="page"{% endif %}>{% icoon "ik" %}<span>Mijn account</span></a></li>
+      <li><form action="{% url 'logout' %}" method="post">{% csrf_token %}<button type="submit">{% icoon "afmelden" %}<span>Afmelden</span></button></form></li>
+    </ul>
+  </nav>
+
+  <nav class="nav-bar" aria-label="Snelmenu">
+    {% if nav_is_volunteer or nav_is_admin %}<a href="{% url 'dashboard' %}"{% if nav_active == 'dashboard' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "klok" %}</span><span>{% if nav_is_volunteer %}Klokken{% else %}Start{% endif %}</span></a>{% endif %}
+    {% if nav_is_volunteer %}<a href="{% url 'my_hours' %}"{% if nav_active == "my_hours" or nav_active == "manual_entry" or nav_active == "credits" or nav_active == "availability" %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "uren" %}</span><span>Mijn uren</span></a>{% endif %}
+    {% if nav_is_controller %}<a href="{% url 'round_start' %}"{% if nav_active == 'round_start' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "check" %}</span><span>Check</span></a>{% endif %}
+    {% if nav_is_admin %}<a href="{% url 'admin_dashboard' %}"{% if nav_active == 'admin_dashboard' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "overzicht" %}{% if nav_review_count or nav_crew_count %}<span class="nav-dot" aria-hidden="true"></span>{% endif %}</span><span>Beheer</span></a>{% endif %}
+    <a href="{% url 'passkey_manage' %}"{% if nav_active == 'passkey_manage' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "ik" %}</span><span>Ik</span></a>
+  </nav>
+  {% endif %}
+
+  <div class="app-frame">
+    {% block top_bar %}
+    <header class="top-bar">
+      {# Een pagina onder een andere zet hier {% terug 'url_naam' 'Label' %}; zonder terugpijl staat het merk er (startpagina's). #}
+      {% block back %}{% endblock %}
+      <a class="top-bar-brand" href="{% url 'dashboard' %}">
+        {% if brand_has_logo %}<img src="{% url 'brand_logo' %}?v={{ brand_version }}" alt="">{% else %}<img src="{% static 'uren/icon.svg' %}" alt="">{% endif %}
+        <span class="visually-hidden">{{ platform_name }}</span>
+      </a>
+      <h1 class="top-bar-title">{% block page_title %}{{ platform_name }}{% endblock %}</h1>
+      <div class="top-bar-actions">{% block page_actions %}{% endblock %}</div>
+    </header>
+    {% endblock %}
+
+    {% if user.is_authenticated and practice_active %}
+      <div class="banner warning" role="status">
+        {% icoon "oefenen" %}<span>Oefenmodus: wat je nu registreert telt niet mee.</span>
+        {% if nav_is_admin %}<a class="button text" href="{% url 'platform_settings_edit' %}#oefenen">Beheren</a>{% endif %}
+      </div>
+    {% endif %}
+    {% if user.is_authenticated and nav_is_admin and platform_passkeys_disabled %}
+      <div class="banner error" role="alert">
+        {% icoon "let-op" %}<span>Noodstand: gewone acties vragen nu geen passkey.</span>
+        <a class="button text" href="{% url 'passkey_policy_settings' %}">Herstellen</a>
+      </div>
+    {% endif %}
+    {% if user.is_authenticated and nav_is_admin and audit_chain_error %}
+      <div class="banner error" role="alert">
+        {% icoon "let-op" %}<span>Auditketen gebroken: {{ audit_chain_error }} Behandel dit als beveiligingsincident.</span>
+        <a class="button text" href="{% url 'admin_activity' %}">Bekijken</a>
+      </div>
+    {% endif %}
+    {% if user.is_authenticated and user.is_active_operator and privileged_action_page and privileged_passkey_required and not has_active_passkey_global %}
+      {% if nav_is_admin or nav_is_controller %}
+      <div class="banner warning">
+        {% icoon "schild" %}<span>Koppel eerst een toestel om wijzigingen te kunnen opslaan.</span>
+        <a class="button text" href="{% url 'passkey_manage' %}">Toestel koppelen</a>
+        <span class="inline-feedback" aria-live="polite"></span>
+      </div>
+      {% endif %}
+    {% endif %}
+
+    {% comment %}Pagina's met één taak (klokken bevestigen) en foutpagina's leggen dit blok leeg: daar duwde de strook de primaire actie onder de vouw (FB-020). De meldingen blijven ongelezen en staan op de volgende pagina.{% endcomment %}
+    {% block notification_strip %}
+    {% if unread_notifications %}
+      <section class="notice-card" role="status" data-notification-strip aria-label="Meldingen">
+        {% icoon "bel" %}
+        <ul>
+          {% for item in unread_notifications %}
+            <li><strong>{{ item.title }}</strong><span>{{ item.body }}</span></li>
+          {% endfor %}
+        </ul>
+        <div class="notice-actions">
+          {% if unread_notifications|length > 1 %}
+            <button class="button text notification-more" type="button" data-notifications-expand aria-expanded="false">Nog {{ unread_notifications|length|add:"-1" }}</button>
+          {% endif %}
+          <button class="button text" type="button" data-notifications-read>Gelezen</button>
+        </div>
+      </section>
+    {% endif %}
+    {% endblock %}
+
+    <main id="inhoud" class="page {% block page_class %}{% endblock %}">
+      {% block page_intro %}{% endblock %}
+      {% block content %}{% endblock %}
+    </main>
+
+    {% block footer %}{% endblock %}
+  </div>
 
   {% if messages %}
-    <div class="messages" aria-live="polite">
+    <div class="snackbars" aria-live="polite">
       {% for message in messages %}
-        <div class="message {{ message.tags }}" data-message data-timeout="{% if 'error' in message.tags %}12000{% elif 'warning' in message.tags %}8000{% else %}5000{% endif %}" {% if 'error' in message.tags %}role="alert"{% else %}role="status"{% endif %}>
+        <div class="snackbar message {{ message.tags }}" data-message data-timeout="{% if 'error' in message.tags %}10000{% elif 'warning' in message.tags %}8000{% else %}5000{% endif %}" {% if 'error' in message.tags %}role="alert"{% else %}role="status"{% endif %}>
           <span>{{ message }}</span>
-          <button class="message-close" type="button" aria-label="Melding sluiten">×</button>
+          <button class="icon-button message-close" type="button" aria-label="Melding sluiten">{% icoon "kruis" %}</button>
         </div>
       {% endfor %}
     </div>
   {% endif %}
-  {% if user.is_authenticated and practice_active %}
-    <div class="security-ribbon practice" role="status">
-      <span>Oefenmodus: wat je nu registreert telt niet mee en wordt na de oefening gewist.</span>
-      {% if nav_is_admin %}<a href="{% url 'platform_settings_edit' %}">Oefening beheren</a>{% endif %}
-    </div>
-  {% endif %}
-  {% if user.is_authenticated and nav_is_admin and platform_passkeys_disabled %}
-    <div class="security-ribbon emergency" role="alert">
-      <span>Noodstand actief: gewone acties vragen nu geen passkey.</span>
-      <a href="{% url 'passkey_policy_settings' %}">Beleid herstellen</a>
-    </div>
-  {% endif %}
-  {% if user.is_authenticated and nav_is_admin and audit_chain_error %}
-    <div class="security-ribbon emergency" role="alert">
-      <span>Auditketen gebroken: {{ audit_chain_error }} Behandel dit als beveiligingsincident.</span>
-      <a href="{% url 'admin_activity' %}">Activiteiten</a>
-    </div>
-  {% endif %}
-  {% if user.is_authenticated and user.is_active_operator and privileged_action_page and privileged_passkey_required and not has_active_passkey_global %}
-    {% if nav_is_admin or nav_is_controller %}
-    <div class="security-ribbon">
-      <span>Beveilig eerst je account om wijzigingen te kunnen opslaan.</span>
-      <a href="{% url 'passkey_manage' %}">Beveiliging instellen</a>
-      <span class="inline-feedback" aria-live="polite"></span>
-    </div>
-    {% endif %}
-  {% endif %}
 
-  {% comment %}Pagina's met één taak (klokken bevestigen) en foutpagina's leggen dit blok leeg: daar duwde de strook de primaire actie onder de vouw (FB-020). De meldingen blijven ongelezen en staan op de volgende pagina.{% endcomment %}
-  {% block notification_strip %}
-  {% if unread_notifications %}
-    <div class="notification-strip" role="status" data-notification-strip>
-      <ul>
-        {% for item in unread_notifications %}
-          <li><strong>{{ item.title }}</strong><span>{{ item.body }}</span></li>
-        {% endfor %}
-      </ul>
-      {% if unread_notifications|length > 1 %}
-        {% comment %}Alleen op een telefoon zichtbaar: daar staat eerst één melding, zodat de hoofdtaak niet onder de vouw verdwijnt (UI-FB-14).{% endcomment %}
-        <button class="link-button notification-more" type="button" data-notifications-expand aria-expanded="false">Nog {{ unread_notifications|length|add:"-1" }} melding{{ unread_notifications|length|add:"-1"|pluralize:"en" }} tonen</button>
-      {% endif %}
-      <button class="button small secondary" type="button" data-notifications-read>Gelezen</button>
+  {# Eén gedeelde dialoog. app.js laadt er formulieren in (data-dialog) en gebruikt hem voor bevestigingen. Zonder JavaScript openen dezelfde links een gewone pagina. #}
+  <dialog class="app-dialog" id="app-dialog" aria-labelledby="app-dialog-title">
+    <div class="dialog-surface">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <header class="dialog-head">
+        <h2 id="app-dialog-title"></h2>
+        <button class="icon-button" type="button" data-dialog-close aria-label="Sluiten">{% icoon "kruis" %}</button>
+      </header>
+      <div class="dialog-body"></div>
     </div>
-  {% endif %}
-  {% endblock %}
-
-  <main id="inhoud" class="page-shell">
-    {% block content %}{% endblock %}
-  </main>
-  {% if user.is_authenticated %}
-  <nav class="tab-bar" aria-label="Snelmenu">
-    <a href="{% url 'dashboard' %}"{% if nav_active == 'dashboard' %} aria-current="page"{% endif %}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>{% if nav_is_volunteer %}Klokken{% else %}Start{% endif %}</a>
-    {% if nav_is_volunteer %}
-    <a href="{% url 'my_hours' %}"{% if nav_active == 'my_hours' or nav_active == 'credits' %} aria-current="page"{% endif %}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h9"/></svg>Mijn uren</a>
-    {% endif %}
-    {% if nav_is_controller %}
-    <a href="{% url 'round_start' %}"{% if nav_active == 'round_start' %} aria-current="page"{% endif %}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l2 2 4-4"/><rect x="4" y="4" width="16" height="16" rx="3"/></svg>Check</a>
-    {% endif %}
-    {% if nav_is_admin %}
-    <a href="{% url 'admin_dashboard' %}"{% if nav_active == 'admin_dashboard' %} aria-current="page"{% endif %}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Beheer</a>
-    {% endif %}
-    <a href="{% url 'passkey_manage' %}"{% if nav_active == 'passkey_manage' %} aria-current="page"{% endif %}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="4"/><path d="M5 20c1.5-3.5 4-5 7-5s5.5 1.5 7 5"/></svg>Ik</a>
-  </nav>
-  {% endif %}
-  <footer class="site-footer">
-    <span>{{ platform_name }} · {{ platform_slogan }}</span>
-    <a href="{% url 'privacy' %}">Privacy</a>
-  </footer>
+  </dialog>
 </body>
 </html>

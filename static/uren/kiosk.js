@@ -226,7 +226,7 @@
       payload.locations.forEach(plek => {
         const button = document.createElement("button");
         button.type = "button";
-        button.className = "button light";
+        button.className = "button tonal large";
         button.textContent = plek.name;
         button.addEventListener("click", () => {
           if (owner !== generation || busy) return;

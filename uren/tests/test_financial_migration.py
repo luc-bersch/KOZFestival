@@ -30,8 +30,13 @@ class ConservativeFinancialMigrationTests(TransactionTestCase):
             credit_type = old.get_model("uren", "CreditType").objects.create(key="legacy_notice", name="Tegoed")
             rule = old.get_model("uren", "CreditRule").objects.create(name="Historische regel", credit_type=credit_type, amount=1)
             notice = old.get_model("uren", "CreditAwardNotice").objects.create(user=person, rule=rule, hours_cycle=1)
-            MigrationExecutor(connection).migrate(new_target)
-            from uren.models import CreditAwardNotice, CreditRule
+            migrated = MigrationExecutor(connection)
+            migrated.migrate(new_target)
+            # De modellen van dát moment, niet de huidige: die kennen kolommen
+            # die een latere migratie pas toevoegt.
+            new = migrated.loader.project_state(new_target).apps
+            CreditAwardNotice = new.get_model("uren", "CreditAwardNotice")
+            CreditRule = new.get_model("uren", "CreditRule")
             restored = CreditAwardNotice.objects.get(pk=notice.pk)
             self.assertEqual(restored.rule_identity, rule.pk)
             self.assertEqual(restored.created_at, notice.created_at)
@@ -62,7 +67,11 @@ class ConservativeFinancialMigrationTests(TransactionTestCase):
             MigrationExecutor(connection).migrate(new_target)
             from uren.models import CreditEntry, FinancialPeriod, User
             self.assertEqual(CreditEntry.objects.get(pk=entry.pk).amount, Decimal("123.45"))
-            self.assertEqual(User.objects.get(pk=person.pk).current_hours_cycle, 2)
+            # Alleen deze kolom: het huidige User-model kan velden hebben die
+            # op dit migratieniveau nog niet bestaan.
+            self.assertEqual(
+                User.objects.filter(pk=person.pk).values_list("current_hours_cycle", flat=True).get(), 2
+            )
             period = FinancialPeriod.objects.get(user_id=person.pk, hours_cycle=1)
             self.assertIsNone(period.policy_id)
             self.assertEqual(period.earned, {str(credit_type.pk): "123.4500"})

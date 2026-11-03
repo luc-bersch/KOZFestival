@@ -7,7 +7,7 @@ meerdere breedtes, en kijken naar wat er binnen een vak gebeurt.
 """
 
 import pytest
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 from uren.models import PayoutAccount, User
 
@@ -54,25 +54,48 @@ def volunteer_with_payout():
     return person
 
 
+# Sinds 2.0 (docs/UI.md) staat het rekeningnummer in een sheet op Mijn
+# account; het formulier is het passkeyformulier met het IBAN-veld.
+PAYOUT_FORM = "form[data-passkey-purpose='payout_account']:has([name='uitbetaling-iban'])"
+
 PAYOUT_FORM_GEOMETRY = """
 () => {
-  const form = document.querySelector("form.account-payout-form");
+  const form = document.querySelector("__FORM__");
   const f = form.getBoundingClientRect();
   const box = el => el.getBoundingClientRect();
   const holder = box(form.querySelector("[name='uitbetaling-holder_name']"));
   const iban = box(form.querySelector("[name='uitbetaling-iban']"));
-  const label = box(form.querySelector(".toggle-field label"));
+  const label = box(form.querySelector("label.check"));
   const button = box(form.querySelector("button[type=submit]"));
-  const helps = [...form.querySelectorAll(".account-email-field > p")].map(p => box(p).width);
+  const helps = [...form.querySelectorAll(".field > .helptext")].map(p => box(p).width);
   const overlap = !(label.bottom <= button.top || label.top >= button.bottom
     || label.right <= button.left || label.left >= button.right);
   return {
-    form: f.width, height: f.height, holder: holder.width, iban: iban.width,
-    labelHeight: label.height, button: button.width, buttonHeight: button.height,
-    narrowestHelp: Math.min(...helps), overlap,
+    form: f.width, formRight: f.right, height: f.height, holder: holder.width, iban: iban.width,
+    labelHeight: label.height, button: button.width, buttonRight: button.right,
+    buttonHeight: button.height, narrowestHelp: Math.min(...helps), overlap,
   };
 }
-"""
+""".replace("__FORM__", PAYOUT_FORM)
+
+
+def assert_payout_button(geometry, viewport):
+    """Op de telefoon spant de knop het formulier; vanaf 640 px staat hij
+    rechts (docs/UI.md, .form-actions), maar krimpt hij nooit (UI-FB-01)."""
+    assert geometry["buttonHeight"] >= 44, geometry
+    if viewport["width"] < 640:
+        assert geometry["button"] >= geometry["form"] - 2, geometry
+    else:
+        assert abs(geometry["buttonRight"] - geometry["formRight"]) <= 1, geometry
+        assert geometry["button"] >= 88, geometry
+
+
+def open_sheet(page, title):
+    """Open de sheet van een instellingenrij (summary.list-item) op Mijn account."""
+    page.locator("details.sheet > summary.list-item").filter(has_text=title).first.click()
+    page.locator("details.sheet[open] > .sheet-panel").first.wait_for()
+    # De sheet schuift op met een animatie; meet de eindstand.
+    page.evaluate("() => document.getAnimations().forEach(a => { try { a.finish(); } catch (e) {} })")
 
 
 @pytest.mark.e2e
@@ -97,45 +120,57 @@ def test_my_account_payout_form_keeps_its_fields_at_every_width(live_server, vie
         assert email.input_value() == LONG_EMAIL
         assert page.locator(".errorlist").count() == 0
 
+        open_sheet(page, "Rekeningnummer")
         geometry = page.evaluate(PAYOUT_FORM_GEOMETRY)
         # Elk veld en elke uitleg spant (nagenoeg) de hele formulierbreedte.
         assert geometry["holder"] >= geometry["form"] - 2, geometry
         assert geometry["iban"] >= geometry["form"] - 2, geometry
         assert geometry["narrowestHelp"] >= geometry["form"] - 2, geometry
-        assert geometry["holder"] >= 300, geometry
+        if viewport["width"] < 640:
+            # Op de telefoon spant de sheet het scherm, met 24 px binnenrand
+            # (op 335 px blijft er 287 px over, de audit vond 31 px).
+            assert geometry["holder"] >= viewport["width"] - 48 - 1, geometry
+        else:
+            assert geometry["holder"] >= 300, geometry
         assert not geometry["overlap"], geometry
         assert geometry["labelHeight"] <= 72, geometry
-        assert geometry["button"] >= geometry["form"] - 2, geometry
-        assert geometry["buttonHeight"] >= 44, geometry
+        assert_payout_button(geometry, viewport)
         assert geometry["height"] <= 520, geometry
-
-        email_input = email.bounding_box()
-        email_button = page.get_by_role("button", name="E-mailadres opslaan").bounding_box()
-        assert email_input["width"] >= 200, email_input
-        if viewport["width"] > 580:
-            # Knop op de hoogte van het veld, niet van de uitleg eronder (UI-FB-23).
-            assert abs(email_input["y"] - email_button["y"]) <= 1
-            assert abs(email_input["height"] - email_button["height"]) <= 1
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        page.keyboard.press("Escape")
+
+        open_sheet(page, "E-mailadres")
+        email_input = email.bounding_box()
+        email_button = page.locator(
+            "form[data-passkey-purpose='account_email']"
+        ).get_by_role("button", name="Opslaan").bounding_box()
+        assert email_input["width"] >= 200, email_input
+        # De knop staat onder het veld (en de uitleg), nooit erover (UI-FB-23).
+        assert email_button["y"] >= email_input["y"] + email_input["height"], (email_input, email_button)
+        assert email_button["height"] >= 44, email_button
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        page.keyboard.press("Escape")
 
         # Na een validatiefout blijft alles even breed (form.submit() slaat de
         # passkeystap over; de server weigert de ongeldige invoer).
         with page.expect_navigation():
             page.evaluate(
-            """() => {
-              const form = document.querySelector("form.account-payout-form");
+            """(selector) => {
+              const form = document.querySelector(selector);
               form.noValidate = true;
               form.querySelector("[name='uitbetaling-holder_name']").value = "";
               form.querySelector("[name='uitbetaling-iban']").value = "NL00ABNA0000000000";
               form.querySelector("[name='uitbetaling-confirmed']").checked = false;
               form.submit();
-            }"""
+            }""", PAYOUT_FORM
             )
-        assert page.locator("form.account-payout-form .errorlist").count() >= 1
+        # De server rendert de sheet met de fout open.
+        page.locator(f"details.sheet[open] {PAYOUT_FORM}").wait_for()
+        page.evaluate("() => document.getAnimations().forEach(a => { try { a.finish(); } catch (e) {} })")
+        assert page.locator(f"{PAYOUT_FORM} .errorlist").count() >= 1
         geometry = page.evaluate(PAYOUT_FORM_GEOMETRY)
         assert geometry["holder"] >= geometry["form"] - 2, geometry
-        assert geometry["button"] >= geometry["form"] - 2, geometry
-        assert geometry["buttonHeight"] >= 44, geometry
+        assert_payout_button(geometry, viewport)
         assert not geometry["overlap"], geometry
         browser.close()
 
@@ -156,7 +191,8 @@ def test_add_device_feedback_appears_next_to_the_button(live_server):
             "button[data-passkey-register], button[data-passkey-confirm-register]"
         ).first
         button.click()
-        article = page.locator(".device-add-options article").first
+        # Sinds 2.0: het blok "Koppel deze telefoon" (.passkey-add-this).
+        article = page.locator(".passkey-add-this").first
         article.locator(".inline-feedback").filter(has_text="passkeys").wait_for()
         email_feedback = page.locator(
             "form[data-passkey-purpose='account_email'] .inline-feedback"
@@ -189,8 +225,13 @@ def test_active_devices_are_listed_before_revoked_ones(live_server):
         page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
         sign_in(page, live_server, "lang")
         page.goto(f"{live_server.url}/passkeys/")
-        names = page.locator(".key-row strong").all_inner_texts()
-        assert names == ["Nieuwe telefoon", "Oude telefoon"]
+        devices = page.locator("section.section").filter(
+            has=page.get_by_role("heading", name="Toestellen", exact=True)
+        )
+        names = devices.locator(".list > li > .item-main .item-title").all_inner_texts()
+        # Toestellen eerst (actief vóór ingetrokken), daarna pas de rij
+        # "Toestel kwijt?".
+        assert names[:2] == ["Nieuwe telefoon", "Oude telefoon"], names
         browser.close()
 
 
@@ -279,8 +320,11 @@ def _table_world():
     return admin, person, batch
 
 
+# Sinds 2.0 heet het scrollvak om een tabel .table (docs/UI.md); de
+# uitbetaalregels en het rooster zijn lijsten geworden, de urentabel per
+# persoon is de tabel die overblijft.
 TABLE_OVERFLOW = """
-() => [...document.querySelectorAll(".table-wrap")]
+() => [...document.querySelectorAll(".table")]
   .filter(wrap => wrap.offsetParent)
   .map(wrap => ({
     heading: wrap.closest("section")?.querySelector("h2")?.textContent.trim(),
@@ -310,6 +354,7 @@ def test_wide_tables_show_every_column(live_server, viewport):
     """
     admin, person, batch = _table_world()
     pages = [
+        "/beheer/?deel=uren",
         "/beheer/rooster/",
         "/beheer/tegoeden/soorten/",
         "/beheer/tegoeden/regels/",
@@ -347,20 +392,22 @@ def test_a_table_that_must_scroll_becomes_a_named_tab_stop(live_server):
         browser = playwright.chromium.launch()
         page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
         sign_in(page, live_server, admin.username)
-        page.goto(f"{live_server.url}/beheer/tegoeden/uitbetalen/{batch.pk}/")
+        # De uitbetaalregels zijn sinds 2.0 een lijst; de urentabel per
+        # persoon is een echte tabel.
+        page.goto(f"{live_server.url}/beheer/?deel=uren")
         page.wait_for_load_state("networkidle")
         # Forceer overloop zoals een smal venster met extreem lange waarden.
         # (Via CSSOM: de CSP staat geen inline stijlblok toe.)
         page.evaluate(
             """() => {
-              document.querySelector(".table-wrap table").style.minWidth = "2400px";
+              document.querySelector(".table table").style.minWidth = "2400px";
               window.dispatchEvent(new Event("resize"));
             }"""
         )
-        wrap = page.locator(".table-wrap").first
-        assert wrap.get_attribute("tabindex") == "0"
+        wrap = page.locator(".table").first
+        expect(wrap).to_have_attribute("tabindex", "0")
         assert wrap.get_attribute("role") == "region"
-        assert "Overboekingen" in (wrap.get_attribute("aria-label") or "")
+        assert "Per persoon" in (wrap.get_attribute("aria-label") or "")
         browser.close()
 
 
@@ -394,7 +441,7 @@ def test_registration_help_text_stays_below_its_field(live_server):
         page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
         page.goto(f"{live_server.url}/registreren/")
         pairs = page.evaluate(
-            """() => [...document.querySelectorAll(".registration-form .helptext")].map(help => {
+            """() => [...document.querySelectorAll("main form .field > .helptext")].map(help => {
                  const field = help.previousElementSibling;
                  return {gap: help.getBoundingClientRect().top - field.getBoundingClientRect().bottom};
                })"""
@@ -416,11 +463,23 @@ def test_error_page_icon_is_readable(live_server, scheme):
         # error-state); de suite draait met DEBUG=True en toont dan Django's
         # eigen 404.
         page.goto(f"{live_server.url}/offline/")
+        # Sinds 2.0 is het vlak tonaal (container + on-container) in plaats
+        # van wit op rood; daarom meten we het contrast in plaats van wit.
         style = page.locator(".state-icon").evaluate(
-            "node => ({color: getComputedStyle(node).color, size: parseFloat(getComputedStyle(node).fontSize)})"
+            """node => {
+              const parse = v => v.match(/[\\d.]+/g).map(Number);
+              const lum = c => {
+                const ch = c.slice(0, 3).map(v => v / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+                return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+              };
+              const st = getComputedStyle(node);
+              const [hi, lo] = [lum(parse(st.color)), lum(parse(st.backgroundColor))].sort((a, b) => b - a);
+              return {color: st.color, background: st.backgroundColor,
+                      size: parseFloat(st.fontSize), contrast: (hi + 0.05) / (lo + 0.05)};
+            }"""
         )
         assert style["size"] >= 20, style
-        assert style["color"] == "rgb(255, 255, 255)", style
+        assert style["contrast"] >= 4.5, style
         browser.close()
 
 
@@ -435,14 +494,16 @@ def test_toast_and_tab_layout_on_a_tablet(live_server):
         sign_in(page, live_server, admin.username)
         page.goto(f"{live_server.url}/beheer/?deel=downloaden")
         page.wait_for_load_state("networkidle")
-        panel = page.locator("form:has(.export-actions)").bounding_box()
-        for button in page.locator(".export-actions .button").all():
+        panel = page.locator("#exporteren form:has(.form-actions)").bounding_box()
+        buttons = page.locator("#exporteren .form-actions .button").all()
+        assert buttons
+        for button in buttons:
             box = button.bounding_box()
             assert box["x"] + box["width"] <= panel["x"] + panel["width"] + 1, box
         tabs = page.evaluate(
-            """() => [...document.querySelectorAll('.panel-tab')].map(t => Math.round(t.getBoundingClientRect().top))"""
+            """() => [...document.querySelectorAll('main .tabs a')].map(t => Math.round(t.getBoundingClientRect().top))"""
         )
-        assert len(set(tabs)) == 1, tabs
+        assert tabs and len(set(tabs)) == 1, tabs
 
         # Een melding (na opslaan) mag de paginakop niet bedekken.
         page.goto(f"{live_server.url}/beheer/platform/")
@@ -453,7 +514,8 @@ def test_toast_and_tab_layout_on_a_tablet(live_server):
             }"""
         )
         page.wait_for_load_state("load")
-        message = page.locator(".message").first
+        # Sinds 2.0 een snackbar onderin.
+        message = page.locator(".snackbar").first
         if message.count():
             heading = page.locator("h1").bounding_box()
             assert not _boxes_overlap(message.bounding_box(), heading)
@@ -470,15 +532,28 @@ def test_platform_payout_form_uses_the_wide_column(live_server):
         page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
         sign_in(page, live_server, admin.username)
         page.goto(f"{live_server.url}/beheer/platform/")
-        # Platform, uitbetaalrekening, logo en oefenmodus: allemaal in de
-        # brede kolom.
-        boxes = [form.bounding_box() for form in page.locator("form.form-panel").all()]
-        assert len(boxes) >= 2
+        # Sinds 2.0 opent elke rij (naam, logo, uitbetaalrekening) een sheet,
+        # op een laptop een dialoog van 560 px in het midden: elk formulier
+        # krijgt dezelfde brede kolom, geen ervan valt in een smalle uitlegkolom.
+        boxes = []
+        rows = page.locator("main details.sheet > summary.list-item")
+        assert rows.count() >= 3
+        for index in range(rows.count()):
+            rows.nth(index).click()
+            form = page.locator("details.sheet[open] .sheet-panel form").first
+            form.wait_for()
+            page.evaluate("() => document.getAnimations().forEach(a => { try { a.finish(); } catch (e) {} })")
+            boxes.append(form.bounding_box())
+            page.keyboard.press("Escape")
         first = boxes[0]
         for box in boxes[1:]:
-            assert abs(first["width"] - box["width"]) <= 1
-            assert box["width"] >= 600
-            assert abs(first["x"] - box["x"]) <= 1
+            assert abs(first["width"] - box["width"]) <= 1, boxes
+            assert box["width"] >= 500, boxes
+            assert abs(first["x"] - box["x"]) <= 1, boxes
+        # De oefenmodus staat op de pagina zelf, in dezelfde kolom als de lijst.
+        practice = page.locator("#oefenen form").bounding_box()
+        listing = page.locator("main > .list, main .list").first.bounding_box()
+        assert abs(practice["x"] - listing["x"]) <= 1 and abs(practice["width"] - listing["width"]) <= 1
         browser.close()
 
 
@@ -497,7 +572,7 @@ def test_login_links_and_footer_do_not_collide(live_server, viewport):
         browser = playwright.chromium.launch()
         page = browser.new_context(viewport=viewport).new_page()
         page.goto(f"{live_server.url}/inloggen/")
-        links = [link.bounding_box() for link in page.locator(".form-help a").all()]
+        links = [link.bounding_box() for link in page.locator(".auth-links a").all()]
         assert len(links) == 2
         assert all(box["height"] >= 44 for box in links), links
         assert not _boxes_overlap(links[0], links[1]), links
@@ -536,8 +611,13 @@ def test_round_heading_keeps_its_width_on_a_phone(live_server):
         page = browser.new_context(viewport={"width": 390, "height": 844}).new_page()
         sign_in(page, live_server, controller.username)
         page.goto(f"{live_server.url}/controle/rondes/{round_obj.pk}/")
-        explanation = page.locator("#round-live .section-heading > div > p").bounding_box()
-        assert explanation["width"] >= 300, explanation
+        # Sinds 2.0: voortgang bovenaan en per vrijwilliger een lijstrij met
+        # de knoppen rechts. De voortgang spant de breedte en de naam wordt
+        # nooit smaller dan 6,5rem (docs/UI.md, Lijsten).
+        progress = page.locator("#round-progress").bounding_box()
+        assert progress["width"] >= 300, progress
+        name = page.locator("#round-live .list > li .item-main").first.bounding_box()
+        assert name["width"] >= 104, name
         browser.close()
 
 
@@ -567,7 +647,7 @@ def test_clock_button_is_above_the_fold_on_a_phone(live_server):
         token, _ = issue_qr_payload(kiosk)
         page.goto(f"{live_server.url}/bewijs/qr/?code={token}")
         page.get_by_role("heading", name="Inklokken").wait_for()
-        button = page.locator(".confirm-action button[type=submit]").bounding_box()
+        button = page.locator("main form[data-requires-passkey] button[type=submit]").bounding_box()
         # Ruimte laten voor de browserbalken van een echte telefoon.
         assert button["y"] + button["height"] <= 844 - 120, button
         browser.close()
@@ -584,7 +664,10 @@ def test_add_device_comes_first_without_a_passkey(live_server):
         sign_in(page, live_server, "lang")
         page.goto(f"{live_server.url}/passkeys/")
         headings = page.locator("main h2").all_inner_texts()
-        assert headings[0] == "Toestel toevoegen", headings
+        assert headings[0] == "Koppel deze telefoon", headings
+        # En de knop staat in het eerste scherm.
+        button = page.get_by_role("button", name="Dit toestel koppelen").first.bounding_box()
+        assert button["y"] + button["height"] <= 844, button
         browser.close()
 
 
@@ -603,7 +686,7 @@ def test_the_installed_app_shows_an_offline_page(live_server):
         page.wait_for_function("navigator.serviceWorker.controller !== null")
         context.set_offline(True)
         page.goto(f"{live_server.url}/uren/handmatig/")
-        page.get_by_role("heading", name="Je bent offline.").wait_for()
+        page.get_by_role("heading", name="Geen verbinding").wait_for()
         assert "Anne" not in page.content()
         context.set_offline(False)
         browser.close()

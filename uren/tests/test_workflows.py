@@ -221,15 +221,26 @@ class ManualAndApprovalTests(TestCase):
         )
         client = Client()
         client.force_login(self.volunteer)
-        current_month = client.get(reverse("my_hours"))
+        # Standaard het hele seizoen (2.0); "Deze maand" is een keuze.
+        season = client.get(reverse("my_hours"))
+        self.assertContains(season, "Registraties")
+        self.assertEqual(season.context["volunteer_totals"]["registered"], "7 u")
+        # Sinds 2.0 staan goedgekeurd en wacht-op-beoordeling apart in beeld.
+        approved = '<span class="stat-value">{} <span class="unit">u</span></span><span class="stat-label">goedgekeurd</span>'
+        pending = '<span class="stat-value">{} <span class="unit">u</span></span><span class="stat-label">wacht op beoordeling</span>'
+        current_month = client.get(reverse("my_hours"), {"periode": "month"})
         self.assertContains(current_month, "Registraties")
-        self.assertContains(current_month, "3 u")
+        self.assertEqual(current_month.context["volunteer_totals"]["registered"], "3 u")
+        self.assertContains(current_month, approved.format(2), html=False)
+        self.assertContains(current_month, pending.format(1), html=False)
         all_time = client.get(
             reverse("my_hours"),
             {"periode": "all"},
             HTTP_X_LIVE_REGION="true",
         )
-        self.assertContains(all_time, "7 u")
+        self.assertEqual(all_time.context["volunteer_totals"]["registered"], "7 u")
+        self.assertContains(all_time, approved.format(6), html=False)
+        self.assertContains(all_time, pending.format(1), html=False)
         self.assertContains(all_time, 'data-live-url="/mijn-uren/?periode=all"', html=False)
 
     def test_rejection_requires_reason(self):
@@ -244,7 +255,7 @@ class ManualAndApprovalTests(TestCase):
         client.force_login(self.admin)
         mark_recent(client, self.admin_key)
         response = client.post(reverse("entry_reject", args=[entry.pk]), {"reason": ""})
-        self.assertRedirects(response, reverse("admin_dashboard"))
+        self.assertRedirects(response, f"{reverse('admin_dashboard')}?deel=beoordelen")
         entry.refresh_from_db()
         self.assertEqual(entry.status, TimeEntry.Status.PENDING)
         response = client.post(reverse("entry_reject", args=[entry.pk]), {"reason": "Niet op locatie"})
@@ -270,7 +281,7 @@ class ManualAndApprovalTests(TestCase):
             reverse("admin_entry_edit", args=[entry.pk]),
             {"started_at": start, "ended_at": end, "note": "Gecontroleerd"},
         )
-        self.assertRedirects(response, reverse("admin_dashboard"))
+        self.assertRedirects(response, f"{reverse('admin_dashboard')}?deel=beoordelen")
         entry.refresh_from_db()
         self.assertEqual(entry.status, TimeEntry.Status.APPROVED)
         self.assertEqual(entry.approved_by, self.admin)
@@ -284,6 +295,12 @@ class ManualAndApprovalTests(TestCase):
             source=TimeEntry.Source.MANUAL,
             status=TimeEntry.Status.APPROVED,
         )
+        running = TimeEntry.objects.create(
+            volunteer=self.volunteer,
+            started_at=timezone.now() - timedelta(minutes=30),
+            source=TimeEntry.Source.QR,
+            status=TimeEntry.Status.OPEN,
+        )
         client = Client()
         client.force_login(self.admin)
         mark_recent(client, self.admin_key)
@@ -293,13 +310,22 @@ class ManualAndApprovalTests(TestCase):
         )
         self.assertEqual(
             client.post(
-                reverse("entry_reject", args=[approved.pk]),
+                reverse("entry_reject", args=[running.pk]),
                 {"reason": "Mag niet"},
             ).status_code,
             404,
         )
+        # Sinds 2.0 keuren bewezen uren vanzelf goed; afwijzen moet daarna
+        # nog kunnen.
+        self.assertEqual(
+            client.post(
+                reverse("entry_reject", args=[approved.pk]),
+                {"reason": "Toch niet"},
+            ).status_code,
+            302,
+        )
         approved.refresh_from_db()
-        self.assertEqual(approved.status, TimeEntry.Status.APPROVED)
+        self.assertEqual(approved.status, TimeEntry.Status.REJECTED)
 
 
 class AttendanceAndWorkerTests(TestCase):
@@ -406,8 +432,17 @@ class AttendanceAndWorkerTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, self.volunteer.get_full_name())
-        self.assertContains(response, "Aanwezig")
-        self.assertContains(response, "Vastgelegd om")
+        # Sinds 2.0: de rij krijgt het label "Aanwezig" en de tijd van vastleggen.
+        from uren.timeutils import format_time
+
+        observation = AttendanceObservation.objects.get(round=self.round, volunteer=self.volunteer)
+        self.assertContains(response, f'<li id="vrijwilliger-{self.volunteer.pk}"', html=False)
+        self.assertContains(response, '<span class="tag success">Aanwezig</span>', html=False)
+        self.assertContains(
+            response,
+            f'<span class="item-sub">{format_time(observation.checked_at)}',
+            html=False,
+        )
         self.assertEqual(
             AttendanceObservation.objects.filter(
                 round=self.round,
@@ -417,7 +452,7 @@ class AttendanceAndWorkerTests(TestCase):
         )
 
         page = client.get(reverse("round_detail", args=[self.round.pk]))
-        self.assertContains(page, "Al gecontroleerd")
+        self.assertContains(page, 'Gecontroleerd <span class="count">1</span>', html=False)
         self.assertContains(page, self.volunteer.get_full_name())
 
     def test_round_live_region_returns_current_results(self):
@@ -508,10 +543,11 @@ class AttendanceAndWorkerTests(TestCase):
         client = Client()
         client.force_login(self.controller)
         mark_recent(client, self.controller_key)
+        # Een controleur zonder vrijwilligersrol begint op de check (B13).
         dashboard = client.get(reverse("dashboard"))
-        self.assertNotContains(dashboard, "Lopende checks")
+        self.assertRedirects(dashboard, reverse("round_start"))
         overview = client.get(reverse("round_start"))
-        self.assertContains(overview, "Lopende checks")
+        self.assertContains(overview, '<h2>Bezig <span class="count">1</span></h2>', html=False)
         self.assertContains(
             overview,
             reverse("round_detail", args=[self.round.pk]),
@@ -575,7 +611,7 @@ class AttendanceAndWorkerTests(TestCase):
             reverse("round_detail", args=[own_round.pk]),
         )
         attendance = client.get(reverse("round_start"))
-        self.assertContains(attendance, "Lopende checks")
+        self.assertContains(attendance, '<h2>Bezig <span class="count">1</span></h2>', html=False)
         self.assertContains(
             attendance,
             reverse("round_detail", args=[own_round.pk]),
@@ -674,9 +710,9 @@ class ExportAndAuditTests(TestCase):
 
     def test_admin_dashboard_shows_hours_per_volunteer(self):
         response = self.client.get(f"{reverse('admin_dashboard')}?deel=uren")
-        self.assertContains(response, "Uren per vrijwilliger")
-        self.assertContains(response, "Vera Vrijwilliger")
-        self.assertContains(response, "2 u")
+        self.assertContains(response, "<h2>Per persoon</h2>", html=False)
+        self.assertContains(response, "<td>Vera Vrijwilliger</td>", html=False)
+        self.assertContains(response, '<td class="num" data-label="Goedgekeurd">2 u</td>', html=False)
 
     def test_export_escapes_spreadsheet_formulas_and_keeps_duplicate_names_separate(self):
         self.entry.note = "=HYPERLINK(\"https://example.invalid\")"

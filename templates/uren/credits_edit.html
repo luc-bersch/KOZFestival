@@ -1,46 +1,35 @@
 {% extends "base.html" %}
-{% block title %}Tegoeden beheren · {{ platform_name }}{% endblock %}
+{% block title %}Tegoeden · tekst · {{ platform_name }}{% endblock %}
+{% block page_title %}Tegoeden{% endblock %}
+{% block page_actions %}<a class="button text" href="{% url 'credits' %}">{% icoon "oog" %}Voorbeeld</a>{% endblock %}
 {% block content %}
-<header class="page-heading">
-  <div>
-    
-    <h1>Tegoeden</h1>
-    <p>Bepaal of de pagina zichtbaar is en welke tekst vrijwilligers lezen.</p>
-  </div>
-  <a class="back-link" href="{% url 'admin_dashboard' %}"><span aria-hidden="true">‹</span> Beheer</a>
-  <a class="button small secondary" href="{% url 'credits' %}">Voorbeeld bekijken</a>
-</header>
-
 {% include "uren/_credits_tabs.html" %}
-<div class="form-layout">
-  <form method="post" class="form-panel wide" data-requires-passkey>
-    {% csrf_token %}
-    {{ form.non_field_errors }}
-    <fieldset class="visibility-setting">
-      <legend>Zichtbaarheid</legend>
-      <div class="toggle-field">{{ form.enabled }}{{ form.enabled.label_tag }}</div>
-      <p>Schakel de pagina in wanneer vrijwilligers de tekst mogen zien.</p>
-      {{ form.enabled.errors }}
-    </fieldset>
-    <div class="settings-field">
-      {{ form.display_rounding.label_tag }}{{ form.display_rounding }}{{ form.display_rounding.errors }}
-      <p>Bepaalt hoe <code>%AANTAL_UREN_GOEDGEKEURD</code> in de tekst wordt weergegeven.</p>
-    </div>
-    <div class="settings-field">
-      {{ form.calculation_rounding.label_tag }}{{ form.calculation_rounding }}{{ form.calculation_rounding.errors }}
-      <p>Deze keuze geldt alleen voor berekeningen in de tekst. Een placeholder kan hier per stuk van afwijken met <code>|omlaag</code>, <code>|omhoog</code>, <code>|exact</code> of <code>|2dec</code>.</p>
-    </div>
-    <fieldset class="visibility-setting">
-      <legend>Tegoedentabel</legend>
-      <div class="toggle-field">{{ form.show_table }}{{ form.show_table.label_tag }}</div>
-      <p>Zonder <code>%TEGOEDENTABEL</code> in de tekst staat de tabel boven de tekst.</p>
-      <div class="toggle-field">{{ form.show_earned }}{{ form.show_earned.label_tag }}</div>
-      <div class="toggle-field">{{ form.show_paid }}{{ form.show_paid.label_tag }}</div>
-      <div class="toggle-field">{{ form.show_balance }}{{ form.show_balance.label_tag }}</div>
-      <div class="toggle-field">{{ form.show_next_milestone }}{{ form.show_next_milestone.label_tag }}</div>
-      <div class="toggle-field">{{ form.show_explanation }}{{ form.show_explanation.label_tag }}</div>
-    </fieldset>
-    {{ form.content.label_tag }}
+<form method="post" class="stack" data-requires-passkey>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="errorlist nonfield" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  <div class="list">
+    <label class="list-item switch-row" for="{{ form.enabled.id_for_label }}">
+      <span class="item-main"><span class="item-title">Zichtbaar voor vrijwilligers</span><span class="item-sub">Uit: alleen beheerders zien de pagina, als voorbeeld.</span></span>
+      {{ form.enabled }}
+    </label>
+    <details class="expand">
+      <summary>Wat staat er per tegoed{% icoon "omlaag" "expand-icon" %}</summary>
+      <div class="expand-body">
+        {% for field in form %}{% if field.name in "show_table show_earned show_paid show_balance show_next_milestone show_explanation" %}
+          <label class="switch-row" for="{{ field.id_for_label }}"><span class="item-main"><span class="item-title">{{ field.label }}</span></span>{{ field }}</label>
+        {% endif %}{% endfor %}
+      </div>
+    </details>
+    <details class="expand">
+      <summary>Afronden in de tekst{% icoon "omlaag" "expand-icon" %}</summary>
+      <div class="expand-body fields">
+        <div class="field">{{ form.display_rounding.label_tag }}{{ form.display_rounding }}{{ form.display_rounding.errors }}</div>
+        <div class="field">{{ form.calculation_rounding.label_tag }}{{ form.calculation_rounding }}{{ form.calculation_rounding.errors }}</div>
+      </div>
+    </details>
+  </div>
+  <div class="field">
+    <span class="row">{{ form.content.label_tag }} {% hulp "Gebruik Invoegen voor persoonlijke getallen, zoals de goedgekeurde uren of het saldo van een tegoed. Een berekening kan ook, bijvoorbeeld 10 × de uren. Een placeholder die niet bestaat blijft letterlijk staan, zodat je ziet dat er iets mis is. Scripts en onveilige opmaak worden bij opslaan verwijderd." %}</span>
     <div class="rich-editor-field" data-rich-editor-field>
       <div class="rich-editor-toolbar" role="toolbar" aria-label="Tekstopmaak">
         <button type="button" data-rich-block="p" aria-label="Gewone tekst">Tekst</button>
@@ -97,24 +86,7 @@
       {{ form.content }}
     </div>
     {{ form.content.errors }}
-    <button class="button primary" type="submit">Wijzigingen opslaan</button>
-    <p class="inline-feedback" aria-live="polite"></p>
-  </form>
-  <details class="context-note explain">
-  <summary>Hoe werkt dit?</summary>
-  <div>
-    <strong>Persoonlijke uren gebruiken</strong>
-    <p><code>%AANTAL_UREN_GOEDGEKEURD</code> wordt vervangen door het aantal goedgekeurde uren. Bij 2 uur en 30 minuten toont dit 2,5, 2 of 3 — afhankelijk van de gekozen weergave.</p>
-    <p>Voor een berekening gebruik je bijvoorbeeld <code>%10*AANTAL_UREN_GOEDGEKEURD</code>. Bij 1,5 uur toont dit zonder afronding 15, naar beneden 10 en naar boven 20.</p>
-    <p><code>%MINIMAAL_15_UREN_GEHAALD</code> toont <em>wel</em> of <em>niet</em>. Mijlpalen worden altijd met het exacte aantal minuten gecontroleerd.</p>
-    <strong>Tegoeden gebruiken</strong>
-    <p>Het menu <em>Invoegen</em> zet de juiste placeholder in de tekst, met de sleutels van de tegoedsoorten en speciale dagen die je hebt aangemaakt.</p>
-    <p>Achter een getal mag <code>|omlaag</code>, <code>|omhoog</code>, <code>|exact</code> of <code>|2dec</code> staan. Zonder achtervoegsel geldt de keuze hiernaast.</p>
-    <p>Een placeholder die niet bestaat blijft letterlijk staan. Zo zie je meteen dat er een sleutel verkeerd staat, in plaats van een lege plek waar een getal hoorde.</p>
-    <strong>Veilige tekst</strong>
-    <p>De werkbalk ondersteunt koppen, vet, cursief, onderstrepen, lijsten en een beperkt kleurenpalet. Scripts en onveilige HTML worden bij opslaan verwijderd.</p>
-    <p>Uitgeschakeld blijft de pagina als voorbeeld beschikbaar voor beheerders, maar verdwijnt hij voor vrijwilligers.</p>
   </div>
-</details>
-</div>
+  <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Opslaan</button></div>
+</form>
 {% endblock %}

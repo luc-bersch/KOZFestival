@@ -1,38 +1,26 @@
 {% extends "base.html" %}
-{% load datums %}
 {% block title %}Dienst aanpassen · {{ platform_name }}{% endblock %}
+{% block back %}{% terug 'admin_shifts' 'Rooster' %}{% endblock %}
+{% block page_title %}Dienst aanpassen{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
 {% block content %}
-<header class="page-heading">
-  <div>
-    
-    <h1>Dienst aanpassen</h1>
-    <p>Wijzig wie, waar en wanneer. Overlappende diensten voor dezelfde vrijwilliger worden geweigerd.</p>
-  </div>
-  <a class="back-link" href="{% url 'admin_shifts' %}"><span aria-hidden="true">‹</span> Rooster</a>
-</header>
-<div class="form-layout">
-  <form method="post" class="form-panel wide" data-requires-passkey>
-    {% csrf_token %}
-    {{ form.non_field_errors }}
-    <div class="form-grid shift-grid">
-      <div>{{ form.volunteer.label_tag }}{{ form.volunteer }}{{ form.volunteer.errors }}</div>
-      <div>{{ form.location.label_tag }}{{ form.location }}{{ form.location.errors }}</div>
-      <div>{{ form.starts_at.label_tag }}{{ form.starts_at }}{{ form.starts_at.errors }}<small class="field-hint">Dag, maand, jaar en tijd</small></div>
-      <div>{{ form.ends_at.label_tag }}{{ form.ends_at }}{{ form.ends_at.errors }}<small class="field-hint">Dag, maand, jaar en tijd</small></div>
+<form method="post" class="form-card" data-requires-passkey>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="errorlist nonfield" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  <div class="fields">
+    <div class="field{% if form.volunteer.errors %} has-error{% endif %}">{{ form.volunteer.label_tag }}{{ form.volunteer }}{{ form.volunteer.errors }}</div>
+    <div class="field{% if form.location.errors %} has-error{% endif %}">{{ form.location.label_tag }}{{ form.location }}{{ form.location.errors }}</div>
+    <div class="field-row">
+      <div class="field{% if form.starts_at.errors %} has-error{% endif %}">{{ form.starts_at.label_tag }}{{ form.starts_at }}{{ form.starts_at.errors }}</div>
+      <div class="field{% if form.ends_at.errors %} has-error{% endif %}">{{ form.ends_at.label_tag }}{{ form.ends_at }}{{ form.ends_at.errors }}</div>
     </div>
-    {{ form.note.label_tag }}{{ form.note }}{{ form.note.errors }}
-    <button class="button primary" type="submit">Dienst opslaan</button>
-    <span class="inline-feedback" aria-live="polite"></span>
-  </form>
-  <details class="context-note explain">
-  <summary>Hoe werkt dit?</summary>
-  <div>
-    <strong>Huidige dienst</strong>
-    <p>{{ shift.volunteer.get_full_name }} · {{ shift.location.name }}<br>
-       {{ shift.starts_at|moment }}–{{ shift.ends_at|tijd }} ({{ shift.duration_label }})</p>
-    <p>Status: {{ shift.state_label }}.</p>
-    <p>Een dienst wordt nooit verwijderd maar geannuleerd, zodat het rooster achteraf te reconstrueren blijft.</p>
+    <div class="field">{{ form.note.label_tag }}{{ form.note }}{{ form.note.errors }}</div>
   </div>
-</details>
-</div>
+  <p class="helptext">Nu: {{ shift.starts_at|moment }}–{{ shift.ends_at|tijd }} ({{ shift.duration_label }}).</p>
+  <div class="form-actions">
+    <span class="inline-feedback" aria-live="polite"></span>
+    <a class="button text" href="{% url 'admin_shifts' %}" data-dialog-close>Annuleren</a>
+    <button class="button filled" type="submit">Opslaan</button>
+  </div>
+</form>
 {% endblock %}

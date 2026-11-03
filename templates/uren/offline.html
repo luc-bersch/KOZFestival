@@ -11,21 +11,22 @@ ander worden gezien.
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#13243a" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#08131e" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F5F0DC" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0B0720" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="{% static 'uren/icon.svg' %}" type="image/svg+xml">
   <link rel="stylesheet" href="{% static 'uren/app.css' %}">
   <title>Geen verbinding</title>
 </head>
-<body>
-  <main id="inhoud" class="page-shell">
-    <section class="state-page error-state">
-      <div class="state-icon muted" aria-hidden="true">!</div>
-      <p class="eyebrow">Geen verbinding</p>
-      <h1>Je bent offline.</h1>
-      <p>Deze pagina kan nu niet worden geladen. Klokken en uren invoeren lukt pas weer met verbinding; er is niets opgeslagen of verloren gegaan.</p>
-      <a class="button secondary" href="">Opnieuw proberen</a>
-    </section>
+<body class="auth-page">
+  <main id="inhoud" class="page">
+    <div class="auth">
+      <section class="auth-card">
+        <div class="state-icon" aria-hidden="true">!</div>
+        <h1>Geen verbinding</h1>
+        <p>Klokken en uren doorgeven lukt weer zodra je verbinding hebt. Er is niets verloren gegaan.</p>
+        <a class="button filled large block" href="">Opnieuw proberen</a>
+      </section>
+    </div>
   </main>
 </body>
 </html>

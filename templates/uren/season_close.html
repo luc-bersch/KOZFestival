@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Seizoen afsluiten · {{ platform_name }}{% endblock %}
+{% block page_title %}Tegoeden{% endblock %}
+{% block page_actions %}
+<details class="sheet" id="instellingen"{% if settings_form.errors %} open{% endif %}>
+  <summary class="icon-button" aria-label="Seizoensinstellingen">{% icoon "instellingen" %}</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Seizoensinstellingen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body" data-requires-passkey>
+      {% csrf_token %}<input type="hidden" name="actie" value="instellingen">
+      {% include "uren/partials/form_fields.html" with form=settings_form %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Opslaan</button></div>
+    </form>
+  </div>
+</details>
+{% endblock %}
+{% block content %}
+{% include "uren/_credits_tabs.html" %}
+<div class="stats">
+  <div class="stat"><span class="stat-value">{{ summary.season.approved|eenheid }}</span><span class="stat-label">goedgekeurd</span></div>
+  <div class="stat{% if summary.season.pending_minutes %} attention{% endif %}"><span class="stat-value">{{ summary.season.pending|eenheid }}</span><span class="stat-label">te beoordelen</span></div>
+  <div class="stat"><span class="stat-value">{{ summary.season.active_volunteers }}</span><span class="stat-label">vrijwilligers</span></div>
+</div>
+
+<section class="section">
+  <div class="section-head"><h2>{{ summary.season.name }} afsluiten {% hulp "Aan het eind van het opbouwseizoen: rond alles af en zet daarna alle urentellers op nul. Vrijwilligers zien hun vorige seizoen daarna nog, alleen-lezen." %}</h2></div>
+  <ol class="list steps-list">
+    {% for step in summary.steps %}
+      <li>
+        <span class="step-mark{% if step.done %} done{% elif step.blocking %} blocking{% endif %}" aria-hidden="true">{% if step.done %}{% icoon "vink" %}{% else %}{{ forloop.counter }}{% endif %}</span>
+        <div class="item-main">
+          <span class="item-title">{% if step.url %}<a class="item-link" href="{{ step.url }}">{{ step.title }}</a>{% else %}{{ step.title }}{% endif %}{% if step.done %}<span class="visually-hidden">, klaar</span>{% elif step.blocking %}<span class="tag warning">Eerst doen</span>{% endif %}</span>
+          {% if step.detail %}<span class="item-sub">{{ step.detail }}</span>{% endif %}
+        </div>
+        {% if step.url %}{% icoon "verder" "chevron" %}{% endif %}
+      </li>
+    {% endfor %}
+  </ol>
+  {% if summary.blocking_names %}<p class="muted small">Nog open bij {{ summary.blocking_names|join:", " }}{% if summary.open_entries|add:summary.pending_entries > summary.blocking_names|length %} en anderen{% endif %}.</p>{% endif %}
+  {% if summary.practice_active %}<p class="banner warning">Beëindig eerst de oefenmodus.</p>{% endif %}
+</section>
+
+<form id="seizoen-export" method="get" action="{% url 'export_selection' %}" data-requires-passkey hidden>
+  <input type="hidden" name="hours_cycle" value="current"><input type="hidden" name="file_type" value="xlsx"><input type="hidden" name="include_credits" value="on">
+</form>
+<form method="post" class="form-card stack" data-requires-passkey data-confirm="{{ summary.season.name }} afsluiten?&#10;Alle urentellers gaan op nul. Eerdere uren blijven alleen-lezen zichtbaar." data-confirm-label="Afsluiten">
+  {% csrf_token %}<input type="hidden" name="actie" value="afsluiten">
+  {% include "uren/partials/form_fields.html" with form=close_form %}
+  <div class="form-actions">
+    <button class="button text" type="submit" form="seizoen-export">{% icoon "downloaden" %}Eerst downloaden</button>
+    <span class="spacer"></span>
+    <span class="inline-feedback" aria-live="polite"></span>
+    <button class="button danger" type="submit" {% if not summary.can_close %}disabled{% endif %}>Seizoen afsluiten</button>
+  </div>
+</form>
+{% endblock %}

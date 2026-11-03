@@ -57,6 +57,7 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "uren.middleware.AuditContextMiddleware",
     "uren.middleware.PayoutAccountRequiredMiddleware",
+    "uren.middleware.DialogRedirectMiddleware",
     "uren.locking.DomainTransactionMiddleware",
 ]
 ROOT_URLCONF = "feestbouwers.urls"
@@ -81,6 +82,9 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "uren.context_processors.navigation",
             ],
+            # Iconen en datums zijn in elke template nodig; zo hoeft niet
+            # iedere template ze zelf te laden.
+            "builtins": ["uren.templatetags.iconen", "uren.templatetags.datums"],
         },
     },
 ]
@@ -128,11 +132,12 @@ else:
         }
     }
 
+# Django's eigen controles, met helpteksten in de je-vorm (uren/password_validation.py).
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
-    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
-    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    {"NAME": "uren.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "uren.password_validation.MinimumLengthValidator"},
+    {"NAME": "uren.password_validation.CommonPasswordValidator"},
+    {"NAME": "uren.password_validation.NumericPasswordValidator"},
 ]
 AUTH_USER_MODEL = "uren.User"
 AUTHENTICATION_BACKENDS = ["uren.backends.AccountBackend"]
@@ -213,6 +218,16 @@ NFC_MASTER_KEY_FILE = os.environ.get("NFC_MASTER_KEY_FILE", "/run/secrets/nfc_ma
 NFC_MASTER_KEY = os.environ.get("NFC_MASTER_KEY", "")
 AUTO_CLOSE_HOURS = int(os.environ.get("AUTO_CLOSE_HOURS", "16"))
 MANUAL_ENTRY_MAX_HOURS = float(os.environ.get("MANUAL_ENTRY_MAX_HOURS", "24"))
+# Vanaf hoeveel uur een zelf ingevoerde registratie eerst om bevestiging vraagt
+# ("Klopt 20 uur?"). Geen blokkade: na bevestigen gaat hij gewoon naar
+# beoordeling.
+MANUAL_ENTRY_WARN_HOURS = float(os.environ.get("MANUAL_ENTRY_WARN_HOURS", "12"))
+# Een bewezen registratie die langer duurt dan dit keurt niet vanzelf goed maar
+# krijgt het aandachtspunt "langer dan een normale dienst".
+AUTO_APPROVE_MAX_HOURS = float(os.environ.get("AUTO_APPROVE_MAX_HOURS", "12"))
+# Een uitklokscan binnen zoveel seconden na het inklokken is een dubbele scan:
+# de registratie blijft lopen in plaats van als 0 minuten te eindigen.
+DOUBLE_SCAN_SECONDS = int(os.environ.get("DOUBLE_SCAN_SECONDS", "60"))
 # Bovengrens voor een geplande dienst; vangt typefouten in het rooster af.
 SHIFT_MAX_HOURS = int(os.environ.get("SHIFT_MAX_HOURS", "16"))
 

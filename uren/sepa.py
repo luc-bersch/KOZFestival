@@ -16,7 +16,7 @@ from django.conf import settings
 from lxml import etree
 from decimal import Decimal
 from xml.etree import ElementTree
-from .iban import validate as validate_iban
+from .iban import IBANError, validate as validate_iban
 
 # De tekenset die banken voor SEPA accepteren. Alles daarbuiten wordt
 # omgezet of vervangen; weigeren zou betekenen dat iemand met een accent in
@@ -61,6 +61,13 @@ def sepa_text(value, max_length=NAME_LENGTH):
     return " ".join(text.split())[:max_length]
 
 
+def _line_person(line):
+    """Wie bij deze bankregel hoort, voor een foutmelding."""
+    user = getattr(line, "user", None) if getattr(line, "user_id", None) else None
+    name = user.get_full_name() if user is not None else ""
+    return name or line.holder_name or getattr(line, "end_to_end_id", "") or "onbekend"
+
+
 def _amount(value):
     return f"{Decimal(value).quantize(Decimal('0.01')):f}"
 
@@ -84,9 +91,17 @@ def build_credit_transfer(batch, lines, *, created_at):
     if batch.debtor_bic and not re.fullmatch(r"[A-Z]{6}[A-Z2-9][A-NP-Z0-9](?:[A-Z0-9]{3})?", batch.debtor_bic):
         raise ValueError("Ongeldige BIC.")
     for line in lines:
-        validate_iban(line.iban)
+        # Eén foute regel houdt de hele ronde tegen. Noem dan wie het is, zodat
+        # een beheerder niet alle rekeningen hoeft na te lopen.
+        try:
+            validate_iban(line.iban)
+        except ValueError as exc:
+            raise IBANError(f"{_line_person(line)}: {exc}") from exc
         if not sepa_text(line.holder_name) or not sepa_text(line.remittance_info) or line.amount <= 0:
-            raise ValueError("Bankregel mist een bruikbare naam, omschrijving of positief bedrag.")
+            raise ValueError(
+                f"{_line_person(line)}: bankregel mist een bruikbare naam, "
+                "omschrijving of positief bedrag."
+            )
     namespace = f"urn:iso:std:iso:20022:tech:xsd:{batch.sepa_format}"
     ElementTree.register_namespace("", namespace)
     document = ElementTree.Element(f"{{{namespace}}}Document")

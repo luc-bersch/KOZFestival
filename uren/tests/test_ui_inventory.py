@@ -60,8 +60,13 @@ BASELINE = Path(__file__).with_name("ui_inventory_baseline.json")
 RELOCATED = {
     # November 2026: the hours overview moved from the clock screen to its own
     # page "Mijn uren", together with its period filter.
-    "field:dashboard:periode": "field:my_hours:periode",
-    "form:GET:dashboard": "form:GET:my_hours",
+    # 2.0: the period filter on "Mijn uren" became chips (links that apply
+    # directly) instead of a form with a submit button.
+    "field:dashboard:periode": "link:my_hours?periode=month",
+    "form:GET:dashboard": "link:my_hours?periode=month",
+    # 2.0: "Nieuw seizoen / alles op nul" moved from Crew to Tegoeden ->
+    # Seizoen afsluiten, which posts to itself with actie=afsluiten.
+    "form:POST:all_account_hours_reset": "action:season_close:afsluiten",
 }
 
 # Not followed: they end the session, return files, or are machine endpoints.
@@ -82,8 +87,13 @@ SKIP_FOLLOW = {
     "kiosk_display",
     "kiosk_enroll",
 }
-# Links that only exist to switch a filter on the same page.
-PANEL_PARAMS = ("deel", "fase")
+# Links that only exist to switch a filter or tab on the same page. Each value
+# is crawled as its own page: since 2.0 the device page shows one tab
+# (``?tab=``) at a time and the hours page filters with chips (``?periode=``).
+PANEL_PARAMS = ("deel", "fase", "tab", "periode")
+# Pages per object whose forms depend on the object (2.0: the rights, passkey
+# and reset forms per account moved from the Crew list to the account page).
+PER_OBJECT_PAGES = {"account_detail"}
 HOOK_PREFIXES = (
     "data-qr-",
     "data-notifications-",
@@ -157,7 +167,10 @@ def crawl(client):
         if not name:
             continue
         query = parse_qs(parts.query)
-        key = (name, tuple((p, query.get(p, [""])[0]) for p in PANEL_PARAMS))
+        key = (
+            parts.path if name in PER_OBJECT_PAGES else name,
+            tuple((p, query.get(p, [""])[0]) for p in PANEL_PARAMS),
+        )
         if key in seen:
             continue
         seen.add(key)
@@ -207,6 +220,15 @@ class UIInventoryTests(TestCase):
             username="ada", full_name="Ada Admin", is_admin=True, is_controller=True, email="ada@example.org"
         )
         cls.pending = user(username="piet", full_name="Piet Wacht", status=User.Status.PENDING)
+        # 2.0 shows the per-person passkey policy form only where it can take
+        # effect: in the "exceptions" policy or for an account that deviates
+        # from the platform policy. This account deviates, so the form stays
+        # in the inventory under the default (strict) policy.
+        cls.always_key = user(
+            username="ria",
+            full_name="Ria Regel",
+            passkey_requirement=User.PasskeyRequirement.REQUIRED,
+        )
         for person in (cls.volunteer, cls.controller, cls.admin):
             passkey(person)
         CreditsPage.objects.update_or_create(pk=1, defaults={"enabled": True})
@@ -259,6 +281,16 @@ class UIInventoryTests(TestCase):
             credit_type=CreditType.objects.order_by("pk").first(),
             name="Per uur",
             payout_kind=CreditRule.Payout.choices[0][0],
+            amount=1,
+            created_by=cls.admin,
+        )
+        # 2.0 shows the "new payout round" form only when someone can be paid
+        # (otherwise an empty state). A payable rule gives Vera a balance, so
+        # the form stays in the inventory.
+        CreditRule.objects.create(
+            credit_type=CreditType.objects.get(key="uitbetaling"),
+            name="Vergoeding per uur",
+            payout_kind=CreditRule.Payout.PER_HOUR,
             amount=1,
             created_by=cls.admin,
         )

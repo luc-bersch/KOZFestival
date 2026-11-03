@@ -1,12 +1,15 @@
-{% comment %}
-De tabstrip van het tegoedenbeheer. Dezelfde klassen als het beheeroverzicht,
-zodat de strip op een telefoon horizontaal scrolt en de actieve tab bij het
-laden in beeld komt.
-{% endcomment %}
-<nav class="panel-tabs" aria-label="Onderdelen van het tegoedenbeheer">
-  {% for name, label, route in credits_tabs %}
-    <a href="{% url route %}"
-       class="panel-tab{% if name == credits_tab %} is-active{% endif %}"
-       {% if name == credits_tab %}aria-current="page"{% endif %}>{{ label }}</a>
-  {% endfor %}
+{% comment %}Vier tabs; de inrichting (regels, soorten, dagen, tekst) staat samen onder Instellen, met chips.{% endcomment %}
+<nav class="tabs" aria-label="Tegoeden">
+  <a href="{% url 'credit_balances' %}"{% if credits_tab == "saldi" %} aria-current="page"{% endif %}>Saldi</a>
+  <a href="{% url 'credit_payouts' %}"{% if credits_tab == "uitbetalen" %} aria-current="page"{% endif %}>Uitbetalen</a>
+  <a href="{% url 'season_close' %}"{% if credits_tab == "seizoen" %} aria-current="page"{% endif %}>Seizoen afsluiten</a>
+  <a href="{% url 'credit_rules' %}"{% if credits_tab == "regels" or credits_tab == "soorten" or credits_tab == "dagen" or credits_tab == "tekst" %} aria-current="page"{% endif %}>Instellen</a>
 </nav>
+{% if credits_tab == "regels" or credits_tab == "soorten" or credits_tab == "dagen" or credits_tab == "tekst" %}
+<div class="chips" role="group" aria-label="Instellen">
+  <a class="chip" href="{% url 'credit_rules' %}"{% if credits_tab == "regels" %} aria-current="true"{% endif %}>Regels</a>
+  <a class="chip" href="{% url 'credit_types' %}"{% if credits_tab == "soorten" %} aria-current="true"{% endif %}>Soorten</a>
+  <a class="chip" href="{% url 'special_days' %}"{% if credits_tab == "dagen" %} aria-current="true"{% endif %}>Speciale dagen</a>
+  <a class="chip" href="{% url 'credits_edit' %}"{% if credits_tab == "tekst" %} aria-current="true"{% endif %}>Tekst voor vrijwilligers</a>
+</div>
+{% endif %}

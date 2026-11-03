@@ -1,29 +1,24 @@
 {% extends "base.html" %}
-{% load datums %}
-{% block title %}Aanwezigheidscheck · {{ round.location.name }}{% endblock %}
+{% block title %}Check {{ round.location.name }} · {{ platform_name }}{% endblock %}
+{% block back %}{% terug 'round_start' 'Checks' %}{% endblock %}
+{% block page_title %}{{ round.location.name }}{% endblock %}
+{% block page_actions %}
+  {% if not round.completed_at and not round.cancelled_at %}
+  <details class="menu" data-dismiss-on-outside>
+    <summary class="icon-button" aria-label="Meer">{% icoon "meer" %}</summary>
+    <div class="menu-panel">
+      <form method="post" action="{% url 'round_cancel' round.pk %}" data-requires-passkey data-confirm="Check annuleren?&#10;Wat al is vastgelegd blijft bewaard." data-confirm-label="Check annuleren" data-confirm-cancel="Terug">{% csrf_token %}<button class="menu-item danger" type="submit">{% icoon "kruis" %}Check annuleren</button></form>
+    </div>
+  </details>
+  {% endif %}
+{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
 {% block content %}
-<header class="page-heading">
-  <a class="back-link" href="{% url 'round_start' %}"><span aria-hidden="true">‹</span> Checks</a>
-  <div><h1>Aanwezig op {{ round.location.name }}</h1><p>{% if round.cancelled_at %}Geannuleerd om {{ round.cancelled_at|tijd }}{% elif round.completed_at %}Afgerond om {{ round.completed_at|tijd }}{% else %}Gestart om {{ round.started_at|tijd }}{% endif %}</p></div>
-  {% comment %}
-  De teller staat in _round_live.html, binnen de live-regio. Buiten die regio
-  werd hij alleen door de htmx-respons van de eigen controleur bijgewerkt en
-  liep hij achter zodra iemand anders iets vastlegde.
-  {% endcomment %}
-</header>
+<p class="intro">{% if round.cancelled_at %}Geannuleerd om {{ round.cancelled_at|tijd }}{% elif round.completed_at %}Afgerond om {{ round.completed_at|tijd }}{% else %}Gestart om {{ round.started_at|tijd }}{% endif %}</p>
 {% include "uren/_round_live.html" %}
-{% if not round.completed_at %}
-{% comment %}
-Afronden en annuleren stonden naast elkaar, even groot. Op een telefoon is dat
-een mistap die de hele ronde beëindigt. Afronden is nu de duidelijke
-hoofdactie; annuleren staat eronder, terughoudend en op afstand.
-{% endcomment %}
-<div class="round-finish">
-  <form method="post" action="{% url 'round_complete' round.pk %}" data-requires-passkey>{% csrf_token %}<button class="button primary" type="submit">Check afronden</button><span class="inline-feedback" aria-live="polite"></span></form>
-</div>
-<div class="round-abandon">
-  <form method="post" action="{% url 'round_cancel' round.pk %}" data-requires-passkey data-confirm="Deze aanwezigheidscheck annuleren? Reeds vastgelegde uitkomsten blijven bewaard.">{% csrf_token %}<button class="link-danger" type="submit">Check annuleren</button><span class="inline-feedback" aria-live="polite"></span></form>
-  <p>Annuleren stopt de ronde zonder haar af te ronden. Wat al is vastgelegd blijft bewaard.</p>
+{% if not round.completed_at and not round.cancelled_at %}
+<div class="bottom-action">
+  <form method="post" action="{% url 'round_complete' round.pk %}" data-requires-passkey>{% csrf_token %}<button class="button filled large block" type="submit">Check afronden</button><span class="inline-feedback" aria-live="polite"></span></form>
 </div>
 {% endif %}
 {% endblock %}

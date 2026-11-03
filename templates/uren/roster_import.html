@@ -1,54 +1,50 @@
 {% extends "base.html" %}
 {% block title %}Rooster importeren · {{ platform_name }}{% endblock %}
+{% block back %}{% terug 'admin_shifts' 'Rooster' %}{% endblock %}
+{% block page_title %}Rooster importeren{% endblock %}
+{% block page_actions %}{% hulp "Eén regel per dienst met de kolommen vrijwilliger, werkplek, datum, begin, eind en eventueel toelichting. Sla in Excel op als ‘CSV (gescheiden door puntkomma)’. Een eindtijd vóór de begintijd is de volgende dag." %}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
 {% block content %}
-<header class="page-heading">
-  <div>
-    <h1>Rooster importeren</h1>
-    <p>Eén regel per dienst. Kolommen: vrijwilliger, werkplek, datum, begin, eind en eventueel toelichting.</p>
+{% if not parsed or parsed.errors or not parsed.valid %}
+<form method="post" enctype="multipart/form-data" class="form-card stack">
+  {% csrf_token %}
+  <div class="field"><label for="roster-file">CSV-bestand</label><input id="roster-file" name="file" type="file" accept=".csv,text/csv" required></div>
+  <div class="form-actions">
+    <a class="button text" href="{% url 'roster_example' %}">{% icoon "downloaden" %}Voorbeeldbestand</a>
+    <span class="spacer"></span>
+    <button class="button {% if parsed %}{% else %}filled{% endif %}" type="submit">Controleren</button>
   </div>
-  <a class="back-link" href="{% url 'admin_shifts' %}"><span aria-hidden="true">‹</span> Rooster</a>
-</header>
-
-<section class="data-section">
-  <form method="post" enctype="multipart/form-data" class="form-panel">
-    {% csrf_token %}
-    <label for="roster-file">CSV-bestand</label>
-    <input id="roster-file" name="file" type="file" accept=".csv,text/csv" required>
-    <small class="field-hint">Sla in Excel op als “CSV (gescheiden door puntkomma)”. Een eindtijd vóór de begintijd betekent: de volgende dag. <a href="{% url 'roster_example' %}">Voorbeeldbestand downloaden</a></small>
-    <button class="button primary" type="submit">Controleren</button>
-  </form>
-</section>
+</form>
+{% endif %}
 
 {% if parsed %}
-<section class="data-section">
+<section class="section">
   {% if parsed.errors %}
     {% for error in parsed.errors %}<p class="form-error" role="alert">{{ error }}</p>{% endfor %}
   {% else %}
-    <div class="section-heading"><div>
-      <h2>{{ parsed.rows|length }} dienst{{ parsed.rows|length|pluralize:"en" }}</h2>
-      <p>{% if parsed.valid %}Alles klopt. Er is nog niets opgeslagen.{% else %}{{ parsed.error_count }} regel{{ parsed.error_count|pluralize:"s" }} met een probleem. Pas het bestand aan en upload opnieuw; er wordt niets opgeslagen zolang er fouten zijn.{% endif %}</p>
-    </div></div>
-    <div class="table-wrap"><table>
-      <thead><tr><th>Regel</th><th>Vrijwilliger</th><th>Werkplek</th><th>Wanneer</th><th>Probleem</th></tr></thead>
-      <tbody>
+    <div class="section-head"><h2>{{ parsed.rows|length }} dienst{{ parsed.rows|length|pluralize:"en" }}</h2>
+      {% if parsed.valid %}<span class="tag success">Alles klopt</span>{% else %}<span class="tag error">{{ parsed.error_count }} probleem{{ parsed.error_count|pluralize:"en" }}</span>{% endif %}</div>
+    <p class="muted small">{% if parsed.valid %}Er is nog niets opgeslagen.{% else %}Pas het bestand aan en upload het opnieuw. Er wordt niets opgeslagen zolang er fouten zijn.{% endif %}</p>
+    <ul class="list dense">
       {% for row in parsed.rows %}
-        <tr{% if row.errors %} class="row-error"{% endif %}>
-          <td>{{ row.line }}</td>
-          <td>{% if row.volunteer %}{{ row.volunteer.get_full_name }}{% else %}{{ row.raw.volunteer }}{% endif %}</td>
-          <td>{% if row.location %}{{ row.location.name }}{% else %}{{ row.raw.location }}{% endif %}</td>
-          <td>{{ row.when_label|default:"—" }}</td>
-          <td>{{ row.errors|join:" " }}</td>
-        </tr>
+        <li>
+          <span class="item-lead small muted">{{ row.line }}</span>
+          <div class="item-main">
+            <span class="item-title">{% if row.volunteer %}{{ row.volunteer.get_full_name }}{% else %}{{ row.raw.volunteer }}{% endif %}</span>
+            <span class="item-sub">{{ row.when_label|default:"—" }} · {% if row.location %}{{ row.location.name }}{% else %}{{ row.raw.location }}{% endif %}</span>
+            {% if row.errors %}<span class="item-sub attention">{{ row.errors|join:" " }}</span>{% endif %}
+          </div>
+        </li>
       {% endfor %}
-      </tbody>
-    </table></div>
+    </ul>
     {% if parsed.valid %}
-      <form method="post" class="form-panel" data-requires-passkey>
+      <form method="post" class="form-actions" data-requires-passkey>
         {% csrf_token %}
         <input type="hidden" name="action" value="import">
         <input type="hidden" name="payload" value="{{ payload }}">
-        <button class="button primary" type="submit">{{ parsed.rows|length }} dienst{{ parsed.rows|length|pluralize:"en" }} inplannen</button>
         <span class="inline-feedback" aria-live="polite"></span>
+        <a class="button text" href="{% url 'roster_import' %}">Ander bestand</a>
+        <button class="button filled" type="submit">{{ parsed.rows|length }} dienst{{ parsed.rows|length|pluralize:"en" }} inplannen</button>
       </form>
     {% endif %}
   {% endif %}

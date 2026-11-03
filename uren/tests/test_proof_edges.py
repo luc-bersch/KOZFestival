@@ -255,6 +255,8 @@ class NFCTapRefusalTests(TestCase):
         self.assertContains(response, "ander account", status_code=403)
         self.assertFalse(TimeEntry.objects.exists())
 
+    # Twee taps direct na elkaar zouden als dubbele scan gelden (2.0).
+    @override_settings(DOUBLE_SCAN_SECONDS=0)
     def test_without_passkey_policy_a_clock_out_is_recorded_as_session_assurance(self):
         platform = PlatformSettings.current()
         platform.passkey_policy = PlatformSettings.PasskeyPolicy.DISABLED

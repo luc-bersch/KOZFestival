@@ -1,96 +1,73 @@
 {% extends "base.html" %}
-{% load datums %}
 {% block title %}Uitbetalen · {{ platform_name }}{% endblock %}
+{% block page_title %}Tegoeden{% endblock %}
+{% block page_actions %}{% hulp "Een uitbetaalronde legt de bedragen vast en haalt ze van de saldi af. Daarna haal je het bankbestand op en lees je het in bij de bank. Vastleggen duurt bij honderden regels enkele seconden; klokken wacht dan even." %}{% endblock %}
 {% block content %}
-<header class="page-heading">
-  <div>
-    
-    <h1>Tegoeden</h1>
-    <p>Een ronde legt de bedragen vast en haalt ze van de saldi af. Het bankbestand haal je daarna op.</p>
-  </div>
-  <a class="back-link" href="{% url 'admin_dashboard' %}"><span aria-hidden="true">‹</span> Beheer</a>
-</header>
-
 {% include "uren/_credits_tabs.html" %}
 
 {% if not platform.payout_ready %}
-  <div class="form-warning" role="alert">
-    <strong>Nog geen rekening van de vereniging</strong>
-    <p>Zonder naam en rekeningnummer weigert de bank het bestand. Vul ze in bij <a href="{% url 'platform_settings_edit' %}">Beheer → Platform</a>.</p>
-  </div>
+  <div class="banner warning" role="alert">{% icoon "let-op" %}<span>Vul eerst de rekening van de vereniging in; zonder weigert de bank het bestand.</span><a class="button text" href="{% url 'platform_settings_edit' %}">Invullen</a></div>
 {% endif %}
 
-<section class="data-section">
-  <div class="section-heading"><div><h2>Klaar om uit te betalen</h2><p>{{ preview.candidates|length }} overboeking{{ preview.candidates|length|pluralize:"en" }}, samen {{ preview.total_label }}.</p></div></div>
-  <div class="table-wrap registrations-table compact-auto">
-    <table>
-      <thead><tr><th>Vrijwilliger</th><th>Tegoed</th><th>Bedrag</th><th>Rekening</th><th>Omschrijving</th></tr></thead>
-      <tbody>
-      {% for regel in preview.candidates %}
-        <tr>
-          <td data-label="Vrijwilliger"><span class="registration-label" aria-hidden="true">Vrijwilliger</span><span class="registration-value"><strong>{{ regel.user.get_full_name }}</strong></span></td>
-          <td data-label="Tegoed"><span class="registration-label" aria-hidden="true">Tegoed</span><span class="registration-value">{{ regel.credit_type.name }}</span></td>
-          <td data-label="Bedrag"><span class="registration-label" aria-hidden="true">Bedrag</span><span class="registration-value">{{ regel.amount_label }}</span></td>
-          <td data-label="Rekening"><span class="registration-label" aria-hidden="true">Rekening</span><span class="registration-value">{{ regel.payout_account.holder_name }}<span class="registration-reason">{{ regel.payout_account.iban_formatted }}</span></span></td>
-          <td data-label="Omschrijving"><span class="registration-label" aria-hidden="true">Omschrijving</span><span class="registration-value">{{ regel.remittance }}</span></td>
-        </tr>
-      {% empty %}
-        <tr><td colspan="5" class="empty-row">Er staat op dit moment niemand klaar.</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  <form method="post" class="form-panel" data-requires-passkey data-confirm="De ronde vastleggen? De bedragen gaan hiermee van de saldi af.">
+<section class="section">
+  <div class="section-head"><h2>Klaar om over te maken <span class="count">{{ preview.candidates|length }}</span></h2><span class="item-value">{{ preview.total_label }}</span></div>
+  {% if preview.candidates %}
+  <ul class="list dense">
+    {% for regel in preview.candidates %}
+      <li>
+        <span class="avatar" aria-hidden="true">{{ regel.user.get_full_name|slice:":1" }}</span>
+        <div class="item-main">
+          <span class="item-title">{{ regel.user.get_full_name }}</span>
+          <span class="item-sub">{{ regel.payout_account.holder_name }} · {{ regel.payout_account.iban_formatted }}</span>
+          {% if regel.cap_note %}<span class="item-sub attention">{{ regel.cap_note }}</span>{% endif %}
+        </div>
+        <span class="item-value">{{ regel.amount_label }}</span>
+      </li>
+    {% endfor %}
+  </ul>
+  <form method="post" class="form-card" data-requires-passkey data-confirm="Ronde vastleggen?&#10;{{ preview.candidates|length }} overboeking{{ preview.candidates|length|pluralize:'en' }}, samen {{ preview.total_label }}. De bedragen gaan van de saldi af." data-confirm-label="Vastleggen" data-confirm-danger="false">
     {% csrf_token %}
     {% include "uren/partials/form_fields.html" %}
-    {% comment %}W-FB-05: het vastleggen houdt de domeinlock vast; klokken wacht zolang.{% endcomment %}
-    <p class="form-help">Vastleggen duurt bij honderden regels enkele seconden. In die tijd wacht elke klokactie, dus doe het liever niet tijdens een aankomstpiek of dienstwissel.</p>
-    <button class="button primary" type="submit" {% if not preview.candidates or not platform.payout_ready %}disabled{% endif %}>Ronde vastleggen</button>
-    <span class="inline-feedback" aria-live="polite"></span>
+    <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit" {% if not platform.payout_ready %}disabled{% endif %}>Ronde vastleggen</button></div>
   </form>
+  {% else %}
+    <div class="empty">{% icoon "geld" %}<strong>Niemand om uit te betalen</strong><p>Zodra iemand een tegoed in geld heeft en een rekeningnummer, staat die hier.</p></div>
+  {% endif %}
 </section>
 
 {% if preview.blocked %}
-<section class="data-section">
-  <div class="section-heading"><div><h2>Niet meegenomen</h2><p>Deze saldi blijven staan tot het bezwaar is opgelost.</p></div></div>
-  <div class="table-wrap registrations-table compact-auto">
-    <table>
-      <thead><tr><th>Vrijwilliger</th><th>Tegoed</th><th>Bedrag</th><th>Waarom niet</th></tr></thead>
-      <tbody>
-      {% for regel in preview.blocked %}
-        <tr>
-          <td data-label="Vrijwilliger"><span class="registration-label" aria-hidden="true">Vrijwilliger</span><span class="registration-value"><a href="{% url 'credit_balance_detail' regel.user.pk %}">{{ regel.user.get_full_name }}</a></span></td>
-          <td data-label="Tegoed"><span class="registration-label" aria-hidden="true">Tegoed</span><span class="registration-value">{{ regel.credit_type.name }}</span></td>
-          <td data-label="Bedrag"><span class="registration-label" aria-hidden="true">Bedrag</span><span class="registration-value">{{ regel.amount_label }}</span></td>
-          <td data-label="Waarom niet"><span class="registration-label" aria-hidden="true">Waarom niet</span><span class="registration-value">{{ regel.reason }}</span></td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
+<section class="section">
+  <div class="section-head"><h2>Niet meegenomen <span class="count">{{ preview.blocked|length }}</span></h2></div>
+  <ul class="list dense">
+    {% for regel in preview.blocked %}
+      <li>
+        <div class="item-main">
+          <span class="item-title"><a class="item-link" href="{% url 'credit_balance_detail' regel.user.pk %}">{{ regel.user.get_full_name }}</a></span>
+          <span class="item-sub attention">{{ regel.reason }}</span>
+        </div>
+        <span class="item-value">{{ regel.amount_label }}</span>
+        {% icoon "verder" "chevron" %}
+      </li>
+    {% endfor %}
+  </ul>
 </section>
 {% endif %}
 
-<section class="data-section">
-  <div class="section-heading"><div><h2>Eerdere rondes</h2><p>De laatste twintig.</p></div></div>
-  <div class="table-wrap registrations-table compact-auto">
-    <table>
-      <thead><tr><th>Kenmerk</th><th>Uitvoerdatum</th><th>Regels</th><th>Totaal</th><th>Status</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
-      <tbody>
-      {% for ronde in batches %}
-        <tr{% if ronde.reversed %} class="is-cancelled"{% endif %}>
-          <td data-label="Kenmerk"><span class="registration-label" aria-hidden="true">Kenmerk</span><span class="registration-value"><strong>{{ ronde.reference }}</strong></span></td>
-          <td data-label="Uitvoerdatum"><span class="registration-label" aria-hidden="true">Uitvoerdatum</span><span class="registration-value">{{ ronde.execution_date|datum }}</span></td>
-          <td data-label="Regels"><span class="registration-label" aria-hidden="true">Regels</span><span class="registration-value">{{ ronde.lines.count }}</span></td>
-          <td data-label="Totaal"><span class="registration-label" aria-hidden="true">Totaal</span><span class="registration-value">{{ ronde.total_label }}</span></td>
-          <td data-label="Status"><span class="registration-label" aria-hidden="true">Status</span><span class="registration-value">{{ ronde.get_status_display }}</span></td>
-          <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value"><a class="button small secondary" href="{% url 'credit_payout_detail' ronde.pk %}">Bekijken</a></span></td>
-        </tr>
-      {% empty %}
-        <tr><td colspan="6" class="empty-row">Er is nog geen uitbetaalronde geweest.</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
+{% if batches %}
+<section class="section">
+  <div class="section-head"><h2>Eerdere rondes</h2></div>
+  <ul class="list dense">
+    {% for ronde in batches %}
+      <li>
+        <div class="item-main">
+          <span class="item-title"><a class="item-link" href="{% url 'credit_payout_detail' ronde.pk %}">{{ ronde.reference }}</a>{% if ronde.reversed %}<span class="tag neutral">Teruggedraaid</span>{% elif ronde.status == "settled" %}<span class="tag success">Uitgevoerd</span>{% endif %}</span>
+          <span class="item-sub">{{ ronde.execution_date|datum }} · {{ ronde.lines.count }} overboeking{{ ronde.lines.count|pluralize:"en" }}</span>
+        </div>
+        <span class="item-value">{{ ronde.total_label }}</span>
+        {% icoon "verder" "chevron" %}
+      </li>
+    {% endfor %}
+  </ul>
 </section>
+{% endif %}
 {% endblock %}

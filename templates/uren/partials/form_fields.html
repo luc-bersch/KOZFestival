@@ -13,24 +13,7 @@ wachtwoordregels van ``UserCreationForm`` zijn een opsomming in HTML.
 Aanroepen met {% templatetag openblock %} include "uren/partials/form_fields.html" {% templatetag closeblock %};
 het formulier komt uit de contextvariabele `form`.
 {% endcomment %}
-{{ form.non_field_errors }}
-{% for field in form %}
-  {% if field.field.widget.allow_multiple_selected and field.field.widget.input_type == "checkbox" %}
-    {% comment %}Een lijst met aankruisvakjes hoort onder één kop te staan. Zonder
-    deze tak belandde het label ná de opties op dezelfde regel, alsof het bij het
-    laatste vakje hoorde.{% endcomment %}
-    <fieldset class="choice-field">
-      <legend>{{ field.label }}</legend>
-      {{ field }}
-      {{ field.errors }}
-      {% if field.help_text %}<span class="helptext"{% if field.auto_id %} id="{{ field.auto_id }}_helptext"{% endif %}>{{ field.help_text|safe }}</span>{% endif %}
-    </fieldset>
-  {% elif field.field.widget.input_type == "checkbox" %}
-    <div class="toggle-field">{{ field }}{{ field.label_tag }}</div>
-    {{ field.errors }}
-    {% if field.help_text %}<span class="helptext"{% if field.auto_id %} id="{{ field.auto_id }}_helptext"{% endif %}>{{ field.help_text|safe }}</span>{% endif %}
-  {% else %}
-    {{ field.label_tag }}{{ field }}{{ field.errors }}
-    {% if field.help_text %}<span class="helptext"{% if field.auto_id %} id="{{ field.auto_id }}_helptext"{% endif %}>{{ field.help_text|safe }}</span>{% endif %}
-  {% endif %}
-{% endfor %}
+{% if form.non_field_errors %}<div class="errorlist nonfield" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+<div class="fields">
+{% for field in form %}{% include "uren/partials/_field.html" %}{% endfor %}
+</div>

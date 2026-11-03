@@ -72,9 +72,11 @@ from .payouts import (
     create_batch,
     names_look_alike,
     payout_preview,
+    record_handout,
     reverse_batch,
 )
 from .sepa import build_credit_transfer
+from .planning import volunteer_planning_context
 from .push import notify, public_key_b64, push_available, wake
 from .rich_text import sanitize_credits_html
 from .risk import detect_signals
@@ -87,6 +89,7 @@ from .decorators import (
 from .exports import ExportSpaceError, export_credits, export_queryset, safe_spreadsheet_value
 from .forms import (
     AccountEmailForm,
+    AdminEntryEditForm,
     AdminPayoutAccountForm,
     AuditFilterForm,
     BreakSettingsForm,
@@ -115,13 +118,16 @@ from .forms import (
     RegistrationForm,
     RejectionForm,
     RoundStartForm,
+    SeasonCloseForm,
+    SeasonSettingsForm,
     BadgeRevokeForm,
     ShiftFilterForm,
+    NewShiftForm,
     ShiftForm,
     SpecialDayForm,
     VolunteerBadgeForm,
 )
-from .timeutils import format_date, format_datetime
+from .timeutils import format_date, format_datetime, format_range, format_time
 from .models import (
     ActionIdempotency,
     AttendanceObservation,
@@ -504,13 +510,16 @@ def credits_edit(request):
 
 # De tabbladen van het tegoedenbeheer. Bewust geen extra tab in
 # ADMIN_PANELS: die strip past al niet op een telefoon.
+# Volgorde naar hoe vaak je ze nodig hebt: saldi en uitreiken het vaakst,
+# de inrichting (regels, soorten, dagen, tekst) aan het begin van het seizoen.
 CREDITS_TABS = (
-    ("tekst", "Tekst", "credits_edit"),
-    ("soorten", "Soorten", "credit_types"),
-    ("regels", "Regels", "credit_rules"),
-    ("dagen", "Speciale dagen", "special_days"),
     ("saldi", "Saldi", "credit_balances"),
     ("uitbetalen", "Uitbetalen", "credit_payouts"),
+    ("seizoen", "Seizoen afsluiten", "season_close"),
+    ("regels", "Regels", "credit_rules"),
+    ("soorten", "Soorten", "credit_types"),
+    ("dagen", "Speciale dagen", "special_days"),
+    ("tekst", "Tekst", "credits_edit"),
 )
 
 
@@ -569,6 +578,7 @@ def credit_type_edit(request, type_id):
         "name": credit_type.name,
         "unit": credit_type.unit,
         "payable": credit_type.payable,
+        "annual_max": str(credit_type.annual_max) if credit_type.annual_max is not None else None,
         "active": credit_type.active,
     }
     form = CreditTypeForm(request.POST or None, instance=credit_type)
@@ -585,6 +595,10 @@ def credit_type_edit(request, type_id):
                     "name": credit_type.name,
                     "unit": credit_type.unit,
                     "payable": credit_type.payable,
+                    "annual_max": (
+                        str(credit_type.annual_max)
+                        if credit_type.annual_max is not None else None
+                    ),
                     "active": credit_type.active,
                 },
             },
@@ -596,7 +610,7 @@ def credit_type_edit(request, type_id):
         "uren/credits_object_edit.html",
         {
             "title": "Tegoedsoort aanpassen",
-            "intro": f"In de tekst van de tegoedenpagina: %TEGOED_{credit_type.key.upper()}",
+            "intro": "",
             "form": form,
             "back_url": reverse("credit_types"),
             "back_label": "Soorten",
@@ -640,6 +654,7 @@ def special_days(request):
                 "name": day.name,
                 "starts_at": day.starts_at.isoformat(),
                 "ends_at": day.ends_at.isoformat(),
+                "series": day.series_label,
             },
         )
         messages.success(request, f"Speciale dag ‘{day.name}’ is aangemaakt.")
@@ -664,6 +679,7 @@ def special_day_edit(request, day_id):
         "name": day.name,
         "starts_at": day.starts_at.isoformat(),
         "ends_at": day.ends_at.isoformat(),
+        "series": day.series_label,
         "active": day.active,
     }
     form = SpecialDayForm(request.POST or None, instance=day)
@@ -680,6 +696,7 @@ def special_day_edit(request, day_id):
                     "name": day.name,
                     "starts_at": day.starts_at.isoformat(),
                     "ends_at": day.ends_at.isoformat(),
+                    "series": day.series_label,
                     "active": day.active,
                 },
             },
@@ -736,11 +753,17 @@ def credit_rules(request):
                 "credit_type": rule.credit_type.key,
                 "payout_kind": rule.payout_kind,
                 "amount": str(rule.amount),
+                "active": rule.active,
             },
         )
         messages.success(
             request,
-            f"Regel ‘{rule.name}’ is aangemaakt. Voeg hieronder de voorwaarden toe.",
+            f"Regel ‘{rule.name}’ is aangemaakt en telt al mee."
+            if rule.active
+            else (
+                f"Regel ‘{rule.name}’ is aangemaakt en staat nog uit. Voeg hieronder "
+                "de voorwaarden toe en zet hem daarna aan."
+            ),
         )
         return redirect("credit_rule_edit", rule_id=rule.pk)
     rules = (
@@ -820,6 +843,37 @@ def credit_rule_edit(request, rule_id):
             **_credits_admin_context("regels"),
         },
     )
+
+
+@require_POST
+@admin_required
+def credit_rule_toggle(request, rule_id):
+    """Zet een regel aan of uit, zonder de rest van het formulier."""
+    require_recent_passkey(request)
+    rule = get_object_or_404(CreditRule, pk=rule_id)
+    wanted = request.POST.get("active") in ("1", "true", "on")
+    if rule.active != wanted:
+        old = rule.active
+        rule.active = wanted
+        rule.save(update_fields=("active", "updated_at"))
+        record_event(
+            "credits.rule_updated",
+            target=rule,
+            details={
+                "old": {"name": rule.name, "active": old},
+                "new": {"name": rule.name, "active": wanted},
+            },
+        )
+    messages.success(
+        request,
+        f"Regel ‘{rule.name}’ telt nu mee."
+        if wanted
+        else f"Regel ‘{rule.name}’ staat uit.",
+    )
+    target = request.POST.get("terug")
+    if target == "lijst":
+        return redirect("credit_rules")
+    return redirect("credit_rule_edit", rule_id=rule.pk)
 
 
 @require_POST
@@ -982,29 +1036,30 @@ def credit_balance_detail(request, user_id):
             handout_form.cleaned_data["credit_type"], -handout_form.cleaned_data["amount"], handout_form.cleaned_data["reason"])
         if repeated:
             return redirect("credit_balance_detail", user_id=account.pk)
-        entry = CreditEntry.objects.create(
-            operation_id=operation_id,
-            user=account,
-            credit_type=handout_form.cleaned_data["credit_type"],
-            kind=CreditEntry.Kind.PAYOUT,
-            # Uitkeren haalt van het saldo af; het grootboek telt op.
-            amount=-handout_form.cleaned_data["amount"],
-            hours_cycle=account.current_hours_cycle,
-            reason=handout_form.cleaned_data["reason"],
-            created_by=request.user,
-        )
-        record_event(
-            "credits.handout_recorded",
-            target=entry,
-            details={
-                "account": account.get_full_name(),
-                "credit_type": entry.credit_type.key,
-                "amount": str(-entry.amount),
-                "reason": entry.reason,
-            },
-        )
-        messages.success(request, "Het uitreiken is vastgelegd.")
-        return redirect("credit_balance_detail", user_id=account.pk)
+        try:
+            entry = record_handout(
+                account=account,
+                credit_type=handout_form.cleaned_data["credit_type"],
+                amount=handout_form.cleaned_data["amount"],
+                reason=handout_form.cleaned_data["reason"],
+                actor=request.user,
+                operation_id=operation_id,
+            )
+        except ValidationError as exc:
+            handout_form.add_error("amount", exc.messages)
+        else:
+            record_event(
+                "credits.handout_recorded",
+                target=entry,
+                details={
+                    "account": account.get_full_name(),
+                    "credit_type": entry.credit_type.key,
+                    "amount": str(-entry.amount),
+                    "reason": entry.reason,
+                },
+            )
+            messages.success(request, "Het uitreiken is vastgelegd.")
+            return redirect("credit_balance_detail", user_id=account.pk)
 
     if request.method == "POST" and action == "uitbetaling_invullen":
         require_recent_passkey(request)
@@ -1188,7 +1243,10 @@ def credit_payouts(request):
     # de domeinlock die de middleware om elke POST zet. Een afgekeurd formulier
     # hield anders het klokken bij de ingang op (W-FB-05).
     preview = SimpleLazyObject(
-        lambda: payout_preview(template=platform.payout_remittance_template)
+        lambda: payout_preview(
+            template=platform.payout_remittance_template,
+            platform_name=platform.name,
+        )
     )
     return TemplateResponse(
         request,
@@ -1803,35 +1861,105 @@ def invitation_accept(request, token):
                     },
                 )
             login(request, user)
-            messages.success(request, "Je account is actief. Beveilig nu je account.")
-            return redirect("passkey_manage")
+            messages.success(request, "Welkom! Je account is actief.")
+            return redirect("welcome")
     return render(request, "uren/invitation_accept.html", {"form": form, "invitation": invitation})
+
+
+def _start_page_name(user):
+    """De startpagina van dit account.
+
+    Een controleur zonder vrijwilligersrol had geen eigen startscherm: Start en
+    Mijn uren toonden een lege pagina (B13). Voor hem is de check de start.
+    Een beheerder zonder vrijwilligersrol houdt Start met zijn snelkoppelingen.
+    """
+    if user.is_volunteer or user.is_admin:
+        return "dashboard"
+    if user.is_controller:
+        return "round_start"
+    return "dashboard"
 
 
 @login_required
 def dashboard(request):
     """Klokken: shift, clock state and the scan button."""
+    if request.user.is_active_operator and _start_page_name(request.user) != "dashboard":
+        return redirect(_start_page_name(request.user))
     return _volunteer_page(request, "dashboard")
 
 
 @login_required
 def my_hours(request):
     """Mijn uren: totals, registrations, special days and downloads."""
-    if not request.user.is_volunteer:
-        return redirect("dashboard")
+    if request.user.is_active_operator and not request.user.is_volunteer:
+        return redirect(_start_page_name(request.user))
     return _volunteer_page(request, "my_hours")
+
+
+# Periodes onder Mijn uren. Het seizoen is de standaard: een opbouwseizoen van
+# drie à vier maanden, geen kalendermaand. "all" is de oude naam voor het hele
+# seizoen en blijft werken voor bestaande links.
+HOURS_PERIODS = ("seizoen", "month", "year", "all")
+# Hoe ver vooruit en achteruit een dienst de grote scanknop naar voren haalt.
+SCAN_PROMINENT_MINUTES = 60
+UPCOMING_SHIFT_LIMIT = 5
+
+
+def _clock_state(user, open_entry, now):
+    """De kloktoestand als zin: ingeklokt, vandaag uitgeklokt of nog niet.
+
+    Na het uitklokken zei Start "Je bent nog niet ingeklokt" onder "Je dienst
+    nu"; dat klopte niet meer.
+    """
+    if open_entry:
+        return {
+            "state": "working",
+            "since": open_entry.started_at,
+            "text": f"Ingeklokt sinds {format_time(open_entry.started_at)}",
+        }
+    day_start = timezone.make_aware(datetime.combine(timezone.localdate(now), time.min))
+    last = (
+        TimeEntry.objects.filter(
+            volunteer=user, ended_at__isnull=False, ended_at__gte=day_start
+        )
+        .order_by("-ended_at")
+        .first()
+    )
+    if last:
+        return {
+            "state": "clocked_out",
+            "since": last.ended_at,
+            "text": f"Uitgeklokt om {format_time(last.ended_at)}",
+        }
+    return {"state": "idle", "since": None, "text": "Je bent nog niet ingeklokt."}
 
 
 def _volunteer_page(request, page):
     if not request.user.is_active_operator:
         return render(request, "uren/account_pending.html")
-    user_entries = _current_hours_entries(
-        TimeEntry.objects.filter(volunteer=request.user)
+    from .seasons import current_season, reward_progress, season_totals, seasons_for
+
+    # Het seizoen dat wordt getoond. Standaard het huidige; onder Mijn uren kan
+    # een vorig seizoen worden gekozen, alleen-lezen. Na een reset leek de
+    # geschiedenis anders leeg, terwijl de uren gewoon bewaard waren.
+    seasons = seasons_for(request.user) if page == "my_hours" else [current_season(request.user)]
+    selected_season = seasons[0]
+    requested_season = request.GET.get("seizoen", "")
+    if page == "my_hours" and requested_season.isdigit():
+        selected_season = next(
+            (season for season in seasons if season.cycle == int(requested_season)),
+            seasons[0],
+        )
+    season_readonly = not selected_season.current
+    user_entries = TimeEntry.objects.filter(
+        volunteer=request.user, hours_cycle=selected_season.cycle
     )
-    open_entry = user_entries.filter(ended_at__isnull=True).first()
-    hours_period = request.GET.get("periode", "month")
-    if hours_period not in ("month", "year", "all"):
-        hours_period = "month"
+    open_entry = _current_hours_entries(
+        TimeEntry.objects.filter(volunteer=request.user, ended_at__isnull=True)
+    ).first()
+    hours_period = request.GET.get("periode", "seizoen")
+    if hours_period not in HOURS_PERIODS or season_readonly:
+        hours_period = "seizoen"
     total_entries = user_entries.filter(
         ended_at__isnull=False,
         status__in=(TimeEntry.Status.APPROVED, TimeEntry.Status.PENDING),
@@ -1857,7 +1985,7 @@ def _volunteer_page(request, page):
         period_entries = period_entries.filter(started_at__gte=period_start)
         hours_period_label = "Dit jaar"
     else:
-        hours_period_label = "Alles"
+        hours_period_label = selected_season.name
     # Ruim genoeg dat "Meer tonen" het overneemt; de lijst begon met acht en
     # kwam daarmee nooit aan dat vouwpunt toe, waardoor registratie negen en
     # verder nergens in de app te zien was.
@@ -1897,8 +2025,7 @@ def _volunteer_page(request, page):
                 )
             ).count(),
         }
-    # Eigen diensten: de lopende of eerstvolgende, plus wat er verder vandaag
-    # en morgen nog staat.
+    # Eigen diensten: de lopende of eerstvolgende, plus de bouwdagen daarna.
     now = timezone.now()
     upcoming_shifts = list(
         Shift.objects.filter(
@@ -1907,8 +2034,21 @@ def _volunteer_page(request, page):
             ends_at__gte=now,
         )
         .select_related("location")
-        .order_by("starts_at")[:4]
+        .order_by("starts_at")[:UPCOMING_SHIFT_LIMIT]
     )
+    # De grote scanknop staat voorop als iemand ingeklokt is of er binnen een
+    # uur voor of na nu een dienst is (ook een lopende dienst); anders eerst
+    # de seizoensvoortgang en de komende bouwdagen.
+    margin = timedelta(minutes=SCAN_PROMINENT_MINUTES)
+    scan_prominent = bool(open_entry) or any(
+        shift.starts_at <= now + margin and shift.ends_at >= now - margin
+        for shift in upcoming_shifts
+    ) or Shift.objects.filter(
+        volunteer=request.user,
+        cancelled_at__isnull=True,
+        ends_at__gte=now - margin,
+        ends_at__lt=now,
+    ).exists()
     current_shift = next(
         (shift for shift in upcoming_shifts if shift.starts_at <= now), None
     )
@@ -1940,7 +2080,42 @@ def _volunteer_page(request, page):
         "payout_account_missing": payout_account_missing(request.user),
         "hours_period": hours_period,
         "hours_period_label": hours_period_label,
-        "dashboard_live_url": f"{reverse(page)}?periode={hours_period}",
+        "hours_periods": [
+            ("seizoen", selected_season.name),
+            ("month", "Deze maand"),
+            ("year", "Dit jaar"),
+        ],
+        "season": season_totals(request.user, selected_season.cycle),
+        "seasons": [
+            {
+                "cycle": season.cycle,
+                "name": season.name,
+                "current": season.current,
+                "selected": season.cycle == selected_season.cycle,
+                "started_at": season.started_at,
+                "ended_at": season.ended_at,
+                "url": (
+                    reverse("my_hours")
+                    if season.current
+                    else f"{reverse('my_hours')}?seizoen={season.cycle}"
+                ),
+            }
+            for season in seasons
+        ],
+        "season_readonly": season_readonly,
+        "scan_prominent": scan_prominent,
+        "clock_state": _clock_state(request.user, open_entry, now),
+        # Munten en tickets op Start, geld alleen op de pagina Tegoeden. Lui:
+        # de berekening draait pas als een template erom vraagt.
+        "reward_progress": (
+            SimpleLazyObject(lambda: reward_progress(request.user, now=now))
+            if page == "dashboard" and request.user.is_volunteer
+            else {"visible": False, "next": None, "earned": []}
+        ),
+        "dashboard_live_url": (
+            f"{reverse(page)}?periode={hours_period}"
+            + (f"&seizoen={selected_season.cycle}" if season_readonly else "")
+        ),
         "auto_closed_entries": [
             entry for entry in recent_entries if entry.auto_closed and entry.status == TimeEntry.Status.PENDING
         ],
@@ -1960,6 +2135,11 @@ def _volunteer_page(request, page):
             "registered": _duration_label(approved_minutes + pending_minutes),
         },
     }
+    # "Mijn rooster" en de beschikbaarheid: de komende diensten (tot tien) en
+    # hoeveel van de komende bouwdagen de vrijwilliger heeft ingevuld. Niet in
+    # het live-fragment dat elke paar seconden wordt opgehaald.
+    if not live_request:
+        context.update(volunteer_planning_context(request.user))
     templates = {
         "dashboard": ("uren/dashboard.html", "uren/_dashboard_live.html"),
         "my_hours": ("uren/my_hours.html", "uren/_my_hours_live.html"),
@@ -2069,10 +2249,18 @@ def clock_confirm(request):
             },
             status=403,
         )
-    has_open_entry = TimeEntry.objects.filter(
-        volunteer=request.user,
-        ended_at__isnull=True,
-    ).exists()
+    open_started = (
+        TimeEntry.objects.filter(volunteer=request.user, ended_at__isnull=True)
+        .values_list("started_at", flat=True)
+        .first()
+    )
+    has_open_entry = open_started is not None
+    # Binnen DOUBLE_SCAN_SECONDS na het inklokken telt een scan niet als
+    # uitklokken (services.clock); zeg dat vooraf in plaats van achteraf.
+    just_clocked_in = bool(
+        open_started
+        and (timezone.now() - open_started).total_seconds() < getattr(settings, "DOUBLE_SCAN_SECONDS", 60)
+    )
     if proof.clock_mode == "clock_in":
         clock_action_label = "Inklokken"
     elif proof.clock_mode == "clock_out":
@@ -2103,6 +2291,7 @@ def clock_confirm(request):
             "passkey_purpose": passkey_purpose,
             "clock_action_label": clock_action_label,
             "is_clock_out": clock_action_label == "Uitklokken",
+            "just_clocked_in": just_clocked_in,
         },
     )
 
@@ -2133,9 +2322,19 @@ def clock_action(request):
     except (PermissionDenied, ValidationError) as exc:
         return render(request, "uren/proof_error.html", {"error": str(exc)}, status=403)
     request.session.pop("pending_proof", None)
-    messages.success(
-        request, "Je bent ingeklokt." if action == "in" else "Je bent uitgeklokt."
-    )
+    if action == "duplicate":
+        messages.info(
+            request,
+            "Je was net al ingeklokt en blijft ingeklokt. Scan bij het weggaan opnieuw.",
+        )
+    elif action == "in":
+        messages.success(request, "Je bent ingeklokt.")
+    elif entry.status == TimeEntry.Status.APPROVED:
+        messages.success(request, "Je bent uitgeklokt. Je uren zijn goedgekeurd.")
+    else:
+        messages.success(
+            request, "Je bent uitgeklokt. Een beheerder bekijkt de registratie nog."
+        )
     return redirect("dashboard")
 
 
@@ -2227,11 +2426,14 @@ def manual_entry(request, entry_id=None):
                 entry=entry,
                 # Staat het pauzeveld niet in het formulier, dan geeft dit
                 # formulier geen uitspraak over de pauze en blijft de
-                # vastgelegde waarde staan.
+                # vastgelegde waarde staan. Bij nieuwe uren betekent een leeg
+                # veld: de automatische pauzeregel, net als bij klokken (B11).
                 break_minutes=(
-                    form.cleaned_data.get("break_minutes") or 0
-                    if "break_minutes" in form.fields
-                    else None
+                    None
+                    if "break_minutes" not in form.fields
+                    else form.cleaned_data.get("break_minutes")
+                    if entry is None
+                    else form.cleaned_data.get("break_minutes") or 0
                 ),
                 allow_conflict=bool(form.cleaned_data.get("allow_conflict")),
                 override_reason=form.cleaned_data.get("override_reason", ""),
@@ -2940,7 +3142,7 @@ def observe(request, round_id, user_id):
         if not observation:
             return HttpResponse(error or "Opslaan is niet gelukt.", status=422)
         remaining_count = _round_remaining_entries(round_obj).count()
-        return render(
+        response = render(
             request,
             "uren/_round_observation_response.html",
             {
@@ -2949,6 +3151,9 @@ def observe(request, round_id, user_id):
                 "checked_count": round_obj.observations.count(),
             },
         )
+        # De live-regio ververst meteen, zodat de persoon naar "Gecontroleerd" schuift.
+        response["HX-Trigger"] = "uren-gewijzigd"
+        return response
     return redirect("round_detail", round_id=round_obj.pk)
 
 
@@ -2973,6 +3178,14 @@ def round_complete(request, round_id):
             round_obj.completed_at = timezone.now()
             round_obj.save(update_fields=("completed_at",))
             record_event("attendance.round_completed", target=round_obj)
+            observed = round_obj.observations.count()
+            messages.success(
+                request,
+                f"De aanwezigheidscheck bij {round_obj.location.name} is afgerond: "
+                f"{observed} {'persoon' if observed == 1 else 'personen'} vastgelegd.",
+            )
+        else:
+            messages.info(request, "Deze aanwezigheidscheck was al afgerond.")
     return redirect("round_start")
 
 
@@ -3008,11 +3221,12 @@ def round_cancel(request, round_id):
 # haalde elke vijf seconden het geheel opnieuw op. Nu wordt alleen het
 # geopende paneel berekend en ververst.
 ADMIN_PANELS = (
+    ("overzicht", "Overzicht"),
     ("beoordelen", "Beoordelen"),
-    ("signalen", "Signalen"),
-    ("uren", "Per persoon"),
     ("werk", "Aan het werk"),
+    ("signalen", "Signalen"),
     ("rondes", "Checks"),
+    ("uren", "Per persoon"),
     ("downloaden", "Downloaden"),
 )
 ADMIN_PANEL_NAMES = {name for name, _ in ADMIN_PANELS}
@@ -3097,17 +3311,105 @@ def _volunteer_hours_overview():
     ]
 
 
+def _revision_values(values):
+    """Oude of nieuwe waarden van een revisie, leesbaar voor de beoordelaar."""
+    def moment(raw):
+        try:
+            return datetime.fromisoformat(raw) if raw else None
+        except (TypeError, ValueError):
+            return None
+
+    started_at = moment(values.get("started_at"))
+    ended_at = moment(values.get("ended_at"))
+    status = values.get("status")
+    return {
+        "started_at": started_at,
+        "ended_at": ended_at,
+        "range_label": format_range(started_at, ended_at) if started_at else "",
+        "break_minutes": values.get("break_minutes"),
+        "note": values.get("note", ""),
+        "status_label": TimeEntry(status=status).status_label if status else "",
+    }
+
+
+def _annotate_review_rows(entries):
+    """Zet bij elke te beoordelen registratie wat de beoordelaar moet zien.
+
+    Per registratie: de periode met einddatum als zij over middernacht loopt,
+    de opmerking van de vrijwilliger, bij een aangepaste registratie de waarden
+    vóór en na de laatste wijziging, en de aandachtspunten. Eén query voor alle
+    revisies. Geeft dezelfde registraties terug, met extra attributen.
+    """
+    entries = list(entries)
+    latest = {}
+    for revision in (
+        TimeEntryRevision.objects.filter(entry__in=entries)
+        .select_related("changed_by")
+        .order_by("entry_id", "-created_at", "-id")
+    ):
+        latest.setdefault(revision.entry_id, revision)
+    for entry in entries:
+        entry.range_label = format_range(entry.started_at, entry.ended_at)
+        entry.review_note = entry.note
+        entry.review_signals = entry.risk_labels
+        revision = latest.get(entry.pk)
+        entry.review_change = (
+            {
+                "changed_by": revision.changed_by.get_full_name(),
+                "changed_at": revision.created_at,
+                "reason": revision.reason,
+                "before": _revision_values(revision.old_values),
+                "after": _revision_values(revision.new_values),
+            }
+            if revision
+            else None
+        )
+    return entries
+
+
+# Pagina's die binnen dit interval na elkaar worden geopend, horen bij één
+# bezoek: wisselen tussen panelen zet "nieuw sinds je laatste bezoek" dan niet
+# op nul.
+OVERVIEW_VISIT_GAP = timedelta(minutes=30)
+
+
+def _overview_since(request, mark_seen):
+    """Het vorige bezoek van deze beheerder, en leg het huidige vast.
+
+    ``None`` bij een eerste bezoek. Het begin van het lopende bezoek staat in
+    de sessie, zodat elke paginaweergave binnen hetzelfde bezoek dezelfde
+    "nieuw"-tellers toont.
+    """
+    now = timezone.now()
+    previous = mark_seen(request.user, now)
+    key = "admin_overview_since"
+    if previous is not None and now - previous < OVERVIEW_VISIT_GAP and key in request.session:
+        stored = request.session[key]
+        return datetime.fromisoformat(stored) if stored else None
+    request.session[key] = previous.isoformat() if previous else ""
+    return previous
+
+
+def _admin_phase_and_panel(requested_panel, phase):
+    """Beheer is sinds 2.0 per taak ingedeeld: één overzicht met tabbladen.
+    De oude fase-parameter (``?fase=``) wordt nog geaccepteerd, zodat
+    bewaarde links blijven werken, maar bepaalt niets meer."""
+    panel = requested_panel if requested_panel in ADMIN_PANEL_NAMES else "overzicht"
+    return "", tuple(name for name, _ in ADMIN_PANELS), panel
+
+
 @admin_required
 def admin_dashboard(request):
-    requested_panel = request.GET.get("deel", "")
-    phase = request.GET.get("fase", "")
-    if phase not in ADMIN_PHASE_PANELS:
-        phase = "afronden" if requested_panel in ("uren", "downloaden") else "tijdens"
-    phase_panels = ADMIN_PHASE_PANELS[phase]
-    if requested_panel in phase_panels:
-        panel = requested_panel
-    else:
-        panel = phase_panels[0] if phase_panels else ""
+    return _render_admin_dashboard(
+        request, request.GET.get("deel", ""), request.GET.get("fase", "")
+    )
+
+
+def _render_admin_dashboard(request, requested_panel, phase, *, export_form=None, status=200):
+    from .overview import admin_overview, mark_seen, open_not_found_entries
+
+    phase, phase_panels, panel = _admin_phase_and_panel(requested_panel, phase)
+    live_request = request.headers.get("X-Live-Region") == "true"
 
     pending_queryset = _current_hours_entries(
         TimeEntry.objects.filter(status=TimeEntry.Status.PENDING)
@@ -3118,28 +3420,31 @@ def admin_dashboard(request):
         "phase": phase,
         "phases": ADMIN_PHASES,
         "panel": panel,
-        "panels": [(name, label) for name, label in ADMIN_PANELS if name in phase_panels],
+        "panels": ADMIN_PANELS,
         "panel_is_live": panel in LIVE_ADMIN_PANELS,
         "active_count": _current_hours_entries(
             TimeEntry.objects.filter(ended_at__isnull=True)
         ).count(),
         "pending_count": pending_queryset.count(),
-        "missed_controls": AttendanceObservation.objects.filter(
-            outcome=AttendanceObservation.Outcome.NOT_FOUND
-        ).count(),
+        # Alleen openstaande "niet aangetroffen": de registratie loopt nog of
+        # wacht op beoordeling. Het oude getal telde elke waarneming ooit (B8).
+        "missed_controls": open_not_found_entries().count(),
         "risk_entries": pending_queryset.exclude(risks=[]).count(),
-        "live_url": f"{reverse('admin_dashboard')}?fase={phase}&deel={panel}",
+        "live_url": f"{reverse('admin_dashboard')}?deel={panel}",
     }
-    if phase == "voorbereiden":
-        context["checklist"] = _preparation_checklist()
-        context["platform"] = PlatformSettings.current()
-        context["practice_summary"] = _practice_summary()
-        return render(request, "uren/admin_dashboard.html", context)
-    if phase == "afronden":
-        context["closing_steps"] = _closing_steps(context["pending_count"])
-
     if panel == "signalen":
         context["signals"] = detect_signals()
+    if not live_request and export_form is None:
+        context["overview"] = admin_overview(
+            request.user,
+            since=_overview_since(request, mark_seen),
+            signals=context.get("signals"),
+        )
+    if panel == "overzicht" and not live_request:
+        context["checklist"] = _preparation_checklist()
+        context["checklist_done"] = sum(1 for step in context["checklist"] if step["done"])
+
+    if panel == "signalen":
         context["lookback_days"] = settings.RISK_LOOKBACK_DAYS
     elif panel == "beoordelen":
         # De kop toont het volledige aantal; zonder deze twee waarden zag een
@@ -3148,9 +3453,11 @@ def admin_dashboard(request):
         # Oudste eerst. Met de standaardvolgorde (nieuwste eerst) viel juist de
         # langst wachtende registratie buiten de afkapping en werd die dus
         # nooit beoordeeld; nu loopt de wachtrij leeg.
-        context["pending"] = pending_queryset.select_related("volunteer").order_by(
-            "started_at", "id"
-        )[:PENDING_PANEL_LIMIT]
+        context["pending"] = _annotate_review_rows(
+            pending_queryset.select_related("volunteer", "end_proof").order_by(
+                "started_at", "id"
+            )[:PENDING_PANEL_LIMIT]
+        )
         context["pending_limit"] = PENDING_PANEL_LIMIT
         context["pending_truncated"] = context["pending_count"] > PENDING_PANEL_LIMIT
         # Eigen uren gaan nooit mee in de bulk (FB-002): die beoordeelt een
@@ -3173,11 +3480,11 @@ def admin_dashboard(request):
             .order_by("-started_at")[:8]
         )
     elif panel == "downloaden":
-        context["export_form"] = ExportFilterForm()
+        context["export_form"] = export_form or ExportFilterForm()
 
-    if request.headers.get("X-Live-Region") == "true":
+    if live_request:
         return render(request, "uren/_admin_dashboard_live.html", context)
-    return render(request, "uren/admin_dashboard.html", context)
+    return render(request, "uren/admin_dashboard.html", context, status=status)
 
 
 def _duration_label(minutes):
@@ -3418,31 +3725,57 @@ def entry_approve(request, entry_id):
     )
     notify_new_awards(entry.volunteer)
     if request.headers.get("HX-Request") == "true":
-        return HttpResponse("")
-    return redirect("admin_dashboard")
+        # De rij verdwijnt; de tellers en de bulkknop ververst de pagina zelf
+        # zodra dit signaal binnenkomt (B4: ze bleven tot een herlaadbeurt staan).
+        response = HttpResponse("")
+        response["HX-Trigger"] = json.dumps({
+            "uren-gewijzigd": True,
+            "melding": f"Uren van {entry.volunteer.get_full_name()} goedgekeurd.",
+        })
+        return response
+    messages.success(
+        request, f"De uren van {entry.volunteer.get_full_name()} zijn goedgekeurd."
+    )
+    return redirect(f"{reverse('admin_dashboard')}?deel=beoordelen")
 
 
 @require_POST
 @admin_required
 def entry_reject(request, entry_id):
+    """Wijs uren af, ook als ze al (automatisch) zijn goedgekeurd.
+
+    Bewezen uren keuren vanzelf goed; een beheerder die achteraf iets ziet,
+    moet ze dus nog kunnen afwijzen. Een registratie uit een afgesloten
+    seizoen loopt daarbij via de correctie van die periode (TimeEntry.save).
+    """
     require_recent_passkey(request)
     form = RejectionForm(request.POST)
+    back = _safe_next(request) or f"{reverse('admin_dashboard')}?deel=beoordelen"
     if not form.is_valid():
         messages.error(request, "Een reden is verplicht.")
-        return redirect("admin_dashboard")
+        return redirect(back)
     with transaction.atomic():
         entry = get_object_or_404(
             TimeEntry.objects.select_for_update(),
             pk=entry_id,
-            status=TimeEntry.Status.PENDING,
+            status__in=(TimeEntry.Status.PENDING, TimeEntry.Status.APPROVED),
             ended_at__isnull=False,
         )
+        previous_status = entry.status
         entry.status = TimeEntry.Status.REJECTED
         entry.rejection_reason = form.cleaned_data["reason"]
         entry.approved_by = None
         entry.approved_at = None
-        entry.save(update_fields=("status", "rejection_reason", "approved_by", "approved_at", "updated_at"))
-        record_event("entry.rejected", target=entry, details={"reason": form.cleaned_data["reason"]})
+        entry.save(
+            update_fields=("status", "rejection_reason", "approved_by", "approved_at", "updated_at"),
+            financial_actor=request.user,
+            financial_reason=f"Afgewezen: {form.cleaned_data['reason'][:200]}",
+        )
+        record_event(
+            "entry.rejected",
+            target=entry,
+            details={"reason": form.cleaned_data["reason"], "previous_status": previous_status},
+        )
     # Zie entry_approve: pushen hoort niet binnen een vergrendelde transactie.
     notify(
         entry.volunteer,
@@ -3454,7 +3787,13 @@ def entry_reject(request, entry_id):
             f"{form.cleaned_data['reason'][:160]}"
         ),
     )
-    return redirect("admin_dashboard")
+    messages.success(
+        request,
+        f"De uren van {entry.volunteer.get_full_name()} op "
+        f"{format_date(entry.started_at)} zijn afgewezen."
+        + (" Ze waren al goedgekeurd." if previous_status == TimeEntry.Status.APPROVED else ""),
+    )
+    return redirect(back)
 
 
 @admin_required
@@ -3466,7 +3805,7 @@ def admin_entry_edit(request, entry_id):
         "note": entry.note,
         "break_minutes": entry.break_minutes,
     }
-    form = ManualEntryForm(
+    form = AdminEntryEditForm(
         request.POST or None,
         initial=initial,
         volunteer=entry.volunteer,
@@ -3475,14 +3814,22 @@ def admin_entry_edit(request, entry_id):
     )
     if request.method == "POST" and form.is_valid():
         require_recent_passkey(request)
-        # Een beheercorrectie keurt direct goed. Op eigen uren is dat zelf
-        # goedkeuren, en dat mag alleen als er geen andere actieve beheerder is
-        # — met een reden (FB-002). Vóór de transactie, zodat de weigering in
-        # het auditlog blijft staan; de eigenaar van een registratie wijzigt
-        # nooit, dus de controle verschuift niet onder de lock.
+        outcome = form.cleaned_data.get("outcome") or AdminEntryEditForm.APPROVE
+        # Een beheercorrectie keurde altijd direct goed. Nu kiest de beheerder:
+        # corrigeren en goedkeuren, corrigeren en de beoordeling open laten,
+        # of corrigeren en afwijzen. Alleen goedkeuren van eigen uren valt
+        # onder de functiescheiding: dat mag alleen als er geen andere actieve
+        # beheerder is — met een reden (FB-002). Vóór de transactie, zodat de
+        # weigering in het auditlog blijft staan; de eigenaar van een
+        # registratie wijzigt nooit, dus de controle verschuift niet onder de
+        # lock.
         try:
-            self_reason = self_approval_override(
-                request.user, entry, form.cleaned_data.get("override_reason", "")
+            self_reason = (
+                self_approval_override(
+                    request.user, entry, form.cleaned_data.get("override_reason", "")
+                )
+                if outcome == AdminEntryEditForm.APPROVE
+                else None
             )
         except PermissionDenied as exc:
             record_event(
@@ -3534,10 +3881,31 @@ def admin_entry_edit(request, entry_id):
                 if "break_minutes" in form.fields:
                     locked.break_minutes = form.cleaned_data.get("break_minutes") or 0
                 locked.note = form.cleaned_data["note"]
-                locked.status = TimeEntry.Status.APPROVED
-                locked.approved_by = request.user
-                locked.approved_at = timezone.now()
-                locked.rejection_reason = ""
+                times_changed = any(
+                    name in form.changed_data
+                    for name in ("started_at", "ended_at", "break_minutes")
+                )
+                if outcome == AdminEntryEditForm.APPROVE:
+                    locked.status = TimeEntry.Status.APPROVED
+                    locked.approved_by = request.user
+                    locked.approved_at = timezone.now()
+                    locked.rejection_reason = ""
+                elif outcome == AdminEntryEditForm.REJECT:
+                    locked.status = TimeEntry.Status.REJECTED
+                    locked.approved_by = None
+                    locked.approved_at = None
+                    locked.rejection_reason = form.cleaned_data["rejection_reason"].strip()
+                else:
+                    # Beoordeling blijft open, voor een andere beheerder of
+                    # later. Gewijzigde tijden zijn geen geklokte tijden meer:
+                    # zonder aandachtspunt zou de bulkactie "bewezen" ze
+                    # blind goedkeuren.
+                    locked.status = TimeEntry.Status.PENDING
+                    locked.approved_by = None
+                    locked.approved_at = None
+                    locked.rejection_reason = ""
+                    if times_changed and "door_beheer_aangepast" not in locked.risks:
+                        locked.risks = [*locked.risks, "door_beheer_aangepast"]
                 locked.save(financial_actor=request.user,
                     financial_reason=form.cleaned_data.get("override_reason", "").strip() or "Correctie door beheerder")
                 new = {
@@ -3563,9 +3931,11 @@ def admin_entry_edit(request, entry_id):
                     details={
                         "old": old,
                         "new": new,
+                        "outcome": outcome,
                         "override_reason": form.cleaned_data.get(
                             "override_reason", ""
                         ).strip(),
+                        "rejection_reason": locked.rejection_reason,
                     },
                 )
                 if self_reason is not None:
@@ -3578,8 +3948,25 @@ def admin_entry_edit(request, entry_id):
             message = "; ".join(exc.messages) if hasattr(exc, "messages") else str(exc)
             form.add_error(None, message)
         else:
-            messages.success(request, "De correctie is opgeslagen en direct goedgekeurd.")
-            return redirect("admin_dashboard")
+            if locked.status == TimeEntry.Status.REJECTED:
+                notify(
+                    locked.volunteer,
+                    kind=Notification.Kind.ENTRY_REJECTED,
+                    title="Je uren zijn afgewezen",
+                    body=(
+                        f"{locked.duration_label} op {format_date(locked.started_at)}: "
+                        f"{locked.rejection_reason[:160]}"
+                    ),
+                )
+            messages.success(
+                request,
+                {
+                    AdminEntryEditForm.APPROVE: "De correctie is opgeslagen en goedgekeurd.",
+                    AdminEntryEditForm.PENDING: "De correctie is opgeslagen. De beoordeling staat nog open.",
+                    AdminEntryEditForm.REJECT: "De correctie is opgeslagen en de uren zijn afgewezen.",
+                }[outcome],
+            )
+            return redirect(f"{reverse('admin_dashboard')}?deel=beoordelen")
     return render(
         request,
         "uren/admin_entry_edit.html",
@@ -3592,8 +3979,9 @@ def admin_entry_edit(request, entry_id):
     )
 
 
-@admin_required
-def admin_accounts(request):
+def _account_rows(request, queryset):
+    """Accounts met wat de beheerpagina per account moet weten: aantal
+    toestellen en waarom verwijderen of uren op nul zetten (nog) niet kan."""
     active_admin_ids = list(
         User.objects.filter(
             is_admin=True,
@@ -3601,22 +3989,7 @@ def admin_accounts(request):
             is_active=True,
         ).values_list("pk", flat=True)[:2]
     )
-    accounts = list(
-        User.objects.exclude(status=User.Status.DELETED)
-        .prefetch_related("passkeys")
-        # Sorteren op de ruwe statuswaarde zette "pending" alfabetisch achter
-        # "active" en "blocked". Het account dat juist op een beheerder wacht
-        # belandde daardoor onderaan, achter het "Meer tonen"-vouwpunt.
-        .annotate(
-            status_priority=Case(
-                When(status=User.Status.PENDING, then=Value(0)),
-                When(status=User.Status.ACTIVE, then=Value(1)),
-                default=Value(2),
-                output_field=IntegerField(),
-            )
-        )
-        .order_by("status_priority", "full_name")
-    )
+    accounts = list(queryset.prefetch_related("passkeys"))
     open_entry_user_ids = set(
         TimeEntry.objects.filter(
             ended_at__isnull=True,
@@ -3660,15 +4033,32 @@ def admin_accounts(request):
             )
         else:
             account.hours_reset_blocked_reason = ""
+    return accounts, protected_admin_id, open_entry_user_ids | pending_entry_user_ids
+
+
+@admin_required
+def admin_accounts(request):
+    accounts, protected_admin_id, blocked_ids = _account_rows(
+        request,
+        User.objects.exclude(status=User.Status.DELETED)
+        # Wie op een beheerder wacht staat bovenaan.
+        .annotate(
+            status_priority=Case(
+                When(status=User.Status.PENDING, then=Value(0)),
+                When(status=User.Status.ACTIVE, then=Value(1)),
+                default=Value(2),
+                output_field=IntegerField(),
+            )
+        )
+        .order_by("status_priority", "full_name"),
+    )
     return render(
         request,
         "uren/admin_accounts.html",
         {
             "accounts": accounts,
             "protected_admin_id": protected_admin_id,
-            "hours_reset_blocked_count": len(
-                open_entry_user_ids | pending_entry_user_ids
-            ),
+            "hours_reset_blocked_count": len(blocked_ids),
             "recoveries": PasskeyRecovery.objects.filter(
                 status=PasskeyRecovery.Status.PENDING
             ).select_related("user"),
@@ -3679,8 +4069,52 @@ def admin_accounts(request):
             )
             .select_related("created_by")
             .order_by("-created_at"),
+            **_invitation_expiry_context(),
         },
     )
+
+
+@admin_required
+def account_detail(request, account_id):
+    """Eén account beheren: rechten, toegang, uren en verwijderen. Opent als
+    dialoog vanuit Crew; zonder JavaScript als gewone pagina."""
+    accounts, protected_admin_id, _ = _account_rows(
+        request,
+        User.objects.exclude(status=User.Status.DELETED).filter(pk=account_id),
+    )
+    if not accounts:
+        raise Http404
+    return render(
+        request,
+        "uren/admin_account.html",
+        {"account": accounts[0], "protected_admin_id": protected_admin_id},
+    )
+
+def _invitation_expiry_context():
+    """Standaard en grenzen voor de einddatum van een uitnodigingslink.
+
+    Als datum (``JJJJ-MM-DD``) voor een ``<input type="date">``: ``value``,
+    ``min`` en ``max``.
+    """
+    from .seasons import (
+        GENERAL_INVITE_MAX,
+        PERSONAL_INVITE_DEFAULT,
+        PERSONAL_INVITE_MAX,
+        default_invitation_expiry,
+    )
+
+    now = timezone.now()
+
+    def day(moment):
+        return timezone.localtime(moment).date().isoformat()
+
+    return {
+        "invite_expiry_min": day(now + timedelta(days=1)),
+        "invite_general_default": day(default_invitation_expiry(now)),
+        "invite_general_max": day(now + GENERAL_INVITE_MAX),
+        "invite_personal_default": day(now + PERSONAL_INVITE_DEFAULT),
+        "invite_personal_max": day(now + PERSONAL_INVITE_MAX),
+    }
 
 
 def _freeze_credits(account, actor):
@@ -3736,6 +4170,14 @@ def account_hours_reset(request, user_id):
         previous_cycle = account.current_hours_cycle
         now = timezone.now()
         _freeze_credits(account, request.user)
+        from .seasons import current_season_name, record_closed_season, season_start
+
+        record_closed_season(
+            account,
+            name=current_season_name(season_start(account)),
+            ended_at=now,
+            actor=request.user,
+        )
         account.current_hours_cycle += 1
         account.hours_cycle_started_at = now
         account.save(
@@ -3752,7 +4194,8 @@ def account_hours_reset(request, user_id):
         )
     messages.success(
         request,
-        f"De urenteller van {account.get_full_name()} staat weer op nul. De eerdere uren blijven beschikbaar voor export.",
+        f"Het seizoen van {account.get_full_name()} is afgesloten; de teller staat weer op nul. "
+        "De eerdere uren blijven zichtbaar en beschikbaar voor export.",
     )
     return redirect("admin_accounts")
 
@@ -3761,9 +4204,24 @@ def account_hours_reset(request, user_id):
 @admin_required
 def all_account_hours_reset(request):
     require_recent_passkey(request)
-    if PlatformSettings.current().practice_active:
+    return _close_season_for_everyone(request, back="admin_accounts")
+
+
+def _close_season_for_everyone(request, *, back, season_name="", next_season_name=None):
+    """Sluit het seizoen voor alle accounts af: elke urenteller op nul.
+
+    Eén implementatie voor de knop onder Mensen & toegang en de begeleide stap
+    "Seizoen afsluiten". Weigert zolang er iemand ingeklokt is of er uren op
+    beoordeling wachten; bevriest eerst ieders tegoed (zie DESIGN.md) en legt
+    het afgesloten seizoen per account vast, zodat het alleen-lezen zichtbaar
+    blijft.
+    """
+    from .seasons import current_season_name, record_closed_season, season_start
+
+    platform = PlatformSettings.current()
+    if platform.practice_active:
         messages.error(request, "Beëindig eerst de oefenmodus; daarna kun je de urentellers resetten.")
-        return redirect("admin_accounts")
+        return redirect(back)
     with transaction.atomic():
         accounts = list(
             User.objects.select_for_update()
@@ -3772,7 +4230,7 @@ def all_account_hours_reset(request):
         )
         if not accounts:
             messages.info(request, "Er zijn geen accounts om te resetten.")
-            return redirect("admin_accounts")
+            return redirect(back)
         unresolved = (
             # Ook hier ``of=("self",)``: ``select_related`` haalt de
             # vrijwilliger erbij, en zonder die grens vergrendelt PostgreSQL de
@@ -3796,28 +4254,255 @@ def all_account_hours_reset(request):
                     "of te beoordelen registratie. Rond eerst alle openstaande uren af."
                 ),
             )
-            return redirect("admin_accounts")
+            return redirect(back)
         now = timezone.now()
+        closing_name = (season_name or "").strip()
         for account in accounts:
             _freeze_credits(account, request.user)
+            record_closed_season(
+                account,
+                name=closing_name or current_season_name(season_start(account), platform),
+                ended_at=now,
+                actor=request.user,
+            )
             account.current_hours_cycle += 1
             account.hours_cycle_started_at = now
         User.objects.bulk_update(
             accounts,
             ("current_hours_cycle", "hours_cycle_started_at"),
         )
+        if next_season_name is not None:
+            # Een nieuw seizoen: de naam van het oude mag niet blijven hangen,
+            # en de einddatum hoorde bij het oude seizoen.
+            PlatformSettings.objects.update_or_create(
+                pk=1,
+                defaults={"season_name": next_season_name.strip()[:80], "season_ends_on": None},
+            )
         record_event(
             "account.hours_reset_all",
             details={
                 "accounts": len(accounts),
                 "reset_at": now.isoformat(),
+                "season": closing_name,
+                "next_season": (next_season_name or "").strip(),
             },
         )
     messages.success(
         request,
-        f"De urentellers van {len(accounts)} accounts staan weer op nul. Alle eerdere uren blijven beschikbaar voor export.",
+        f"Het seizoen is afgesloten: de urentellers van {len(accounts)} accounts staan weer op nul. "
+        "Alle eerdere uren blijven zichtbaar en beschikbaar voor export.",
     )
-    return redirect("admin_accounts")
+    return redirect(back)
+
+
+def season_close_summary():
+    """De checklist van "Seizoen afsluiten".
+
+    Wat moet er gebeuren voordat iedereen weer op nul begint: niemand meer
+    ingeklokt, niets meer te beoordelen, tegoeden uitgereikt of uitbetaald en
+    een export bewaard. Alleen de eerste twee blokkeren het afsluiten; de
+    tegoeden worden bij het afsluiten bevroren en gaan dus niet verloren, en de
+    export blijft later ook mogelijk, maar beide zijn het controleren waard.
+    """
+    from .credits_engine import build_context, summarise
+    from .payouts import accounts_with_credits
+    from .seasons import platform_season_totals
+
+    accounts = User.objects.exclude(status=User.Status.DELETED)
+    open_entries = TimeEntry.objects.filter(ended_at__isnull=True, volunteer__in=accounts)
+    pending_entries = TimeEntry.objects.filter(
+        status=TimeEntry.Status.PENDING, volunteer__in=accounts
+    )
+    blocking_names = list(
+        User.objects.filter(
+            pk__in=open_entries.values("volunteer_id").union(
+                pending_entries.values("volunteer_id")
+            )
+        )
+        .order_by("full_name", "username")
+        .values_list("full_name", flat=True)[:10]
+    )
+
+    context = build_context()
+    outstanding = {}
+    for account in accounts_with_credits():
+        for result in summarise(account, context=context, with_pending=False).results:
+            if result.balance <= 0:
+                continue
+            row = outstanding.setdefault(
+                result.credit_type.pk,
+                {"credit_type": result.credit_type, "total": 0, "people": 0},
+            )
+            row["total"] += result.balance
+            row["people"] += 1
+    credits_rows = [
+        {
+            "credit_type": row["credit_type"],
+            "name": row["credit_type"].name,
+            "is_money": row["credit_type"].unit == CreditType.Unit.MONEY,
+            "total_label": row["credit_type"].format_amount(row["total"]),
+            "people": row["people"],
+            "url": reverse("credit_payouts")
+            if row["credit_type"].payable
+            else reverse("credit_balances"),
+        }
+        for row in sorted(outstanding.values(), key=lambda item: item["credit_type"].sort_order)
+    ]
+
+    season = platform_season_totals()
+    last_export = (
+        AuditEvent.objects.filter(action="export.created")
+        .order_by("-sequence")
+        .values_list("occurred_at", flat=True)
+        .first()
+    )
+    exported_this_season = bool(
+        last_export and (season["started_at"] is None or last_export >= season["started_at"])
+    )
+    open_count = open_entries.count()
+    pending_count = pending_entries.count()
+    practice = PlatformSettings.current().practice_active
+    return {
+        "season": season,
+        "open_entries": open_count,
+        "pending_entries": pending_count,
+        "blocking_names": blocking_names,
+        "credits_outstanding": credits_rows,
+        "export": {
+            "url": f"{reverse('export_selection')}?hours_cycle=current&file_type=xlsx&include_credits=on",
+            "panel_url": f"{reverse('admin_dashboard')}?deel=downloaden",
+            "last_export_at": last_export,
+            "exported_this_season": exported_this_season,
+        },
+        "practice_active": practice,
+        "can_close": not open_count and not pending_count and not practice,
+        "steps": [
+            {
+                "key": "uitklokken",
+                "title": "Iedereen uitgeklokt",
+                "done": not open_count,
+                "blocking": True,
+                "detail": "Niemand is meer ingeklokt" if not open_count else f"Nog {open_count} ingeklokt",
+                "url": f"{reverse('admin_dashboard')}?deel=werk",
+            },
+            {
+                "key": "beoordelen",
+                "title": "Alle uren beoordeeld",
+                "done": not pending_count,
+                "blocking": True,
+                "detail": "Alles is beoordeeld" if not pending_count else f"Nog {pending_count} te beoordelen",
+                "url": f"{reverse('admin_dashboard')}?deel=beoordelen",
+            },
+            {
+                "key": "tegoeden",
+                "title": "Tegoeden uitgereikt en uitbetaald",
+                "done": not credits_rows,
+                "blocking": False,
+                "detail": (
+                    "Niets meer open"
+                    if not credits_rows
+                    else "Nog open: "
+                    + ", ".join(
+                        f"{row['total_label']} bij {row['people']} {'persoon' if row['people'] == 1 else 'mensen'}"
+                        for row in credits_rows
+                    )
+                    + ". Wat openstaat, telt door in het nieuwe seizoen."
+                ),
+                "url": reverse("credit_balances"),
+            },
+            {
+                "key": "export",
+                "title": "Uren en tegoeden geëxporteerd",
+                "done": exported_this_season,
+                "blocking": False,
+                "detail": (
+                    f"Laatst op {format_datetime(last_export)}"
+                    if last_export
+                    else "Nog niet gedownload"
+                ),
+                "url": f"{reverse('admin_dashboard')}?deel=downloaden",
+            },
+        ],
+    }
+
+
+@admin_required
+def season_close(request):
+    """Begeleide stap "Seizoen afsluiten".
+
+    Toont de checklist en sluit met bevestiging en passkey het seizoen voor
+    iedereen af; dat is dezelfde reset als "Alle urentellers op nul" onder
+    Mensen & toegang (``_close_season_for_everyone``). Het tweede formulier op
+    de pagina zet de naam en einddatum van het seizoen en de automatische
+    goedkeuring van bewezen uren.
+    """
+    from .seasons import current_season_name, default_season_name, platform_season_totals
+
+    platform, _ = PlatformSettings.objects.get_or_create(
+        pk=1, defaults={"name": settings.PASSKEY_RP_NAME}
+    )
+    action = _posted_action(request, "afsluiten")
+    current_name = platform_season_totals()["name"]
+    settings_form = SeasonSettingsForm(
+        request.POST if request.method == "POST" and action == "instellingen" else None,
+        instance=platform,
+    )
+    close_form = SeasonCloseForm(
+        request.POST if request.method == "POST" and action == "afsluiten" else None,
+        initial={
+            "season_name": current_name,
+            # Het volgende seizoen: dit jaartal, of het volgende als het
+            # huidige seizoen al zo heet (afsluiten na het festival).
+            "next_season_name": (
+                default_season_name()
+                if default_season_name() != current_name
+                else f"Seizoen {timezone.localdate().year + 1}"
+            ),
+        },
+    )
+    if request.method == "POST":
+        require_recent_passkey(request)
+        if action == "instellingen" and settings_form.is_valid():
+            before = {
+                "season_name": platform.season_name,
+                "season_ends_on": platform.season_ends_on.isoformat() if platform.season_ends_on else None,
+                "auto_approve_proven": platform.auto_approve_proven,
+            }
+            platform = settings_form.save(commit=False)
+            platform.updated_by = request.user
+            platform.save()
+            record_event(
+                "platform.season_updated",
+                target=platform,
+                details={
+                    "before": before,
+                    "season_name": platform.season_name,
+                    "season_ends_on": platform.season_ends_on.isoformat() if platform.season_ends_on else None,
+                    "auto_approve_proven": platform.auto_approve_proven,
+                },
+            )
+            messages.success(request, "De seizoensinstellingen zijn opgeslagen.")
+            return redirect("season_close")
+        if action == "afsluiten" and close_form.is_valid():
+            return _close_season_for_everyone(
+                request,
+                back="season_close",
+                season_name=close_form.cleaned_data["season_name"],
+                next_season_name=close_form.cleaned_data["next_season_name"],
+            )
+    return render(
+        request,
+        "uren/season_close.html",
+        {
+            "summary": season_close_summary(),
+            "settings_form": settings_form,
+            "close_form": close_form,
+            "season_name": current_name or current_season_name(),
+            "platform": platform,
+            **_credits_admin_context("seizoen"),
+        },
+        status=400 if request.method == "POST" else 200,
+    )
 
 
 @require_POST
@@ -3986,6 +4671,9 @@ def account_delete(request, user_id):
         if badges:
             old_access["badges_revoked"] = badges
         account.passkeys.filter(revoked_at__isnull=True).update(revoked_at=now)
+        # Beschikbaarheid met opmerkingen is persoonsgebonden en zonder
+        # account zinloos.
+        account.availabilities.all().delete()
         PasswordResetGrant.objects.filter(
             user=account,
             used_at__isnull=True,
@@ -4089,17 +4777,17 @@ def invitation_create(request):
     ]
     if not roles:
         messages.error(request, "Kies minimaal één rol.")
-        return redirect("admin_accounts")
+        return redirect(f"{reverse('admin_accounts')}?uitnodigen=1")
     if multi_use and "admin" in roles:
         messages.error(
             request,
             "Een algemene link kan geen beheerrechten uitdelen. Gebruik daarvoor een eenmalige uitnodiging.",
         )
-        return redirect("admin_accounts")
+        return redirect(f"{reverse('admin_accounts')}?uitnodigen=1")
     label = request.POST.get("label", "").strip()[:120]
     if multi_use and not label:
         messages.error(request, "Geef de algemene link een herkenbare naam.")
-        return redirect("admin_accounts")
+        return redirect(f"{reverse('admin_accounts')}?uitnodigen=1")
     # Een algemene link maakt meteen actieve accounts aan. Zonder bovengrens is
     # één gelekte link genoeg voor onbeperkt werkende accounts, dertig dagen
     # lang. De grens is daarom verplicht en niet met een lege waarde te omzeilen.
@@ -4111,8 +4799,42 @@ def invitation_create(request):
                 request,
                 "Geef op hoeveel accounts deze link mag aanmaken: een getal van 1 tot en met 500.",
             )
-            return redirect("admin_accounts")
+            return redirect(f"{reverse('admin_accounts')}?uitnodigen=1")
         max_uses = int(requested_max)
+    # Een opbouwseizoen duurt drie à vier maanden; een algemene link van dertig
+    # dagen verliep halverwege. Nu een einddatum naar keuze: hoogstens zes
+    # maanden, standaard het einde van het seizoen (of 120 dagen). Een
+    # persoonlijke link houdt 48 uur, met hoogstens veertien dagen.
+    from .seasons import (
+        GENERAL_INVITE_MAX,
+        PERSONAL_INVITE_DEFAULT,
+        PERSONAL_INVITE_MAX,
+        default_invitation_expiry,
+    )
+
+    now = timezone.now()
+    requested_end = (request.POST.get("expires_on") or "").strip()
+    if requested_end:
+        try:
+            end_day = datetime.strptime(requested_end, "%Y-%m-%d").date()
+        except ValueError:
+            messages.error(request, "Kies een geldige einddatum voor de link.")
+            return redirect(f"{reverse('admin_accounts')}?uitnodigen=1")
+        expires_at = timezone.make_aware(datetime.combine(end_day, time(23, 59)))
+        limit = GENERAL_INVITE_MAX if multi_use else PERSONAL_INVITE_MAX
+        if expires_at <= now:
+            messages.error(request, "De einddatum van de link moet in de toekomst liggen.")
+            return redirect(f"{reverse('admin_accounts')}?uitnodigen=1")
+        if expires_at > now + limit + timedelta(days=1):
+            messages.error(
+                request,
+                "Een algemene link mag hoogstens zes maanden geldig zijn."
+                if multi_use
+                else "Een persoonlijke uitnodiging mag hoogstens veertien dagen geldig zijn.",
+            )
+            return redirect(f"{reverse('admin_accounts')}?uitnodigen=1")
+    else:
+        expires_at = default_invitation_expiry(now) if multi_use else now + PERSONAL_INVITE_DEFAULT
     raw = secrets.token_urlsafe(32)
     invitation = Invitation.objects.create(
         token_hash=hash_token(raw),
@@ -4125,8 +4847,7 @@ def invitation_create(request):
         ),
         roles=roles,
         multi_use=multi_use,
-        expires_at=timezone.now()
-        + (timedelta(days=30) if multi_use else timedelta(hours=48)),
+        expires_at=expires_at,
         created_by=request.user,
     )
     if "admin" in roles:
@@ -4145,6 +4866,7 @@ def invitation_create(request):
             "multi_use": multi_use,
             "label": label,
             "max_uses": max_uses,
+            "expires_at": expires_at.isoformat(),
         },
     )
     invite_url = request.build_absolute_uri(reverse("invitation_accept", args=[raw]))
@@ -4159,11 +4881,12 @@ def invitation_create(request):
             ),
             "explanation": (
                 f"Met deze link kunnen {max_uses} account{'s' if max_uses != 1 else ''} "
-                "met de gekozen rechten worden aangemaakt, tot 30 dagen na nu. "
+                f"met de gekozen rechten worden aangemaakt, tot {format_datetime(expires_at)}. "
                 "Daarna sluit de link zichzelf. Trek hem eerder in wanneer hij "
                 "niet meer nodig is."
                 if multi_use
-                else "De link activeert één account met de gekozen rechten en verloopt over 48 uur."
+                else "De link maakt één account met de gekozen rechten en verloopt "
+                f"op {format_datetime(expires_at)}."
             ),
             "device_url": invite_url,
         },
@@ -4216,26 +4939,25 @@ def admin_shifts(request):
     Zonder rooster kent de app alleen wat er gebeurd is. Een vrijwilliger die
     niet komt opdagen laat geen registratie achter en is daardoor onzichtbaar.
     """
-    form = ShiftForm(request.POST or None)
+    from .planning import repeat_weekly, save_new_shift
+    from .roster import roster_days
+
+    # Eigen id's: de bewerkdialoog van een dienst staat op dezelfde pagina.
+    form = NewShiftForm(request.POST or None, auto_id="nieuw-%s")
     if request.method == "POST" and form.is_valid():
         require_recent_passkey(request)
-        shift = form.save(commit=False)
-        shift.created_by = request.user
-        shift.save()
-        record_event(
-            "shift.created",
-            target=shift,
-            details={
-                "volunteer": shift.volunteer_id,
-                "location": shift.location.name,
-                "starts_at": shift.starts_at.isoformat(),
-                "ends_at": shift.ends_at.isoformat(),
-            },
-        )
+        with transaction.atomic():
+            shift = save_new_shift(form.save(commit=False), actor=request.user)
+            until = form.cleaned_data.get("repeat_until")
+            repeated = repeat_weekly(shift, until, actor=request.user) if until else None
         messages.success(
             request,
             f"Dienst voor {shift.volunteer.get_full_name()} ingepland.",
         )
+        if repeated is not None:
+            _report_copy(request, repeated, verb="herhaald")
+        if shift.starts_at < timezone.now():
+            messages.warning(request, "Let op: deze dienst ligt in het verleden.")
         return redirect(f"{reverse('admin_shifts')}?{request.GET.urlencode()}")
 
     # Eigen id's: het nieuwe-dienstformulier op dezelfde pagina heeft ook
@@ -4244,20 +4966,95 @@ def admin_shifts(request):
     # de querystring veranderen en bestaande filterlinks breken.
     filter_form = ShiftFilterForm(request.GET or None, auto_id="filter_%s")
     filters = filter_form.cleaned_data if filter_form.is_valid() else {}
-    shifts = _shift_queryset(filters)
-    total = shifts.count()
+    week = _roster_week(request)
+    if week is not None:
+        # Een week: alle zeven dagen, ongeacht het periodefilter.
+        shifts = _shift_queryset({**filters, "period": "all"}).filter(
+            starts_at__gte=week["starts_at"], starts_at__lt=week["ends_at"]
+        )
+        total = shifts.count()
+        shown = list(shifts)
+        days = roster_days(
+            shown, days=[week["start"] + timedelta(days=offset) for offset in range(7)]
+        )
+        truncated = False
+    else:
+        shifts = _shift_queryset(filters)
+        total = shifts.count()
+        shown = list(shifts[:SHIFT_LIST_LIMIT])
+        days = roster_days(shown)
+        truncated = total > SHIFT_LIST_LIMIT
     return render(
         request,
         "uren/admin_shifts.html",
         {
             "form": form,
             "filter_form": filter_form,
-            "shifts": shifts[:SHIFT_LIST_LIMIT],
+            "shifts": shown,
+            "roster_days": days,
+            "roster_week": week,
+            "roster_all_url": _roster_week_url(request, "alles"),
             "total": total,
             "shift_limit": SHIFT_LIST_LIMIT,
-            "shifts_truncated": total > SHIFT_LIST_LIMIT,
+            "shifts_truncated": truncated,
         },
     )
+
+
+def _roster_week_url(request, value):
+    query = request.GET.copy()
+    query["week"] = value
+    return f"{reverse('admin_shifts')}?{query.urlencode()}"
+
+
+def _roster_week(request):
+    """De week van het rooster (``?week=2026-W45``), of None voor "Alles".
+
+    Zonder ``week`` is het de huidige week, behalve wanneer er een periode is
+    gekozen: dan geldt het oude periodefilter, zodat bestaande links naar
+    "Geweest" of "Vandaag" blijven werken.
+    """
+    from .planning import local_midnight, monday_of, parse_iso_week, week_navigation
+
+    value = request.GET.get("week", "")
+    if value == "alles":
+        return None
+    monday = parse_iso_week(value)
+    if monday is None:
+        if request.GET.get("period"):
+            return None
+        monday = monday_of(timezone.localdate())
+    week = week_navigation(monday)
+    week.update(
+        starts_at=local_midnight(monday),
+        ends_at=local_midnight(monday + timedelta(days=7)),
+        previous_url=_roster_week_url(request, week["previous"]),
+        next_url=_roster_week_url(request, week["next"]),
+        current_url=_roster_week_url(request, week["current"]),
+    )
+    return week
+
+
+def _report_copy(request, result, *, verb="gekopieerd"):
+    """Meld wat er is gekopieerd of herhaald, en wat is overgeslagen.
+
+    Bij nul geslaagde kopieën alleen de waarschuwing: een groene "0 diensten
+    gekopieerd." naast de melding dat alles botste, was verwarrend.
+    """
+    count = len(result.created)
+    if count:
+        messages.success(request, f"{count} dienst{'en' if count != 1 else ''} {verb}.")
+    if result.skipped:
+        names = ", ".join(
+            sorted({shift.volunteer.get_full_name() for shift, _day, _reason in result.skipped})
+        )
+        reasons = ", ".join(sorted({reason for _shift, _day, reason in result.skipped}))
+        messages.warning(
+            request,
+            f"{len(result.skipped)} niet {verb} ({reasons}): {names}.",
+        )
+    elif not count:
+        messages.warning(request, f"Er is niets {verb}: kies een andere dag dan de brondag.")
 
 
 @admin_required
@@ -4388,7 +5185,7 @@ def location_edit(request, location_id):
                 )
             else:
                 messages.success(request, "De werkplek is bijgewerkt.")
-            return redirect("admin_devices")
+            return redirect(f"{reverse('admin_devices')}?tab=werkplekken")
     return render(
         request,
         "uren/admin_device_edit.html",
@@ -4412,18 +5209,18 @@ def location_create(request):
             request,
             "Bevestig met de schermvergrendeling van je toestel en probeer het opnieuw.",
         )
-        return redirect("admin_devices")
+        return redirect(f"{reverse('admin_devices')}?tab=werkplekken")
     form = LocationForm(request.POST, prefix="location")
     if not form.is_valid():
         messages.error(
             request,
-            "De locatie kon niet worden aangemaakt. Gebruik een unieke naam.",
+            "Die werkplek bestaat al. Kies een andere naam.",
         )
-        return redirect("admin_devices")
+        return redirect(f"{reverse('admin_devices')}?tab=werkplekken&nieuw=1")
     location = form.save()
     record_event("location.created", target=location)
-    messages.success(request, f"Locatie ‘{location.name}’ is aangemaakt.")
-    return redirect("admin_devices")
+    messages.success(request, f"Werkplek ‘{location.name}’ toegevoegd.")
+    return redirect(f"{reverse('admin_devices')}?tab=werkplekken")
 
 
 @admin_required
@@ -4605,7 +5402,7 @@ def tag_edit(request, tag_id):
             },
         )
         messages.success(request, "De NFC-sticker is bijgewerkt.")
-        return redirect("admin_devices")
+        return redirect(f"{reverse('admin_devices')}?tab=stickers")
     return render(
         request,
         "uren/admin_device_edit.html",
@@ -4627,11 +5424,11 @@ def tag_create(request):
     form = NFCTagForm(request.POST, prefix="tag")
     if not form.is_valid():
         messages.error(request, "Controleer de gegevens van de NFC-sticker.")
-        return redirect("admin_devices")
+        return redirect(f"{reverse('admin_devices')}?tab=stickers")
     tag = form.save()
     record_event("nfc.tag_created", target=tag)
     messages.success(request, "NFC-sticker toegevoegd. Stel hem nu in met de Android-app.")
-    return redirect("admin_devices")
+    return redirect(f"{reverse('admin_devices')}?tab=stickers")
 
 
 @require_POST
@@ -4645,7 +5442,7 @@ def tag_revoke(request, tag_id):
     TagProvisioningToken.objects.filter(tag=tag).update(expires_at=timezone.now())
     record_event("nfc.tag_revoked", target=tag)
     messages.success(request, "De NFC-sticker is uitgeschakeld.")
-    return redirect("admin_devices")
+    return redirect(f"{reverse('admin_devices')}?tab=stickers")
 
 
 @require_POST
@@ -4664,7 +5461,7 @@ def tag_delete(request, tag_id):
     ).update(expires_at=now)
     record_event("nfc.tag_deleted", target=tag)
     messages.success(request, "De NFC-sticker is verwijderd.")
-    return redirect("admin_devices")
+    return redirect(f"{reverse('admin_devices')}?tab=stickers")
 
 
 @require_POST
@@ -4910,8 +5707,13 @@ def export_selection(request):
         return redirect(f"{reverse('admin_dashboard')}?deel=downloaden#exporteren")
     form = ExportFilterForm(request.GET)
     if not form.is_valid():
+        # Terug naar het downloadpaneel mét de gekozen filters en de fout bij
+        # het veld. Eerder ging dit naar /beheer/ met een algemene melding en
+        # was de hele selectie weg (B12).
         messages.error(request, "Controleer de gekozen exportfilters.")
-        return redirect("admin_dashboard")
+        return _render_admin_dashboard(
+            request, "downloaden", "afronden", export_form=form, status=400
+        )
     queryset = _apply_export_filters(TimeEntry.objects.filter(practice=False), form.cleaned_data)
     return _deliver_export(
         request,
@@ -5814,12 +6616,22 @@ def practice_toggle(request):
 
     require_recent_passkey(request)
     action = request.POST.get("action")
+    if action == "start" and request.POST.get("confirm") != "1":
+        # De oefenmodus geldt voor het hele platform, niet voor een groepje:
+        # alles wat iedereen vanaf nu registreert telt niet mee en wordt aan
+        # het eind gewist. Dat vraagt een uitdrukkelijke bevestiging.
+        messages.error(
+            request,
+            "Bevestig eerst dat de oefenmodus voor iedereen geldt: alle uren die "
+            "vanaf nu worden geregistreerd tellen niet mee en worden na afloop gewist.",
+        )
+        return redirect(_safe_next(request) or "platform_settings_edit")
     try:
         if action == "start":
             start_practice(actor=request.user)
             messages.success(
                 request,
-                "Oefenmodus staat aan. Alles wat nu wordt geregistreerd, telt niet mee en wordt gewist als je de oefening beëindigt.",
+                "Oefenmodus staat aan voor het hele platform. Alles wat iemand nu registreert, telt niet mee en wordt gewist als je de oefening beëindigt.",
             )
         elif action == "end":
             counts = end_practice(actor=request.user)
@@ -5891,13 +6703,15 @@ def roster_example(request):
 @admin_required
 def roster_copy(request):
     """Copy selected shifts, or all shifts of one day, to one or more days."""
-    from .roster import copy_shifts, parse_days, shifts_on
+    from .roster import copy_shifts, parse_day_list, parse_days, shifts_on
 
     back = request.POST.get("next") or reverse("admin_shifts")
     if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}):
         back = reverse("admin_shifts")
     try:
-        target_days = parse_days(request.POST.get("target_days", ""))
+        # Meerdere datumvelden met dezelfde naam; een oude lijst met komma's
+        # in één veld werkt ook nog.
+        target_days = parse_day_list(request.POST.getlist("target_days"))
     except ValueError as exc:
         messages.error(request, str(exc))
         return redirect(back)
@@ -5923,17 +6737,7 @@ def roster_copy(request):
         return redirect(back)
     require_recent_passkey(request)
     result = copy_shifts(shifts, target_days, actor=request.user)
-    count = len(result.created)
-    messages.success(request, f"{count} dienst{'en' if count != 1 else ''} gekopieerd.")
-    if result.skipped:
-        names = ", ".join(
-            sorted({shift.volunteer.get_full_name() for shift, _day, _reason in result.skipped})
-        )
-        reasons = ", ".join(sorted({reason for _shift, _day, reason in result.skipped}))
-        messages.warning(
-            request,
-            f"{len(result.skipped)} niet gekopieerd ({reasons}): {names}.",
-        )
+    _report_copy(request, result)
     return redirect(back)
 
 
@@ -6210,7 +7014,7 @@ def _closing_steps(pending_count):
             "title": "Uren beoordelen",
             "detail": "Alles is beoordeeld" if not pending_count else f"Nog {pending_count} te beoordelen",
             "done": not pending_count,
-            "url": f"{reverse('admin_dashboard')}?fase=afronden&deel=beoordelen",
+            "url": f"{reverse('admin_dashboard')}?deel=beoordelen",
         },
         {
             "title": "Tegoeden controleren",
@@ -6228,7 +7032,7 @@ def _closing_steps(pending_count):
             "title": "Bewaren en afsluiten",
             "detail": "Export downloaden, daarna de urentellers op nul bij Mensen & toegang",
             "done": False,
-            "url": f"{reverse('admin_dashboard')}?fase=afronden&deel=downloaden",
+            "url": f"{reverse('admin_dashboard')}?deel=downloaden",
         },
     ]
 
@@ -6282,3 +7086,20 @@ def _alert_other_admins(actor, title, body):
     for admin in User.objects.filter(is_admin=True, status=User.Status.ACTIVE).exclude(pk=actor.pk):
         notify(admin, kind=Notification.Kind.ADMIN_ACCESS, title=title, body=body[:300])
 
+
+
+@admin_required
+def admin_settings(request):
+    """Instellingen: de onderdelen die je bij de start van een seizoen
+    inricht en daarna zelden aanraakt, als één lijst."""
+    platform = PlatformSettings.current()
+    return render(
+        request,
+        "uren/admin_settings.html",
+        {
+            "platform": platform,
+            "kiosk_count": Kiosk.objects.filter(revoked_at__isnull=True).count(),
+            "location_count": Location.objects.filter(active=True).count(),
+            "tag_count": NFCTag.objects.filter(revoked_at__isnull=True).count(),
+        },
+    )

@@ -76,7 +76,10 @@ class BadgeAdminTests(TestCase):
         mark_recent(self.client, self.key)
         response = self.issue(**{"pasje-label": "Pasje 002"})
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "heeft al een geldig pasje")
+        # Wie al een geldig pasje heeft, staat niet meer in de keuzelijst; een
+        # geforceerde keuze wordt geweigerd en er komt geen tweede pasje bij.
+        self.assertTrue(response.context["form"].errors.get("user"))
+        self.assertEqual(VolunteerBadge.objects.count(), 1)
         self.assertEqual(VolunteerBadge.objects.count(), 1)
 
     def test_a_replacement_is_possible_after_revoking(self):
@@ -99,8 +102,14 @@ class BadgeAdminTests(TestCase):
         mark_recent(self.client, self.key)
         self.issue()
         response = self.client.get(reverse("admin_badges"))
-        self.assertContains(response, 'name="reason"')
-        self.assertContains(response, "Reden van intrekken")
+        badge = VolunteerBadge.objects.get()
+        self.assertContains(response, f'action="{reverse("badge_revoke", args=[badge.pk])}"', html=False)
+        self.assertContains(
+            response,
+            f'<input id="reden-{badge.pk}" type="text" name="reason" maxlength="200" required',
+            html=False,
+        )
+        self.assertContains(response, f'<label for="reden-{badge.pk}">Reden</label>', html=False)
 
     def test_revoking_needs_a_reason(self):
         mark_recent(self.client, self.key)
@@ -127,7 +136,7 @@ class BadgeAdminTests(TestCase):
         # Niet op de hele pagina toetsen: de flashmelding noemt het pasje ook.
         self.assertContains(
             self.client.get(reverse("admin_badges")),
-            "Er is nog geen pasje uitgegeven.",
+            "<strong>Nog geen pasjes</strong>",
         )
 
     def test_the_suggested_label_skips_numbers_in_use(self):
@@ -266,7 +275,7 @@ class BadgeLandingPageTests(TestCase):
     def test_the_landing_page_is_no_oracle(self):
         response = self.client.get(reverse("badge_tap"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "leesstation")
+        self.assertContains(response, "Een pasje werkt bij het QR-scherm op de locatie")
         for verklikker in ("geldig", "ongeldig", "ingetrokken", "onbekend"):
             with self.subTest(verklikker=verklikker):
                 self.assertNotContains(response, verklikker)

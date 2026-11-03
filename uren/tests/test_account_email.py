@@ -25,7 +25,9 @@ class AccountEmailTests(TestCase):
 
         self.assertContains(response, "Mijn account")
         self.assertContains(response, "E-mailadres")
-        self.assertContains(response, "E-mailadres opslaan")
+        # Sinds 2.0 staat het formulier in een sheet "E-mailadres" met "Opslaan".
+        self.assertContains(response, '<input type="hidden" name="actie" value="email">', html=False)
+        self.assertContains(response, 'name="email"', html=False)
         self.assertContains(
             response,
             'data-passkey-purpose="account_email"',

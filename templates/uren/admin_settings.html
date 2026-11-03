@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Instellingen · {{ platform_name }}{% endblock %}
+{% block page_title %}Instellingen{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block content %}
+<ul class="list">
+  <li>
+    <span class="item-lead icon-tile">{% icoon "kiosk" %}</span>
+    <div class="item-main">
+      <a class="item-link item-title" href="{% url 'admin_devices' %}">Klokpunten en werkplekken</a>
+      <span class="item-sub">{{ kiosk_count }} kiosk{{ kiosk_count|pluralize:"s" }} · {{ location_count }} werkplek{{ location_count|pluralize:"ken" }}{% if tag_count %} · {{ tag_count }} NFC-sticker{{ tag_count|pluralize:"s" }}{% endif %}</span>
+    </div>
+    {% icoon "verder" "chevron" %}
+  </li>
+  <li>
+    <span class="item-lead icon-tile">{% icoon "pauze" %}</span>
+    <div class="item-main">
+      <a class="item-link item-title" href="{% url 'break_settings_edit' %}">Pauzes</a>
+      <span class="item-sub">{% if platform.breaks_enabled %}{% if platform.auto_break_minutes %}{{ platform.auto_break_minutes }} min na {{ platform.auto_break_after_hours }} uur werken{% else %}Vrijwilligers vullen zelf in{% endif %}{% else %}Uit{% endif %}</span>
+    </div>
+    {% icoon "verder" "chevron" %}
+  </li>
+  <li>
+    <span class="item-lead icon-tile">{% icoon "vink" %}</span>
+    <div class="item-main">
+      <a class="item-link item-title" href="{% url 'season_close' %}#instellingen">Seizoen en goedkeuren</a>
+      <span class="item-sub">{% if platform.auto_approve_proven %}Bewezen uren automatisch goedgekeurd{% else %}Alle uren handmatig beoordelen{% endif %}{% if platform.season_ends_on %} · tot {{ platform.season_ends_on|datum }}{% endif %}</span>
+    </div>
+    {% icoon "verder" "chevron" %}
+  </li>
+  <li>
+    <span class="item-lead icon-tile">{% icoon "afbeelding" %}</span>
+    <div class="item-main">
+      <span class="item-title"><a class="item-link" href="{% url 'platform_settings_edit' %}">Naam, logo en oefenmodus</a>{% if platform.practice_active %}<span class="tag warning">Oefenmodus aan</span>{% endif %}</span>
+      <span class="item-sub">{{ platform.name }}</span>
+    </div>
+    {% icoon "verder" "chevron" %}
+  </li>
+  <li>
+    <span class="item-lead icon-tile">{% icoon "schild" %}</span>
+    <div class="item-main">
+      <span class="item-title"><a class="item-link" href="{% url 'passkey_policy_settings' %}">Beveiliging</a>{% if platform_passkeys_disabled %}<span class="tag error">Noodstand</span>{% endif %}</span>
+      <span class="item-sub">{{ platform.get_passkey_policy_display }}</span>
+    </div>
+    {% icoon "verder" "chevron" %}
+  </li>
+  <li>
+    <span class="item-lead icon-tile">{% icoon "activiteit" %}</span>
+    <div class="item-main">
+      <a class="item-link item-title" href="{% url 'admin_activity' %}">Activiteiten</a>
+      <span class="item-sub">Wie deed wat en wanneer</span>
+    </div>
+    {% icoon "verder" "chevron" %}
+  </li>
+</ul>
+{% endblock %}

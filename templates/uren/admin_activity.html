@@ -1,69 +1,49 @@
 {% extends "base.html" %}
-{% load datums %}
 {% block title %}Activiteiten · {{ platform_name }}{% endblock %}
+{% block back %}{% terug 'admin_settings' 'Instellingen' %}{% endblock %}
+{% block page_title %}Activiteiten{% endblock %}
+{% block page_actions %}{% hulp "Alle beveiligings-, klok- en beheerhandelingen. Deze geschiedenis kan niemand aanpassen." %}{% endblock %}
 {% block content %}
-<header class="page-heading">
-  <div>
-    
-    <h1>Activiteiten</h1>
-    <p>De laatste beveiligings-, klok- en beheerhandelingen. Deze geschiedenis kan niet worden aangepast.</p>
-  </div>
-  <a class="back-link" href="{% url 'admin_dashboard' %}"><span aria-hidden="true">‹</span> Beheer</a>
-</header>
-
-<section class="data-section">
-  <details class="filter-toggle"{% if request.GET %} open{% endif %}>
-  <summary>Filter{% if request.GET %} (actief){% endif %}</summary>
-  <form method="get" class="form-panel filter-panel">
-    <div class="form-grid filter-grid">
-      {% for field in form %}
-        <div>
-          {{ field.label_tag }}{{ field }}{{ field.errors }}
-        </div>
-      {% endfor %}
+<div class="row">
+  <details class="sheet"{% if form.errors %} open{% endif %}>
+    <summary class="chip{% if request.GET %} is-selected{% endif %}">{% icoon "filter" %}{% if request.GET %}Filter actief{% else %}Filteren{% endif %}</summary>
+    <div class="sheet-panel">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <header class="dialog-head"><h2>Filteren</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+      <form method="get" class="dialog-body">
+        {% include "uren/partials/form_fields.html" %}
+        <div class="form-actions"><a class="button text" href="{% url 'admin_activity' %}">Wissen</a><button class="button filled" type="submit">Tonen</button></div>
+      </form>
     </div>
-    <span class="button-group">
-      <button class="button secondary" type="submit">Filteren</button>
-      <a class="button secondary" href="{% url 'admin_activity' %}">Wissen</a>
-    </span>
-  </form>
   </details>
-  <p class="crew-muted list-count">{{ total }} gebeurtenis{{ total|pluralize:"sen" }}.</p>
-</section>
+  <span class="spacer"></span>
+  <span class="muted small">{{ total }} gebeurtenis{{ total|pluralize:"sen" }}</span>
+</div>
 
-<section class="data-section">
-  <div class="table-wrap registrations-table compact-auto">
-    <table>
-      <thead><tr><th>Moment</th><th>Activiteit</th><th>Door</th><th>Onderdeel</th></tr></thead>
-      <tbody>
-      {% for event in events %}
-        <tr>
-          <td data-label="Moment"><span class="registration-label" aria-hidden="true">Moment</span><span class="registration-value">{{ event.occurred_at|moment }}</span></td>
-          <td data-label="Activiteit"><span class="registration-label" aria-hidden="true">Activiteit</span><span class="registration-value"><strong>{{ event.action_label }}</strong></span></td>
-          <td data-label="Door"><span class="registration-label" aria-hidden="true">Door</span><span class="registration-value">{{ event.actor.get_full_name|default:"Systeem" }}</span></td>
-          <td data-label="Onderdeel"><span class="registration-label" aria-hidden="true">Onderdeel</span><span class="registration-value">{{ event.target_label|default:"—" }}</span></td>
-        </tr>
-      {% empty %}
-        <tr><td colspan="4" class="empty-row">Geen activiteiten gevonden met deze filters.</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
+{% if events %}
+<ul class="list dense">
+  {% for event in events %}
+    {% ifchanged event.occurred_at|datum %}<li class="list-group">{{ event.occurred_at|datum }}</li>{% endifchanged %}
+    <li>
+      <div class="item-main">
+        <span class="item-title">{{ event.action_label }}</span>
+        <span class="item-sub">{{ event.actor.get_full_name|default:"Systeem" }}{% if event.target_label %} · {{ event.target_label }}{% endif %}</span>
+      </div>
+      <span class="item-meta">{{ event.occurred_at|tijd }}</span>
+    </li>
+  {% endfor %}
+</ul>
+{% else %}
+  <div class="empty">{% icoon "activiteit" %}<strong>Niets gevonden</strong><p>Geen activiteiten met deze filters.</p></div>
+{% endif %}
 
-  {% if page.paginator.num_pages > 1 %}
-    <nav class="pagination" aria-label="Paginering">
-      {% if page.has_previous %}
-        <a class="button secondary" href="?{% if querystring %}{{ querystring }}&amp;{% endif %}pagina={{ page.previous_page_number }}">Vorige</a>
-      {% else %}
-        <span class="button secondary" aria-disabled="true">Vorige</span>
-      {% endif %}
-      <span class="pagination-status">Pagina {{ page.number }} van {{ page.paginator.num_pages }}</span>
-      {% if page.has_next %}
-        <a class="button secondary" href="?{% if querystring %}{{ querystring }}&amp;{% endif %}pagina={{ page.next_page_number }}">Volgende</a>
-      {% else %}
-        <span class="button secondary" aria-disabled="true">Volgende</span>
-      {% endif %}
-    </nav>
-  {% endif %}
-</section>
+{% if page.paginator.num_pages > 1 %}
+  <nav class="row" aria-label="Paginering">
+    {% if page.has_previous %}<a class="button" href="?{% if querystring %}{{ querystring }}&amp;{% endif %}pagina={{ page.previous_page_number }}">{% icoon "terug" %}Nieuwer</a>{% endif %}
+    <span class="spacer"></span>
+    <span class="muted small">Pagina {{ page.number }} van {{ page.paginator.num_pages }}</span>
+    <span class="spacer"></span>
+    {% if page.has_next %}<a class="button" href="?{% if querystring %}{{ querystring }}&amp;{% endif %}pagina={{ page.next_page_number }}">Ouder{% icoon "verder" %}</a>{% endif %}
+  </nav>
+{% endif %}
 {% endblock %}

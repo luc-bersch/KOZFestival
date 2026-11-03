@@ -1,15 +1,6 @@
-{% extends "base.html" %}
-{% load static %}
+{% extends "auth.html" %}
 {% block title %}QR-scherm koppelen · {{ platform_name }}{% endblock %}
-{% block content %}
-<section class="state-page">
-  <img class="state-brand" src="{% static 'uren/icon.svg' %}" alt="">
-  <p class="eyebrow">Eenmalige koppeling</p>
-  <h1>{{ kiosk.name }} koppelen</h1>
-  <p>Controleer of dit de tablet is die op {{ kiosk.location.name }} de QR-code moet tonen.</p>
-  <form method="post">
-    {% csrf_token %}
-    <button class="button primary" type="submit">Dit QR-scherm koppelen</button>
-  </form>
-</section>
-{% endblock %}
+{% block auth_icon %}<div class="state-icon">{% icoon "kiosk" %}</div>{% endblock %}
+{% block auth_title %}{{ kiosk.name }} koppelen{% endblock %}
+{% block auth_lead %}<p>Is dit de tablet die op {{ kiosk.location.name }} de QR-code moet tonen?</p>{% endblock %}
+{% block auth_body %}<form method="post">{% csrf_token %}<button class="button filled large block" type="submit">Ja, koppelen</button></form>{% endblock %}

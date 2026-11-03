@@ -1,55 +1,50 @@
 {% extends "base.html" %}
 {% block title %}Tegoedregels · {{ platform_name }}{% endblock %}
+{% block page_title %}Tegoeden{% endblock %}
+{% block page_actions %}
+{% hulp "Een regel zegt wat je verdient: per uur, per gewerkte dag of een vast bedrag, eventueel met voorwaarden. Per soort lopen de regels van boven naar beneden. Een nieuwe regel staat uit tot je hem aanzet, zodat je eerst voorwaarden kunt toevoegen." %}
+<details class="sheet"{% if form.errors %} open{% endif %}>
+  <summary class="fab">{% icoon "plus" %}Regel</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Nieuwe regel</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body" data-requires-passkey>
+      {% csrf_token %}
+      {% include "uren/partials/_rule_fields.html" %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+    </form>
+  </div>
+</details>
+{% endblock %}
 {% block content %}
-<header class="page-heading">
-  <div>
-    
-    <h1>Tegoeden</h1>
-    <p>Hoe tegoeden verdiend worden. Binnen één tegoedsoort lopen regels van boven naar beneden: wie de laagste volgorde heeft, verbruikt als eerste.</p>
-  </div>
-  <a class="back-link" href="{% url 'admin_dashboard' %}"><span aria-hidden="true">‹</span> Beheer</a>
-</header>
-
 {% include "uren/_credits_tabs.html" %}
-
-<div class="toolbar">
-  <details class="creation-panel"{% if form.errors %} open{% endif %}>
-    <summary><span aria-hidden="true">+</span> Regel</summary>
-    <form method="post" class="form-panel" data-requires-passkey>
-    {% csrf_token %}
-    {% include "uren/partials/form_fields.html" %}
-    <p class="field-hint">Voorwaarden voeg je toe zodra de regel bestaat.</p>
-    <button class="button primary" type="submit">Regel toevoegen</button>
-    <span class="inline-feedback" aria-live="polite"></span>
-  </form>
-  </details>
-</div>
-
-<section class="data-section">
-  <p class="crew-muted list-count">{{ rules|length }} regel{{ rules|length|pluralize:"s" }}.</p>
-  <div class="table-wrap registrations-table compact-auto">
-    <table>
-      <thead><tr><th>Soort</th><th>Volgorde</th><th>Regel</th><th>Uitkering</th><th>Voorwaarden</th><th><span class="visually-hidden">Acties</span></th></tr></thead>
-      <tbody>
-      {% for regel in rules %}
-        <tr{% if not regel.active %} class="is-cancelled"{% endif %}>
-          <td data-label="Soort"><span class="registration-label" aria-hidden="true">Soort</span><span class="registration-value">{{ regel.credit_type.name }}</span></td>
-          <td data-label="Volgorde"><span class="registration-label" aria-hidden="true">Volgorde</span><span class="registration-value">{{ regel.order }}</span></td>
-          <td data-label="Regel"><span class="registration-label" aria-hidden="true">Regel</span><span class="registration-value"><strong>{{ regel.name }}</strong>{% if regel.consumes_hours %}<span class="registration-reason">Verbruikt de meegetelde uren</span>{% endif %}</span></td>
-          <td data-label="Uitkering"><span class="registration-label" aria-hidden="true">Uitkering</span><span class="registration-value">{{ regel.payout_label }}{% if regel.hours_special_day %}<span class="registration-reason">op {{ regel.hours_special_day.name }}</span>{% endif %}</span></td>
-          <td data-label="Voorwaarden"><span class="registration-label" aria-hidden="true">Voorwaarden</span><span class="registration-value">{% for voorwaarde in regel.conditions.all %}{{ voorwaarde.describe }}{% if not forloop.last %}<br>{% endif %}{% empty %}Geen{% endfor %}</span></td>
-          <td data-label="Actie"><span class="registration-label" aria-hidden="true">Actie</span><span class="registration-value">
-            <span class="review-actions">
-              <a class="button small secondary" href="{% url 'credit_rule_edit' regel.pk %}">Aanpassen</a>
-              <details class="row-menu" data-dismiss-on-outside><summary aria-label="Meer acties"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary><div class="row-menu-panel"><form method="post" action="{% url 'credit_rule_delete' regel.pk %}" data-requires-passkey data-confirm="Regel {{ regel.name }} verwijderen?">{% csrf_token %}<button class="button small danger" type="submit">Verwijderen</button><span class="inline-feedback" aria-live="polite"></span></form></div></details>
-            </span>
-          </span></td>
-        </tr>
-      {% empty %}
-        <tr><td colspan="6" class="empty-row">Er is nog geen regel.</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
+{% if rules %}
+<ul class="list">
+  {% regroup rules by credit_type as groups %}
+  {% for group in groups %}
+    <li class="list-group"><span>{{ group.grouper.name }}</span></li>
+    {% for regel in group.list %}
+      <li>
+        <div class="item-main">
+          <span class="item-title"><a class="item-link" href="{% url 'credit_rule_edit' regel.pk %}">{{ regel.name }}</a>{% if not regel.active %}<span class="tag neutral">Uit</span>{% endif %}</span>
+          <span class="item-sub">{{ regel.payout_label }}{% if regel.hours_special_day %} · op {{ regel.hours_special_day.name }}{% endif %}{% for voorwaarde in regel.conditions.all %} · {{ voorwaarde.describe }}{% endfor %}</span>
+          <span class="inline-feedback" aria-live="polite"></span>
+        </div>
+        <div class="item-trail">
+          <details class="menu" data-dismiss-on-outside>
+            <summary class="icon-button" aria-label="Meer voor {{ regel.name }}">{% icoon "meer" %}</summary>
+            <div class="menu-panel">
+              <form method="post" action="{% url 'credit_rule_toggle' regel.pk %}" data-requires-passkey>{% csrf_token %}<input type="hidden" name="terug" value="lijst"><input type="hidden" name="active" value="{% if regel.active %}0{% else %}1{% endif %}"><button class="menu-item" type="submit">{% if regel.active %}{% icoon "kruis" %}Uitzetten{% else %}{% icoon "vink" %}Aanzetten{% endif %}</button></form>
+              <hr>
+              <form method="post" action="{% url 'credit_rule_delete' regel.pk %}" data-requires-passkey data-confirm="Regel ‘{{ regel.name }}’ verwijderen?" data-confirm-label="Verwijderen">{% csrf_token %}<button class="menu-item danger" type="submit">{% icoon "prullenbak" %}Verwijderen</button></form>
+            </div>
+          </details>
+        </div>
+      </li>
+    {% endfor %}
+  {% endfor %}
+</ul>
+{% else %}
+  <div class="empty">{% icoon "tegoed" %}<strong>Nog geen regels</strong><p>Bijvoorbeeld: 1 munt per gewerkt uur, of een ticket vanaf 40 uur.</p></div>
+{% endif %}
 {% endblock %}

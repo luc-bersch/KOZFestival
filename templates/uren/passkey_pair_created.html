@@ -1,25 +1,18 @@
 {% extends "base.html" %}
-{% load datums %}
 {% block title %}Toestel koppelen · {{ platform_name }}{% endblock %}
+{% block back %}{% terug 'passkey_manage' 'Mijn account' %}{% endblock %}
+{% block page_title %}Ander toestel koppelen{% endblock %}
+{% block page_actions %}{% hulp "Telefoon naar computer: open op de computer ‘Mijn account’ en kies ‘Dit toestel toevoegen’; de browser laat dan een QR-code zien voor je telefoon. Telefoon naar telefoon: deel deze link via WhatsApp, AirDrop of e-mail." %}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
 {% block content %}
-<section class="pairing-page">
-  <div class="pairing-copy">
-    <p class="eyebrow">10 minuten geldig</p>
-    <h1>Open dit op het nieuwe toestel.</h1>
-    <p>Scan de QR-code met een telefoon of stuur de link via het deelmenu naar het nieuwe toestel. Log daar in met hetzelfde {{ platform_name }}-account.</p>
-    <label class="copy-field">Koppellink<input value="{{ pairing_url }}" readonly></label>
-    <div class="button-group">
-      <button class="button primary" type="button" data-share-link>Link delen</button>
-      <button class="button secondary" type="button" data-copy-link>Koppellink kopiëren</button>
-    </div>
-    <p class="inline-feedback" aria-live="polite"></p>
-    <p class="pairing-tip"><strong>Van telefoon naar computer?</strong> Open op de computer ‘Mijn account’ en kies onder ‘Mijn toestellen’ voor ‘Dit toestel toevoegen’. Scan vervolgens de QR-code van de browser met je telefoon; je hoeft deze link niet over te typen.</p>
-    <p class="pairing-tip"><strong>Van telefoon naar telefoon?</strong> Kies ‘Link delen’ en stuur de koppellink via bijvoorbeeld AirDrop, Nearby Share, WhatsApp of e-mail naar de andere telefoon.</p>
+<div class="card pairing">
+  <img class="pairing-qr" src="{{ qr_data_url }}" alt="QR-code om een toestel te koppelen">
+  <p class="muted">Scan met het nieuwe toestel en log daar in met hetzelfde account. Geldig tot {{ expires_at|tijd }}.</p>
+  <span class="copy-field" hidden><input value="{{ pairing_url }}" readonly tabindex="-1" aria-hidden="true"></span>
+  <div class="row">
+    <button class="button filled" type="button" data-share-link>{% icoon "link" %}Link delen</button>
+    <button class="button" type="button" data-copy-link>{% icoon "kopie" %}Kopiëren</button>
   </div>
-  <div class="pairing-qr">
-    <img src="{{ qr_data_url }}" alt="QR-code om de telefoon te koppelen">
-    <strong>Scan voor een telefoon</strong>
-    <span>Geldig tot {{ expires_at|tijd }}</span>
-  </div>
-</section>
+  <p class="inline-feedback" aria-live="polite"></p>
+</div>
 {% endblock %}

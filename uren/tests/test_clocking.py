@@ -246,6 +246,7 @@ class QRAndClockTests(TestCase):
         self.assertEqual(TimeEntry.objects.count(), 1)
 
     @freeze_time("2026-07-23 12:00:01 UTC")
+    @override_settings(DOUBLE_SCAN_SECONDS=0)
     def test_confirmation_button_matches_current_clock_state(self):
         client = self.logged_in_client()
         token, _ = issue_qr_payload(self.kiosk)

@@ -50,7 +50,7 @@ class DeviceProvisioningTests(TestCase):
             reverse("location_create"),
             {"location-name": "Werkplaats"},
         )
-        self.assertRedirects(response, reverse("admin_devices"))
+        self.assertRedirects(response, f"{reverse('admin_devices')}?tab=werkplekken")
         created = Location.objects.get(name="Werkplaats")
         self.assertTrue(created.active)
         self.assertTrue(
@@ -75,7 +75,7 @@ class DeviceProvisioningTests(TestCase):
             {"location-name": "Zonder bevestiging"},
             follow=True,
         )
-        self.assertRedirects(response, reverse("admin_devices"))
+        self.assertRedirects(response, f"{reverse('admin_devices')}?tab=werkplekken")
         self.assertContains(response, "schermvergrendeling van je toestel")
         self.assertFalse(Location.objects.filter(name="Zonder bevestiging").exists())
 
@@ -86,15 +86,23 @@ class DeviceProvisioningTests(TestCase):
         )
         edit_url = reverse("location_edit", args=[self.location.pk])
         page = self.client.get(edit_url)
-        self.assertContains(page, "Actief scherm")
-        self.assertContains(page, "direct onbruikbaar")
+        # Sinds 2.0: de bewerkpagina noemt de klokpunten die de werkplek
+        # gebruiken; pas bij uitschakelen volgt de waarschuwing met tweede knop.
+        self.assertContains(page, "In gebruik door QR-scherm ‘Actief scherm’.")
+        self.assertNotContains(page, 'name="confirm_in_use"', html=False)
 
         first = self.client.post(
             edit_url,
             {"name": self.location.name},
         )
         self.assertEqual(first.status_code, 200)
-        self.assertContains(first, "Werkplek toch uitschakelen")
+        self.assertContains(first, "Klokpunten stoppen?")
+        self.assertContains(first, "Daarna kan niemand meer klokken met QR-scherm ‘Actief scherm’.")
+        self.assertContains(
+            first,
+            'type="submit" name="confirm_in_use" value="yes">Toch uitschakelen</button>',
+            html=False,
+        )
         self.location.refresh_from_db()
         self.assertTrue(self.location.active)
 
@@ -106,7 +114,7 @@ class DeviceProvisioningTests(TestCase):
             },
             follow=True,
         )
-        self.assertRedirects(confirmed, reverse("admin_devices"))
+        self.assertRedirects(confirmed, f"{reverse('admin_devices')}?tab=werkplekken")
         self.assertContains(confirmed, "actieve klokpunten")
         self.location.refresh_from_db()
         kiosk.refresh_from_db()
@@ -257,7 +265,7 @@ class DeviceProvisioningTests(TestCase):
                 "clock_mode": "clock_out",
             },
         )
-        self.assertRedirects(response, reverse("admin_devices"))
+        self.assertRedirects(response, f"{reverse('admin_devices')}?tab=stickers")
         tag.refresh_from_db()
         self.assertEqual(tag.location, other)
         self.assertEqual(tag.clock_mode, "clock_out")
@@ -282,7 +290,7 @@ class DeviceProvisioningTests(TestCase):
 
         self.assertRedirects(
             self.client.post(reverse("tag_delete", args=[tag.pk])),
-            reverse("admin_devices"),
+            f"{reverse('admin_devices')}?tab=stickers",
         )
         self.assertRedirects(
             self.client.post(reverse("kiosk_delete", args=[kiosk.pk])),
@@ -295,8 +303,9 @@ class DeviceProvisioningTests(TestCase):
         self.assertIsNotNone(tag.deleted_at)
         self.assertIsNotNone(kiosk.deleted_at)
 
-        page = self.client.get(reverse("admin_devices"))
+        page = self.client.get(reverse("admin_devices"), {"tab": "stickers"})
         self.assertNotContains(page, "Oude sticker")
+        page = self.client.get(reverse("admin_devices"), {"tab": "kiosks"})
         self.assertNotContains(page, "Oud scherm")
         self.assertTrue(
             AuditEvent.objects.filter(
@@ -341,7 +350,7 @@ class InvitationAndRecoveryTests(TestCase):
                 "password2": "Lang-genoeg-testwachtwoord-42",
             },
         )
-        self.assertRedirects(response, reverse("passkey_manage"))
+        self.assertRedirects(response, reverse("welcome"))
         account = User.objects.get(username="combi")
         self.assertEqual(account.status, User.Status.ACTIVE)
         self.assertTrue(account.is_volunteer)
@@ -377,7 +386,7 @@ class InvitationAndRecoveryTests(TestCase):
                     "password2": "Lang-genoeg-testwachtwoord-42",
                 },
             )
-            self.assertRedirects(result, reverse("passkey_manage"))
+            self.assertRedirects(result, reverse("welcome"))
             account = User.objects.get(username=f"algemeen{number}")
             self.assertTrue(account.is_volunteer)
             self.assertTrue(account.is_controller)
@@ -400,7 +409,7 @@ class InvitationAndRecoveryTests(TestCase):
                 "admin": "on",
             },
         )
-        self.assertRedirects(response, reverse("admin_accounts"))
+        self.assertRedirects(response, f"{reverse('admin_accounts')}?uitnodigen=1")
         self.assertFalse(Invitation.objects.exists())
 
     def test_general_invitation_requires_a_usable_maximum(self):
@@ -416,7 +425,7 @@ class InvitationAndRecoveryTests(TestCase):
                     "volunteer": "on",
                 },
             )
-            self.assertRedirects(response, reverse("admin_accounts"))
+            self.assertRedirects(response, f"{reverse('admin_accounts')}?uitnodigen=1")
             self.assertFalse(Invitation.objects.exists(), invalid)
 
     def test_general_invitation_closes_itself_at_its_maximum(self):
@@ -441,7 +450,7 @@ class InvitationAndRecoveryTests(TestCase):
                     "password2": "Lang-genoeg-testwachtwoord-42",
                 },
             )
-            self.assertRedirects(result, reverse("passkey_manage"))
+            self.assertRedirects(result, reverse("welcome"))
 
         invitation = Invitation.objects.get()
         self.assertEqual(invitation.use_count, 2)

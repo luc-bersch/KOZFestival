@@ -17,11 +17,12 @@ import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal
 
-from django.db import connection, transaction
-from django.db.models import F
+from django.core.exceptions import ValidationError
+from django.db import DataError, IntegrityError, connection, transaction
+from django.db.models import F, Sum
 from django.utils import timezone
 
-from .sepa import sepa_text
+from .sepa import REMITTANCE_LENGTH, sepa_text
 from . import iban as iban_tools
 from .credits_engine import build_context, summarise
 from .locking import serialised
@@ -31,6 +32,8 @@ from .models import (
     CreditPayoutBatchLine,
     CreditType,
     FinancialPeriod,
+    PlatformSettings,
+    REMITTANCE_DEFAULT,
     TimeEntry,
     User,
 )
@@ -140,10 +143,27 @@ class PayoutCandidate:
     amount: Decimal
     payout_account: object
     remittance: str
+    # Het volledige saldo, als het jaarmaximum het bedrag heeft verlaagd.
+    balance: Decimal = None
+    year: int = None
 
     @property
     def amount_label(self):
         return _euro(self.amount)
+
+    @property
+    def capped(self):
+        return self.balance is not None and self.balance > self.amount
+
+    @property
+    def cap_note(self):
+        """Uitleg bij een bedrag dat lager is dan het saldo, anders leeg."""
+        if not self.capped:
+            return ""
+        return (
+            f"begrensd op jaarmaximum {_euro(self.credit_type.annual_max)}"
+            f" voor {self.year}; {_euro(self.balance - self.amount)} blijft staan"
+        )
 
 
 @dataclass
@@ -175,13 +195,69 @@ class PayoutPreview:
         return _euro(self.total)
 
 
-def remittance_for(template, *, user, reference):
-    """De omschrijving op het afschrift van de ontvanger."""
-    text = template or "Vrijwilligersvergoeding {periode} - {naam}"
+def remittance_for(template, *, user, reference, year=None, platform_name=None):
+    """De omschrijving op het afschrift van de ontvanger.
+
+    ``{platform}`` en ``{jaar}`` (van de uitvoerdatum) zeggen de ontvanger
+    waar het geld vandaan komt. ``{periode}`` leverde vroeger "periode 1" op;
+    het betekent nu hetzelfde als "{platform} {jaar}", zodat een eigen
+    omschrijving van vóór 2.0 iets zinnigs blijft tonen.
+
+    Een SEPA-omschrijving is hoogstens 140 tekens. Wat langer wordt, wordt op
+    een woordgrens ingekort in plaats van midden in een naam.
+    """
+    if year is None:
+        year = timezone.localdate().year
+    if platform_name is None:
+        platform_name = PlatformSettings.current().name
+    text = template or REMITTANCE_DEFAULT
+    text = text.replace("{periode}", "{platform} {jaar}")
     text = text.replace("{naam}", user.get_full_name())
-    text = text.replace("{periode}", f"periode {user.current_hours_cycle}")
+    text = text.replace("{platform}", platform_name or "")
+    text = text.replace("{jaar}", str(year))
     text = text.replace("{kenmerk}", reference)
-    return text[:140]
+    text = " ".join(text.split())
+    if len(text) > REMITTANCE_LENGTH:
+        cut = text[:REMITTANCE_LENGTH + 1]
+        text = cut.rsplit(" ", 1)[0] if " " in cut else cut[:REMITTANCE_LENGTH]
+        text = text[:REMITTANCE_LENGTH].rstrip(" -,")
+    return text
+
+
+def paid_in_year(year, credit_types):
+    """Wat er in dit kalenderjaar al is uitbetaald, per (account, soort).
+
+    Een ronde telt in het jaar van haar uitvoerdatum: dan komt het geld bij de
+    ontvanger binnen. Een teruggedraaide ronde telt niet mee. Een oude
+    handmatig vastgelegde uitkering in geld telt in het jaar van vastleggen.
+    """
+    totals = {}
+    lines = (
+        CreditPayoutBatchLine.objects.filter(
+            credit_type__in=credit_types,
+            batch__execution_date__year=year,
+        )
+        .exclude(batch__status=CreditPayoutBatch.Status.REVERSED)
+        .values("user_id", "credit_type_id")
+        .annotate(total=Sum("amount"))
+    )
+    for row in lines:
+        key = (row["user_id"], row["credit_type_id"])
+        totals[key] = totals.get(key, Decimal(0)) + row["total"]
+    manual = (
+        CreditEntry.objects.filter(
+            credit_type__in=credit_types,
+            kind=CreditEntry.Kind.PAYOUT,
+            batch_line__isnull=True,
+            created_at__year=year,
+        )
+        .values("user_id", "credit_type_id")
+        .annotate(total=Sum("amount"))
+    )
+    for row in manual:
+        key = (row["user_id"], row["credit_type_id"])
+        totals[key] = totals.get(key, Decimal(0)) - row["total"]
+    return totals
 
 
 def accounts_with_credits():
@@ -212,13 +288,23 @@ def accounts_with_credits():
 
 
 @serialised
-def payout_preview(*, reference="", template=""):
-    """Wie er in een uitbetaalronde zou komen, en wie niet en waarom."""
+def payout_preview(*, reference="", template="", execution_date=None, platform_name=None):
+    """Wie er in een uitbetaalronde zou komen, en wie niet en waarom.
+
+    Het jaarmaximum van een soort geldt per kalenderjaar van de uitvoerdatum:
+    een ronde betaalt nooit meer dan het maximum min wat er dat jaar al is
+    uitbetaald. Wat erboven uitkomt blijft op het saldo staan.
+    """
     payable_types = list(CreditType.objects.filter(active=True, payable=True))
     candidates = []
     blocked = []
     if not payable_types:
         return PayoutPreview(candidates=candidates, blocked=blocked)
+    year = (execution_date or timezone.localdate()).year
+    if platform_name is None:
+        platform_name = PlatformSettings.current().name
+    capped_types = [item for item in payable_types if item.annual_max is not None]
+    already_paid = paid_in_year(year, capped_types) if capped_types else {}
     context = build_context(credit_types=payable_types)
     for account in accounts_with_credits():
         summary = summarise(account, context=context, with_pending=False)
@@ -227,6 +313,23 @@ def payout_preview(*, reference="", template=""):
             amount = result.balance
             if amount <= 0:
                 continue
+            balance = None
+            annual_max = result.credit_type.annual_max
+            if annual_max is not None:
+                paid = already_paid.get((account.pk, result.credit_type.pk), Decimal(0))
+                room = (annual_max - paid).quantize(Decimal("0.01"))
+                if room <= 0:
+                    blocked.append(PayoutBlocked(
+                        user=account, credit_type=result.credit_type, amount=amount,
+                        reason=(
+                            f"jaarmaximum van {_euro(annual_max)} voor {year} is al "
+                            "uitbetaald"
+                        ),
+                    ))
+                    continue
+                if amount > room:
+                    balance = amount
+                    amount = room
             if not account.is_active_operator:
                 blocked.append(PayoutBlocked(
                     user=account, credit_type=result.credit_type, amount=amount,
@@ -263,7 +366,10 @@ def payout_preview(*, reference="", template=""):
                     )
                 )
                 continue
-            remittance = remittance_for(template, user=account, reference=reference)
+            remittance = remittance_for(
+                template, user=account, reference=reference, year=year,
+                platform_name=platform_name,
+            )
             # A name or description the bank file cannot carry (another
             # script, only punctuation) would make the whole batch fail for
             # everyone; block this one person instead and say why.
@@ -284,9 +390,15 @@ def payout_preview(*, reference="", template=""):
                     amount=amount.quantize(Decimal("0.01")),
                     payout_account=payout_account,
                     remittance=remittance,
+                    balance=balance,
+                    year=year,
                 )
             )
     return PayoutPreview(candidates=candidates, blocked=blocked)
+
+
+def _person(user):
+    return user.get_full_name() or user.username
 
 
 def next_reference(now):
@@ -317,6 +429,8 @@ def create_batch(*, actor, execution_date, platform, now=None):
         preview = payout_preview(
             reference=reference,
             template=platform.payout_remittance_template,
+            execution_date=execution_date,
+            platform_name=platform.name,
         )
         if not preview.candidates:
             return None, preview
@@ -338,26 +452,37 @@ def create_batch(*, actor, execution_date, platform, now=None):
             created_by=actor,
         )
         for number, candidate in enumerate(preview.candidates, start=1):
-            line = CreditPayoutBatchLine.objects.create(
-                batch=batch,
-                user=candidate.user,
-                credit_type=candidate.credit_type,
-                holder_name=candidate.payout_account.holder_name,
-                iban=candidate.payout_account.iban,
-                amount=candidate.amount,
-                end_to_end_id=f"{reference}-{number:04d}",
-                remittance_info=candidate.remittance,
-            )
-            CreditEntry.objects.create(
-                user=candidate.user,
-                credit_type=candidate.credit_type,
-                kind=CreditEntry.Kind.PAYOUT,
-                amount=-candidate.amount,
-                hours_cycle=candidate.user.current_hours_cycle,
-                reason=f"Uitbetaald in ronde {reference}",
-                batch_line=line,
-                created_by=actor,
-            )
+            # Gaat er bij één persoon iets mis, dan noemt de melding die
+            # persoon. "Ongeldig rekeningnummer" zonder naam laat een
+            # beheerder honderd rekeningen nalopen.
+            try:
+                with transaction.atomic():
+                    line = CreditPayoutBatchLine.objects.create(
+                        batch=batch,
+                        user=candidate.user,
+                        credit_type=candidate.credit_type,
+                        holder_name=candidate.payout_account.holder_name,
+                        iban=candidate.payout_account.iban,
+                        amount=candidate.amount,
+                        end_to_end_id=f"{reference}-{number:04d}",
+                        remittance_info=candidate.remittance,
+                    )
+                    CreditEntry.objects.create(
+                        user=candidate.user,
+                        credit_type=candidate.credit_type,
+                        kind=CreditEntry.Kind.PAYOUT,
+                        amount=-candidate.amount,
+                        hours_cycle=candidate.user.current_hours_cycle,
+                        reason=f"Uitbetaald in ronde {reference}",
+                        batch_line=line,
+                        created_by=actor,
+                    )
+            except (DataError, IntegrityError, ValidationError, ValueError) as exc:
+                detail = "; ".join(getattr(exc, "messages", [])) or str(exc)
+                raise ValueError(
+                    f"de regel voor {_person(candidate.user)} kon niet worden "
+                    f"vastgelegd ({detail})"
+                ) from exc
         from .sepa import build_credit_transfer
         # Validate the complete instruction before debiting anyone permanently.
         build_credit_transfer(batch, list(batch.lines.all()), created_at=batch.created_at)
@@ -434,3 +559,59 @@ def claim_bank_file(batch):
             locked.file_downloaded_at = timezone.now()
             locked.save(update_fields=("file_downloaded_at",))
         return locked
+
+
+def handout_refusal(credit_type):
+    """Waarom dit uitreiken niet mag, of leeg als het wel mag."""
+    if not credit_type.handout_allowed:
+        return (
+            f"{credit_type.name} is geld; dat gaat alleen via een uitbetaalronde "
+            "(Tegoeden → Uitbetalen), niet via uitreiken."
+        )
+    return ""
+
+
+def handout_limit_message(credit_type, balance):
+    if balance > 0:
+        return (
+            f"Er staat nog {credit_type.format_amount(balance)} open; meer "
+            "uitreiken kan niet. Boek eerst een correctie met reden als je "
+            "iemand extra wilt geven."
+        )
+    return (
+        f"Er staat niets open voor {credit_type.name}; uitreiken kan niet. "
+        "Boek eerst een correctie met reden als je iemand extra wilt geven."
+    )
+
+
+@serialised
+def record_handout(*, account, credit_type, amount, reason, actor, operation_id=None):
+    """Leg vast dat een tegoed aan de balie is uitgereikt.
+
+    Onder de domeinlock opnieuw berekend: het formulier zag een saldo, maar
+    een goedkeuring of een tweede beheerder kan dat intussen hebben
+    veranderd. Uitreiken boven het saldo zou een negatief saldo maken dat
+    niemand bedoelde (999 munten bij 60 verdiend). Wie iemand extra
+    wil geven, boekt een correctie met een reden; dat blijft zo zichtbaar.
+    """
+    refusal = handout_refusal(credit_type)
+    if refusal:
+        raise ValidationError(refusal)
+    if amount <= 0:
+        raise ValidationError("Vul een aantal groter dan nul in.")
+    summary = summarise(account, credit_types=[credit_type], with_pending=False)
+    result = summary.result_for(credit_type.key)
+    balance = result.balance if result is not None else Decimal(0)
+    if amount > balance:
+        raise ValidationError(handout_limit_message(credit_type, balance))
+    return CreditEntry.objects.create(
+        operation_id=operation_id,
+        user=account,
+        credit_type=credit_type,
+        kind=CreditEntry.Kind.PAYOUT,
+        # Uitkeren haalt van het saldo af; het grootboek telt op.
+        amount=-amount,
+        hours_cycle=account.current_hours_cycle,
+        reason=reason,
+        created_by=actor,
+    )

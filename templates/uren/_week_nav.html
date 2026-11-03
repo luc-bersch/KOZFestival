@@ -1,0 +1,14 @@
+<nav class="week-nav" aria-label="Week kiezen">
+  {% if week %}
+    <a class="icon-button" href="{{ week.previous_url }}" aria-label="Vorige week">{% icoon "terug" %}</a>
+    <strong class="week-label">{{ week.label }}</strong>
+    <a class="icon-button" href="{{ week.next_url }}" aria-label="Volgende week">{% icoon "verder" %}</a>
+    <span class="spacer"></span>
+    {% if not week.is_current %}<a class="chip" href="{{ week.current_url }}">Deze week</a>{% endif %}
+    <a class="chip" href="{{ all_url }}">Alles</a>
+  {% else %}
+    <strong class="week-label">{{ all_label|default:"Alles" }}</strong>
+    <span class="spacer"></span>
+    <a class="chip" href="{{ week_url }}">Per week</a>
+  {% endif %}
+</nav>

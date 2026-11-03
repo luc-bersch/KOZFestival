@@ -10,21 +10,22 @@ juist de database de oorzaak van de fout is.
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#13243a" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#08131e" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F5F0DC" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0B0720" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="{% static 'uren/icon.svg' %}" type="image/svg+xml">
   <link rel="stylesheet" href="{% static 'uren/app.css' %}">
   <title>Er ging iets mis</title>
 </head>
-<body>
-  <main id="inhoud" class="page-shell">
-    <section class="state-page error-state">
-      <div class="state-icon muted" aria-hidden="true">!</div>
-      <p class="eyebrow">Serverfout</p>
-      <h1>Er ging iets mis.</h1>
-      <p>De actie is niet uitgevoerd en er is niets opgeslagen. Probeer het over een minuut opnieuw. Blijft dit gebeuren, meld het dan bij een beheerder.</p>
-      <a class="button secondary" href="/">Terug naar het begin</a>
-    </section>
+<body class="auth-page">
+  <main id="inhoud" class="page">
+    <div class="auth">
+      <section class="auth-card">
+        <div class="state-icon error" aria-hidden="true">!</div>
+        <h1>Er ging iets mis</h1>
+        <p>Er is niets opgeslagen. Probeer het over een minuut opnieuw; blijft het gebeuren, meld het dan bij een beheerder.</p>
+        <a class="button filled large block" href="/">Naar het begin</a>
+      </section>
+    </div>
   </main>
 </body>
 </html>

@@ -7,29 +7,66 @@
   <script src="{% static 'uren/qr-camera.js' %}" defer></script>
 {% endif %}
 {% endblock %}
+{% block page_title %}Hoi {{ user.get_full_name.split.0|default:user.username }}{% endblock %}
 {% block content %}
-<div class="crew-home">
-<header class="crew-greeting">
-  <h1>Hoi {{ user.get_full_name.split.0|default:user.username }}</h1>
-  <span>{% now "D j b" %}</span>
-</header>
-
 {% if not has_passkey %}
-<a class="crew-card strong" href="{% url 'welcome' %}">
-  <span class="crew-label">Eerste keer?</span>
-  <strong>Maak je account klaar in drie stappen</strong>
-  <span class="crew-muted">App op je beginscherm, inloggen met je vingerafdruk{% if payout_account_missing %}, rekeningnummer{% endif %}.</span>
+<a class="card hero onboarding-card" href="{% url 'welcome' %}">
+  <span class="eyebrow-hero">Eerste keer?</span>
+  <strong class="card-title">Maak je account klaar</strong>
+  <span class="muted">App op je beginscherm en je telefoon koppelen. Twee minuten.</span>
+  <span class="row"><span class="spacer"></span>{% icoon "verder" %}</span>
 </a>
 {% endif %}
-{% if payout_account_missing %}
-<section class="crew-card crew-alert">
-  <strong>Vul je rekeningnummer in</strong>
-  <span class="crew-muted">Zonder rekeningnummer kan een tegoed in geld niet worden overgemaakt. Klokken blijft gewoon werken.</span>
-  <a class="text-link" href="{% url 'passkey_manage' %}#uitbetaling">Nu invullen</a>
-</section>
-{% endif %}
 
-{% include "uren/_dashboard_live.html" %}
+<div class="columns">
+  <div class="stack">
+    {% include "uren/_dashboard_live.html" %}
+  </div>
+
+  {% if user.is_volunteer %}
+  <div class="stack">
+    {% if reward_progress.visible or season.approved_minutes or season.pending_minutes %}
+    <a class="card season-card" href="{% url 'my_hours' %}">
+      <span class="row"><span class="card-title">{{ season.name }}</span><span class="spacer"></span>{% icoon "verder" "chevron" %}</span>
+      <span class="season-hours"><span class="big-number">{{ season.approved|eenheid }}</span><span class="muted small">goedgekeurd{% if season.pending_minutes %} · {{ season.pending }} wacht nog{% endif %}</span></span>
+      {% with nxt=reward_progress.next %}{% if nxt %}
+        <progress value="{{ nxt.progress_percent }}" max="100" aria-label="Voortgang naar {{ nxt.rule_name }}">{{ nxt.progress_percent }}%</progress>
+        <span class="small">{{ nxt.label }}</span>
+      {% endif %}{% endwith %}
+      {% if reward_progress.earned %}
+        <span class="earned">{% for item in reward_progress.earned %}{% if item.balance %}<span class="tag success">{{ item.balance_label }} {{ item.name|lower }}</span>{% endif %}{% endfor %}</span>
+      {% endif %}
+    </a>
+    {% endif %}
+
+    <section class="section">
+      <div class="section-head"><h2>Je diensten</h2>{% if roster_shifts %}<a class="button text" href="{% url 'my_hours' %}#rooster">Alles</a>{% endif %}</div>
+      <ul class="list dense">
+        {% for shift in roster_shifts|slice:":3" %}
+          <li>
+            <span class="date-tile" aria-hidden="true"><span>{{ shift.starts_at|date:"D" }}</span><strong>{{ shift.starts_at|date:"j" }}</strong></span>
+            <div class="item-main"><span class="item-title">{{ shift.location.name }}</span><span class="item-sub">{{ shift.starts_at|datum }} · {{ shift.starts_at|tijd }}–{{ shift.ends_at|tijd }}{% if shift.note %} · {{ shift.note }}{% endif %}</span></div>
+          </li>
+        {% empty %}
+          <li><div class="item-main"><span class="item-sub">Je staat nog niet ingepland.</span></div></li>
+        {% endfor %}
+        {% if availability_summary.open_days %}
+        <li>
+          <span class="item-lead">{% icoon "beschikbaar" %}</span>
+          <div class="item-main"><a class="item-link item-title" href="{% url 'availability' %}">Wanneer kun je?</a><span class="item-sub">{% if availability_summary.unanswered %}{{ availability_summary.unanswered }} bouwdag{{ availability_summary.unanswered|pluralize:"en" }} nog niet ingevuld{% else %}Alles ingevuld{% endif %}</span></div>
+          {% icoon "verder" "chevron" %}
+        </li>
+        {% endif %}
+      </ul>
+    </section>
+
+    {% if payout_account_missing %}
+    <a class="card warning row" href="{% url 'passkey_manage' %}#uitbetaling">
+      {% icoon "geld" %}<span class="item-main"><strong>Vul je rekeningnummer in</strong><span class="small">Nodig om een vergoeding in geld over te maken.</span></span>{% icoon "verder" %}
+    </a>
+    {% endif %}
+  </div>
+  {% endif %}
 </div>
 
 {% if user.is_volunteer %}
@@ -43,10 +80,9 @@
   <div class="qr-scanner-shell">
     <header class="qr-scanner-header">
       <div>
-        <p class="eyebrow">QR-code scannen</p>
         <h2 id="qr-scanner-title">Richt op het QR-scherm</h2>
       </div>
-      <button class="qr-scanner-close" type="button" data-qr-scanner-close aria-label="Scanner sluiten">×</button>
+      <button class="qr-scanner-close" type="button" data-qr-scanner-close aria-label="Scanner sluiten">{% icoon "kruis" %}</button>
     </header>
     <div class="qr-camera-stage" data-qr-camera-stage>
       <video data-qr-camera playsinline muted aria-label="Live camerabeeld"></video>
@@ -63,8 +99,8 @@
         Geef cameratoegang en houd de code binnen het kader.
       </p>
       <div class="qr-scanner-actions">
-        <button class="button secondary" type="button" data-qr-flash hidden>Zaklamp aan</button>
-        <label class="button secondary qr-photo-button" for="qr-photo-input">QR-foto kiezen</label>
+        <button class="button" type="button" data-qr-flash hidden>Zaklamp aan</button>
+        <label class="button qr-photo-button" for="qr-photo-input">QR-foto kiezen</label>
         <input
           id="qr-photo-input"
           class="visually-hidden"
@@ -72,7 +108,7 @@
           accept="image/*"
           data-qr-photo
         >
-        <button class="button secondary" type="button" data-qr-retry hidden>Camera opnieuw proberen</button>
+        <button class="button" type="button" data-qr-retry hidden>Camera opnieuw proberen</button>
       </div>
     </div>
   </div>

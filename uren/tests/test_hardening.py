@@ -239,7 +239,9 @@ class FrozenAttendanceRosterTests(TestCase):
         self.entry.status = TimeEntry.Status.APPROVED
         self.entry.save()
         page = self.client.get(reverse("round_detail", args=[round_obj.pk]))
-        self.assertContains(page, "inmiddels uitgeklokt")
+        # Het bevroren rooster houdt de persoon in de lijst, met de uitkloktijd.
+        self.assertContains(page, f'id="vrijwilliger-{self.entry.volunteer_id}"', html=False)
+        self.assertContains(page, " · uitgeklokt ")
 
         # De werkplek wordt niet meer aangeboden zolang er een check loopt;
         # een toch ingestuurde keuze wordt met een verklarende melding

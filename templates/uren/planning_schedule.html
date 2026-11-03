@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Inplannen · {{ platform_name }}{% endblock %}
+{% block back %}{% terug 'admin_planning' 'Beschikbaarheid' %}{% endblock %}
+{% block page_title %}Inplannen{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block content %}
+<p class="intro">{% if build_day %}{{ build_day.date|datum }}{% if build_day.label %} · {{ build_day.label }}{% endif %}{% if part_label %} · {{ part_label }}{% endif %}{% endif %}{% if availability %} · kan {{ availability.parts_label }}{% if availability.note %} (“{{ availability.note }}”){% endif %}{% endif %}</p>
+<form method="post" class="form-card" data-requires-passkey>
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ next }}">
+  {% if form.non_field_errors %}<div class="errorlist nonfield" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  <div class="fields">
+    <div class="field">{{ form.volunteer.label_tag }}{{ form.volunteer }}{{ form.volunteer.errors }}</div>
+    <div class="field">{{ form.location.label_tag }}{{ form.location }}{{ form.location.errors }}</div>
+    <div class="field-row">
+      <div class="field">{{ form.starts_at.label_tag }}{{ form.starts_at }}{{ form.starts_at.errors }}</div>
+      <div class="field">{{ form.ends_at.label_tag }}{{ form.ends_at }}{{ form.ends_at.errors }}</div>
+    </div>
+    <div class="field">{{ form.note.label_tag }}{{ form.note }}{{ form.note.errors }}</div>
+  </div>
+  <div class="form-actions">
+    <span class="inline-feedback" aria-live="polite"></span>
+    <a class="button text" href="{{ next }}" data-dialog-close>Annuleren</a>
+    <button class="button filled" type="submit">Inplannen</button>
+  </div>
+</form>
+{% endblock %}

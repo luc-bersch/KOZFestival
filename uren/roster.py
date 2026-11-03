@@ -18,7 +18,7 @@ from datetime import datetime, time, timedelta
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from .audit import record_event
@@ -317,8 +317,12 @@ def _moved(moment, days):
     return _aware(local.date() + timedelta(days=days), local.time().replace(tzinfo=None))
 
 
-def copy_shifts(shifts, target_days, *, actor):
-    """Copy shifts to other days, keeping volunteer, place and wall-clock times."""
+def copy_shifts(shifts, target_days, *, actor, source="copy"):
+    """Copy shifts to other days, keeping volunteer, place and wall-clock times.
+
+    ``source`` lands in the audit details: ``copy`` for copying a day,
+    ``repeat`` for "herhaal wekelijks".
+    """
     result = CopyResult()
     with transaction.atomic():
         for shift in shifts:
@@ -363,7 +367,7 @@ def copy_shifts(shifts, target_days, *, actor):
                         "location": candidate.location.name,
                         "starts_at": candidate.starts_at.isoformat(),
                         "ends_at": candidate.ends_at.isoformat(),
-                        "source": "copy",
+                        "source": source,
                         "copied_from": shift.pk,
                     },
                 )
@@ -392,4 +396,79 @@ def parse_days(value):
             raise ValueError(f"Datum “{part}” is niet te lezen.")
         days.append(day)
     return days
+
+
+# More is almost certainly a mistake; a season of weekends is about 35 days.
+MAX_COPY_DAYS = 100
+
+
+def parse_day_list(values):
+    """Target days from several ``<input type="date" name="target_days">``.
+
+    Each value may itself still be a list ("15-06-2027, 16-06-2027", the old
+    free-text field). Empty inputs are ignored, duplicates removed.
+    """
+    days = set()
+    for value in values:
+        days.update(parse_days(value or ""))
+    if len(days) > MAX_COPY_DAYS:
+        raise ValueError(f"Kies maximaal {MAX_COPY_DAYS} dagen tegelijk.")
+    return sorted(days)
+
+
+def roster_days(shifts, *, days=None):
+    """Shifts grouped per local calendar day, with staffing counts.
+
+    ``days`` (a list of dates) makes every one of those days appear, also
+    without shifts: the week view shows all seven. Without it only days with
+    shifts appear, in the order of ``shifts``.
+
+    Each day: ``date``, ``shifts``, ``shift_count`` and ``people_count``
+    (cancelled shifts are listed but not counted), ``locations`` (per place:
+    ``location``, ``shift_count``, ``people_count``), ``build_day`` (or None)
+    and ``is_today``.
+    """
+    from .models import BuildDay
+
+    grouped = {}
+    for day in days or ():
+        grouped[day] = []
+    for shift in shifts:
+        grouped.setdefault(timezone.localtime(shift.starts_at).date(), []).append(shift)
+    build_days = {
+        build_day.date: build_day
+        for build_day in BuildDay.objects.filter(date__in=list(grouped)).annotate(
+            available=Count("availabilities")
+        )
+    }
+    today = timezone.localdate()
+    result = []
+    for day, day_shifts in grouped.items():
+        active = [shift for shift in day_shifts if not shift.cancelled_at]
+        places = {}
+        for shift in active:
+            entry = places.setdefault(
+                shift.location_id, {"location": shift.location, "shifts": 0, "people": set()}
+            )
+            entry["shifts"] += 1
+            entry["people"].add(shift.volunteer_id)
+        result.append(
+            {
+                "date": day,
+                "is_today": day == today,
+                "shifts": day_shifts,
+                "shift_count": len(active),
+                "people_count": len({shift.volunteer_id for shift in active}),
+                "locations": [
+                    {
+                        "location": entry["location"],
+                        "shift_count": entry["shifts"],
+                        "people_count": len(entry["people"]),
+                    }
+                    for entry in sorted(places.values(), key=lambda item: item["location"].name)
+                ],
+                "build_day": build_days.get(day),
+            }
+        )
+    return result
 

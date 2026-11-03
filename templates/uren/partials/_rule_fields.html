@@ -1,0 +1,11 @@
+{% comment %}Een tegoedregel: de vijf velden die je altijd nodig hebt eerst, de rest onder "Meer opties".{% endcomment %}
+{% if form.non_field_errors %}<div class="errorlist nonfield" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+<div class="fields">
+{% for field in form %}{% with key="|"|add:field.name|add:"|" %}{% if key in "|name|credit_type|payout_kind|amount|min_hours_per_day|active|" %}{% include "uren/partials/_field.html" %}{% endif %}{% endwith %}{% endfor %}
+<details class="expand card outlined"{% for field in form %}{% with key="|"|add:field.name|add:"|" %}{% if field.errors and key not in "|name|credit_type|payout_kind|amount|min_hours_per_day|active|" %} open{% endif %}{% endwith %}{% endfor %}>
+  <summary>Meer opties{% icoon "omlaag" "expand-icon" %}</summary>
+  <div class="expand-body fields">
+  {% for field in form %}{% with key="|"|add:field.name|add:"|" %}{% if key not in "|name|credit_type|payout_kind|amount|min_hours_per_day|active|" %}{% include "uren/partials/_field.html" %}{% endif %}{% endwith %}{% endfor %}
+  </div>
+</details>
+</div>

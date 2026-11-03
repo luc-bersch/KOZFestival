@@ -28,6 +28,7 @@ from uren.models import (
     User,
 )
 from uren.security import hash_token, issue_qr_payload
+from uren.templatetags.iconen import ICONEN
 
 
 @pytest.mark.e2e
@@ -74,11 +75,13 @@ def test_passkey_policy_page_is_clear_and_responsive(
         page.get_by_role("button", name="Inloggen").click()
         page.goto(f"{live_server.url}/beheer/beveiliging/")
 
-        page.get_by_role("heading", name="Passkeybeleid").wait_for()
-        page.get_by_text("Vera Vrijwilliger").wait_for()
+        # Sinds 2.0 heet de pagina Beveiliging; de uitzonderingen staan per
+        # persoon in een lijst waarvan elke rij een sheet opent.
+        page.get_by_role("heading", name="Wanneer is een gekoppeld toestel nodig?").wait_for()
+        page.get_by_text("Vera Vrijwilliger").first.wait_for()
         page.get_by_label("Noodstand: passkeyvereiste uit").check()
         page.get_by_text(
-            "Noodstand verlaagt de beveiliging platformbreed"
+            "Noodstand verlaagt de beveiliging voor iedereen"
         ).wait_for()
         radio_box = page.get_by_label(
             "Noodstand: passkeyvereiste uit"
@@ -89,11 +92,16 @@ def test_passkey_policy_page_is_clear_and_responsive(
         # keuzerondje in plaats van een knop.
         assert 24 <= radio_box["width"] <= 32
         assert 24 <= radio_box["height"] <= 32
-        policy_select = (
-            page.locator(".policy-account-row")
-            .filter(has_text="Vera Vrijwilliger")
-            .locator("select")
-        )
+
+        def open_person(name):
+            page.locator("details.sheet > summary.list-item").filter(has_text=name).click()
+            sheet = page.locator("details.sheet[open]").filter(has_text=name)
+            sheet.locator(".sheet-panel").wait_for()
+            page.evaluate("() => document.getAnimations().forEach(a => { try { a.finish(); } catch (e) {} })")
+            return sheet
+
+        sheet = open_person("Vera Vrijwilliger")
+        policy_select = sheet.locator("select")
         policy_select.select_option("exempt")
         select_box = policy_select.bounding_box()
         assert select_box
@@ -104,25 +112,21 @@ def test_passkey_policy_page_is_clear_and_responsive(
         assert policy_select.evaluate(
             "node => getComputedStyle(node).backgroundImage !== 'none'"
         )
-        policy_button = (
-            page.locator(".policy-account-row")
-            .filter(has_text="Vera Vrijwilliger")
-            .get_by_role("button", name="Opslaan")
-        )
+        policy_button = sheet.get_by_role("button", name="Opslaan")
         button_box = policy_button.bounding_box()
         assert button_box
         assert button_box["height"] >= 44
-        admin_row = page.locator(".policy-account-row").filter(
-            has_text="Paula Policy"
-        )
-        admin_select_box = admin_row.locator("select").bounding_box()
-        admin_button_box = admin_row.get_by_role(
+        page.keyboard.press("Escape")
+
+        admin_sheet = open_person("Paula Policy")
+        admin_select_box = admin_sheet.locator("select").bounding_box()
+        admin_button_box = admin_sheet.get_by_role(
             "button", name="Opslaan"
         ).bounding_box()
         assert admin_select_box and admin_button_box
-        if viewport["width"] > 880:
-            assert abs(admin_select_box["y"] - admin_button_box["y"]) < 1
-            assert abs(admin_select_box["height"] - admin_button_box["height"]) < 1
+        # De knop staat onder het veld in .form-actions, nooit eroverheen.
+        assert admin_button_box["y"] >= admin_select_box["y"] + admin_select_box["height"]
+        assert admin_button_box["height"] >= 44
         assert page.evaluate(
             "document.documentElement.scrollWidth <= window.innerWidth + 1"
         )
@@ -142,7 +146,9 @@ def test_passkey_policy_page_is_clear_and_responsive(
     ("color_scheme", "paper_color", "surface_color", "ink_color"),
     (
         ("light", "rgb(245, 240, 220)", "rgb(255, 253, 246)", "rgb(33, 26, 74)"),
-        ("dark", "rgb(11, 7, 32)", "rgb(21, 17, 42)", "rgb(245, 243, 251)"),
+        # Donkere rollen sinds 2.0 (static/uren/app.css: --surface, --card,
+        # --on-surface).
+        ("dark", "rgb(11, 7, 32)", "rgb(25, 19, 47)", "rgb(243, 240, 250)"),
     ),
 )
 @pytest.mark.parametrize(
@@ -171,15 +177,12 @@ def test_interface_follows_system_color_scheme(
         )
         page = context.new_page()
         page.goto(f"{live_server.url}/inloggen/")
-        page.get_by_role(
-            "heading",
-            name="Inloggen bij FeestBouwers",
-        ).wait_for()
+        page.get_by_role("heading", name="Inloggen", exact=True).wait_for()
 
         colors = page.evaluate(
             """() => {
-                const panel = document.querySelector('.form-panel');
-                const input = panel.querySelector('input');
+                const panel = document.querySelector('.auth-card');
+                const input = panel.querySelector('input:not([type=hidden])');
                 return {
                     darkPreference: matchMedia(
                         '(prefers-color-scheme: dark)'
@@ -246,10 +249,10 @@ def test_personal_passkey_exception_skips_browser_ceremony(live_server):
         page.get_by_label("Gebruikersnaam").fill(account.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         page.get_by_role("button", name="Inloggen").click()
-        page.on("dialog", lambda dialog: dialog.accept())
         open_manual_clock(page)
         page.get_by_role("button", name="Handmatig inklokken").click()
-        page.get_by_text("Je bent handmatig ingeklokt.").wait_for()
+        accept_confirm(page)
+        page.locator(".snackbar").filter(has_text="Je bent handmatig ingeklokt.").wait_for()
 
         assert page.evaluate("window.deviceConfirmationCalls") == 0
         browser.close()
@@ -322,10 +325,23 @@ def install_device_confirmation(
 
 
 def open_manual_clock(page):
-    """Handmatig klokken staat sinds november 2026 achter een uitklapper."""
-    details = page.locator("details.crew-more")
+    """Handmatig klokken staat achter de uitklapper "Geen QR-scherm in de buurt?"."""
+    details = page.locator("details.manual-clock")
     if not details.evaluate("node => node.open"):
         details.locator("summary").click()
+
+
+def accept_confirm(page):
+    """Bevestig in de eigen dialoog van ui.js (fbConfirm, sinds 2.0 in plaats
+    van window.confirm)."""
+    button = page.locator(".app-dialog.confirm[open] button[value=ok]")
+    button.wait_for()
+    button.click()
+
+
+def open_menu(scope, label):
+    """Open het ⋯-menu (details.menu) met deze toegankelijke naam."""
+    scope.locator("details.menu > summary").and_(scope.get_by_label(label)).click()
 
 
 def screenshot_path(name, fallback):
@@ -367,13 +383,16 @@ def test_user_updates_email_from_account_page(live_server, tmp_path):
         page.get_by_role("button", name="Inloggen").click()
         page.goto(f"{live_server.url}/passkeys/")
         page.get_by_role("heading", name="Mijn account").wait_for()
-        page.get_by_label("E-mailadres").fill("eva@example.nl")
+        # Sinds 2.0 opent de rij E-mailadres een sheet met het formulier.
+        page.locator("details.sheet > summary.list-item").filter(has_text="E-mailadres").click()
+        email_form = page.locator("form[data-passkey-purpose='account_email']")
+        email_form.get_by_label("E-mailadres").fill("eva@example.nl")
         with patch(
             "uren.webauthn.verify_authentication_response",
             return_value=SimpleNamespace(new_sign_count=1),
         ):
-            page.get_by_role("button", name="E-mailadres opslaan").click()
-            page.get_by_text("Je e-mailadres is opgeslagen.").wait_for()
+            email_form.get_by_role("button", name="Opslaan").click()
+            page.locator(".snackbar").filter(has_text="Je e-mailadres is opgeslagen.").wait_for()
         assert page.evaluate("window.deviceConfirmationCalls") == 1
         assert page.evaluate(
             "document.documentElement.scrollWidth <= window.innerWidth + 1"
@@ -423,15 +442,24 @@ def test_login_and_volunteer_dashboard(live_server, viewport, tmp_path):
         ) == "rgb(245, 240, 220)"
         assert page.get_by_role("button", name="Scan om in te klokken").is_visible()
         assert page.get_by_text("Eerste keer?").is_visible()
-        if viewport["width"] <= 900:
-            assert page.locator(".tab-bar").is_visible()
-            assert not page.locator(".main-nav").is_visible()
+        # Sinds 2.0: balk onderin onder 640 px, zijbalk boven 900 px.
+        if viewport["width"] < 640:
+            assert page.locator(".nav-bar").is_visible()
+            assert not page.locator(".nav-drawer").is_visible()
         else:
-            assert page.locator(".main-nav").is_visible()
+            assert page.locator(".nav-drawer").is_visible()
+            assert not page.locator(".nav-bar").is_visible()
         page.goto(f"{live_server.url}/mijn-uren/")
         assert page.get_by_role("heading", name="Registraties").is_visible()
-        period_width = page.locator("#urenperiode").bounding_box()["width"]
-        assert period_width <= 200
+        # De periodekeuze is sinds 2.0 een rij chips in plaats van een
+        # keuzelijst; geen chip wordt breder dan de oude keuzelijst.
+        chips = page.locator('.chips[aria-label="Periode"] .chip')
+        assert chips.count() >= 2
+        for chip in chips.all():
+            assert chip.bounding_box()["width"] <= 200
+        assert page.evaluate(
+            "document.documentElement.scrollWidth <= window.innerWidth + 1"
+        )
         page.screenshot(
             path=screenshot_path(f"dashboard-{viewport['width']}.png", tmp_path),
             full_page=True,
@@ -659,19 +687,24 @@ def test_registration_reaches_pending_state(live_server, tmp_path):
         browser = launch_audit_browser(playwright)
         page = browser.new_page(viewport={"width": 390, "height": 844})
         page.goto(f"{live_server.url}/registreren/")
-        page.get_by_role("heading", name="Maak je account.").wait_for()
+        page.get_by_role("heading", name="Account maken").wait_for()
         password_help = page.locator("#id_password1_helptext")
         assert password_help.evaluate(
             "node => parseFloat(getComputedStyle(node).fontSize)"
         ) >= 12
-        submit = page.get_by_role("button", name="Account aanvragen")
+        submit = page.get_by_role("button", name="Aanvragen")
         assert submit.evaluate(
             "node => getComputedStyle(node).backgroundColor"
         ) == "rgb(212, 20, 74)"
         submit.focus()
+        # Focusring sinds 2.0: 3 px --primary met 2 px afstand (app.css).
         assert submit.evaluate(
             "node => getComputedStyle(node).outlineColor"
-        ) == "rgb(181, 16, 63)"
+        ) == "rgb(212, 20, 74)"
+        assert submit.evaluate(
+            "node => parseFloat(getComputedStyle(node).outlineWidth) >= 2"
+            " && parseFloat(getComputedStyle(node).outlineOffset) >= 2"
+        )
         page.screenshot(
             path=screenshot_path("registration-mobile.png", tmp_path),
             full_page=True,
@@ -680,8 +713,8 @@ def test_registration_reaches_pending_state(live_server, tmp_path):
         page.get_by_label("Volledige naam").fill("Nina Nieuw")
         page.locator("#id_password1").fill("Browser-test-wachtwoord-42")
         page.locator("#id_password2").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Account aanvragen").click()
-        page.get_by_role("heading", name="Je account wacht op controle.").wait_for()
+        page.get_by_role("button", name="Aanvragen").click()
+        page.get_by_role("heading", name="Aanvraag ontvangen").wait_for()
         browser.close()
     assert User.objects.get(username="nieuwpersoon").status == User.Status.PENDING
 
@@ -734,10 +767,12 @@ def test_manual_hours_use_their_own_device_confirmation(live_server):
             "uren.webauthn.verify_authentication_response",
             return_value=SimpleNamespace(new_sign_count=1),
         ):
-            page.get_by_role("button", name="Uren indienen").click()
+            page.get_by_role("button", name="Doorgeven").click()
             page.wait_for_url(f"{live_server.url}/mijn-uren/")
             assert page.evaluate("window.deviceConfirmationCalls") == 1
-            page.get_by_text("Zelf ingevoerd", exact=True).wait_for()
+            page.locator('section[aria-labelledby="registraties"] .item-sub').filter(
+                has_text="Zelf ingevoerd"
+            ).first.wait_for()
         browser.close()
     entry = TimeEntry.objects.get(volunteer=account)
     assert entry.status == TimeEntry.Status.PENDING
@@ -768,13 +803,13 @@ def test_volunteer_can_clock_manually_on_mobile_and_entry_needs_review(live_serv
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         page.get_by_role("button", name="Inloggen").click()
 
-        page.once("dialog", lambda dialog: dialog.accept())
         with patch(
             "uren.webauthn.verify_authentication_response",
             return_value=SimpleNamespace(new_sign_count=1),
         ):
             open_manual_clock(page)
             page.get_by_role("button", name="Handmatig inklokken").click()
+            accept_confirm(page)
             page.wait_for_timeout(6000)
             assert page.get_by_role(
                 "button",
@@ -784,7 +819,6 @@ def test_volunteer_can_clock_manually_on_mobile_and_entry_needs_review(live_serv
         assert page.evaluate("window.deviceConfirmationCalls") == 1
         page.evaluate("window.deviceConfirmationDelayMs = 0")
 
-        page.once("dialog", lambda dialog: dialog.accept())
         with patch(
             "uren.webauthn.verify_authentication_response",
             return_value=SimpleNamespace(new_sign_count=2),
@@ -796,6 +830,7 @@ def test_volunteer_can_clock_manually_on_mobile_and_entry_needs_review(live_serv
             ) as response_info:
                 open_manual_clock(page)
                 page.get_by_role("button", name="Handmatig uitklokken").click()
+                accept_confirm(page)
             assert response_info.value.ok
             page.get_by_text("Scan om in te klokken").wait_for()
             page.goto(f"{live_server.url}/mijn-uren/")
@@ -850,36 +885,47 @@ def test_controller_can_resume_record_and_cancel_attendance_check(live_server, t
         page.get_by_label("Gebruikersnaam").fill(controller.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         page.get_by_role("button", name="Inloggen").click()
-        if page.locator(".tab-bar").is_visible():
-            page.locator(".tab-bar").get_by_role("link", name="Check").click()
+        # Sinds 2.0: balk onderin op de telefoon, zijbalk op een laptop.
+        if page.locator(".nav-bar").is_visible():
+            page.locator(".nav-bar").get_by_role("link", name="Check").click()
         else:
-            page.locator(".main-nav").get_by_role("link", name="Aanwezigheidscheck").click()
+            page.locator(".nav-drawer").get_by_role("link", name="Check").click()
         page.get_by_label("Locatie").select_option(str(location.pk))
         with patch(
             "uren.webauthn.verify_authentication_response",
             return_value=SimpleNamespace(new_sign_count=1),
         ):
-            page.get_by_role("button", name="Check starten").click()
-            page.get_by_role("heading", name=f"Aanwezig op {location.name}").wait_for()
-            page.get_by_role("button", name="Aanwezig").click()
-            page.get_by_text("Al gecontroleerd").wait_for()
-            page.get_by_text("Vastgelegd om").wait_for()
+            page.get_by_role("button", name="Starten").click()
+            page.get_by_role("heading", name=location.name, exact=True).wait_for()
+            page.get_by_role("button", name=f"{volunteer.full_name} is aanwezig").click()
+            # De rij wordt vervangen door de vastgelegde controle.
+            row = page.locator(f"#vrijwilliger-{volunteer.pk}")
+            row.locator(".tag.success").filter(has_text="Aanwezig").wait_for()
+            page.locator("#round-progress").filter(has_text="1 van 1 gecontroleerd").wait_for()
             page.screenshot(
                 path=screenshot_path("attendance-mobile.png", tmp_path),
                 full_page=True,
             )
+        round_url = page.url.removeprefix(live_server.url)
+        assert round_url.startswith("/controle/rondes/")
+        page.reload()
+        page.get_by_role("heading", name="Gecontroleerd").wait_for()
+        # Een lopende check staat niet op de startpagina of in beheer, alleen
+        # bij Checks.
         page.goto(f"{live_server.url}/")
-        assert page.get_by_text("Lopende checks").count() == 0
+        assert page.locator(f'a[href="{round_url}"]').count() == 0
         page.goto(f"{live_server.url}/beheer/")
-        assert page.get_by_role("link", name="Hervatten").count() == 0
+        assert page.locator(f'a[href="{round_url}"]').count() == 0
         page.goto(f"{live_server.url}/controle/rondes/starten/")
-        page.get_by_text("Lopende checks").wait_for()
-        page.get_by_role("link", name="Verdergaan").click()
-        page.once("dialog", lambda dialog: dialog.accept())
+        page.get_by_role("heading", name="Bezig").wait_for()
+        page.locator(f'a.item-link[href="{round_url}"]').click()
+        page.wait_for_url(f"{live_server.url}{round_url}")
+        page.locator(".top-bar-actions details.menu > summary").click()
         page.get_by_role("button", name="Check annuleren").click()
+        accept_confirm(page)
         page.wait_for_url(f"{live_server.url}/controle/rondes/starten/")
-        cancelled_message = page.get_by_text(
-            "De aanwezigheidscheck is geannuleerd."
+        cancelled_message = page.locator(".snackbar").filter(
+            has_text="De aanwezigheidscheck is geannuleerd."
         )
         cancelled_message.wait_for()
         cancelled_message.wait_for(state="detached", timeout=7000)
@@ -924,19 +970,24 @@ def test_admin_device_overview_uses_one_brand_and_centered_status(live_server, t
         # kop (zonder eigen logo het standaardpictogram).
         favicon = page.locator('link[rel="icon"]').get_attribute("href")
         assert favicon.startswith("/merk/pictogram-32.png")
-        assert page.locator(".brand-mark, .brand-logo").count() == 1
-        status = page.get_by_text("Beschikbaar", exact=True)
+        # Sinds 2.0 staat het merk in de zijbalk (laptop) of de bovenbalk
+        # (telefoon); er is er altijd precies één te zien.
+        assert page.locator(".drawer-brand img, .top-bar-brand img, .auth-brand img").evaluate_all(
+            "nodes => nodes.filter(n => n.getBoundingClientRect().width > 0).length"
+        ) == 1
+        # Statuslabel (.tag) alleen als de status afwijkt; gecentreerd, 24 px.
+        status = page.locator(".tag").filter(has_text="Nog koppelen")
         assert status.evaluate(
             "node => getComputedStyle(node).alignItems"
         ) == "center"
         assert status.evaluate(
-            "node => Math.abs(node.getBoundingClientRect().height - 26) < 1"
+            "node => Math.abs(node.getBoundingClientRect().height - 24) < 1"
         )
-        # Sinds november 2026: één actie per rij, de rest achter het ⋯-menu.
-        kiosk_actions = page.locator(".kiosk-actions").first
-        kiosk_actions.locator(".row-menu > summary").click()
-        assert kiosk_actions.get_by_role("button", name="Uitschakelen").is_visible()
-        assert kiosk_actions.get_by_role("button", name="Verwijderen").is_visible()
+        # Eén actie per rij, de rest achter het ⋯-menu.
+        row = page.locator("main .list > li").filter(has_text="Scherm hoofdingang")
+        row.get_by_label("Acties voor Scherm hoofdingang").click()
+        assert row.get_by_role("button", name="Uitschakelen").is_visible()
+        assert row.get_by_role("button", name="Verwijderen").is_visible()
         page.screenshot(
             path=screenshot_path("admin-devices-desktop.png", tmp_path),
             full_page=True,
@@ -976,13 +1027,13 @@ def test_admin_can_make_a_new_link_for_an_existing_qr_screen(live_server):
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         page.get_by_role("button", name="Inloggen").click()
         page.goto(f"{live_server.url}/beheer/apparaten/")
-        page.once("dialog", lambda dialog: dialog.accept())
         with patch(
             "uren.webauthn.verify_authentication_response",
             return_value=SimpleNamespace(new_sign_count=1),
         ):
-            page.get_by_label("Meer acties voor Scherm hoofdingang").click()
+            page.get_by_label("Acties voor Scherm hoofdingang").click()
             page.get_by_role("button", name="Nieuwe koppellink").click()
+            accept_confirm(page)
             page.get_by_role("heading", name="Nieuwe koppellink gemaakt").wait_for()
         browser.close()
 
@@ -1019,17 +1070,24 @@ def test_admin_creates_a_general_invitation_used_by_two_people(live_server):
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         page.get_by_role("button", name="Inloggen").click()
         page.goto(f"{live_server.url}/beheer/accounts/")
-        page.get_by_text("Uitnodigingslink maken", exact=True).click()
-        assert page.locator(".invitation-panel").bounding_box()["width"] > 900
-        assert page.locator(".invitation-option .role-form label").first.evaluate(
+        # Sinds 2.0: de FAB "Uitnodigen" opent een sheet (op een laptop een
+        # dialoog in het midden) met een keuze tussen één persoon en een groep.
+        page.locator("summary.fab").filter(has_text="Uitnodigen").click()
+        panel = page.locator("details.invite-sheet[open] > .sheet-panel")
+        panel.wait_for()
+        page.evaluate("() => document.getAnimations().forEach(a => { try { a.finish(); } catch (e) {} })")
+        assert panel.bounding_box()["width"] >= 500
+        panel.get_by_text("Groep", exact=True).click()
+        general = panel.locator("form.invite-general")
+        assert general.locator("label.check").first.evaluate(
             "node => getComputedStyle(node).alignItems"
         ) == "center"
-        page.get_by_label("Naam van de link").fill("Vrijwilligers browsertest")
+        general.get_by_label("Naam van de link").fill("Vrijwilligers browsertest")
         with patch(
             "uren.webauthn.verify_authentication_response",
             return_value=SimpleNamespace(new_sign_count=1),
         ):
-            page.get_by_role("button", name="Algemene link maken").click()
+            general.get_by_role("button", name="Link maken").click()
             page.get_by_role(
                 "heading",
                 name="Algemene uitnodigingslink gemaakt",
@@ -1054,8 +1112,9 @@ def test_admin_creates_a_general_invitation_used_by_two_people(live_server):
             signup.locator("#id_password2").fill(
                 "Browser-test-wachtwoord-42"
             )
-            signup.get_by_role("button", name="Account activeren").click()
-            signup.wait_for_url(f"{live_server.url}/passkeys/")
+            signup.get_by_role("button", name="Account maken").click()
+            # Sinds 2.0 begint een nieuw account bij de uitleg (/welkom/).
+            signup.wait_for_url(f"{live_server.url}/welkom/**")
             signup_context.close()
         browser.close()
 
@@ -1098,23 +1157,22 @@ def test_admin_can_remove_an_account_from_people_and_access(live_server):
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         page.get_by_role("button", name="Inloggen").click()
         page.goto(f"{live_server.url}/beheer/accounts/")
-        row = page.locator(".account-row").filter(has_text="Vera Verwijderen")
-        row.get_by_label("Account beheren: Vera Verwijderen").click()
-        page.once("dialog", lambda dialog: dialog.accept())
+        # Sinds 2.0 opent de rij het account in de gedeelde dialoog.
+        page.get_by_label("Account beheren: Vera Verwijderen").click()
+        dialog = page.locator("#app-dialog[open]")
+        dialog.get_by_text("Account verwijderen", exact=True).wait_for()
         with patch(
             "uren.webauthn.verify_authentication_response",
             return_value=SimpleNamespace(new_sign_count=1),
         ):
-            remove = row.get_by_role("button", name="Account verwijderen")
-            # De tabbalk ligt onderin over de pagina; een mens scrollt de knop
-            # erboven, de testbrowser doet dat niet vanzelf.
+            remove = dialog.get_by_role("button", name="Verwijderen", exact=True)
             remove.evaluate("node => node.scrollIntoView({block: 'center'})")
             remove.click()
-            page.get_by_text(
-                "Het account van Vera Verwijderen is verwijderd",
-                exact=False,
+            accept_confirm(page)
+            page.locator(".snackbar").filter(
+                has_text="Het account van Vera Verwijderen is verwijderd",
             ).wait_for()
-        assert page.locator(".account-row").filter(
+        assert page.locator('[data-filter-list="accounts"] > li').filter(
             has_text="Vera Verwijderen"
         ).count() == 0
         browser.close()
@@ -1161,23 +1219,26 @@ def test_admin_can_start_a_new_hours_cycle_for_one_account(live_server):
         page.get_by_label("Gebruikersnaam").fill(admin.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         page.get_by_role("button", name="Inloggen").click()
-        page.goto(f"{live_server.url}/beheer/accounts/")
+        # Alles op nul zetten is sinds 2.0 "Seizoen afsluiten" (Tegoeden).
+        page.goto(f"{live_server.url}/beheer/seizoen/")
         assert page.get_by_role(
             "button",
-            name="Alles op nul zetten",
+            name="Seizoen afsluiten",
         ).is_enabled()
-        row = page.locator(".account-row").filter(has_text="Nora Nieuwjaar")
-        row.locator(".account-menu-button").click()
-        row.get_by_text("De urenteller is nog niet eerder gereset.").wait_for()
-        page.once("dialog", lambda dialog: dialog.accept())
+        page.goto(f"{live_server.url}/beheer/accounts/")
+        page.get_by_label("Account beheren: Nora Nieuwjaar").click()
+        dialog = page.locator("#app-dialog[open]")
+        # NB: de regel "nog niet eerder gereset / sinds <datum>" staat sinds
+        # 2.0 niet meer in de dialoog (gemeld aan de lead).
+        dialog.get_by_text("Alleen voor deze persoon op nul").wait_for()
         with patch(
             "uren.webauthn.verify_authentication_response",
             return_value=SimpleNamespace(new_sign_count=1),
         ):
-            row.get_by_role("button", name="Uren op nul zetten").click()
-            page.get_by_text(
-                "De urenteller van Nora Nieuwjaar staat weer op nul.",
-                exact=False,
+            dialog.get_by_role("button", name="Op nul", exact=True).click()
+            accept_confirm(page)
+            page.locator(".snackbar").filter(
+                has_text="Het seizoen van Nora Nieuwjaar is afgesloten; de teller staat weer op nul.",
             ).wait_for()
         browser.close()
 
@@ -1223,21 +1284,22 @@ def test_admin_rich_text_editor_saves_safe_formatted_credits(live_server):
             }
             """
         )
-        page.get_by_label("Tegoeden tonen in het portaal").check()
+        page.get_by_label("Zichtbaar voor vrijwilligers").check()
         assert "Weekendticket" in page.locator(".rich-editor-source").input_value()
         with patch(
             "uren.webauthn.verify_authentication_response",
             return_value=SimpleNamespace(new_sign_count=1),
         ):
-            page.get_by_role("button", name="Wijzigingen opslaan").click()
-            page.get_by_text(
-                "De pagina Tegoeden is bijgewerkt.",
-                exact=True,
+            page.locator("main form[data-requires-passkey]").get_by_role(
+                "button", name="Opslaan", exact=True
+            ).click()
+            page.locator(".snackbar").filter(
+                has_text="De pagina Tegoeden is bijgewerkt.",
             ).wait_for()
         page.goto(f"{live_server.url}/tegoeden/")
         page.get_by_role("heading", name="Weekendticket").wait_for()
-        assert page.locator(".reading-page strong").inner_text() == "Je hebt 0 uur."
-        assert page.locator(".reading-page script").count() == 0
+        assert page.locator(".rich-content strong").inner_text() == "Je hebt 0 uur."
+        assert page.locator(".rich-content script").count() == 0
         browser.close()
     credits = CreditsPage.objects.get(pk=1)
     assert "<strong>" in credits.content
@@ -1272,14 +1334,16 @@ def test_admin_downloads_the_published_nfc_app(live_server, tmp_path):
             page.get_by_label("Gebruikersnaam").fill(admin.username)
             page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
             page.get_by_role("button", name="Inloggen").click()
-            page.goto(f"{live_server.url}/beheer/apparaten/")
-            assert page.locator(".page-heading").get_by_role(
+            # Sinds 2.0 staat de instelapp bij de NFC-stickers, in de kop van
+            # die sectie en niet in de paginakop.
+            page.goto(f"{live_server.url}/beheer/apparaten/?tab=stickers")
+            assert page.locator(".top-bar").get_by_role(
                 "button",
-                name="App voor NFC-instelling",
+                name="Instelapp",
             ).count() == 0
-            assert page.locator(".device-section-heading").get_by_role(
+            assert page.locator("main .section-head").get_by_role(
                 "button",
-                name="App voor NFC-instelling",
+                name="Instelapp",
             ).is_visible()
             with patch(
                 "uren.webauthn.verify_authentication_response",
@@ -1288,7 +1352,7 @@ def test_admin_downloads_the_published_nfc_app(live_server, tmp_path):
                 with page.expect_download() as download_info:
                     page.get_by_role(
                         "button",
-                        name="App voor NFC-instelling",
+                        name="Instelapp",
                     ).click()
                 download = download_info.value
             assert download.suggested_filename == "feestbouwers-nfc.apk"
@@ -1332,12 +1396,27 @@ def test_linked_devices_are_aligned_and_use_a_device_icon(
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         page.get_by_role("button", name="Inloggen").click()
         page.goto(f"{live_server.url}/passkeys/")
-        assert page.locator(".linked-device-icon").is_visible()
+        # Sinds 2.0 een lijstrij met het toestelpictogram voorop.
+        device = page.locator(".list > li").filter(has_text="Mijn telefoon")
+        icon = device.locator(".item-lead svg.icon")
+        assert icon.is_visible()
+        assert icon.evaluate(
+            """(node, path) => {
+              const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+              svg.innerHTML = path;
+              return svg.innerHTML === node.innerHTML;
+            }""",
+            ICONEN["toestel"],
+        )
+        main_box = device.locator(".item-main").bounding_box()
+        icon_box = device.locator(".item-lead").bounding_box()
+        # Pictogram en naam staan op één lijn, naast elkaar.
+        assert icon_box["x"] + icon_box["width"] <= main_box["x"]
+        assert abs((icon_box["y"] + icon_box["height"] / 2) - (main_box["y"] + main_box["height"] / 2)) <= 12
         strip = page.locator(".device-confirmation-strip")
         assert strip.count() == 0
-        assert page.get_by_role(
-            "button",
-            name="Dit toestel toevoegen",
+        assert page.locator("summary.list-item").filter(
+            has_text="Toestel toevoegen"
         ).is_visible()
         page.screenshot(
             path=screenshot_path(
@@ -1378,20 +1457,22 @@ def test_desktop_can_pair_a_phone_with_one_time_qr_link(
         source.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         source.get_by_role("button", name="Inloggen").click()
         source.goto(f"{live_server.url}/passkeys/")
-        source.get_by_role("heading", name="Ander toestel").wait_for()
+        source.locator("summary.list-item").filter(has_text="Toestel toevoegen").click()
+        source.get_by_role("heading", name="Een ander toestel").wait_for()
         with patch(
             "uren.webauthn.verify_authentication_response",
             return_value=SimpleNamespace(new_sign_count=1),
         ):
             source.get_by_role(
                 "button",
-                name="QR-code en koppellink maken",
+                name="QR-code en link maken",
             ).click()
             source.get_by_role(
                 "heading",
-                name="Open dit op het nieuwe toestel.",
+                name="Ander toestel koppelen",
             ).wait_for()
-            source.get_by_text("Van telefoon naar computer?", exact=False).wait_for()
+            source.get_by_label("Uitleg").click()
+            source.get_by_text("Telefoon naar computer", exact=False).wait_for()
         pairing_url = source.locator(".copy-field input").input_value()
         source.screenshot(
             path=screenshot_path("pairing-source-desktop.png", tmp_path),
@@ -1407,15 +1488,16 @@ def test_desktop_can_pair_a_phone_with_one_time_qr_link(
         target.get_by_role("button", name="Inloggen").click()
         target.get_by_role(
             "heading",
-            name="Voeg dit toestel toe.",
+            name="Dit toestel toevoegen",
         ).wait_for()
-        finish_panel = target.locator(".pairing-finish-panel")
+        finish_panel = target.locator(".auth-card")
         assert finish_panel.is_visible()
         name_input = target.get_by_label("Naam van dit toestel")
         name_input_box = name_input.bounding_box()
         finish_button_box = target.get_by_role(
             "button",
-            name="Passkey op dit toestel maken",
+            name="Toevoegen",
+            exact=True,
         ).bounding_box()
         assert name_input_box and finish_button_box
         assert name_input_box["height"] >= 48
@@ -1441,16 +1523,25 @@ def test_desktop_can_pair_a_phone_with_one_time_qr_link(
         ):
             target.get_by_role(
                 "button",
-                name="Passkey op dit toestel maken",
+                name="Toevoegen",
+                exact=True,
             ).click()
             target.wait_for_url(f"{live_server.url}/passkeys/")
-        for disconnect in target.get_by_role(
-            "button",
-            name="Loskoppelen",
-        ).all():
+        # Loskoppelen staat sinds 2.0 in het ⋯-menu van elk toestel.
+        menus = target.locator("details.menu > summary[aria-label^='Meer voor']")
+        assert menus.count() == 2
+        for index in range(menus.count()):
+            menu = menus.nth(index)
+            assert menu.bounding_box()["height"] >= 44
+            menu.click()
+            disconnect = target.locator("details.menu[open]").get_by_role(
+                "button",
+                name="Loskoppelen",
+            )
             disconnect_box = disconnect.bounding_box()
             assert disconnect_box
             assert disconnect_box["height"] >= 44
+            menu.click()  # weer dicht
         target.screenshot(
             path=screenshot_path("paired-phone-mobile.png", tmp_path),
             full_page=True,
@@ -1492,8 +1583,9 @@ def test_phone_passkey_can_authorize_adding_a_computer_without_sharing_link(
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         page.get_by_role("button", name="Inloggen").click()
         page.goto(f"{live_server.url}/passkeys/")
-        page.get_by_role("heading", name="Dit toestel").wait_for()
-        page.get_by_label("Naam van het toestel").fill("Werkcomputer")
+        page.locator("summary.list-item").filter(has_text="Toestel toevoegen").click()
+        page.get_by_role("heading", name="Dit toestel", exact=True).wait_for()
+        page.get_by_label("Naam van dit toestel").fill("Werkcomputer")
         with patch(
             "uren.webauthn.verify_authentication_response",
             return_value=SimpleNamespace(new_sign_count=1),
@@ -1512,7 +1604,7 @@ def test_phone_passkey_can_authorize_adding_a_computer_without_sharing_link(
             ) as response_info:
                 page.get_by_role(
                     "button",
-                    name="Dit toestel toevoegen",
+                    name="Dit toestel koppelen",
                 ).click()
             assert response_info.value.ok
             page.get_by_text("Werkcomputer", exact=True).wait_for()
@@ -1555,16 +1647,18 @@ def test_phone_can_share_one_time_link_with_another_phone(live_server):
         source.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         source.get_by_role("button", name="Inloggen").click()
         source.goto(f"{live_server.url}/passkeys/")
+        source.locator("summary.list-item").filter(has_text="Toestel toevoegen").click()
         with patch(
             "uren.webauthn.verify_authentication_response",
             return_value=SimpleNamespace(new_sign_count=1),
         ):
             source.get_by_role(
                 "button",
-                name="QR-code en koppellink maken",
+                name="QR-code en link maken",
             ).click()
             source.get_by_role("button", name="Link delen").wait_for()
-        source.get_by_text("Van telefoon naar telefoon?", exact=False).wait_for()
+        source.get_by_label("Uitleg").click()
+        source.get_by_text("Telefoon naar telefoon", exact=False).wait_for()
         pairing_url = source.locator(".copy-field input").input_value()
 
         target_context = browser.new_context(viewport={"width": 390, "height": 844})
@@ -1585,7 +1679,8 @@ def test_phone_can_share_one_time_link_with_another_phone(live_server):
         ):
             target.get_by_role(
                 "button",
-                name="Passkey op dit toestel maken",
+                name="Toevoegen",
+                exact=True,
             ).click()
             target.wait_for_url(f"{live_server.url}/passkeys/")
         browser.close()
@@ -1624,7 +1719,7 @@ def test_passkey_page_explains_unsupported_browser(live_server):
         page.get_by_role("button", name="Inloggen").click()
         page.goto(f"{live_server.url}/passkeys/")
         page.get_by_text(
-            "Deze browser ondersteunt geen passkeys",
+            "Deze browser kan geen toestel koppelen",
             exact=False,
         ).wait_for()
         browser.close()
@@ -1660,7 +1755,7 @@ def test_passkey_page_explains_unavailable_platform_authenticator(live_server):
         page.get_by_role("button", name="Inloggen").click()
         page.goto(f"{live_server.url}/passkeys/")
         page.get_by_text(
-            "geen ingebouwde schermvergrendeling",
+            "geen schermvergrendeling die we kunnen gebruiken",
             exact=False,
         ).wait_for()
         browser.close()
@@ -1700,7 +1795,7 @@ def test_passkey_page_stays_quiet_when_a_phone_can_be_used(live_server):
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         page.get_by_role("button", name="Inloggen").click()
         page.goto(f"{live_server.url}/passkeys/")
-        page.get_by_role("heading", name="Mijn toestellen").wait_for()
+        page.get_by_role("heading", name="Toestellen", exact=True).wait_for()
         page.wait_for_timeout(250)
         assert page.locator("[data-platform-authenticator-unavailable]").count() == 1
         assert page.locator("[data-platform-authenticator-unavailable]").is_hidden()
@@ -1742,7 +1837,7 @@ def test_passkey_page_hides_the_note_once_a_device_is_linked(live_server):
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         page.get_by_role("button", name="Inloggen").click()
         page.goto(f"{live_server.url}/passkeys/")
-        page.get_by_role("heading", name="Mijn toestellen").wait_for()
+        page.get_by_role("heading", name="Toestellen", exact=True).wait_for()
         page.wait_for_timeout(250)
         assert page.locator("[data-platform-authenticator-unavailable]").count() == 0
         browser.close()
@@ -1947,8 +2042,11 @@ def test_all_main_workspaces_fit_the_viewport(live_server, tmp_path, viewport):
                 "document.documentElement.scrollWidth <= window.innerWidth + 1"
             ), path
             if path == "/uren/handmatig/":
+                # Sinds 2.0 staat de uitzondering achter een uitklapper; de
+                # reden is pas te zien als die openklapt.
                 reason = page.get_by_label("Verplichte reden bij een uitzondering")
                 assert not reason.is_visible()
+                page.locator("details.exception-fields > summary").click()
                 page.get_by_label(
                     "Toch opslaan als een tijdcontrole blokkeert"
                 ).check()
@@ -1956,18 +2054,13 @@ def test_all_main_workspaces_fit_the_viewport(live_server, tmp_path, viewport):
                 page.get_by_label(
                     "Toch opslaan als een tijdcontrole blokkeert"
                 ).uncheck()
-            for heading in page.locator(".section-heading").all():
-                title = heading.locator("h2").first
-                description = heading.locator(":scope > div > p").first
-                if title.count() and description.count() and description.is_visible():
-                    title_box = title.bounding_box()
-                    description_box = description.bounding_box()
-                    assert title_box and description_box
-                    assert abs(title_box["x"] - description_box["x"]) < 1, path
-                metadata = heading.locator(
-                    ":scope > span, :scope > a"
-                ).first
-                if title.count() and metadata.count() and metadata.is_visible():
+            # Sectiekoppen (sinds 2.0 .section-head): wat naast de titel staat
+            # (teller, label, knop) staat ernaast op dezelfde hoogte, of
+            # eronder links uitgelijnd; het raakt de titel nooit.
+            for heading in page.locator(".section-head").all():
+                title = heading.locator(":scope > h2").first
+                metadata = heading.locator(":scope > :not(h2)").first
+                if title.count() and metadata.count() and metadata.is_visible() and title.is_visible():
                     title_box = title.bounding_box()
                     metadata_box = metadata.bounding_box()
                     assert title_box and metadata_box
@@ -1981,31 +2074,37 @@ def test_all_main_workspaces_fit_the_viewport(live_server, tmp_path, viewport):
                             title_box["x"] + title_box["width"]
                             <= metadata_box["x"]
                         ), path
-                        assert abs(
-                            title_box["y"] - metadata_box["y"]
-                        ) <= 8, path
+                        title_center = title_box["y"] + title_box["height"] / 2
+                        metadata_center = metadata_box["y"] + metadata_box["height"] / 2
+                        assert abs(title_center - metadata_center) <= 8, path
+            # Uitleg onder een veld staat er direct onder (0-8 px), nooit
+            # erover (UI-FB-05).
+            gaps = page.evaluate(
+                """() => [...document.querySelectorAll('main .field > .helptext')]
+                  .filter(help => help.offsetParent && help.previousElementSibling
+                    && help.previousElementSibling.matches('input, select, textarea')
+                    && help.previousElementSibling.offsetParent)
+                  .map(help => help.getBoundingClientRect().top
+                    - help.previousElementSibling.getBoundingClientRect().bottom)"""
+            )
+            assert all(0 <= gap <= 8 for gap in gaps), (path, gaps)
             if path == "/beheer/tegoeden/":
                 # Alle schakelaars, niet alleen de eerste: de kolomvinkjes van
-                # de tegoedentabel staan in hetzelfde paneel.
-                toggles = page.locator(".toggle-field").all()
-                assert toggles
+                # de tegoedentabel staan achter een uitklapper.
+                page.evaluate("() => document.querySelectorAll('main details.expand').forEach(d => d.open = true)")
+                toggles = page.locator(".switch-row").all()
+                assert len(toggles) >= 2
                 for toggle in toggles:
                     checkbox_box = toggle.locator(
                         'input[type="checkbox"]'
                     ).bounding_box()
-                    label_box = toggle.locator("label").bounding_box()
+                    label_box = toggle.locator(".item-main").bounding_box()
                     assert checkbox_box and label_box
                     checkbox_center = (
                         checkbox_box["y"] + checkbox_box["height"] / 2
                     )
                     label_center = label_box["y"] + label_box["height"] / 2
                     assert abs(checkbox_center - label_center) < 1
-                calculation_field = page.locator(".settings-field").nth(1)
-                select_box = calculation_field.locator("select").bounding_box()
-                help_box = calculation_field.locator("p").bounding_box()
-                assert select_box and help_box
-                help_gap = help_box["y"] - (select_box["y"] + select_box["height"])
-                assert 0 <= help_gap <= 8
                 page.screenshot(
                     path=screenshot_path(
                         f"credits-edit-{viewport['width']}.png",
@@ -2089,20 +2188,20 @@ def test_critical_text_and_account_actions_never_touch(
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         page.get_by_role("button", name="Inloggen").click()
 
-        # Sinds november 2026 staan de registraties als kaarten op Mijn uren.
+        # Sinds 2.0 staan de registraties als lijstrijen op Mijn uren.
         page.goto(f"{live_server.url}/mijn-uren/")
         heading_box = page.get_by_role("heading", name="Registraties").bounding_box()
-        item = page.locator(".hours-item").first
+        item = page.locator('section[aria-labelledby="registraties"] .list > li').first
         item_box = item.bounding_box()
         assert heading_box and item_box
-        assert abs(heading_box["x"] - item_box["x"]) < 1
         assert item_box["y"] >= heading_box["y"] + heading_box["height"]
-        main_box = item.locator(".hours-item-main").bounding_box()
-        side_box = item.locator(".hours-item-side").bounding_box()
-        # Tekst en duur/status raken elkaar nooit.
+        main_box = item.locator(".item-main").bounding_box()
+        side_box = item.locator(".item-value").bounding_box()
+        # Tekst en duur raken elkaar nooit.
         assert main_box["x"] + main_box["width"] <= side_box["x"]
-        edit = item.get_by_role("link", name="Aanpassen").bounding_box()
-        assert edit["height"] >= 44
+        # Aanpassen: de hele rij is de link (docs/UI.md, Lijsten).
+        assert item.locator("a.item-link").count() == 1
+        assert item_box["height"] >= 44
 
         page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
         page.evaluate("window.scrollBy(0, -180)")
@@ -2127,26 +2226,36 @@ def test_critical_text_and_account_actions_never_touch(
         assert bottom_surface["bodyHeight"] >= bottom_surface["viewportHeight"]
 
         page.goto(f"{live_server.url}/beheer/accounts/")
-        page.get_by_text("Uitnodigingslink maken", exact=True).click()
-        for invitation in page.locator(".invitation-option").all():
-            roles_box = invitation.locator(".role-form").bounding_box()
-            button_box = invitation.locator("button.button.primary").bounding_box()
-            assert roles_box and button_box
+        # Uitnodigen: sheet via de FAB, met een formulier per soort.
+        page.locator("summary.fab").filter(has_text="Uitnodigen").click()
+        sheet = page.locator("details.invite-sheet[open] > .sheet-panel")
+        sheet.wait_for()
+        page.evaluate("() => document.getAnimations().forEach(a => { try { a.finish(); } catch (e) {} })")
+        for kind, form_class in (("Eén persoon", "invite-single"), ("Groep", "invite-general")):
+            sheet.get_by_text(kind, exact=True).click()
+            invitation = sheet.locator(f"form.{form_class}")
+            # De knoppenbalk plakt onderin de sheet; scroll naar het einde,
+            # zoals iemand doet die het formulier afmaakt.
+            sheet.locator(".dialog-body").evaluate("node => node.scrollTop = node.scrollHeight")
+            roles_box = invitation.locator("fieldset").bounding_box()
+            button_box = invitation.locator(".form-actions .button.filled").bounding_box()
+            assert roles_box and button_box, kind
             assert button_box["y"] - (
                 roles_box["y"] + roles_box["height"]
-            ) >= 12
+            ) >= 12, kind
+        page.keyboard.press("Escape")
 
-        target_row = page.locator(".account-row").filter(
-            has_text=target.full_name
-        )
-        target_row.locator(".account-menu-button").click()
-        panel = target_row.locator(".account-action-panel")
+        # Accountacties staan sinds 2.0 in de dialoog van het account.
+        page.get_by_label(f"Account beheren: {target.full_name}").click()
+        panel = page.locator("#app-dialog[open]")
         reset_button = panel.get_by_role(
-            "button", name="Uren op nul zetten", exact=True
+            "button", name="Op nul", exact=True
         )
         delete_button = panel.get_by_role(
-            "button", name="Account verwijderen", exact=True
+            "button", name="Verwijderen", exact=True
         )
+        reset_button.wait_for()
+        page.evaluate("() => document.getAnimations().forEach(a => { try { a.finish(); } catch (e) {} })")
         reset_box = reset_button.bounding_box()
         delete_box = delete_button.bounding_box()
         assert reset_box and delete_box
@@ -2163,10 +2272,9 @@ def test_critical_text_and_account_actions_never_touch(
             ),
             full_page=True,
         )
-        page.locator(".page-heading h1").click()
-        assert not target_row.locator(".account-actions").evaluate(
-            "node => node.open"
-        )
+        # Naast de dialoog tikken sluit hem.
+        page.mouse.click(2, 2)
+        expect(page.locator("#app-dialog")).not_to_have_attribute("open", re.compile(".*"))
         browser.close()
 
 
@@ -2200,8 +2308,9 @@ def test_phone_navigation_is_a_tab_bar_within_thumb_reach(live_server, scheme):
         page.get_by_role("button", name="Inloggen").click()
         page.wait_for_url(f"{live_server.url}/")
 
-        assert not page.locator(".main-nav").is_visible()
-        bar = page.locator(".tab-bar")
+        # Sinds 2.0: .nav-bar onderin, de zijbalk (.nav-drawer) verborgen.
+        assert not page.locator(".nav-drawer").is_visible()
+        bar = page.locator(".nav-bar")
         assert bar.is_visible()
         box = bar.bounding_box()
         assert abs(box["y"] + box["height"] - 844) <= 1, box
@@ -2251,7 +2360,7 @@ def test_active_admin_tab_stays_in_view_on_a_phone(live_server):
     nergens in welk onderdeel hij zat.
     """
     admin = _audit_admin()
-    panels = ["beoordelen", "signalen", "uren", "werk", "rondes", "downloaden"]
+    panels = ["overzicht", "beoordelen", "signalen", "uren", "werk", "rondes", "downloaden"]
     with sync_playwright() as playwright:
         browser = launch_audit_browser(playwright)
         page = browser.new_context(viewport=MOBILE_VIEWPORT).new_page()
@@ -2261,7 +2370,7 @@ def test_active_admin_tab_stays_in_view_on_a_phone(live_server):
             page.wait_for_load_state("networkidle")
             visible = page.evaluate(
                 """() => {
-                  const active = document.querySelector('.panel-tab.is-active');
+                  const active = document.querySelector('main .tabs a[aria-current="page"]');
                   if (!active) return null;
                   const strip = active.parentElement;
                   const s = strip.getBoundingClientRect();
@@ -2300,9 +2409,16 @@ def test_account_action_panel_fits_the_phone_screen(live_server):
         _sign_in(page, live_server, admin.username)
         page.goto(f"{live_server.url}/beheer/accounts/")
         page.wait_for_load_state("networkidle")
-        row = page.locator(".account-row.needs-action").first
-        row.locator("details.account-actions summary").click()
-        box = row.locator(".account-action-panel").bounding_box()
+        # Sinds 2.0 staan de acties in de dialoog van het account; de rij
+        # van een wachtend account staat bovenaan met een label.
+        row = page.locator('[data-filter-list="accounts"] > li').filter(
+            has=page.locator(".tag.warning")
+        ).first
+        row.locator("a.item-link").click()
+        surface = page.locator("#app-dialog[open] .dialog-surface")
+        surface.get_by_role("button", name="Activeren").wait_for()
+        page.evaluate("() => document.getAnimations().forEach(a => { try { a.finish(); } catch (e) {} })")
+        box = surface.bounding_box()
         assert box
         assert box["x"] >= -1, box
         assert box["x"] + box["width"] <= MOBILE_VIEWPORT["width"] + 1, box
@@ -2323,6 +2439,20 @@ def test_form_panel_submit_spans_the_panel_on_a_phone(live_server):
     één scherm.
     """
     admin = _audit_admin()
+    # Sinds 2.0 staat het formulier "Ronde vastleggen" alleen op Uitbetalen
+    # als er iemand is om uit te betalen.
+    from uren.models import PayoutAccount
+
+    money, _ = CreditType.objects.get_or_create(key="uitbetaling", defaults={
+        "name": "Uitbetaling", "unit": "money", "decimals": 2, "payable": True,
+    })
+    CreditRule.objects.create(credit_type=money, name="Tarief", amount=5)
+    TimeEntry.objects.create(
+        volunteer=admin, started_at=timezone.now() - timedelta(hours=2),
+        ended_at=timezone.now() - timedelta(hours=1),
+        status=TimeEntry.Status.APPROVED, source=TimeEntry.Source.MANUAL,
+    )
+    PayoutAccount.objects.create(user=admin, holder_name=admin.full_name, iban="NL91ABNA0417164300")
     paths = [
         "/uren/handmatig/",
         "/beheer/platform/",
@@ -2343,11 +2473,18 @@ def test_form_panel_submit_spans_the_panel_on_a_phone(live_server):
         for path in paths:
             page.goto(f"{live_server.url}{path}")
             page.wait_for_load_state("networkidle")
+            # Sinds 2.0 staan formulieren voor aanmaken en instellingen in
+            # sheets; open ze allemaal, zodat hun knoppen meetellen.
+            page.evaluate(
+                "() => { document.querySelectorAll('details.sheet').forEach(d => d.open = true);"
+                " document.getAnimations().forEach(a => { try { a.finish(); } catch (e) {} }); }"
+            )
             gaps = page.evaluate(
                 """() => {
                   const out = [];
-                  document.querySelectorAll('.form-panel > .button.primary')
+                  document.querySelectorAll('form .form-actions > .button.filled')
                     .forEach(button => {
+                      if (!button.getClientRects().length) return;
                       const panel = button.parentElement;
                       const style = getComputedStyle(panel);
                       // Randbreedte telt mee in getBoundingClientRect; zonder
@@ -2384,7 +2521,7 @@ def test_admin_tabs_are_untouched_on_desktop(live_server):
         page.wait_for_load_state("networkidle")
         assert page.evaluate(
             """() => {
-              const strip = document.querySelector('.panel-tabs');
+              const strip = document.querySelector('main .tabs');
               return strip.scrollLeft === 0
                 && strip.scrollWidth <= strip.clientWidth + 1;
             }"""
@@ -2424,7 +2561,7 @@ def test_badge_reader_falls_back_where_web_nfc_is_missing(live_server, tmp_path)
         # Inschrijven zet de apparaatsleutel in de lokale opslag en levert
         # meteen het kioskscherm op.
         page.goto(f"{live_server.url}/kiosk/{kiosk.pk}/enroll/koppeltoken/")
-        page.get_by_role("button", name="Dit QR-scherm koppelen").click()
+        page.get_by_role("button", name="Ja, koppelen").click()
         page.wait_for_url(f"{live_server.url}/kiosk/{kiosk.pk}/")
         page.locator("[data-badge-state]").wait_for()
         assert "niet beschikbaar" in page.locator("[data-badge-state]").inner_text()

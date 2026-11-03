@@ -1,22 +1,9 @@
-{% extends "base.html" %}
-{% block title %}Pasje · {{ platform_name }}{% endblock %}
-{% block content %}
+{% extends "auth.html" %}
 {% comment %}
-Deze pagina verschijnt wanneer iemand een pasje tegen een telefoon houdt. Zij
-zegt bewust niets over de geldigheid, de eigenaar of de tellerstand van het
-pasje: anders zou een gevonden kaart hiermee thuis te brengen zijn.
+Verschijnt wanneer iemand een pasje tegen een telefoon houdt. Zegt bewust niets
+over geldigheid of eigenaar: anders is een gevonden kaart thuis te brengen.
 {% endcomment %}
-<header class="page-heading narrow">
-  <div>
-    <p class="eyebrow">Pasje</p>
-    <h1>Houd je pasje tegen het leesstation.</h1>
-    <p>Een pasje werkt bij het scherm op de locatie, niet op je telefoon. Houd de kaart tegen het leesstation bij de ingang om in of uit te klokken.</p>
-  </div>
-</header>
-<div class="reading-page">
-  <section>
-    <h2>Pasje gevonden?</h2>
-    <p>Lever het in bij de organisatie. Er staat geen naam op deze pagina en het pasje werkt alleen op een leesstation.</p>
-  </section>
-</div>
-{% endblock %}
+{% block title %}Pasje · {{ platform_name }}{% endblock %}
+{% block auth_icon %}<div class="state-icon">{% icoon "pasje" %}</div>{% endblock %}
+{% block auth_title %}Houd je pasje bij het scherm{% endblock %}
+{% block auth_lead %}<p>Een pasje werkt bij het QR-scherm op de locatie, niet op een telefoon.</p><p>Pasje gevonden? Lever het in bij de crewbalie.</p>{% endblock %}

@@ -103,7 +103,7 @@ class EndpointSmokeTests(TestCase):
 
     def test_volunteer_dashboard_offers_local_qr_scanner(self):
         response = self.client.get(reverse("dashboard"))
-        self.assertContains(response, "QR-code scannen")
+        self.assertContains(response, "Scan om in te klokken")
         self.assertContains(response, "data-qr-scanner-open", html=False)
         self.assertContains(response, "data-qr-scan-path", html=False)
         self.assertContains(response, "qr-scanner.umd.min.js", html=False)
@@ -117,26 +117,23 @@ class EndpointSmokeTests(TestCase):
 
     def test_admin_manual_hours_page_explains_time_override(self):
         response = self.client.get(reverse("manual_entry"))
+        # Sinds 2.0 staat de uitleg korter in een uitklapblok.
         self.assertContains(response, "Uitzondering op de tijdcontrole")
-        self.assertContains(
-            response,
-            "Correcties op de uren van een ander worden direct goedgekeurd",
-        )
-        self.assertContains(response, "overlappen met een bestaande registratie")
-        self.assertContains(response, "duurt langer dan 24 uur")
-        self.assertContains(response, "eindtijd ligt in de toekomst")
-        self.assertContains(
-            response,
-            "Een eindtijd vóór of gelijk aan de begintijd kan nooit worden toegestaan.",
-        )
+        self.assertContains(response, "een overlap")
+        self.assertContains(response, "een registratie langer dan 24 uur")
+        self.assertContains(response, "een eindtijd in de toekomst")
+        self.assertContains(response, "De reden komt in het logboek.")
+        self.assertContains(response, 'name="allow_conflict"', html=False)
+        self.assertContains(response, 'name="override_reason"', html=False)
 
     def test_admin_can_download_a_published_android_app(self):
         with NamedTemporaryFile(suffix=".apk") as apk:
             apk.write(b"test-apk")
             apk.flush()
             with self.settings(ANDROID_APK_PATH=apk.name):
-                page = self.client.get(reverse("admin_devices"))
-                self.assertContains(page, "App voor NFC-instelling")
+                page = self.client.get(reverse("admin_devices"), {"tab": "stickers"})
+                self.assertContains(page, f'action="{reverse("android_apk")}"', html=False)
+                self.assertContains(page, "Instelapp")
                 response = self.client.get(reverse("android_apk"))
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(

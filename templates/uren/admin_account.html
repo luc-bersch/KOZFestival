@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}{{ account.get_full_name }} · {{ platform_name }}{% endblock %}
+{% block back %}{% terug 'admin_accounts' 'Crew' %}{% endblock %}
+{% block page_title %}{{ account.get_full_name }}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block content %}
+<p class="muted small">@{{ account.username }}{% if account.email %} · {{ account.email }}{% endif %} · {{ account.get_status_display }}</p>
+
+<form method="post" action="{% url 'account_activate' account.pk %}" class="stack" data-requires-passkey>
+  {% csrf_token %}
+  <fieldset class="field">
+    <legend>Mag</legend>
+    <label class="check"><input type="checkbox" name="volunteer" {% if account.is_volunteer %}checked{% endif %}><span>Eigen uren bijhouden</span></label>
+    <label class="check"><input type="checkbox" name="controller" {% if account.is_controller %}checked{% endif %}><span>Aanwezigheid controleren</span></label>
+    {% if account.pk == protected_admin_id %}
+      <input type="hidden" name="admin" value="on"><input type="hidden" name="status" value="active">
+      <label class="check"><input type="checkbox" checked disabled><span>Beheren <small class="muted">laatste beheerder</small></span></label>
+    {% else %}
+      <label class="check"><input type="checkbox" name="admin" {% if account.is_admin %}checked{% endif %}><span>Beheren</span></label>
+    {% endif %}
+    <label class="check"><input type="checkbox" name="badge_only" {% if account.badge_only %}checked{% endif %}><span>Alleen met pasje <small class="muted">geen smartphone; kan niet inloggen</small></span></label>
+  </fieldset>
+  {% if account.pk != protected_admin_id %}
+    <div class="field">
+      <label for="account-status">Status</label>
+      <select id="account-status" name="status">
+        <option value="active" {% if account.status != "blocked" %}selected{% endif %}>Actief</option>
+        <option value="blocked" {% if account.status == "blocked" %}selected{% endif %}>Geblokkeerd</option>
+      </select>
+    </div>
+  {% endif %}
+  <div class="form-actions">
+    <span class="inline-feedback" aria-live="polite"></span>
+    <button class="button filled" type="submit">{% if account.status == "pending" %}Activeren{% else %}Opslaan{% endif %}</button>
+  </div>
+</form>
+
+<section class="section">
+  <h2>Toegang</h2>
+  <ul class="list dense">
+    <li>
+      <span class="item-lead">{% icoon "sleutel" %}</span>
+      <div class="item-main"><span class="item-title">Wachtwoord vergeten</span><span class="item-sub">Link voor een nieuw wachtwoord, 1 uur geldig</span><span class="inline-feedback" aria-live="polite"></span></div>
+      <form method="post" action="{% url 'admin_password_reset_create' account.pk %}" data-requires-passkey data-no-dialog>{% csrf_token %}<button class="button text" type="submit">Link maken</button></form>
+    </li>
+    {% for passkey in account.passkeys.all %}{% if passkey.active %}
+    <li>
+      <span class="item-lead">{% icoon "toestel" %}</span>
+      <div class="item-main"><span class="item-title">{{ passkey.name }}</span><span class="item-sub">Gekoppeld toestel</span><span class="inline-feedback" aria-live="polite"></span></div>
+      {% if account.pk == user.pk and account.active_passkey_count == 1 %}
+        <span class="item-meta">Je enige toestel</span>
+      {% else %}
+        <form method="post" action="{% url 'passkey_revoke' passkey.pk %}" data-requires-passkey data-confirm="‘{{ passkey.name }}’ loskoppelen?&#10;{{ account.get_full_name }} kan daarmee niet meer inloggen." data-confirm-label="Loskoppelen">{% csrf_token %}<button class="button text danger" type="submit">Loskoppelen</button></form>
+      {% endif %}
+    </li>
+    {% endif %}{% endfor %}
+  </ul>
+</section>
+
+<section class="section">
+  <h2>Uren</h2>
+  <ul class="list dense">
+    <li>
+      <span class="item-lead">{% icoon "uren" %}</span>
+      <div class="item-main">
+        <span class="item-title">Alleen voor deze persoon op nul</span>
+        <span class="item-sub">{% if account.hours_reset_blocked_reason %}{{ account.hours_reset_blocked_reason }}{% else %}Zelden nodig: normaal sluit je het seizoen voor iedereen af bij Tegoeden.{% endif %}</span>
+        <span class="inline-feedback" aria-live="polite"></span>
+      </div>
+      {% if not account.hours_reset_blocked_reason %}
+      <form method="post" action="{% url 'account_hours_reset' account.pk %}" data-requires-passkey data-confirm="Urenteller van {{ account.get_full_name }} op nul?&#10;Eerdere uren blijven bewaard en te downloaden." data-confirm-label="Op nul zetten">{% csrf_token %}<button class="button text" type="submit">Op nul</button></form>
+      {% endif %}
+    </li>
+  </ul>
+</section>
+
+<section class="section">
+  <ul class="list dense">
+    <li>
+      <span class="item-lead">{% icoon "prullenbak" %}</span>
+      <div class="item-main"><span class="item-title">Account verwijderen</span><span class="item-sub">{% if account.deletion_blocked_reason %}{{ account.deletion_blocked_reason }}{% else %}Inloggen kan daarna niet meer; uren blijven bewaard{% endif %}</span><span class="inline-feedback" aria-live="polite"></span></div>
+      {% if not account.deletion_blocked_reason %}
+      <form method="post" action="{% url 'account_delete' account.pk %}" data-requires-passkey data-confirm="Account van {{ account.get_full_name }} verwijderen?&#10;Inloggen kan daarna niet meer. Uren en activiteiten blijven bewaard." data-confirm-label="Verwijderen">{% csrf_token %}<button class="button text danger" type="submit">Verwijderen</button></form>
+      {% endif %}
+    </li>
+  </ul>
+</section>
+{% endblock %}

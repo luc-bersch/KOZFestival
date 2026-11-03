@@ -9,6 +9,7 @@ proofs or individual clock timestamps into the financial archive.
 import hashlib
 import json
 from datetime import UTC, date, datetime, timedelta
+from datetime import time as dt_time
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
@@ -22,9 +23,13 @@ from .models import (
 )
 
 
-TYPE_FIELDS = ("id", "key", "name", "unit", "unit_singular", "unit_plural", "decimals", "combine", "payable", "visible_on_page", "active", "sort_order")
-RULE_FIELDS = ("id", "name", "credit_type_id", "payout_kind", "amount", "max_amount", "hours_scope", "hours_special_day_id", "condition_operator", "repeat_per_threshold", "consumes_hours", "rounding", "order", "notify_on_award", "valid_from", "valid_through", "active")
-DAY_FIELDS = ("id", "key", "name", "starts_at", "ends_at")
+TYPE_FIELDS = ("id", "key", "name", "unit", "unit_singular", "unit_plural", "decimals", "combine", "payable", "visible_on_page", "active", "sort_order", "annual_max")
+RULE_FIELDS = ("id", "name", "credit_type_id", "payout_kind", "amount", "max_amount", "hours_scope", "hours_special_day_id", "condition_operator", "repeat_per_threshold", "consumes_hours", "rounding", "order", "notify_on_award", "valid_from", "valid_through", "active", "min_hours_per_day")
+DAY_FIELDS = ("id", "key", "name", "starts_at", "ends_at", "weekdays", "repeat_from", "repeat_until", "daily_starts", "daily_ends")
+# Velden die pas in 2.0 bij de waardering kwamen. Een oudere momentopname heeft
+# ze niet; dan gelden de standaardwaarden (geen jaarmaximum, geen reeks).
+_LATER_FIELDS = {"annual_max", "min_hours_per_day", "weekdays", "repeat_from",
+                 "repeat_until", "daily_starts", "daily_ends"}
 CONDITION_FIELDS = ("id", "kind", "special_day_id", "threshold_hours", "moment")
 
 
@@ -62,18 +67,33 @@ def restore_policy(policy):
     from .credits_engine import EngineContext
     from types import SimpleNamespace
     terms = policy.terms
-    types = {row["id"]: CreditType(**row) for row in terms["types"]}
-    days = {
-        row["id"]: SpecialDay(**{**row,
-            "starts_at": datetime.fromisoformat(row["starts_at"]),
-            "ends_at": datetime.fromisoformat(row["ends_at"])})
-        for row in terms["days"]
-    }
+    types = {}
+    for row in terms["types"]:
+        row = dict(row)
+        if row.get("annual_max") is not None:
+            row["annual_max"] = Decimal(row["annual_max"])
+        types[row["id"]] = CreditType(**row)
+    days = {}
+    for row in terms["days"]:
+        row = {**row,
+               "starts_at": datetime.fromisoformat(row["starts_at"]),
+               "ends_at": datetime.fromisoformat(row["ends_at"])}
+        for name in ("repeat_from", "repeat_until"):
+            if row.get(name):
+                row[name] = date.fromisoformat(row[name])
+        for name in ("daily_starts", "daily_ends"):
+            if row.get(name):
+                row[name] = dt_time.fromisoformat(row[name])
+        if row.get("weekdays") is None:
+            row.pop("weekdays", None)
+        days[row["id"]] = SpecialDay(**row)
     rules = {pk: [] for pk in types}
     for stored in terms["rules"]:
-        row = {name: stored[name] for name in RULE_FIELDS}
-        for name in ("amount", "max_amount"):
-            row[name] = Decimal(row[name]) if row[name] is not None else None
+        row = {name: stored[name] for name in RULE_FIELDS
+               if name in stored or name not in _LATER_FIELDS}
+        for name in ("amount", "max_amount", "min_hours_per_day"):
+            if name in row:
+                row[name] = Decimal(row[name]) if row[name] is not None else None
         for name in ("valid_from", "valid_through"):
             row[name] = date.fromisoformat(row[name]) if row[name] else None
         rule = CreditRule(**row)
@@ -190,7 +210,11 @@ def correct_closed_period(entry, *, actor, reason):
 @serialised
 def retain_financial_inputs(entries):
     """Aggregate expired inputs at policy boundaries, without per-entry dates."""
-    from .credits_engine import HourPot, _EntryHours, _build_facts, _condition_met, _validity_entries, _validity_exclusions
+    from .credits_engine import (
+        HourPot, _EntryHours, _build_facts, _condition_met, _local_day_bounds, _narrow,
+        _validity_entries, _validity_exclusions, retained_condition_key,
+    )
+    from .timeutils import local_day_pieces
     groups = {}
     for entry in entries:
         if entry.status == entry.Status.APPROVED:
@@ -205,16 +229,39 @@ def retain_financial_inputs(entries):
         boundaries = {datetime(1, 1, 1, tzinfo=UTC), datetime(9999, 1, 1, tzinfo=UTC)}
         hits = dict(period.retained_inputs.get("conditions", {}))
         for day in context.days.values():
-            boundaries.update((day.starts_at, day.ends_at))
+            # Bij een reeks is elke keer een eigen venster.
+            for window_start, window_end in day.windows():
+                boundaries.update((window_start, window_end))
+        per_day = False
         for rules in context.rules_by_type.values():
             for rule in rules:
+                per_day = per_day or rule.payout_kind == CreditRule.Payout.PER_DAY
                 for window in _validity_exclusions(rule):
                     boundaries.update((window.starts_at, window.ends_at))
                 facts = _build_facts(_validity_entries(inputs, rule), list(context.days.values()))
                 for condition in rule.conditions.all():
-                    if condition.moment:
-                        boundaries.add(condition.moment)
-                        hits[str(condition.pk)] = hits.get(str(condition.pk), False) or _condition_met(condition, facts)
+                    if not condition.moment:
+                        continue
+                    boundaries.add(condition.moment)
+                    key = retained_condition_key(condition)
+                    hits[key] = hits.get(key, False) or _condition_met(condition, facts)
+                    day = context.days.get(condition.special_day_id)
+                    if day is None or not day.is_series:
+                        continue
+                    for occurrence in facts.occurrences.get(day.pk, []):
+                        boundaries.add(day.moment_in_occurrence(condition.moment, occurrence.starts_at))
+                        key = retained_condition_key(condition, occurrence)
+                        hits[key] = hits.get(key, False) or _condition_met(
+                            condition, _narrow(facts, day.pk, occurrence))
+        if per_day:
+            # Een regel per gewerkte dag moet ook na het samenvoegen nog weten
+            # hoeveel er op elke kalenderdag gewerkt is. Daarom ook een grens
+            # op elke lokale middernacht waarop gewerkt is; niet meer dan dat.
+            # Alleen middernachten: een begin- of eindtijd van een registratie
+            # hoort niet in het financiële archief.
+            for entry in inputs:
+                for _start, _end, day in local_day_pieces(entry.started_at, entry.ended_at):
+                    boundaries.update(_local_day_bounds(day))
         boundaries = sorted(boundaries)
         buckets = {(row["start"], row["end"]): row["minutes"]
                    for row in period.retained_inputs.get("buckets", [])}

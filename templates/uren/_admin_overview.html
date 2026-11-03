@@ -1,0 +1,95 @@
+{% with o=overview %}
+<p class="intro">{% if o.first_visit %}Welkom bij het beheer.{% else %}Sinds je laatste bezoek, {{ o.since|moment }}.{% endif %}</p>
+
+<section class="section">
+  <div class="section-head"><h2>Te doen</h2></div>
+  {% if o.needs_attention %}
+  <ul class="list">
+    {% if o.pending_review.count %}
+    <li>
+      <span class="item-lead icon-tile">{% icoon "uren" %}</span>
+      <div class="item-main"><span class="item-title"><a class="item-link" href="?deel=beoordelen">Uren beoordelen</a>{% if o.pending_review.new %}<span class="tag warning">{{ o.pending_review.new }} nieuw</span>{% endif %}</span>
+        <span class="item-sub">{% if o.pending_review.with_risks %}{{ o.pending_review.with_risks }} met aandachtspunt{% else %}Zelf ingevoerd of aangepast{% endif %}</span></div>
+      <span class="item-value">{{ o.pending_review.count }}</span>{% icoon "verder" "chevron" %}
+    </li>
+    {% endif %}
+    {% if o.pending_activations.count %}
+    <li>
+      <span class="item-lead icon-tile">{% icoon "uitnodigen" %}</span>
+      <div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'admin_accounts' %}">Accounts activeren</a>{% if o.pending_activations.new %}<span class="tag warning">{{ o.pending_activations.new }} nieuw</span>{% endif %}</span><span class="item-sub">Aangemeld zonder uitnodiging</span></div>
+      <span class="item-value">{{ o.pending_activations.count }}</span>{% icoon "verder" "chevron" %}
+    </li>
+    {% endif %}
+    {% if o.pending_recoveries.count %}
+    <li>
+      <span class="item-lead icon-tile">{% icoon "sleutel" %}</span>
+      <div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'admin_accounts' %}">Toegang kwijt</a></span><span class="item-sub">Wil een nieuw toestel koppelen</span></div>
+      <span class="item-value">{{ o.pending_recoveries.count }}</span>{% icoon "verder" "chevron" %}
+    </li>
+    {% endif %}
+    {% if o.signals.count %}
+    <li>
+      <span class="item-lead icon-tile">{% icoon "let-op" %}</span>
+      <div class="item-main"><span class="item-title"><a class="item-link" href="?deel=signalen">Signalen</a>{% if o.signals.high %}<span class="tag error">{{ o.signals.high }} hoog</span>{% endif %}</span><span class="item-sub">Het bekijken waard</span></div>
+      <span class="item-value">{{ o.signals.count }}</span>{% icoon "verder" "chevron" %}
+    </li>
+    {% endif %}
+    {% if o.not_found.count %}
+    <li>
+      <span class="item-lead icon-tile">{% icoon "check" %}</span>
+      <div class="item-main"><span class="item-title"><a class="item-link" href="?deel=beoordelen">Niet aangetroffen bij een check</a></span><span class="item-sub">Registratie loopt nog of wacht op beoordeling</span></div>
+      <span class="item-value">{{ o.not_found.count }}</span>{% icoon "verder" "chevron" %}
+    </li>
+    {% endif %}
+  </ul>
+  {% else %}
+    <div class="empty">{% icoon "vink" %}<strong>Niets te doen</strong><p>Alles is beoordeeld en niemand wacht op je.</p></div>
+  {% endif %}
+</section>
+
+<div class="stats">
+  <a class="stat" href="?deel=werk"><span class="stat-value">{{ o.at_work.count }}</span><span class="stat-label">nu aan het werk</span></a>
+  <a class="stat" href="?deel=uren"><span class="stat-value">{{ o.season.approved|eenheid }}</span><span class="stat-label">goedgekeurd in {{ o.season.name }}</span></a>
+  <a class="stat" href="?deel=uren"><span class="stat-value">{{ o.season.active_volunteers }}</span><span class="stat-label">vrijwilligers aan de slag</span></a>
+  {% if o.running_rounds.count %}<a class="stat" href="?deel=rondes"><span class="stat-value">{{ o.running_rounds.count }}</span><span class="stat-label">checks bezig</span></a>{% endif %}
+</div>
+
+<section class="section">
+  <div class="section-head"><h2>Komende week</h2><a class="button text" href="{% url 'admin_shifts' %}">Rooster</a></div>
+  {% if o.upcoming %}
+  <ul class="list dense">
+    {% for day in o.upcoming %}
+      <li>
+        <span class="date-tile" aria-hidden="true"><span>{{ day.date|date:"D" }}</span><strong>{{ day.date|date:"j" }}</strong></span>
+        <div class="item-main"><span class="item-title">{{ day.date|datum }}</span><span class="item-sub">{{ day.shifts }} dienst{{ day.shifts|pluralize:"en" }} · {{ day.people }} {{ day.people|pluralize:"persoon,mensen" }}{% if day.locations %} · {{ day.locations|join:", " }}{% endif %}</span></div>
+      </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+    <p class="muted small">Geen diensten de komende zeven dagen.</p>
+  {% endif %}
+</section>
+
+{% if checklist and checklist_done < checklist|length %}
+<details class="expand card outlined">
+  <summary>Opstarten · {{ checklist_done }} van {{ checklist|length }} klaar{% icoon "omlaag" "expand-icon" %}</summary>
+  <ol class="list steps-list dense">
+    {% for step in checklist %}
+      <li>
+        <span class="step-mark{% if step.done %} done{% endif %}" aria-hidden="true">{% if step.done %}{% icoon "vink" %}{% else %}{{ forloop.counter }}{% endif %}</span>
+        <div class="item-main"><span class="item-title"><a class="item-link" href="{{ step.url }}">{{ step.title }}</a>{% if step.done %}<span class="visually-hidden"> (klaar)</span>{% endif %}</span><span class="item-sub">{{ step.detail }}</span></div>
+      </li>
+    {% endfor %}
+  </ol>
+</details>
+{% endif %}
+
+<nav class="section phone-only" aria-label="Beheeronderdelen">
+  <ul class="list dense">
+    <li><span class="item-lead">{% icoon "planning" %}</span><div class="item-main"><a class="item-link item-title" href="{% url 'admin_shifts' %}">Planning</a><span class="item-sub">Rooster, beschikbaarheid, bouwdagen</span></div>{% icoon "verder" "chevron" %}</li>
+    <li><span class="item-lead">{% icoon "crew" %}</span><div class="item-main"><a class="item-link item-title" href="{% url 'admin_accounts' %}">Crew</a><span class="item-sub">Mensen, uitnodigen, pasjes</span></div>{% if nav_crew_count %}<span class="tag warning">{{ nav_crew_count }}</span>{% endif %}{% icoon "verder" "chevron" %}</li>
+    <li><span class="item-lead">{% icoon "tegoed" %}</span><div class="item-main"><a class="item-link item-title" href="{% url 'credit_balances' %}">Tegoeden</a><span class="item-sub">Saldi, uitreiken, uitbetalen, seizoen afsluiten</span></div>{% icoon "verder" "chevron" %}</li>
+    <li><span class="item-lead">{% icoon "instellingen" %}</span><div class="item-main"><a class="item-link item-title" href="{% url 'admin_settings' %}">Instellingen</a><span class="item-sub">Klokpunten, pauzes, beveiliging</span></div>{% icoon "verder" "chevron" %}</li>
+  </ul>
+</nav>
+{% endwith %}
