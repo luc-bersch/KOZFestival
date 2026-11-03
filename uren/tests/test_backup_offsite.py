@@ -186,3 +186,22 @@ class OffsitePreflightTests(SimpleTestCase):
             self.assertEqual(
                 preflight.run(None, 90, require_distinct_device=False, values=self.values(backups)), 0
             )
+
+    def test_an_external_offsite_copy_silences_the_note(self):
+        import contextlib
+        import io
+
+        with tempfile.TemporaryDirectory() as directory:
+            backups = self.prepare(Path(directory))
+            for extra, expected in (({}, "Let op: er is geen off-site kopie"),
+                                    ({"BACKUP_OFFSITE_EXTERNAL_CONFIRMED": "1"}, "buiten de app geregeld")):
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    code = preflight.run(None, 90, require_distinct_device=False, values=self.values(backups, **extra))
+                self.assertEqual(code, 0)
+                self.assertIn(expected, output.getvalue())
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                preflight.run(None, 90, require_distinct_device=False,
+                              values=self.values(backups, BACKUP_OFFSITE_EXTERNAL_CONFIRMED="1"))
+            self.assertNotIn("Let op", output.getvalue())

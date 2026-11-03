@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.0.3] — 2026-11-03
+
+### Nieuw
+
+- `BACKUP_OFFSITE_EXTERNAL_CONFIRMED=1`: de off-site kopie gebeurt buiten de
+  app (bijvoorbeeld een nachtelijke job naar Backblaze). De productiecontrole
+  meldt dan niet meer dat een off-site kopie ontbreekt.
+
 ## [2.0.2] — 2026-11-03
 
 ### Nieuw

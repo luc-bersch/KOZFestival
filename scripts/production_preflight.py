@@ -167,10 +167,16 @@ def run(
                 errors.append("Er is nog geen geslaagde off-site kopie.")
             elif time.time() - offsite_marker.stat().st_mtime > 26 * 3600:
                 errors.append("De laatste geslaagde off-site kopie is ouder dan 26 uur.")
+    elif values.get("BACKUP_OFFSITE_EXTERNAL_CONFIRMED") == "1":
+        # De beheerder kopieert de back-upmap zelf naar buiten deze host
+        # (bijvoorbeeld een nachtelijke job naar Backblaze). Die controleert
+        # de app niet; de melding verdwijnt alleen.
+        print("Off-site kopie: buiten de app geregeld (BACKUP_OFFSITE_EXTERNAL_CONFIRMED=1).")
     else:
         print(
             "Let op: er is geen off-site kopie ingesteld (BACKUP_OFFSITE_ENABLED). "
-            "Beide back-upkopieën staan op deze host."
+            "Beide back-upkopieën staan op deze host. Kopieer je ze zelf naar "
+            "buiten deze host, zet dan BACKUP_OFFSITE_EXTERNAL_CONFIRMED=1."
         )
 
     if not values.get("ALERT_WEBHOOK_URL") and values.get(

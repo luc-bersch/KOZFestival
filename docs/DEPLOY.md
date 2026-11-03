@@ -371,7 +371,16 @@ de herstartlus van de container steeds een nieuwe back-up maken — maar is wel
 luid: `/backups/.offsite-error` bevat de reden, de container wordt ongezond en
 `make preflight` meldt het. Bewaar de `backup_encryption_key` óók buiten de
 host, maar nooit op dezelfde off-site plek als de back-ups. Zolang de off-site
-kopie uit staat, noemt `make preflight` dat als opmerking. De systemd-voorbeelden onder `deploy/systemd/` zijn alleen
+kopie uit staat, noemt `make preflight` dat als opmerking.
+
+**Off-site buiten de app.** Kopieer je de back-upmappen al zelf naar buiten
+de host, bijvoorbeeld met een nachtelijke job naar Backblaze B2, zet dan
+`BACKUP_OFFSITE_EXTERNAL_CONFIRMED=1`. De opmerking verdwijnt dan; de app
+controleert die kopie niet. Zorg dat de job `BACKUP_REMOTE_PATH` (of
+`./backups`) meeneemt en dat de `backup_encryption_key` ergens anders staat
+dan die kopie.
+
+De systemd-voorbeelden onder `deploy/systemd/` zijn alleen
 een alternatief voor installaties die de Compose-service bewust uitschakelen.
 Test herstel periodiek met `verify_restore.sh`; dit gebruikt een tijdelijke
 database, controleert de inhoud en verwijdert die na de controle. Als de
