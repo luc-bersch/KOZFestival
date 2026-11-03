@@ -1549,6 +1549,19 @@ REMITTANCE_DEFAULT = "Vrijwilligersvergoeding {platform} {jaar}"
 REMITTANCE_LEGACY_DEFAULT = "Vrijwilligersvergoeding {periode} - {naam}"
 
 
+POSTER_DEFAULTS = {
+    "poster_title": "Eerste keer\ncrew?",
+    "poster_lead": "Zet de app in twee minuten op je telefoon. Daarna klok je met één scan in en uit.",
+    "poster_steps": (
+        "Scan deze code met je camera\n"
+        "Maak je account en kies Zet op beginscherm\n"
+        "Koppel je telefoon met je vingerafdruk of gezicht"
+    ),
+    "poster_foot_title": "Lukt het niet?",
+    "poster_foot_text": "Loop even binnen bij de crewbalie. Zonder smartphone krijg je daar een pasje.",
+}
+
+
 class PlatformSettings(models.Model):
     class PasskeyPolicy(models.TextChoices):
         REQUIRED = "required", "Verplicht voor iedereen"
@@ -1642,6 +1655,29 @@ class PlatformSettings(models.Model):
         default="pain.001.001.03",
     )
 
+    # De tekst op de poster bij de ingang (Crew → Poster). Een regeleinde in
+    # de kop blijft staan; de stappen staan elk op een eigen regel.
+    poster_title = models.CharField(
+        "kop", max_length=60, default=POSTER_DEFAULTS["poster_title"],
+        db_default=POSTER_DEFAULTS["poster_title"],
+    )
+    poster_lead = models.CharField(
+        "intro", max_length=200, blank=True, default=POSTER_DEFAULTS["poster_lead"],
+        db_default=POSTER_DEFAULTS["poster_lead"],
+    )
+    poster_steps = models.TextField(
+        "stappen", max_length=400, default=POSTER_DEFAULTS["poster_steps"],
+        db_default=POSTER_DEFAULTS["poster_steps"],
+    )
+    poster_foot_title = models.CharField(
+        "onderaan, vet", max_length=60, blank=True, default=POSTER_DEFAULTS["poster_foot_title"],
+        db_default=POSTER_DEFAULTS["poster_foot_title"],
+    )
+    poster_foot_text = models.CharField(
+        "onderaan", max_length=200, blank=True, default=POSTER_DEFAULTS["poster_foot_text"],
+        db_default=POSTER_DEFAULTS["poster_foot_text"],
+    )
+
     # Own logo and app icon (uren/branding.py). PNG bytes, normalised on upload.
     logo = models.BinaryField("logo", blank=True, default=bytes, db_default=b"", editable=False)
     app_icon = models.BinaryField(
@@ -1713,6 +1749,14 @@ class PlatformSettings(models.Model):
     @property
     def practice_active(self):
         return self.practice_started_at is not None
+
+    @property
+    def poster_step_list(self):
+        return [line.strip() for line in self.poster_steps.splitlines() if line.strip()]
+
+    @property
+    def poster_is_default(self):
+        return all(getattr(self, name) == value for name, value in POSTER_DEFAULTS.items())
 
     @classmethod
     def current(cls):
@@ -2867,6 +2911,7 @@ class AuditEvent(models.Model):
         "credits.specialday_updated": "Speciale dag aangepast",
         "credits.specialday_deleted": "Speciale dag verwijderd",
         "platform.updated": "Platformgegevens aangepast",
+        "platform.poster_updated": "Tekst van de poster aangepast",
         "platform.branding_updated": "Logo en app-pictogram aangepast",
         "platform.season_updated": "Seizoensinstellingen aangepast",
         "practice.started": "Oefenmodus gestart",

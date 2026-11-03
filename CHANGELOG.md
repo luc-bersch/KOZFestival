@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.0.2] — 2026-11-03
+
+### Nieuw
+
+- De tekst op de poster is aan te passen (Crew → Poster → potlood): kop,
+  intro, stappen en de regel onderaan, met een knop voor de standaardtekst.
+
+### Opgelost
+
+- Bij *Wanneer kun je?* waren *Middag* en *Avond* hoger dan *Ochtend*: de
+  eerste chip kreeg een marge en de andere rekten mee. Chips rekken nu nooit
+  mee met een buur.
+- De knop *Toepassen* naast het linkveld op de poster was lager dan het veld.
+- De UI-test controleert nu op elke pagina, ook in open sheets, dat knoppen,
+  chips en velden naast elkaar even hoog zijn.
+
 ## [2.0.1] — 2026-11-03
 
 Na een volledige screenshot- en functionele audit op productie (OnePlus Open

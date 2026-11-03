@@ -802,6 +802,12 @@ crew?" met een QR-code. Plak er een algemene uitnodigingslink in (die zie je
 alleen bij het aanmaken, onder Crew); zonder link verwijst de
 poster naar de startpagina. Afdrukken met Ctrl+P of *Delen › Afdrukken*.
 
+De tekst pas je aan met het potlood bovenaan: kop, intro, de stappen (één per
+regel, hooguit vier) en de regel onderaan. Laat je intro of de regel onderaan
+leeg, dan verdwijnt dat deel van de poster. *Standaardtekst terugzetten* zet
+de oorspronkelijke tekst terug. Wijzigen vraagt je passkey en staat in het
+auditlog.
+
 ### Platformnaam en slogan
 
 Onder **Instellingen → Naam, logo en oefenmodus** kan een beheerder de naam en slogan aanpassen. De

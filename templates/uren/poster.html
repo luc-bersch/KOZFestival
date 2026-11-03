@@ -2,7 +2,24 @@
 {% block title %}Poster · {{ platform_name }}{% endblock %}
 {% block page_title %}Crew{% endblock %}
 {% block body_class %}poster-page{% endblock %}
-{% block page_actions %}<button class="button filled" type="button" data-print>{% icoon "printer" %}Afdrukken</button>{% endblock %}
+{% block page_actions %}<a class="icon-button print-hide" href="#poster-tekst" aria-label="Tekst aanpassen" title="Tekst aanpassen">{% icoon "potlood" %}</a><button class="button filled" type="button" data-print>{% icoon "printer" %}Afdrukken</button>
+<details class="sheet print-hide" id="poster-tekst"{% if poster_form.errors %} open{% endif %}>
+  <summary hidden>Tekst aanpassen</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Tekst van de poster</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form class="dialog-body" method="post" data-requires-passkey>
+      {% csrf_token %}
+      <input type="hidden" name="actie" value="tekst">
+      {% include "uren/partials/form_fields.html" with form=poster_form %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Opslaan</button></div>
+    </form>
+    {% if not poster.poster_is_default %}<form class="dialog-body" method="post" data-requires-passkey data-confirm="Standaardtekst terugzetten?&#10;Je eigen tekst op de poster verdwijnt." data-confirm-label="Terugzetten">
+      {% csrf_token %}<input type="hidden" name="actie" value="standaard">
+      <div class="row"><span class="inline-feedback" aria-live="polite"></span><button class="button text" type="submit">Standaardtekst terugzetten</button></div>
+    </form>{% endif %}
+  </div>
+</details>{% endblock %}
 {% block content %}
 <nav class="tabs print-hide" aria-label="Crew">
   <a href="{% url 'admin_accounts' %}">Mensen</a>
@@ -20,20 +37,18 @@
     {% if brand_has_logo %}<img class="poster-logo" src="{% url 'brand_logo' %}?v={{ brand_version }}" alt="">{% endif %}
     <strong>{{ platform_name }}</strong>
   </div>
-  <h2 class="poster-title">Eerste keer<br>crew?</h2>
-  <p class="poster-lead">Zet de app in twee minuten op je telefoon. Daarna klok je met één scan in en uit.</p>
+  <h2 class="poster-title">{{ poster.poster_title|linebreaksbr }}</h2>
+  {% if poster.poster_lead %}<p class="poster-lead">{{ poster.poster_lead }}</p>{% endif %}
   <div class="poster-grid">
     <div class="poster-qr"><img src="{% url 'poster_qr' %}{% if link_param %}?link={{ link_param|urlencode }}{% endif %}" alt="QR-code naar {{ link }}"></div>
     <ol class="poster-steps">
-      <li>Scan deze code met je camera</li>
-      <li>Maak je account en kies <strong>Zet op beginscherm</strong></li>
-      <li>Koppel je telefoon met je vingerafdruk of gezicht</li>
+      {% for step in poster.poster_step_list %}<li>{{ step }}</li>{% endfor %}
     </ol>
   </div>
   <p class="poster-link">{{ link }}</p>
-  <div class="poster-foot">
-    <strong>Lukt het niet?</strong>
-    <span>Loop even binnen bij de crewbalie. Zonder smartphone krijg je daar een pasje.</span>
-  </div>
+  {% if poster.poster_foot_title or poster.poster_foot_text %}<div class="poster-foot">
+    {% if poster.poster_foot_title %}<strong>{{ poster.poster_foot_title }}</strong>{% endif %}
+    {% if poster.poster_foot_text %}<span>{{ poster.poster_foot_text }}</span>{% endif %}
+  </div>{% endif %}
 </article>
 {% endblock %}

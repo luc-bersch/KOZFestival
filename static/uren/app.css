@@ -1292,3 +1292,11 @@ form:has(select[name$="unit"]):not(:has(select[name$="unit"] option[value="custo
    onderaan weg. */
 .list > li:has(details.sheet[open]), .list-item:has(details.sheet[open]),
 .item-trail:has(details.sheet[open]) { z-index: auto; }
+
+/* Gelijke hoogtes. Een chip rekt nooit mee met een hogere buur: anders werd
+   ‘Middag’ hoger dan ‘Ochtend’, omdat de eerste chip na de verborgen legend
+   een marge kreeg. Een knop naast een invoerveld krijgt de hoogte van het veld. */
+.chip { align-self: center; }
+fieldset > legend.visually-hidden + * { margin-top: 0; }
+.part-choices, .weekday-choices { align-items: center; }
+.row:has(> input, > select) > .button { align-self: stretch; }

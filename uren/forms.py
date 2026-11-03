@@ -905,6 +905,56 @@ class PayoutAccountForm(_SingleIbanErrorMixin, forms.ModelForm):
         return value
 
 
+class PosterTextForm(forms.ModelForm):
+    """De tekst op de poster bij de ingang."""
+
+    class Meta:
+        model = PlatformSettings
+        fields = ("poster_title", "poster_lead", "poster_steps", "poster_foot_title", "poster_foot_text")
+        labels = {
+            "poster_title": "Kop",
+            "poster_lead": "Intro",
+            "poster_steps": "Stappen",
+            "poster_foot_title": "Onderaan, vet",
+            "poster_foot_text": "Onderaan",
+        }
+        help_texts = {
+            "poster_title": "Een nieuwe regel blijft een nieuwe regel.",
+            "poster_steps": "Eén stap per regel, hooguit vier.",
+        }
+        widgets = {
+            "poster_title": forms.Textarea(attrs={"rows": 2}),
+            "poster_lead": forms.Textarea(attrs={"rows": 2}),
+            "poster_steps": forms.Textarea(attrs={"rows": 4}),
+            "poster_foot_text": forms.Textarea(attrs={"rows": 2}),
+        }
+
+    def clean_poster_title(self):
+        lines = [line.strip() for line in self.cleaned_data["poster_title"].splitlines() if line.strip()]
+        if not lines:
+            raise forms.ValidationError("Vul een kop in.")
+        if len(lines) > 3:
+            raise forms.ValidationError("Hooguit drie regels.")
+        return "\n".join(lines)
+
+    def clean_poster_steps(self):
+        lines = [line.strip() for line in self.cleaned_data["poster_steps"].splitlines() if line.strip()]
+        if not lines:
+            raise forms.ValidationError("Zet er minstens één stap in.")
+        if len(lines) > 4:
+            raise forms.ValidationError("Hooguit vier stappen; de poster moet op één A4 passen.")
+        if any(len(line) > 90 for line in lines):
+            raise forms.ValidationError("Houd elke stap korter dan 90 tekens.")
+        return "\n".join(lines)
+
+    def clean(self):
+        data = super().clean()
+        for name in ("poster_lead", "poster_foot_title", "poster_foot_text"):
+            if name in data:
+                data[name] = " ".join(data[name].split())
+        return data
+
+
 class PayoutSettingsForm(forms.ModelForm):
     """De rekening waarvandaan de vereniging uitbetaalt."""
 

@@ -13,6 +13,7 @@ werkt, valt hier direct op:
 * raakvlakken minstens 44×44 px;
 * tekst minstens 12 px, alleen de lettergroottes en -diktes uit de schaal;
 * kopjes van secties overal even groot;
+* knoppen, chips en velden naast elkaar zijn even hoog (ook in sheets);
 * geen klassen uit het oude ontwerp (1.x) meer.
 """
 from collections import deque
@@ -24,6 +25,7 @@ from django.test import Client
 from django.utils import timezone
 from playwright.sync_api import sync_playwright
 
+from uren import planning
 from uren.models import (
     AttendanceRound,
     CreditsPage,
@@ -121,6 +123,65 @@ CHECKS = r"""
 """
 
 
+# Knoppen, chips en velden in dezelfde rij hebben dezelfde zichtbare hoogte.
+# Bij een chip telt het omlijnde vlak (::before), niet het raakvlak van 44 px.
+# Een icoonknop zonder eigen vlak (alleen een icoon) telt niet mee.
+HEIGHTS = r"""
+() => {
+  const sel = '.button, .chip, .icon-button, .segmented label, select, summary.button, '
+    + 'input:not([type=hidden]):not([type=checkbox]):not([type=radio])';
+  const box = el => {
+    if (el.closest('dialog:not([open]), details:not([open]) > :not(summary), [hidden]')) return null;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    const st = getComputedStyle(el);
+    if (st.visibility === 'hidden' || st.display === 'none') return null;
+    if (el.matches('.icon-button') && st.backgroundColor === 'rgba(0, 0, 0, 0)' && st.borderTopWidth === '0px') return null;
+    let top = r.top, h = r.height;
+    if (el.matches('.chip')) {
+      const b = getComputedStyle(el, '::before');
+      const t = parseFloat(b.top) || 0, bottom = parseFloat(b.bottom) || 0;
+      top += t; h -= t + bottom;
+    }
+    return {h, mid: top + h / 2, el};
+  };
+  const name = el => (el.getAttribute('aria-label') || el.innerText || el.placeholder || el.name || el.tagName)
+    .trim().replace(/\s+/g, ' ').slice(0, 30);
+  const problems = new Set();
+  const parents = new Set([...document.querySelectorAll(sel)].map(el => el.parentElement));
+  for (const parent of parents) {
+    const items = [];
+    for (const child of parent.children) {
+      // Een knop in een eigen formuliertje telt mee in de rij van dat formulier.
+      const el = child.matches(sel) ? child
+        : (child.children.length === 1 || child.tagName === 'FORM') && child.querySelector(':scope > .button, :scope > .chip');
+      const b = el && box(el);
+      if (b) items.push(b);
+    }
+    for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+      const a = items[i], b = items[j];
+      if (Math.abs(a.mid - b.mid) < Math.max(a.h, b.h) / 2 && Math.abs(a.h - b.h) > 1.5)
+        problems.add(`ongelijke hoogte: ${name(a.el)} ${Math.round(a.h)} px, ${name(b.el)} ${Math.round(b.h)} px`);
+    }
+  }
+  return [...problems];
+}
+"""
+
+OPEN_SHEET = "i => { const d = document.querySelectorAll('details.sheet')[i]; d.open = !d.open; }"
+
+
+def _height_problems(page):
+    problems = page.evaluate(HEIGHTS)
+    for index in range(page.evaluate("() => document.querySelectorAll('details.sheet').length")):
+        if page.evaluate("i => document.querySelectorAll('details.sheet')[i].open", index):
+            continue
+        page.evaluate(OPEN_SHEET, index)
+        problems += [f"in sheet: {problem}" for problem in page.evaluate(HEIGHTS)]
+        page.evaluate(OPEN_SHEET, index)
+    return problems
+
+
 def _seed():
     now = timezone.now()
     place = location("Loods")
@@ -147,6 +208,7 @@ def _seed():
                              source=TimeEntry.Source.QR, start_location=place)
     AttendanceRound.objects.create(controller=cor, location=place)
     PasskeyRecovery.objects.create(user=vera)
+    planning.create_build_days([timezone.localdate() + timedelta(days=d) for d in (1, 3)], label="Decor", actor=ada)
     return {"vrijwilliger": vera, "controleur": cor, "beheerder": ada}
 
 
@@ -190,8 +252,18 @@ def test_every_page_follows_the_design_system(live_server):
                     context.add_cookies([{"name": "sessionid", "value": session, "url": live_server.url}])
                     page = context.new_page()
                     page.goto(live_server.url + url)
-                    for problem in page.evaluate(CHECKS):
+                    for problem in page.evaluate(CHECKS) + _height_problems(page):
                         failures.append(f"{role} {viewport} {url}: {problem}")
+                    context.close()
+            if role == "beheerder":
+                # De poster valt buiten het ontwerpsysteem, de knoppen erboven niet.
+                for viewport, (width, height) in VIEWPORTS.items():
+                    context = browser.new_context(viewport={"width": width, "height": height}, locale="nl-NL")
+                    context.add_cookies([{"name": "sessionid", "value": session, "url": live_server.url}])
+                    page = context.new_page()
+                    page.goto(live_server.url + "/beheer/poster/")
+                    for problem in _height_problems(page):
+                        failures.append(f"{role} {viewport} /beheer/poster/: {problem}")
                     context.close()
         # Zonder account
         for url in ("/inloggen/", "/wachtwoord/hulp/", "/privacy/"):

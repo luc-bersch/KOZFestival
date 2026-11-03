@@ -116,6 +116,7 @@ from .forms import (
     PayoutSettingsForm,
     BrandingForm,
     PlatformSettingsForm,
+    PosterTextForm,
     RegistrationForm,
     RejectionForm,
     RoundStartForm,
@@ -154,6 +155,7 @@ from .models import (
     PasswordResetGrant,
     Notification,
     PayoutAccount,
+    POSTER_DEFAULTS,
     PlatformSettings,
     PushSubscription,
     Shift,
@@ -7195,7 +7197,33 @@ def poster(request):
     if link is None:
         messages.error(request, "Gebruik een link van deze site, zoals een uitnodigingslink.")
         return redirect("poster")
-    return render(request, "uren/poster.html", {"link": link, "link_param": request.GET.get("link", "")})
+    link_param = request.GET.get("link", "")
+    back = reverse("poster") + (f"?link={quote(link_param, safe='')}" if link_param else "")
+    platform, _ = PlatformSettings.objects.get_or_create(pk=1, defaults={"name": settings.PASSKEY_RP_NAME})
+    action = request.POST.get("actie") if request.method == "POST" else ""
+    form = PosterTextForm(request.POST if action == "tekst" else None, instance=platform)
+    if action == "standaard":
+        require_recent_passkey(request)
+        for name, value in POSTER_DEFAULTS.items():
+            setattr(platform, name, value)
+        platform.updated_by = request.user
+        platform.save(update_fields=[*POSTER_DEFAULTS, "updated_by", "updated_at"])
+        record_event("platform.poster_updated", target=platform, details={"standaard": True})
+        messages.success(request, "De poster heeft weer de standaardtekst.")
+        return redirect(back)
+    if action == "tekst" and form.is_valid():
+        require_recent_passkey(request)
+        platform = form.save(commit=False)
+        platform.updated_by = request.user
+        platform.save(update_fields=[*POSTER_DEFAULTS, "updated_by", "updated_at"])
+        record_event("platform.poster_updated", target=platform, details={"kop": platform.poster_title})
+        messages.success(request, "De tekst van de poster is opgeslagen.")
+        return redirect(back)
+    return render(
+        request,
+        "uren/poster.html",
+        {"link": link, "link_param": link_param, "poster": platform, "poster_form": form},
+    )
 
 
 @admin_required
