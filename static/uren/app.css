@@ -489,7 +489,7 @@ td[data-label="Nog te gaan"], td[data-label="Jouw uren"], td[data-label="Volgord
 td .status, td .button, td .link-danger, td .link-button { white-space: nowrap; }
 /* Knoppen in de actiekolom naast elkaar; gestapeld werd de kolom zo smal dat
    de knoptekst tegen de rand kwam. */
-@media (min-width: 720px) {
+@media (min-width: 640px) {
   td[data-label="Actie"] .row-actions { flex-wrap: nowrap; }
 }
 /* Moet er toch zijwaarts gescrold worden, dan laat een schaduw aan de rand zien
@@ -636,7 +636,7 @@ td:last-child, th:last-child { padding-right: 0; text-align: right; }
 .push-panel { padding: 1.1rem 0 0; display: flex; flex-direction: column; gap: .9rem; }
 .push-panel p { margin: 0; max-width: 68ch; color: var(--ink-soft); font-size: .84rem; line-height: 1.55; }
 .notification-more { display: none; color: var(--accent-text); font-size: .8rem; text-decoration: underline; text-underline-offset: 3px; }
-@media (max-width: 720px) {
+@media (max-width: 639px) {
   .notification-strip { flex-direction: column; align-items: stretch; }
   .notification-strip .button { width: 100%; justify-content: center; }
 }
@@ -676,7 +676,7 @@ td:last-child, th:last-child { padding-right: 0; text-align: right; }
 .signal-body span { color: var(--ink-soft); font-size: .82rem; line-height: 1.5; }
 .signal-people { font-style: italic; }
 .signal-row time { flex: 0 0 auto; color: var(--ink-soft); font-size: .78rem; }
-@media (max-width: 720px) {
+@media (max-width: 639px) {
   .signal-row { flex-direction: column; gap: .5rem; }
 }
 
@@ -771,7 +771,7 @@ td a:not(.button):not([class*="link-"]),
 }
 .pagination-status { color: var(--ink-soft); font-size: .8rem; }
 .pagination [aria-disabled="true"] { opacity: .45; pointer-events: none; }
-@media (max-width: 720px) {
+@media (max-width: 639px) {
   .bulk-approve { flex-direction: column; align-items: stretch; }
   .bulk-approve .button { width: 100%; justify-content: center; }
 }
@@ -1188,7 +1188,7 @@ td a:not(.button):not([class*="link-"]),
   cursor: pointer;
 }
 .link-danger:hover { text-decoration-thickness: 2px; }
-@media (max-width: 720px) {
+@media (max-width: 639px) {
   .round-finish { justify-content: stretch; }
   .round-finish form, .round-finish .button { width: 100%; }
 }
@@ -1503,7 +1503,7 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
 .copy-field input { width: 100%; min-height: 44px; margin-top: .35rem; padding: .8rem; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); }
 
 .hours-table { border-top: 1px solid var(--ink); }
-.hours-row { min-height: 68px; display: grid; grid-template-columns: minmax(220px, 1.4fr) repeat(2, minmax(120px, .7fr)) minmax(160px, .9fr); gap: 1rem; align-items: center; border-bottom: 1px solid var(--line); font-size: .84rem; }
+.hours-row { min-height: 68px; display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, .7fr)) minmax(0, .9fr); gap: 1rem; align-items: center; border-bottom: 1px solid var(--line); font-size: .84rem; }
 .hours-row > span { display: flex; flex-direction: column; gap: .2rem; }
 .hours-row small, .muted { color: var(--ink-soft); font-size: .73rem; }
 .hours-header { min-height: 42px; color: var(--ink-soft); font-size: .68rem; font-weight: 760; letter-spacing: .06em; text-transform: uppercase; }
@@ -1737,7 +1737,7 @@ dialog::backdrop { background: rgba(19,36,58,.7); backdrop-filter: blur(4px); }
 /* Tabellen als kaarten tot 900 px. Daarboven kapten brede tabellen op een
    tablet rechts af: bedragen, status en knoppen vielen weg in een scrollvak
    zonder aanwijzing (UI-FB-03). */
-@media (max-width: 719px) {
+@media (max-width: 639px) {
   .registrations-table { overflow: visible; border-top: 1px solid var(--ink); }
   .registrations-table table, .registrations-table tbody, .registrations-table tr, .registrations-table td { display: block; width: 100%; }
   .registrations-table thead { display: none; }
@@ -2310,7 +2310,7 @@ a.crew-card:hover { outline: 2px solid var(--line); }
 }
 .back-link span { font-size: 1.6rem; line-height: 1; margin-top: -3px; }
 .back-link:hover { color: var(--ink); }
-@media (max-width: 719px) {
+@media (max-width: 639px) {
   .page-heading { grid-template-columns: minmax(0, 1fr); }
   .page-heading > :not(.back-link):not(:first-child) { justify-self: start; }
 }
@@ -2344,7 +2344,7 @@ a.crew-card:hover { outline: 2px solid var(--line); }
 th { text-transform: none; letter-spacing: 0; font-size: .82rem; font-weight: 600; }
 td { font-size: .92rem; }
 tr:first-child td { border-top: 0; }
-@media (max-width: 719px) {
+@media (max-width: 639px) {
   .registrations-table { background: transparent; padding: 0; border-top: 0; }
   .registrations-table tr {
     margin-bottom: 8px;
@@ -2427,7 +2427,7 @@ tr:first-child td { border-top: 0; }
 .site-footer { justify-content: center; gap: 16px; font-size: .8rem; }
 
 /* ---- Tablet en opengevouwen (720–900 px): tabbalk onderin, ruimer. ---- */
-@media (min-width: 720px) and (max-width: 900px) {
+@media (min-width: 640px) and (max-width: 900px) {
   .page-shell { max-width: 880px; padding: 20px 28px 32px; }
 }
 
@@ -2489,7 +2489,7 @@ tr:first-child td { border-top: 0; }
 
 /* ---- Klokken en Mijn uren op een breder scherm: twee kolommen. ---- */
 .split-main, .split-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-@media (min-width: 720px) {
+@media (min-width: 640px) {
   .crew-home { max-width: none; }
   .crew-home.split {
     display: grid;
@@ -2502,7 +2502,7 @@ tr:first-child td { border-top: 0; }
   .hours-page .split-main { order: 2; }
   .thumb-action { position: static; }
 }
-@media (max-width: 719px) {
+@media (max-width: 639px) {
   .hours-page .split-main .add-button { align-self: flex-start; }
 }
 .add-button { align-self: flex-start; }
@@ -2516,7 +2516,7 @@ tr:first-child td { border-top: 0; }
 .review-row { flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .review-row > div:first-child { flex: 999 1 200px; min-width: 0; }
 .review-actions { flex: 1 0 auto; justify-content: flex-end; flex-wrap: nowrap; }
-@media (max-width: 719px) {
+@media (max-width: 639px) {
   .review-row, .account-row { flex-direction: row; }
   .review-actions { width: auto; }
 }
@@ -2573,7 +2573,7 @@ tr:first-child td { border-top: 0; }
 }
 .row-menu-item:hover { background: var(--paper); }
 .row-menu-panel hr { width: 100%; margin: 2px 0; border: 0; border-top: 1px solid var(--line); }
-@media (max-width: 719px) {
+@media (max-width: 639px) {
   /* In de pagina in plaats van zwevend: onderaan de lijst viel een zwevend
      paneel achter de tabbalk. */
   .row-menu[open] { flex-basis: 100%; }
@@ -2646,7 +2646,7 @@ tr:first-child td { border-top: 0; }
 .account-actions > summary.button::-webkit-details-marker { display: none; }
 .account-action-panel .role-form { font-size: .9rem; }
 .account-action-panel { width: min(420px, calc(100vw - 2rem)); }
-@media (max-width: 719px) {
+@media (max-width: 639px) {
   .account-row { grid-template-columns: minmax(0, 1fr); }
   .account-actions { justify-self: start; }
 }
@@ -2694,7 +2694,7 @@ tr:first-child td { border-top: 0; }
 .check-choice.is-present { background: transparent; color: var(--success-text); border-color: currentColor; }
 .check-choice.is-present:hover { background: var(--success-surface); color: #FFFFFF; border-color: var(--success-surface); }
 .check-choice.is-missing { border-color: currentColor; }
-@media (max-width: 719px) {
+@media (max-width: 639px) {
   .check-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .check-choice { font-size: .82rem; padding-left: 4px; padding-right: 4px; }
 }
@@ -2709,7 +2709,7 @@ tr:first-child td { border-top: 0; }
 .metrics-line small, .metrics-line span span { font-size: .78rem; line-height: 1.25; color: var(--ink-soft); }
 .page-heading > .row-menu { justify-self: end; }
 .page-heading > .row-menu .row-menu-panel { right: 0; }
-@media (max-width: 719px) {
+@media (max-width: 639px) {
   .page-heading > .row-menu { grid-row: 2; justify-self: end; align-self: end; }
   .page-heading:has(> .row-menu) { grid-template-columns: minmax(0, 1fr) auto; }
   .page-heading > .row-menu[open] { grid-column: 1 / -1; grid-row: 3; justify-self: stretch; }
@@ -2736,7 +2736,7 @@ input[type="color"] { width: 72px; height: 44px; padding: 4px; border: 1.5px sol
 .icon { width: 20px; height: 20px; fill: currentColor; flex: 0 0 auto; }
 .icon-stroke { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .metrics-line small { overflow-wrap: anywhere; hyphens: auto; }
-@media (max-width: 719px) {
+@media (max-width: 639px) {
   .page-heading > .row-menu { grid-row: 1; grid-column: 2; align-self: center; justify-self: end !important; }
   .page-heading:has(> .back-link) > .row-menu { grid-row: 2; }
   .page-heading > .row-menu[open] { grid-column: 1 / -1; grid-row: auto; }
@@ -2762,14 +2762,14 @@ input[type="color"] { width: 72px; height: 44px; padding: 4px; border: 1.5px sol
 }
 .account-menu-button::-webkit-details-marker { display: none; }
 .account-actions[open] > .account-menu-button { background: var(--paper-deep); }
-@media (max-width: 719px) {
+@media (max-width: 639px) {
   .account-row:not(.needs-action) { grid-template-columns: minmax(0, 1fr) auto; }
   .account-row:not(.needs-action) .account-actions { justify-self: end; align-self: start; }
   .account-row:not(.needs-action) .account-actions[open] { grid-column: 1 / -1; justify-self: stretch; }
 }
 .crew-home.split { margin: 0; width: 100%; }
 /* Kaart-tabellen op de telefoon: de actiecel zonder label, knoppen rechts. */
-@media (max-width: 719px) {
+@media (max-width: 639px) {
   .registrations-table td[data-label="Actie"] { grid-template-columns: minmax(0, 1fr); padding-top: 8px; }
   .registrations-table td[data-label="Actie"] .registration-label { display: none; }
   .registrations-table td[data-label="Actie"] .registration-value { justify-content: flex-end; }
@@ -2789,7 +2789,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file])
 
 /* Tabellen tussen 720 en 1100 px: compacter, zodat ze passen naast de zijbalk
    of op een opengevouwen telefoon (screenshotaudit 2 november 2026). */
-@media (min-width: 720px) and (max-width: 1100px) {
+@media (min-width: 640px) and (max-width: 1100px) {
   th, td { padding-left: .45rem; padding-right: .45rem; }
   td { font-size: .86rem; }
   td[data-label] { white-space: normal; }
@@ -2802,7 +2802,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file])
 
 /* Compacte kaart op de telefoon: drie regels in plaats van één per kolom.
    Regel 1 naam + status, regel 2 tijd + duur, regel 3 werkplek + acties. */
-@media (max-width: 719px) {
+@media (max-width: 639px) {
   .compact-cards tr {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -2840,7 +2840,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file])
 }
 .panel-tabs::-webkit-scrollbar { display: none; }
 .panel-tab { flex: 0 0 auto; white-space: nowrap; }
-@media (min-width: 720px) {
+@media (min-width: 640px) {
   .panel-tabs { -webkit-mask-image: none; mask-image: none; }
 }
 
@@ -2939,7 +2939,7 @@ details.explain > :not(summary) + :not(summary) { padding-top: 0; }
 /* Compacte lijst op de telefoon voor elke tabel met .compact-auto:
    regel 1 de eerste kolom (vet) met de actie rechts, regel 2 de overige
    waarden achter elkaar met hun label klein ervoor. */
-@media (max-width: 719px) {
+@media (max-width: 639px) {
   .compact-auto tr {
     display: flex !important;
     flex-wrap: wrap;
@@ -2964,12 +2964,12 @@ details.explain > div > strong { display: block; margin-top: 12px; }
 .form-panel ul li label, .form-panel div > label:has(input[type=checkbox]) { display: flex; align-items: center; gap: 12px; min-height: 44px; }
 .form-panel ul { list-style: none; padding: 0; margin: 4px 0 14px; }
 .creation-panel { margin-top: 12px; }
-@media (max-width: 719px) {
+@media (max-width: 639px) {
   .check-choices { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   .check-choice.is-skipped { grid-column: 1 / -1; }
   .check-choice { font-size: .9rem; }
 }
-@media (max-width: 719px) {
+@media (max-width: 639px) {
   .compact-auto td:first-child .registration-label,
   .compact-auto td[data-label="Actie"] .registration-label { display: none !important; }
   .compact-auto td .registration-value { justify-content: flex-start !important; text-align: left !important; width: auto !important; }
@@ -2981,7 +2981,7 @@ details.explain > div > strong { display: block; margin-top: 12px; }
   .compact-auto td:not(:first-child):not([data-label="Actie"]):last-of-type::after,
   .compact-auto td:not(:first-child):not([data-label="Actie"]):nth-last-child(2):has(+ td[data-label="Actie"])::after { content: none; }
 }
-@media (max-width: 719px) {
+@media (max-width: 639px) {
   .compact-auto td:not(:first-child):not([data-label="Actie"])::after { content: none !important; }
   .compact-auto td:first-child { flex: 1 1 0 !important; min-width: 45%; }
 }
@@ -2993,3 +2993,12 @@ details.filter-toggle[open] > summary { background: var(--paper-deep); margin-bo
 .account-row.needs-action > .role-form { grid-column: 1 / -1; grid-row: 2; }
 .account-row.needs-action > .account-actions { grid-column: 2; grid-row: 1; align-self: start; justify-self: end; }
 .account-row.needs-action > .account-actions[open] { grid-column: 1 / -1; grid-row: 3; justify-self: stretch; }
+
+/* Opengevouwen OnePlus Open (680 px): vier getalkolommen met een lange eenheid
+   ("0,0 consumptiebonnen") moeten naast de naamkolom passen. */
+@media (min-width: 640px) and (max-width: 900px) {
+  td[data-label="Saldo"], td[data-label="Verdiend"], td[data-label="Uitgekeerd"],
+  td[data-label="Correcties"], td[data-label="Totaal"], td[data-label="Uitkering"] {
+    font-size: .78rem; padding-left: .3rem; padding-right: .3rem;
+  }
+}

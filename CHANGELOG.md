@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.14.1] — 2026-11-03
+
+Gemeten op de OnePlus Open: 335 px breed dichtgevouwen, 680 px opengevouwen.
+
+### Indeling
+
+- De grens tussen telefoon en tablet ligt op 640 px in plaats van 720 px.
+  Opengevouwen (680 px) krijgt daarmee echte tabellen en twee kolommen;
+  dichtgevouwen (335 px) houdt kaarten en de tabbalk.
+- Beheer → Afronden → Per persoon scrolde tussen 640 en 720 px 16 px zijwaarts
+  door vaste minimale kolombreedtes; de kolommen zijn nu flexibel.
+- Saldo per soort: vier getalkolommen met een lange eenheid
+  ("0,0 consumptiebonnen") passen op 680 px door iets kleinere getalcellen
+  tussen 640 en 900 px.
+
+### Tests
+
+- 335×746 en 680×732 doen mee in de tests voor zijwaarts scrollen en
+  tabelbreedte.
+
 ## [1.14.0] — 2026-11-02
 
 Screenshotaudit op de OnePlus Open (dicht 372–412 px, open 840 px) en de

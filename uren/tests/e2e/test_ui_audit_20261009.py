@@ -19,7 +19,9 @@ LONG_EMAIL = (
 )
 
 VIEWPORTS = [
+    pytest.param({"width": 335, "height": 746}, id="oneplus-open-dicht"),
     pytest.param({"width": 390, "height": 844}, id="telefoon"),
+    pytest.param({"width": 680, "height": 732}, id="oneplus-open-open"),
     pytest.param({"width": 844, "height": 390}, id="telefoon-liggend"),
     pytest.param({"width": 820, "height": 1180}, id="tablet"),
     pytest.param({"width": 1440, "height": 900}, id="desktop"),
@@ -293,6 +295,7 @@ TABLE_OVERFLOW = """
 @pytest.mark.parametrize(
     "viewport",
     [
+        pytest.param({"width": 680, "height": 732}, id="oneplus-open-open"),
         pytest.param({"width": 820, "height": 1180}, id="tablet"),
         pytest.param({"width": 1024, "height": 768}, id="laptop"),
         pytest.param({"width": 1440, "height": 900}, id="desktop"),

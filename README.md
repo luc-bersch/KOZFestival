@@ -36,8 +36,8 @@ zwaarste fouten van de UI-audit van 9 oktober 2026: Mijn account op 390,
 passen in hun kolom, en een
 tabel die toch zijwaarts moet scrollen, toont een schaduwrand en is met het
 toetsenbord bereikbaar. De raakvlakken van 44×44 worden ook op 820 px gemeten.
-Sinds 1.14.0 staan tabellen alleen onder 720 px als kaarten; vanaf 720 px
-(opengevouwen telefoon, tablet) zijn het echte tabellen.
+Tabellen staan alleen onder 640 px als kaarten; vanaf 640 px (opengevouwen
+OnePlus Open, 680 px breed, en tablets) zijn het echte tabellen.
 
 ## Bediening
 

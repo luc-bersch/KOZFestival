@@ -21,12 +21,12 @@ erbij; de rest is met de hand te bewaken.
 
 | Breedte | Voorbeeld | Navigatie | Lijsten |
 |---|---|---|---|
-| < 720 px | telefoon, OnePlus Open dicht | tabbalk onderin | kaarten |
-| 720–900 px | OnePlus Open open, tablet | tabbalk onderin | tabellen, twee kolommen |
+| < 640 px | telefoon, OnePlus Open dicht (335 px) | tabbalk onderin | kaarten |
+| 640–900 px | OnePlus Open open (680 px), tablet | tabbalk onderin | tabellen, twee kolommen |
 | > 900 px | laptop, desktop | zijbalk links | tabellen, twee kolommen |
 
 - Geen enkele pagina scrollt zijwaarts (Playwright, alle breedtes).
-- Tabellen passen vanaf 720 px in hun kolom (`test_wide_tables_show_every_column`).
+- Tabellen passen vanaf 640 px in hun kolom (`test_wide_tables_show_every_column`).
 - Raakvlakken minstens 44×44 px; velden minstens 48 px hoog.
 
 ## Paginakop
