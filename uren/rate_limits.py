@@ -32,7 +32,12 @@ class RateLimit:
 
 
 LOGIN_IP = RateLimit("login_ip", "RATE_LIMIT_LOGIN_IP", 300)
-LOGIN_ACCOUNT = RateLimit("login_account", "RATE_LIMIT_LOGIN_ACCOUNT", 900)
+# Mislukte pogingen voor één account tellen per IP-adres (S-13). Wie een
+# gebruikersnaam kent, kon met tien foute wachtwoorden dat account voor
+# iedereen een kwartier dichtzetten. Nu blokkeert die alleen het eigen adres. De
+# ruime totaalgrens per account vangt raden vanaf veel adressen tegelijk op.
+LOGIN_ACCOUNT = RateLimit("login_account_ip", "RATE_LIMIT_LOGIN_ACCOUNT", 900)
+LOGIN_ACCOUNT_TOTAL = RateLimit("login_account", "RATE_LIMIT_LOGIN_ACCOUNT_TOTAL", 900)
 PUBLIC_FORM = RateLimit("public_form", "RATE_LIMIT_PUBLIC_FORM", 3600)
 PROOF_SCAN = RateLimit("proof_scan", "RATE_LIMIT_PROOF_SCAN", 60)
 # Op een festivalterrein zit iedereen achter hetzelfde gedeelde wifi-adres. De
@@ -70,6 +75,10 @@ def user_identity(request):
 
 def account_identity(username):
     return f"account:{str(username).strip().casefold()[:150]}"
+
+
+def account_ip_identity(username, request):
+    return f"{account_identity(username)}|ip:{ip_identity(request)}"
 
 
 def _current_window(rule, now=None):

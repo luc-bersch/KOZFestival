@@ -49,6 +49,29 @@ class RateLimitTests(TestCase):
         )
         self.assertEqual(successful.status_code, 302)
 
+    def login(self, password, ip, username=None):
+        return self.client.post(
+            reverse("login"),
+            {"username": username or self.account.username, "password": password},
+            REMOTE_ADDR=ip,
+        )
+
+    def test_a_guesser_does_not_lock_out_the_owner(self):
+        # S-13: tien foute wachtwoorden vanaf een vreemd adres blokkeren dat
+        # adres voor dit account, niet de eigenaar op een ander adres.
+        for _ in range(10):
+            self.assertEqual(self.login("onjuist", "198.51.100.7").status_code, 200)
+        self.assertEqual(self.login("onjuist", "198.51.100.7").status_code, 429)
+        self.assertEqual(self.login("een-veilig-testwachtwoord", "198.51.100.7").status_code, 429)
+        self.assertEqual(self.login("een-veilig-testwachtwoord", "192.0.2.30").status_code, 302)
+
+    @override_settings(RATE_LIMIT_LOGIN_ACCOUNT_TOTAL=15)
+    def test_guessing_from_many_addresses_hits_the_account_total(self):
+        for index in range(15):
+            response = self.login("onjuist", f"203.0.113.{index // 5 + 1}")
+            self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.login("onjuist", "203.0.113.99").status_code, 429)
+
     @override_settings(RATE_LIMIT_PASSKEY_API=1)
     def test_passkey_api_returns_json_429(self):
         # De grens komt nu bij iedere aanroep uit de instellingen, dus de echte

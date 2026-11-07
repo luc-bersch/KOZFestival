@@ -300,7 +300,16 @@ PostgreSQL gebeurt dat sinds 1.11.0 uitsluitend in de database-functie
 `uren_prune_audit_prefix` (SECURITY DEFINER, uit migratie `0050`). Die weigert
 alles wat jonger is dan een jaar en kan alleen een prefix weghalen; de oude
 sessievlag `feestbouwers.retention_cleanup` werkt voor de audittabel niet meer.
-Een `PRIVACY_AUDIT_RETENTION_YEARS` van 1 is daardoor ook het minimum. Stel
+Een `PRIVACY_AUDIT_RETENTION_YEARS` van 1 is daardoor ook het minimum.
+
+Voor revisies, presentiewaarnemingen en grootboekregels geldt sinds 2.1.0
+(migratie `0059`) hetzelfde principe. De sessievlag is alleen nog het signaal
+dat een opschoning bedoeld is; de database laat per regel alleen los wat zelf
+minstens 364 dagen oud is of bij een oefenregistratie hoort. Een registratie
+met een recente correctie of controle blijft daarom staan tot ook die
+geschiedenis verlopen is, en een uitbetaalronde wacht op haar jongste boeking.
+De retentie meldt dat niet als fout; het aantal bij `--dry-run` houdt er al
+rekening mee. Stel
 `PRIVACY_HOURS_RETENTION_YEARS` en `PRIVACY_AUDIT_RETENTION_YEARS` uitsluitend
 volgens het vastgestelde organisatiebeleid in.
 

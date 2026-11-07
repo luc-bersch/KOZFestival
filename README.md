@@ -92,5 +92,6 @@ voor het volledige verhaal.
 | [docs/GEBRUIK.md](docs/GEBRUIK.md) | de app bedienen: passkeys, rooster, uren, signalen, beheer |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | productie: bereikbaarheid, migraties, back-up, runbook |
 | [docs/DESIGN.md](docs/DESIGN.md) | hoe de fraudebestendigheid werkt en waarom |
+| [docs/ONDERHOUD.md](docs/ONDERHOUD.md) | zelf onderhouden: wat wanneer, updates, als iets rood wordt |
 | [docs/DEV.md](docs/DEV.md) | lokaal draaien, tests, de poort |
 | [docs/UI.md](docs/UI.md) | hoe schermen eruitzien: schermklassen, knoppen, lijsten, tekst |

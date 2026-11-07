@@ -1,0 +1,93 @@
+# CLAUDE.md
+
+Instructions for AI assistants working in this repository.
+
+## What this is
+
+FeestBouwers ("KOZ Crew") is a Django 5.2 + htmx PWA for the build-up season of
+KOZ Festival: about 100 volunteers clock hours on build days (kiosk QR, NFC
+stickers, badges, manual entry) and earn coins, tickets or money. It runs in
+production on this host via Docker Compose behind SWAG. The UI, the docs and the
+commit messages are in Dutch; code identifiers and code comments are mostly
+English, with Dutch where a comment explains domain rules.
+
+## Read first
+
+- `README.md`: overview and the index of the docs.
+- `docs/ONDERHOUD.md`: maintenance runbook (what to do when, updates, incidents).
+- `docs/DEV.md`: tests, the gate, updating dependencies.
+- `docs/DEPLOY.md`: production, database roles, backups, retention, rollback.
+- `docs/UI.md`: the design system. Follow it for every screen.
+- `docs/DESIGN.md`: why the anti-fraud and audit design is the way it is.
+- `CHANGELOG.md`: what changed per version.
+
+## Layout
+
+- `uren/`: the only Django app. Models in `models.py`, views in `views.py`,
+  domain logic in modules like `services.py`, `credits_engine.py`,
+  `retention.py`, `practice.py`, `seasons.py`, `payouts.py`, `sepa.py`.
+- `uren/migrations/`: PostgreSQL triggers and SECURITY DEFINER functions live
+  in migrations (`0003`, `0021`, `0045`, `0050`, `0059`). Read those before
+  you touch anything append-only.
+- `uren/tests/`: pytest-django unit tests; `uren/tests/e2e/`: Playwright.
+- `templates/`, `static/uren/app.css` (design tokens), `static/uren/*.js`.
+- `scripts/`: deploy, gate, test, backup and restore scripts.
+- `deploy/`: Postgres init and secrets layout. `secrets/`, `backups/`, `data/`
+  and `.env` are production data: never read, print or change them.
+
+## Commands
+
+```bash
+make test      # unit suite against a throwaway Postgres in Docker
+make e2e       # Playwright suite in Chromium (about 10 minutes)
+make lint      # ruff
+make gate      # full pre-push gate: lint, checks, tests, backup round trip, pip-audit
+make deploy    # production redeploy: backup, build, health, preflight
+```
+
+Never point a test run at the production database. `scripts/test.sh` uses its
+own container and network for exactly that reason.
+
+## House rules
+
+- **Ask before you build.** For a larger task, investigate first, ask all
+  open questions in one round, then build. Deliver it complete; do not iterate
+  in production.
+- **Functionality never disappears.** `uren/tests/test_ui_inventory.py`
+  records every action per screen. A UI change that drops one fails that test;
+  do not "fix" the test by removing the entry.
+- **Mobile first.** Design for 335 px (folded phone), check 680 px (unfolded:
+  tablet mode from 640 px) and 1440 px. Navigation: tab bar under 640 px, rail
+  640–900 px, drawer above 900 px. Keep help text behind `{% hulp %}` (?)
+  buttons, not on the page. `uren/tests/e2e/test_ui_consistentie.py` checks
+  touch targets, equal button heights and overflow.
+- **Append-only stays append-only.** Audit events, time entry revisions,
+  attendance observations, credit entries and policy versions are protected
+  by database triggers. Do not weaken a trigger to make a feature work; the
+  application role is deliberately unable to bypass them.
+- **Money is never silent.** Never pay out more than the balance; money only
+  goes through a payout round.
+- **Before you deliver:** `make test` and `make e2e` green, `ruff` clean,
+  `python manage.py makemigrations --check` clean, `CHANGELOG.md` and the docs
+  updated.
+
+## Git and release
+
+- Commit, tag, push and deploy only when the owner asks for it explicitly.
+- The only remote is `hdd` (a backup copy on a second disk). Push with
+  `git push hdd main vX.Y.Z`.
+- Never commit `.claude/`; stage with `git add -A -- . ':!.claude'`.
+- Commit messages: Conventional Commits in Dutch, for example
+  `fix: 2.1.1 — ...` or `feat: 2.2.0 — ...`, with the version in the subject.
+- Version numbers: patch for fixes and dependency updates, minor for new
+  features or migrations.
+- `scripts/deploy.sh --yes` deploys without prompts; it refuses a dirty tree.
+
+## Never
+
+- Never log in as, change or delete the bootstrap admin account `beheer`.
+- Never print secrets from `.env`, `secrets/` or backups.
+- Never run `make reset`, `make disaster-restore` or anything else that
+  deletes production data unless the owner asks for exactly that.
+- Never replace `secrets/backup_encryption_key`: every existing backup
+  becomes unreadable.

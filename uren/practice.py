@@ -67,8 +67,10 @@ def start_practice(*, actor):
 
 def _allow_guarded_deletes():
     # Revisions and observations are append-only in PostgreSQL. The same
-    # transaction-local switch the retention job uses lets this one transaction
-    # delete them; it resets at commit or rollback.
+    # transaction-local switch the retention job uses tells the database this
+    # delete is meant; it resets at commit or rollback. The switch alone is not
+    # enough (S-4): the database only lets go of history that belongs to a
+    # practice registration, and ``practice`` is fixed once a row exists.
     if connection.vendor == "postgresql":
         with connection.cursor() as cursor:
             cursor.execute("SET LOCAL feestbouwers.retention_cleanup = 'on'")

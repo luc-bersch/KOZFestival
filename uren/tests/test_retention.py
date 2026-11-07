@@ -59,29 +59,32 @@ class RetentionTests(TestCase):
             start_proof=proof,
             note="Oude persoonlijke notitie",
         )
-        TimeEntryRevision.objects.create(
-            entry=entry,
-            changed_by=self.controller,
-            old_values={"note": "Oud"},
-            new_values={"note": "Oude persoonlijke notitie"},
-        )
-        round_obj = AttendanceRound.objects.create(
-            controller=self.controller,
-            location=self.location,
-            completed_at=self.old + timedelta(hours=1),
-        )
-        AttendanceRoundParticipant.objects.create(
-            round=round_obj,
-            volunteer=self.volunteer,
-            entry=entry,
-        )
-        AttendanceObservation.objects.create(
-            round=round_obj,
-            volunteer=self.volunteer,
-            entry=entry,
-            outcome=AttendanceObservation.Outcome.PRESENT,
-            note="Oude observatie",
-        )
+        # De geschiedenis is net zo oud als de registratie; sinds S-4 laat de
+        # database een correctie of controle pas na een jaar los.
+        with patch("django.utils.timezone.now", return_value=self.old + timedelta(hours=3)):
+            TimeEntryRevision.objects.create(
+                entry=entry,
+                changed_by=self.controller,
+                old_values={"note": "Oud"},
+                new_values={"note": "Oude persoonlijke notitie"},
+            )
+            round_obj = AttendanceRound.objects.create(
+                controller=self.controller,
+                location=self.location,
+                completed_at=self.old + timedelta(hours=1),
+            )
+            AttendanceRoundParticipant.objects.create(
+                round=round_obj,
+                volunteer=self.volunteer,
+                entry=entry,
+            )
+            AttendanceObservation.objects.create(
+                round=round_obj,
+                volunteer=self.volunteer,
+                entry=entry,
+                outcome=AttendanceObservation.Outcome.PRESENT,
+                note="Oude observatie",
+            )
         return entry, proof, round_obj
 
     def test_preview_does_not_mutate_data(self):
@@ -153,3 +156,19 @@ class RetentionTests(TestCase):
 
         self.assertIn("1 urenregistratie", output.getvalue())
         self.assertTrue(TimeEntry.objects.filter(pk=entry.pk).exists())
+
+    def test_an_old_entry_with_a_recent_correction_waits(self):
+        entry, _, _ = self.create_old_entry_graph()
+        TimeEntryRevision.objects.create(
+            entry=entry,
+            changed_by=self.controller,
+            old_values={"note": "Oude persoonlijke notitie"},
+            new_values={"note": "Gisteren nog gecorrigeerd"},
+        )
+
+        self.assertEqual(retention_preview(now=self.now)["entries"], 0)
+        result = enforce_retention(now=self.now)
+
+        self.assertEqual(result["entries"], 0)
+        self.assertTrue(TimeEntry.objects.filter(pk=entry.pk).exists())
+        self.assertEqual(TimeEntryRevision.objects.filter(entry=entry).count(), 2)

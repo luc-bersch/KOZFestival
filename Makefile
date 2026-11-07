@@ -23,7 +23,7 @@
 #
 
 .DEFAULT_GOAL := help
-.PHONY: help up down ps logs gate hooks backup restore disaster-restore preflight verify-restore test lint clean reset deploy swag
+.PHONY: help up down ps logs gate hooks backup restore disaster-restore preflight verify-restore test e2e lint clean reset deploy swag
 
 help:
 	@grep -E '^[a-z-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -81,6 +81,9 @@ verify-restore: ## Hersteltest op de nieuwste back-up (~3-maandelijks)
 
 test: ## De testsuite draaien
 	bash scripts/test.sh
+
+e2e: ## De browsertests (Playwright, Chromium) draaien; ~10 minuten
+	bash scripts/test.sh e2e
 
 lint: ## De statische controle draaien
 	docker run --rm -v "$(CURDIR)":/src:ro -w /src \

@@ -77,8 +77,17 @@ uv pip compile requirements.txt --generate-hashes --python-version 3.13 \
   --upgrade-package sqlparse -o requirements.lock
 ```
 
-Draai daarna de hele poort: stap 6 is de enige die uitwijst of een majorsprong
-iets breekt.
+Draai daarna de hele poort én `make e2e`: stap 6 van de poort en de
+browsertests zijn de enige die uitwijzen of een sprong iets breekt. Een
+volledig uitgewerkte update-ronde staat in [ONDERHOUD.md](ONDERHOUD.md#afhankelijkheden-bijwerken).
+
+### SEPA-schema's
+
+De twee officiële ISO 20022-schema's (`pain.001.001.03` en `.09`) staan sinds
+2.1.0 in `uren/schemas`. De build en de testrun controleren alleen hun
+vastgezette SHA-256 met `scripts/fetch_sepa_schemas.py`; er is geen netwerk
+naar iso20022.org meer nodig. Alleen `--download` haalt ze opnieuw op, en ook
+dan weigert het script een bestand met een andere checksum.
 
 **Stap 2 (image-digests)** meldt met een `LET OP` dat een tag naar een ander
 image is gaan wijzen. Dat is normaal — `python:3.13-slim` verschuift bij elke
@@ -142,12 +151,23 @@ De foutpagina's worden met `DEBUG=False` getest en lopen dan door
 statische bestanden wanneer `staticfiles/staticfiles.json` nog ontbreekt; een
 losse `collectstatic` vooraf is niet nodig.
 
-Voor browserflows:
+Voor browserflows, in Docker zonder iets op de host te installeren:
+
+```bash
+make e2e          # = bash scripts/test.sh e2e, zo'n tien minuten
+```
+
+Lokaal in een eigen venv kan ook:
 
 ```bash
 playwright install chromium
 pytest -m e2e -o addopts=
 ```
+
+`uren/tests/e2e/test_ui_consistentie.py` hoort daarbij: die controleert op
+335, 680 en 1440 px of knoppen naast elkaar even hoog zijn, tikdoelen groot
+genoeg zijn en niets buiten beeld valt. Draai `make test` én `make e2e` vóór
+elke release; de poort (`make gate`) dekt alleen de eerste.
 
 De release-loadtest draait uitsluitend tegen een wegwerp-Postgres op een eigen
 netwerk (zoals `scripts/test.sh`), met een database waarvan de naam op

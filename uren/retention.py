@@ -62,10 +62,7 @@ def _expired_audit_prefix(cutoff):
 
 def retention_preview(now=None):
     cutoffs = retention_cutoffs(now)
-    expired_entries = TimeEntry.objects.filter(
-        ended_at__isnull=False,
-        ended_at__lt=cutoffs["hours"],
-    )
+    expired_entries = _expired_entries(cutoffs["hours"])
     entry_ids = expired_entries.values("pk")
     return {
         "hours_cutoff": cutoffs["hours"],
@@ -81,11 +78,39 @@ def retention_preview(now=None):
         "credit_entries": CreditEntry.objects.filter(
             created_at__lt=cutoffs["hours"]
         ).count(),
-        "payout_batches": CreditPayoutBatch.objects.filter(
-            created_at__lt=cutoffs["hours"]
-        ).count(),
+        "payout_batches": _expired_batches(cutoffs["hours"]).count(),
         "audit_events": _expired_audit_prefix(cutoffs["audit"])[1].count(),
     }
+
+
+def _expired_entries(cutoff):
+    """Registrations whose term has passed, together with their whole history.
+
+    Revisions and attendance observations are append-only. Since S-4 the
+    database itself only lets one go once its own timestamp is a year old;
+    ``ended_at`` can be edited and therefore proves nothing. A registration
+    that was corrected or checked recently stays until that history has
+    expired too, so the job never asks the database for a delete it refuses.
+    """
+    young_revisions = TimeEntryRevision.objects.filter(created_at__gte=cutoff).values("entry_id")
+    young_observations = AttendanceObservation.objects.filter(checked_at__gte=cutoff).values("entry_id")
+    return (
+        TimeEntry.objects.filter(ended_at__isnull=False, ended_at__lt=cutoff)
+        .exclude(pk__in=young_revisions)
+        .exclude(pk__in=young_observations)
+    )
+
+
+def _expired_batches(cutoff):
+    """Payout rounds past their term whose ledger postings have all expired.
+
+    A posting is append-only and only goes once it is a year old (S-4). A
+    round with a younger posting, such as a late reversal, waits for it.
+    """
+    young = CreditEntry.objects.filter(
+        created_at__gte=cutoff, batch_line__isnull=False
+    ).values("batch_line__batch_id")
+    return CreditPayoutBatch.objects.filter(created_at__lt=cutoff).exclude(pk__in=young)
 
 
 def _allow_retention_deletes():
@@ -173,10 +198,7 @@ def enforce_retention(now=None):
                 )
         _allow_retention_deletes()
 
-        expired_entries = TimeEntry.objects.select_for_update().filter(
-            ended_at__isnull=False,
-            ended_at__lt=cutoffs["hours"],
-        )
+        expired_entries = _expired_entries(cutoffs["hours"]).select_for_update()
         entry_ids = list(expired_entries.values_list("pk", flat=True))
         if entry_ids:
             from .accounting import retain_financial_inputs
@@ -269,9 +291,7 @@ def enforce_retention(now=None):
         # Die horen niet langer te blijven staan dan de uren waar ze uit
         # voortkomen. De grootboekregels die er nog naar wijzen gaan mee, ook
         # als ze zelf jonger zijn: zonder de ronde zeggen ze niets meer.
-        expired_batches = CreditPayoutBatch.objects.filter(
-            created_at__lt=cutoffs["hours"]
-        )
+        expired_batches = _expired_batches(cutoffs["hours"])
         batch_ids = list(expired_batches.values_list("pk", flat=True))
         if batch_ids:
             trailing = CreditEntry.objects.filter(batch_line__batch_id__in=batch_ids)

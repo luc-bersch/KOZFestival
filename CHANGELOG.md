@@ -1,5 +1,47 @@
 # Changelog
 
+## [2.1.0] — 2026-11-07
+
+Beveiliging en onderhoud: de laatste open punten uit de audit van 2 november
+die "na go-live" stonden, en alles om de app zelf te kunnen onderhouden.
+
+### Beveiliging
+
+- **S-4:** urencorrecties, presentiecontroles en grootboekregels zijn niet
+  meer te wissen met alleen de sessievlag `feestbouwers.retention_cleanup`.
+  Die vlag kon ook de applicatierol zetten. De database laat nu per regel
+  alleen los wat zelf minstens 364 dagen oud is of bij een oefenregistratie
+  hoort, en `practice` ligt vast zodra een registratie bestaat (migratie
+  `0059`). De retentie laat een registratie met een recente correctie of
+  controle staan tot ook die verlopen is; een uitbetaalronde wacht op haar
+  jongste boeking.
+- **S-13:** mislukte inlogpogingen tellen per account én IP-adres. Wie
+  andermans wachtwoord raadt, blokkeert alleen het eigen adres, niet de
+  eigenaar. Een ruimere totaalgrens per account
+  (`RATE_LIMIT_LOGIN_ACCOUNT_TOTAL`, standaard 50 per kwartier) vangt raden
+  vanaf veel adressen op.
+- Django 5.2.19 (securityrelease van 3 november 2026, onder meer
+  geheugenuitputting via een base64-upload). Daarnaast cryptography 50.0.2 en
+  gunicorn 26.2.0; voor de tests pytest 9.2.0, pytest-django 4.14.0 en
+  Playwright 1.64.1.
+
+### Onderhoud
+
+- **O-13:** de twee SEPA-schema's staan in de repo (`uren/schemas`). Een build
+  hangt niet meer af van iso20022.org; `scripts/fetch_sepa_schemas.py`
+  controleert alleen de vastgezette checksums. `--download` haalt ze opnieuw.
+- `make e2e` (`scripts/test.sh e2e`) draait de Playwright-suite in een
+  wegwerpcontainer, zonder iets op de host te installeren.
+- Nieuw: `docs/ONDERHOUD.md` (wat wanneer, updates, als iets rood wordt,
+  hersteltest van de off-site kopie) en `CLAUDE.md` voor AI-assistenten.
+
+### Uitrol
+
+- Migratie `0059` wijzigt alleen triggers; er wordt geen regel aangeraakt.
+  Terugdraaien kan met `migrate uren 0058`.
+- Nieuwe optionele instelling `RATE_LIMIT_LOGIN_ACCOUNT_TOTAL`; zonder waarde
+  geldt 50.
+
 ## [2.0.3] — 2026-11-03
 
 ### Nieuw

@@ -262,16 +262,17 @@ nieuwe expliciete beheerautorisatie.
 De toegevoegde wheelhash is voor de gebruikte CPython 3.13 Linux-amd64-runtime;
 de sdisthash is eveneens opgenomen.
 
-`scripts/fetch_sepa_schemas.py` haalt tijdens build/setup uitsluitend deze
-officiële bestanden op en controleert de volledige bytes:
+Sinds 2.1.0 staan deze officiële bestanden in de repo onder `uren/schemas` (O-13).
+`scripts/fetch_sepa_schemas.py` controleert bij elke build en testrun de
+volledige bytes; alleen met `--download` haalt het ze opnieuw bij iso20022.org:
 
 - `.03`: `6bb5c6f24250ab807f31f6164142bafd6d43bad8d162a926e258ff4c11e128af`
 - `.09`: `de038b373e47b0077b1832ddd81f4b2f1eb25d35721f62da1e38b7f5a09fda24`
 
 De runtime-image bevat de schema's read-only onder `/app/uren/schemas`.
-Validatie gebruikt geen netwerk en schakelt entity-resolutie uit. Bij lokale
-tests kan vooraf een andere `SEPA_SCHEMA_DIR` worden gevuld; `scripts/test.sh`
-doet dat in zijn wegwerpomgeving. Een ontbrekend of ongeldig schema maakt de
+Validatie gebruikt geen netwerk en schakelt entity-resolutie uit. Een andere
+`SEPA_SCHEMA_DIR` kan nog steeds; geef die map dan mee aan het script, dat de
+gecontroleerde bestanden erheen kopieert. Een ontbrekend of ongeldig schema maakt de
 controle niet stilzwijgend groen.
 
 ## Push en worker

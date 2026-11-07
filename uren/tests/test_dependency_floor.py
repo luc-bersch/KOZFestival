@@ -12,3 +12,9 @@ import django
 def test_django_has_the_october_2026_security_release():
     # FB-005: CVE-2026-84429 en verwante fixes zitten in 5.2.18.
     assert django.VERSION[:3] >= (5, 2, 18)
+
+
+def test_django_has_the_november_2026_security_release():
+    # 5.2.19 (3 november 2026) herstelt onder meer geheugenuitputting via een
+    # base64-gecodeerde upload in MultiPartParser (CVE-2026-108147).
+    assert django.VERSION[:3] >= (5, 2, 19)

@@ -323,6 +323,11 @@ RATE_LIMIT_LOGIN_IP = int(os.environ.get("RATE_LIMIT_LOGIN_IP", "300"))
 RATE_LIMIT_LOGIN_ACCOUNT = int(
     os.environ.get("RATE_LIMIT_LOGIN_ACCOUNT", "10")
 )
+# Vangnet tegen raden vanaf veel adressen: alle mislukte pogingen voor één
+# account samen. RATE_LIMIT_LOGIN_ACCOUNT telt per account en IP-adres (S-13).
+RATE_LIMIT_LOGIN_ACCOUNT_TOTAL = int(
+    os.environ.get("RATE_LIMIT_LOGIN_ACCOUNT_TOTAL", "50")
+)
 RATE_LIMIT_PUBLIC_FORM = int(os.environ.get("RATE_LIMIT_PUBLIC_FORM", "150"))
 RATE_LIMIT_PROOF_SCAN = int(os.environ.get("RATE_LIMIT_PROOF_SCAN", "600"))
 RATE_LIMIT_PROOF_SCAN_ACCOUNT = int(

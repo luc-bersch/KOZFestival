@@ -16,7 +16,7 @@ RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 # statische bestanden niet overschrijven.
 COPY . .
 RUN mkdir -p /app/staticfiles && \
-    python scripts/fetch_sepa_schemas.py /app/uren/schemas && \
+    python scripts/fetch_sepa_schemas.py && \
     DJANGO_SECRET_KEY=collect-static-only NFC_MASTER_KEY=0000000000000000000000000000000000000000000000000000000000000000 \
     python manage.py collectstatic --noinput --clear && \
     chown -R root:root /app && \

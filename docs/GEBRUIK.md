@@ -933,6 +933,16 @@ link die één uur werkt. Stuur die naar de persoon, die hem op de nieuwe telefo
 opent en hem daar meteen koppelt. Link kwijt of verlopen? Kies **Nieuwe link**;
 na een uur kan de vrijwilliger ook zelf opnieuw hulp vragen.
 
+### Te veel inlogpogingen
+
+Na tien foute wachtwoorden binnen een kwartier voor hetzelfde account vanaf
+hetzelfde adres toont de app *Even wachten*. Na hooguit een
+kwartier kan het weer. Dat geldt alleen voor dat adres: de eigenaar van het
+account logt vanaf een ander netwerk (bijvoorbeeld mobiele data in plaats van
+de festivalwifi) gewoon in. Pas na vijftig foute pogingen vanaf alle adressen
+samen gaat het account zelf een kwartier dicht. De grenzen staan in `.env`
+(`RATE_LIMIT_LOGIN_ACCOUNT`, `RATE_LIMIT_LOGIN_ACCOUNT_TOTAL`).
+
 ### Wachtwoord herstellen
 
 De link **Wachtwoord vergeten?** staat altijd op het inlogscherm. Als SMTP is

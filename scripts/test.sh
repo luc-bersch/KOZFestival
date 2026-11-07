@@ -8,7 +8,19 @@
 #
 # Wordt gebruikt door `make test` én door stap 4 van scripts/gate.sh, zodat er
 # maar één plek is waar deze opstelling staat.
+#
+#   bash scripts/test.sh        de gewone suite (zonder browser)
+#   bash scripts/test.sh e2e    de Playwright-suite in Chromium (`make e2e`);
+#                               installeert Chromium in de wegwerpcontainer,
+#                               duurt zo'n tien minuten
 set -euo pipefail
+MODE="${1:-unit}"
+case "$MODE" in
+  unit) PYTEST='python -m pytest -q -p no:cacheprovider' ;;
+  e2e)  PYTEST='python -m playwright install --with-deps chromium >/dev/null
+    python -m pytest -q -p no:cacheprovider -o addopts= -m e2e' ;;
+  *) echo "Onbekende modus: $MODE (unit of e2e)" >&2; exit 2 ;;
+esac
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
@@ -60,15 +72,14 @@ done
 # read-only bind mount en is dus niet aan te maken.
 docker run --rm --network "$NET" -v "$ROOT":/src:ro -w /src \
   --tmpfs /var/tmp/staticfiles:rw,mode=1777 \
-  --tmpfs /var/tmp/sepa-schemas:rw,mode=1777 \
-  -e SEPA_SCHEMA_DIR=/var/tmp/sepa-schemas \
   -e STATIC_ROOT=/var/tmp/staticfiles \
   -e DATABASE_URL="postgresql://feestbouwers:gate-only-password@$PG_CONTAINER:5432/feestbouwers_gate" \
   -e DJANGO_SECRET_KEY=gate-only-django-secret-key-with-sufficient-length \
   -e NFC_MASTER_KEY=0000000000000000000000000000000000000000000000000000000000000000 \
+  -e DJANGO_ALLOW_ASYNC_UNSAFE=1 \
   "$PY_IMAGE" sh -ec '
     pip install -q --require-hashes -r requirements-dev.lock
-    python scripts/fetch_sepa_schemas.py "$SEPA_SCHEMA_DIR"
+    python scripts/fetch_sepa_schemas.py
     python manage.py migrate --noinput
     python manage.py verify_audit
-    python -m pytest -q -p no:cacheprovider'
+    '"$PYTEST"

@@ -10,9 +10,11 @@ from .models import User
 
 from .rate_limits import (
     LOGIN_ACCOUNT,
+    LOGIN_ACCOUNT_TOTAL,
     LOGIN_IP,
     PUBLIC_FORM,
     account_identity,
+    account_ip_identity,
     clear,
     enforce,
     ip_identity,
@@ -47,42 +49,40 @@ class LoginForm(AuthenticationForm):
 
 
 class RateLimitedLoginView(LoginView):
-    """Protect password verification without penalising successful shared-IP logins."""
+    """Protect password verification without penalising successful shared-IP logins.
+
+    Three counters, checked in this order: all failures from one IP address,
+    failures for one account from one IP address, and all failures for one
+    account. The middle one is the strict one. A stranger who keeps guessing
+    someone's password therefore locks out only their own address, not the
+    owner of the account (S-13).
+    """
 
     template_name = "registration/login.html"
     form_class = LoginForm
 
+    def _counters(self):
+        username = self.request.POST.get("username", "")
+        return (
+            (LOGIN_IP, ip_identity(self.request)),
+            (LOGIN_ACCOUNT, account_ip_identity(username, self.request)),
+            (LOGIN_ACCOUNT_TOTAL, account_identity(username)),
+        )
+
     def post(self, request, *args, **kwargs):
-        self._account_identity = account_identity(request.POST.get("username", ""))
-        blocked, retry_after = status(LOGIN_IP, ip_identity(request))
-        if not blocked:
-            blocked, retry_after = status(LOGIN_ACCOUNT, self._account_identity)
-        if blocked:
-            return too_many_requests(request, retry_after)
+        for rule, identity in self._counters():
+            blocked, retry_after = status(rule, identity)
+            if blocked:
+                return too_many_requests(request, retry_after)
         return super().post(request, *args, **kwargs)
 
     def form_invalid(self, form):
-        ip_response = enforce(self.request, LOGIN_IP, ip_identity(self.request))
-        account_response = enforce(
-            self.request,
-            LOGIN_ACCOUNT,
-            getattr(
-                self,
-                "_account_identity",
-                account_identity(self.request.POST.get("username", "")),
-            ),
-        )
-        return ip_response or account_response or super().form_invalid(form)
+        responses = [enforce(self.request, rule, identity) for rule, identity in self._counters()]
+        return next((r for r in responses if r), None) or super().form_invalid(form)
 
     def form_valid(self, form):
-        clear(
-            LOGIN_ACCOUNT,
-            getattr(
-                self,
-                "_account_identity",
-                account_identity(self.request.POST.get("username", "")),
-            ),
-        )
+        for rule, identity in self._counters()[1:]:
+            clear(rule, identity)
         return super().form_valid(form)
 
 
