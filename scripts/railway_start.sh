@@ -7,8 +7,18 @@
 # Stopt de webserver, dan stopt de container en start Railway hem opnieuw.
 set -eu
 
+# Ontbrekende sleutels één keer aanmaken en uit de database lezen.
+secrets_env="$(python scripts/railway_secrets.py)"
+eval "$secrets_env"
+
 python manage.py migrate --noinput
-python manage.py ensure_initial_admin
+# De eerste beheerder komt er pas als er een wachtwoord voor is opgegeven;
+# zonder dat start de app gewoon, alleen kan er nog niemand inloggen.
+if [ -n "${INITIAL_ADMIN_PASSWORD:-}" ]; then
+  python manage.py ensure_initial_admin
+else
+  echo "Geen INITIAL_ADMIN_PASSWORD gezet: eerste beheerder overgeslagen."
+fi
 python manage.py koz_huisstijl
 
 # Het ankerpunt van de auditketen; /tmp is hier de enige schrijfbare plek en

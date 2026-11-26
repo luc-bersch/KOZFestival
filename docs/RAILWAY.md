@@ -8,14 +8,13 @@ taakherinneringen en de webserver).
 
 ## Variabelen van de service
 
-Geheimen laat je Railway zelf maken met `${{ secret(...) }}`; dan hoeft niemand
-ze te kennen of over te typen.
+De Django-sleutel en de NFC-hoofdsleutel maakt de app bij de eerste start zelf
+aan en bewaart ze in de database (`scripts/railway_secrets.py`). Zet je
+`DJANGO_SECRET_KEY` of `NFC_MASTER_KEY` als variabele, dan gaat die voor.
 
 | Naam | Waarde |
 |---|---|
 | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
-| `DJANGO_SECRET_KEY` | `${{ secret(64) }}` |
-| `NFC_MASTER_KEY` | `${{ secret(64, "0123456789abcdef") }}` |
 | `DEBUG` | `0` |
 | `ALLOWED_HOSTS` | het domein, bijvoorbeeld `kozfestival-production.up.railway.app` |
 | `CSRF_TRUSTED_ORIGINS` | `https://` + het domein |
@@ -29,13 +28,13 @@ ze te kennen of over te typen.
 | `SECURE_HSTS_SECONDS` | `31536000` |
 | `INITIAL_ADMIN_USERNAME` | `beheer` |
 | `INITIAL_ADMIN_FULL_NAME` | naam van de eerste beheerder |
-| `INITIAL_ADMIN_PASSWORD` | `${{ secret(24) }}`; daarna in de app wijzigen |
+| `INITIAL_ADMIN_PASSWORD` | zelf kiezen, minstens 12 tekens; na de eerste start weer weghalen |
 
 De eerste beheerder wordt alleen aangemaakt zolang er nog geen actieve
-beheerder is. Het wachtwoord lees je af bij de variabelen in Railway.
+beheerder is, en alleen als `INITIAL_ADMIN_PASSWORD` is gezet.
 
-Verander `NFC_MASTER_KEY` en `DJANGO_SECRET_KEY` daarna nooit meer: stickers,
-pasjes en sessies hangen eraan.
+De tabel `koz_installatie_geheim` hoort bij de installatie: gooi hem niet weg,
+want stickers, pasjes en sessies hangen aan die sleutels.
 
 ## Verschillen met een eigen server
 
