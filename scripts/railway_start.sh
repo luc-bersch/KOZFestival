@@ -1,0 +1,37 @@
+#!/bin/sh
+# Start van de app op Railway: één container die alles doet.
+#
+# Op een eigen server (compose.yaml) zijn web, worker, migraties en back-up
+# aparte containers. Railway draait één proces per service, dus hier lopen de
+# worker en de taakherinneringen als achtergrondproces naast de webserver.
+# Stopt de webserver, dan stopt de container en start Railway hem opnieuw.
+set -eu
+
+python manage.py migrate --noinput
+python manage.py ensure_initial_admin
+python manage.py koz_huisstijl
+
+# Het ankerpunt van de auditketen; /tmp is hier de enige schrijfbare plek en
+# overleeft een herstart niet. Een vaste plek vraagt een Railway-volume.
+export AUDIT_CHECKPOINT_PATH="${AUDIT_CHECKPOINT_PATH:-/tmp/audit-checkpoint.json}"
+
+(
+  while true; do
+    python manage.py festival_herinneringen || true
+    sleep 3600
+  done
+) &
+
+(
+  while true; do
+    python manage.py runworker --interval 60 || true
+    sleep 10
+  done
+) &
+
+exec gunicorn feestbouwers.wsgi:application \
+  --bind "0.0.0.0:${PORT:-8000}" \
+  --workers "${WEB_WORKERS:-2}" --threads "${WEB_THREADS:-2}" --timeout 30 \
+  --logger-class feestbouwers.request_logging.RouteLogger \
+  --access-logfile - --error-logfile - \
+  --no-control-socket --worker-tmp-dir /dev/shm
