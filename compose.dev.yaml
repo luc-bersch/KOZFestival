@@ -1,0 +1,64 @@
+# Lokale ontwikkelomgeving. Staat los van compose.yaml (productie) en raakt die
+# niet. Starten:  docker compose -f compose.dev.yaml up --build
+# De app staat dan op http://localhost:8000. Wachtwoorden staan in .env.dev
+# (niet in git); de broncode is live gekoppeld, dus een wijziging in een
+# .py- of templatebestand is na herladen zichtbaar.
+name: kozapp-dev
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: feestbouwers
+      POSTGRES_USER: feestbouwers
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?zet POSTGRES_PASSWORD in .env.dev}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U feestbouwers -d feestbouwers"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    env_file: .env.dev
+    environment:
+      DEBUG: "1"
+      POSTGRES_HOST: db
+      ALLOWED_HOSTS: localhost,127.0.0.1
+      PASSKEY_RP_NAME: KOZ Festival
+      PASSKEY_RP_ID: localhost
+      PASSKEY_ORIGIN: http://localhost:8000
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - .:/app
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -ec "python manage.py migrate --noinput;
+              python manage.py ensure_initial_admin;
+              python manage.py koz_huisstijl;
+              exec python manage.py runserver 0.0.0.0:8000"
+
+  # Herinneringen voor taken die bijna of al te laat zijn; elk uur een ronde.
+  herinneringen:
+    build: .
+    env_file: .env.dev
+    environment:
+      POSTGRES_HOST: db
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - .:/app
+    depends_on:
+      web:
+        condition: service_started
+    command: >
+      sh -ec "sleep 30;
+              while true; do python manage.py festival_herinneringen; sleep 3600; done"
+
+volumes:
+  dbdata:

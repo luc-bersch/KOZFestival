@@ -3,6 +3,7 @@ from django.contrib.auth import views as auth_views
 from django.conf import settings
 from django.urls import include, path
 from django.contrib.staticfiles.urls import staticfiles_urlpatterns
+from festival.views_start import start as festival_start
 from uren.auth_views import RateLimitedLoginView, RateLimitedPasswordResetView, RevokingPasswordResetConfirmView
 
 
@@ -17,6 +18,8 @@ urlpatterns = [
         name="login",
     ),
     path("uitloggen/", auth_views.LogoutView.as_view(), name="logout"),
+    path("", festival_start, name="start"),
+    path("organisatie/", include("festival.urls")),
     path("", include("uren.urls")),
 ]
 

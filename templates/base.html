@@ -35,15 +35,17 @@
 
   {% if user.is_authenticated and not hide_navigation %}
   <nav class="nav-drawer" aria-label="Hoofdnavigatie">
-    <a class="drawer-brand" href="{% url 'dashboard' %}">
+    <a class="drawer-brand" href="{% url 'start' %}">
       <img src="{% url 'brand_icon' '192' %}?v={{ brand_version }}" alt="">
       <span>{{ platform_name }}</span>
     </a>
     <ul class="drawer-list">
-      {% if nav_is_volunteer or nav_is_admin %}<li><a href="{% url 'dashboard' %}"{% if nav_active == 'dashboard' %} aria-current="page"{% endif %}>{% icoon "klok" %}<span>{% if nav_is_volunteer %}Klokken{% else %}Start{% endif %}</span></a></li>{% endif %}
+      <li><a href="{% url 'start' %}"{% if nav_festival_section == 'start' %} aria-current="page"{% endif %}>{% icoon "start" %}<span>Start</span></a></li>
+      {% if nav_is_volunteer or nav_is_admin %}<li><a href="{% url 'dashboard' %}"{% if nav_active == 'dashboard' %} aria-current="page"{% endif %}>{% icoon "klok" %}<span>Klokken</span></a></li>{% endif %}
       {% if nav_is_volunteer %}<li><a href="{% url 'my_hours' %}"{% if nav_active == 'my_hours' or nav_active == 'manual_entry' %} aria-current="page"{% endif %}>{% icoon "uren" %}<span>Mijn uren</span></a></li>{% endif %}
       {% if nav_credits_visible %}<li><a href="{% url 'credits' %}"{% if nav_active == 'credits' %} aria-current="page"{% endif %}>{% icoon "tegoed" %}<span>{% if nav_is_admin %}Mijn tegoeden{% else %}Tegoeden{% endif %}</span></a></li>{% endif %}
       {% if nav_is_controller %}<li><a href="{% url 'round_start' %}"{% if nav_active == 'round_start' %} aria-current="page"{% endif %}>{% icoon "check" %}<span>Check</span></a></li>{% endif %}
+      {% if nav_is_org %}<li><a href="{% url 'festival_home' %}"{% if nav_festival_section and nav_festival_section != 'start' %} aria-current="page"{% endif %}>{% icoon "beschikbaar" %}<span>Organisatie</span></a></li>{% endif %}
     </ul>
     {% if nav_is_admin %}
     <p class="drawer-heading">Beheer</p>
@@ -62,9 +64,10 @@
   </nav>
 
   <nav class="nav-bar" aria-label="Snelmenu">
-    {% if nav_is_volunteer or nav_is_admin %}<a href="{% url 'dashboard' %}"{% if nav_active == 'dashboard' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "klok" %}</span><span>{% if nav_is_volunteer %}Klokken{% else %}Start{% endif %}</span></a>{% endif %}
-    {% if nav_is_volunteer %}<a href="{% url 'my_hours' %}"{% if nav_active == "my_hours" or nav_active == "manual_entry" or nav_active == "credits" or nav_active == "availability" %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "uren" %}</span><span>Mijn uren</span></a>{% endif %}
-    {% if nav_is_controller %}<a href="{% url 'round_start' %}"{% if nav_active == 'round_start' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "check" %}</span><span>Check</span></a>{% endif %}
+    {# Hoogstens vijf: Start, de modules van dit account, Beheer en Ik. Mijn uren en Check staan op het startscherm en onder Klokken. #}
+    <a href="{% url 'start' %}"{% if nav_festival_section == 'start' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "start" %}</span><span>Start</span></a>
+    {% if nav_is_volunteer %}<a href="{% url 'dashboard' %}"{% if nav_active == 'dashboard' or nav_active == "my_hours" or nav_active == "manual_entry" or nav_active == "credits" or nav_active == "availability" %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "klok" %}</span><span>Uren</span></a>{% endif %}
+    {% if nav_is_org %}<a href="{% url 'festival_home' %}"{% if nav_festival_section and nav_festival_section != 'start' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "beschikbaar" %}</span><span>Taken</span></a>{% endif %}
     {% if nav_is_admin %}<a href="{% url 'admin_dashboard' %}"{% if nav_active == 'admin_dashboard' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "overzicht" %}{% if nav_review_count or nav_crew_count %}<span class="nav-dot" aria-hidden="true"></span>{% endif %}</span><span>Beheer</span></a>{% endif %}
     <a href="{% url 'passkey_manage' %}"{% if nav_active == 'passkey_manage' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "ik" %}</span><span>Ik</span></a>
   </nav>
@@ -75,7 +78,7 @@
     <header class="top-bar">
       {# Een pagina onder een andere zet hier {% terug 'url_naam' 'Label' %}; zonder terugpijl staat het merk er (startpagina's). #}
       {% block back %}{% endblock %}
-      <a class="top-bar-brand" href="{% url 'dashboard' %}">
+      <a class="top-bar-brand" href="{% url 'start' %}">
         <img src="{% url 'brand_icon' '192' %}?v={{ brand_version }}" alt="">
         <span class="visually-hidden">{{ platform_name }}</span>
       </a>

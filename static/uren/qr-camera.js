@@ -57,7 +57,7 @@
     if (!destination) {
       if (value && value !== lastInvalidResult) {
         lastInvalidResult = value;
-        setStatus("Dit is geen geldige FeestBouwers QR-code.", "error");
+        setStatus("Dit is geen geldige QR-code van KOZ Festival.", "error");
       }
       return;
     }

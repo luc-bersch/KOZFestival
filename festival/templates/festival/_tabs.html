@@ -1,0 +1,6 @@
+<nav class="tabs" aria-label="Organisatie">
+  <a href="{% url 'festival_home' %}"{% if nav_festival_section == "week" %} aria-current="page"{% endif %}>Mijn week</a>
+  <a href="{% url 'festival_tasks' %}"{% if nav_festival_section == "taken" %} aria-current="page"{% endif %}>Taken</a>
+  <a href="{% url 'festival_decisions' %}"{% if nav_festival_section == "besluiten" %} aria-current="page"{% endif %}>Besluiten</a>
+  {% if nav_is_admin %}<a href="{% url 'festival_setup' %}"{% if nav_festival_section == "inrichting" %} aria-current="page"{% endif %}>Inrichting</a>{% endif %}
+</nav>

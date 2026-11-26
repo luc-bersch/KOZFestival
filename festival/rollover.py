@@ -1,0 +1,140 @@
+"""Jaarlijkse taken gaan vanzelf mee naar de volgende editie.
+
+Een taak met ``yearly`` wordt bij een nieuwe editie overgenomen: titel,
+toelichting, categorie, verantwoordelijke, prioriteit, stappen (weer open) en
+bijlagen. Reacties en het logboek blijven bij het oude jaar.
+
+De deadline schuift mee met het festival. Hemelvaart valt elk jaar anders, dus
+"twee weken voor het festival" is niet "dezelfde datum een jaar later". Zodra
+beide edities een showdag hebben, schuift de deadline met het verschil tussen
+de eerste showdagen. Tot die tijd staat hij voorlopig een jaar verder.
+"""
+
+from datetime import date
+
+from django.db import transaction
+
+from .models import EventDay, Subtask, Task, TaskAttachment, TaskEvent
+
+
+def anchor(edition):
+    """De eerste showdag van een editie, of None zolang die er niet is."""
+    return (
+        EventDay.objects.filter(edition=edition, kind=EventDay.Kind.SHOW)
+        .order_by("date")
+        .values_list("date", flat=True)
+        .first()
+    )
+
+
+def _a_year_later(day):
+    try:
+        return day.replace(year=day.year + 1)
+    except ValueError:  # 29 februari
+        return date(day.year + 1, 2, 28)
+
+
+def _shifted(source, target_anchor):
+    """(nieuwe deadline, nog voorlopig?) voor een overgenomen taak."""
+    if source.due_date is None:
+        return None, False
+    source_anchor = anchor(source.edition)
+    if source_anchor and target_anchor:
+        return source.due_date + (target_anchor - source_anchor), False
+    return _a_year_later(source.due_date), True
+
+
+def pending_yearly(edition):
+    """Jaarlijkse taken uit andere edities die nog nergens zijn overgenomen."""
+    return (
+        Task.objects.filter(yearly=True, copies__isnull=True)
+        .exclude(edition=edition)
+        .select_related("edition", "event_day")
+    )
+
+
+@transaction.atomic
+def copy_yearly_tasks(edition, actor=None):
+    """Neemt alle openstaande jaarlijkse taken over in ``edition``.
+
+    Idempotent: een taak die al een opvolger heeft, wordt niet nog eens
+    overgenomen. Geeft het aantal nieuwe taken terug.
+    """
+    target_anchor = anchor(edition)
+    days = {day.name.casefold(): day for day in edition.days.all()}
+    count = 0
+    for source in pending_yearly(edition):
+        due_date, pending = _shifted(source, target_anchor)
+        copy = Task.objects.create(
+            edition=edition,
+            title=source.title,
+            description=source.description,
+            category=source.category,
+            assignee=source.assignee,
+            priority=source.priority,
+            yearly=True,
+            source_task=source,
+            due_date=due_date,
+            due_shift_pending=pending,
+            event_day=days.get(source.event_day.name.casefold()) if source.event_day else None,
+            created_by=actor,
+        )
+        Subtask.objects.bulk_create(
+            Subtask(task=copy, title=step.title, position=step.position)
+            for step in source.subtasks.all()
+        )
+        for attachment in source.attachments.all():
+            TaskAttachment.objects.create(
+                task=copy,
+                kind=attachment.kind,
+                name=attachment.name,
+                data=bytes(attachment.data),
+                thumbnail=bytes(attachment.thumbnail),
+                size=attachment.size,
+                uploaded_by=attachment.uploaded_by,
+            )
+        TaskEvent.objects.create(
+            task=copy,
+            actor=actor,
+            kind=TaskEvent.Kind.CHANGE,
+            text=f"Jaarlijkse taak, overgenomen uit {source.edition}",
+        )
+        count += 1
+    return count
+
+
+def day_added(day):
+    """Werkt overgenomen taken bij zodra de nieuwe editie een dag krijgt.
+
+    Koppelt taken aan de dag met dezelfde naam als vorig jaar, en zet
+    voorlopige deadlines definitief zodra de eerste showdag bekend is. Een
+    deadline die iemand intussen zelf heeft aangepast, blijft staan.
+    """
+    edition = day.edition
+    linked = Task.objects.filter(
+        edition=edition,
+        event_day__isnull=True,
+        source_task__event_day__name__iexact=day.name,
+    ).update(event_day=day)
+
+    shifted = 0
+    target_anchor = anchor(edition)
+    if target_anchor:
+        waiting = Task.objects.filter(
+            edition=edition, due_shift_pending=True, source_task__isnull=False
+        ).select_related("source_task__edition")
+        for task in waiting:
+            source = task.source_task
+            untouched = (
+                source.due_date is not None
+                and task.due_date == _a_year_later(source.due_date)
+            )
+            source_anchor = anchor(source.edition)
+            if untouched and source_anchor:
+                task.due_date = source.due_date + (target_anchor - source_anchor)
+                shifted += 1
+            if untouched and not source_anchor:
+                continue  # het oude jaar heeft geen showdag: blijft voorlopig
+            task.due_shift_pending = False
+            task.save(update_fields=["due_date", "due_shift_pending"])
+    return {"gekoppeld": linked, "verschoven": shifted}

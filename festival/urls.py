@@ -1,0 +1,34 @@
+from django.urls import path
+
+from . import views, views_tasks
+
+urlpatterns = [
+    path("", views_tasks.home, name="festival_home"),
+    path("taken/", views_tasks.tasks, name="festival_tasks"),
+    path("taken/<int:task_id>/", views_tasks.task_detail, name="festival_task"),
+    path("taken/<int:task_id>/aanpassen/", views_tasks.task_edit, name="festival_task_edit"),
+    path("taken/<int:task_id>/status/", views_tasks.task_status, name="festival_task_status"),
+    path("taken/<int:task_id>/verwijderen/", views_tasks.task_delete, name="festival_task_delete"),
+    path("taken/<int:task_id>/stap/", views_tasks.subtask_add, name="festival_subtask_add"),
+    path("taken/stap/<int:subtask_id>/", views_tasks.subtask_toggle, name="festival_subtask_toggle"),
+    path("taken/stap/<int:subtask_id>/verwijderen/", views_tasks.subtask_delete, name="festival_subtask_delete"),
+    path("taken/<int:task_id>/bijlage/", views_tasks.attachment_add, name="festival_attachment_add"),
+    path("taken/bijlage/<int:attachment_id>/", views_tasks.attachment_file, name="festival_attachment"),
+    path(
+        "taken/bijlage/<int:attachment_id>/klein/",
+        views_tasks.attachment_file,
+        {"thumbnail": True},
+        name="festival_attachment_thumb",
+    ),
+    path("taken/bijlage/<int:attachment_id>/verwijderen/", views_tasks.attachment_delete, name="festival_attachment_delete"),
+    path("taken/<int:task_id>/reactie/", views_tasks.comment_add, name="festival_comment_add"),
+    path("besluiten/", views.decisions, name="festival_decisions"),
+    path("besluiten/<int:decision_id>/", views.decision_edit, name="festival_decision_edit"),
+    path("besluiten/<int:decision_id>/verwijderen/", views.decision_delete, name="festival_decision_delete"),
+    path("inrichting/", views.setup, name="festival_setup"),
+    path("inrichting/editie/<int:edition_id>/", views.edition_edit, name="festival_edition_edit"),
+    path("inrichting/dag/<int:day_id>/", views.day_edit, name="festival_day_edit"),
+    path("inrichting/dag/<int:day_id>/verwijderen/", views.day_delete, name="festival_day_delete"),
+    path("inrichting/categorie/<int:category_id>/", views.category_edit, name="festival_category_edit"),
+    path("inrichting/lid/<int:user_id>/verwijderen/", views.member_remove, name="festival_member_remove"),
+]

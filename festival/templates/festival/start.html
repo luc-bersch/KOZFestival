@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Start · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
+{% block page_title %}Hoi {{ first_name }}{% endblock %}
+{% block content %}
+{% if next_day %}
+<p class="intro">{% if days_until == 0 %}Vandaag: {{ next_day.name }}{% elif days_until == 1 %}Morgen: {{ next_day.name }}{% else %}Nog {{ days_until }} dagen tot {{ next_day.name }}{% endif %}</p>
+{% endif %}
+
+{% if nothing %}
+<div class="empty">{% icoon "info" %}<strong>Er staat nog niets voor je klaar</strong><p>Vraag een beheerder om je toegang te geven tot de onderdelen die je nodig hebt.</p></div>
+{% endif %}
+
+{% if show_hours %}
+<section class="section">
+  <div class="section-head"><h2>Uren</h2></div>
+  <div class="task-card start-clock">
+    <p class="start-clock-state">{% if clock.working %}<span class="tag success live">Aan het werk</span>{% endif %}<span>{{ clock.text }}</span></p>
+    <a class="button filled large block" href="{% url 'dashboard' %}">{% icoon "scan" %}{% if clock.working %}Uitklokken{% else %}Inklokken{% endif %}</a>
+  </div>
+  <ul class="list dense start-links">
+    <li><span class="item-lead icon-tile">{% icoon "uren" %}</span><div class="item-main"><a class="item-link item-title" href="{% url 'my_hours' %}">Mijn uren</a></div>{% icoon "verder" "chevron" %}</li>
+    <li><span class="item-lead icon-tile">{% icoon "beschikbaar" %}</span><div class="item-main"><a class="item-link item-title" href="{% url 'availability' %}">Beschikbaarheid</a></div>{% icoon "verder" "chevron" %}</li>
+    {% if credits_visible %}<li><span class="item-lead icon-tile">{% icoon "tegoed" %}</span><div class="item-main"><a class="item-link item-title" href="{% url 'credits' %}">Tegoeden</a></div>{% icoon "verder" "chevron" %}</li>{% endif %}
+  </ul>
+</section>
+{% endif %}
+
+{% if show_org %}
+<section class="section">
+  <div class="section-head"><h2>Mijn taken{% if tasks.open_total %} <span class="count">{{ tasks.open_total }}</span>{% endif %}</h2><a class="button text" href="{% url 'festival_home' %}">Mijn week</a></div>
+  {% if not edition %}
+  <div class="empty">{% icoon "planning" %}<strong>Er is nog geen editie</strong></div>
+  {% elif tasks.items %}
+  <ul class="list">
+    {% for task in tasks.items %}
+    <li>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'festival_task' task.pk %}">{{ task.title }}</a>{% if task.is_overdue %}<span class="tag error">Te laat</span>{% elif task.status == "bezig" %}<span class="tag warning">Bezig</span>{% endif %}{% if task.priority == "hoog" %}<span class="tag error">Hoog</span>{% endif %}</span>
+        <span class="item-sub">{% if task.due_date %}{{ task.due_date|datum }}{% else %}Geen datum{% endif %}{% if task.category %} · {{ task.category }}{% endif %}</span>
+      </div>
+      <div class="item-trail">
+        <form method="post" action="{% url 'festival_task_status' task.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><input type="hidden" name="status" value="klaar"><button class="icon-button" type="submit" aria-label="Klaar: {{ task.title }}">{% icoon "check" %}</button></form>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if tasks.more %}<p class="intro"><a href="{% url 'festival_home' %}">En nog {{ tasks.more }} deze week</a></p>{% endif %}
+  {% else %}
+  <div class="empty">{% icoon "vink" %}<strong>Niets dat deze week af moet</strong></div>
+  {% endif %}
+  <ul class="list dense start-links">
+    <li><span class="item-lead icon-tile">{% icoon "check" %}</span><div class="item-main"><a class="item-link item-title" href="{% url 'festival_tasks' %}">Alle taken</a></div>{% icoon "verder" "chevron" %}</li>
+    <li><span class="item-lead icon-tile">{% icoon "info" %}</span><div class="item-main"><a class="item-link item-title" href="{% url 'festival_decisions' %}">Besluiten</a></div>{% icoon "verder" "chevron" %}</li>
+  </ul>
+</section>
+{% endif %}
+
+{% if show_check or show_admin %}
+<section class="section">
+  <div class="section-head"><h2>Meer</h2></div>
+  <ul class="list dense">
+    {% if show_check %}<li><span class="item-lead icon-tile">{% icoon "check" %}</span><div class="item-main"><a class="item-link item-title" href="{% url 'round_start' %}">Aanwezigheid controleren</a></div>{% icoon "verder" "chevron" %}</li>{% endif %}
+    {% if show_admin %}<li><span class="item-lead icon-tile">{% icoon "overzicht" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'admin_dashboard' %}">Beheer</a>{% if nav_review_count %}<span class="tag warning">{{ nav_review_count }} te beoordelen</span>{% endif %}</span></div>{% icoon "verder" "chevron" %}</li>{% endif %}
+    {% if show_admin and not show_hours %}<li><span class="item-lead icon-tile">{% icoon "klok" %}</span><div class="item-main"><a class="item-link item-title" href="{% url 'dashboard' %}">Klokken</a></div>{% icoon "verder" "chevron" %}</li>{% endif %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

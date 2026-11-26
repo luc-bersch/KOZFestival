@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ task.title }} · {{ platform_name }}{% endblock %}
+{% block page_scripts %}
+<link rel="stylesheet" href="{% static 'festival/festival.css' %}">
+<script src="{% static 'festival/upload.js' %}" defer></script>
+{% endblock %}
+{% block back %}{% terug 'festival_tasks' 'Taken' %}{% endblock %}
+{% block page_title %}{{ task.title }}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block page_actions %}
+<details class="menu" data-dismiss-on-outside>
+  <summary class="icon-button" aria-label="Meer voor deze taak">{% icoon "meer" %}</summary>
+  <div class="menu-panel">
+    <a class="menu-item" href="{% url 'festival_task_edit' task.pk %}" data-dialog>{% icoon "potlood" %}Aanpassen</a>
+    <hr>
+    <form method="post" action="{% url 'festival_task_delete' task.pk %}" data-confirm="Taak verwijderen?&#10;Ook de stappen, foto's en reacties verdwijnen." data-confirm-label="Verwijderen">{% csrf_token %}<button class="menu-item danger" type="submit">{% icoon "prullenbak" %}Verwijderen</button></form>
+  </div>
+</details>
+{% endblock %}
+{% block content %}
+<div class="task-card">
+  <div class="task-tags">{% if task.is_done %}<span class="tag success">Klaar</span>{% elif task.is_overdue %}<span class="tag error">Te laat</span>{% elif task.status == "bezig" %}<span class="tag warning">Bezig</span>{% endif %}{% if task.priority == "hoog" %}<span class="tag error">Hoge prioriteit</span>{% elif task.priority == "laag" %}<span class="tag neutral">Lage prioriteit</span>{% endif %}{% if task.yearly %}<span class="tag neutral">Jaarlijks</span>{% endif %}</div>
+  <dl class="meta-list">
+    <dt>Wie</dt><dd>{{ task.assignee|default:"Nog niemand" }}</dd>
+    <dt>Klaar vóór</dt><dd>{% if task.due_date %}{{ task.due_date|datum }}{% else %}Geen datum{% endif %}</dd>
+    {% if task.category %}<dt>Categorie</dt><dd>{{ task.category }}</dd>{% endif %}
+    {% if task.event_day %}<dt>Eventdag</dt><dd>{{ task.event_day }} · {{ task.event_day.date|datum }}</dd>{% endif %}
+    {% if task.is_done and task.completed_at %}<dt>Afgerond</dt><dd>{{ task.completed_at|moment }}{% if task.completed_by %} door {{ task.completed_by }}{% endif %}</dd>{% endif %}
+  </dl>
+  {% if task.description %}<p class="task-description event-text">{{ task.description }}</p>{% endif %}
+</div>
+
+<div class="task-actions">
+  {% if not task.is_done %}
+  <form method="post" action="{% url 'festival_task_status' task.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><input type="hidden" name="status" value="klaar"><button class="button filled" type="submit">{% icoon "vink" %}Klaar</button></form>
+  {% if task.status != "bezig" %}<form method="post" action="{% url 'festival_task_status' task.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><input type="hidden" name="status" value="bezig"><button class="button" type="submit">Ik ben bezig</button></form>{% endif %}
+  {% else %}
+  <form method="post" action="{% url 'festival_task_status' task.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><input type="hidden" name="status" value="open"><button class="button" type="submit">Weer openzetten</button></form>
+  {% endif %}
+  <a class="button text" href="{% url 'festival_task_edit' task.pk %}" data-dialog>{% icoon "potlood" %}Aanpassen</a>
+</div>
+
+<section class="section" id="stappen">
+  <div class="section-head"><h2>Stappen{% if subtasks %} <span class="count">{{ subtasks_done }}/{{ subtasks|length }}</span>{% endif %}</h2></div>
+  {% if subtasks %}
+  <ul class="list dense">
+    {% for step in subtasks %}
+    <li{% if step.done %} class="step-done"{% endif %}>
+      <form class="step-toggle" method="post" action="{% url 'festival_subtask_toggle' step.pk %}">{% csrf_token %}<button class="icon-button" type="submit" aria-label="{% if step.done %}Vinkje weghalen bij{% else %}Afvinken:{% endif %} {{ step.title }}" aria-pressed="{{ step.done|yesno:'true,false' }}">{% if step.done %}{% icoon "vink" %}{% else %}{% icoon "vakje" %}{% endif %}</button></form>
+      <div class="item-main">
+        <span class="item-title">{{ step.title }}</span>
+        {% if step.done and step.done_by %}<span class="item-sub">{{ step.done_by }} · {{ step.done_at|moment }}</span>{% endif %}
+      </div>
+      <div class="item-trail">
+        <form method="post" action="{% url 'festival_subtask_delete' step.pk %}" data-confirm="Stap verwijderen?&#10;{{ step.title }}" data-confirm-label="Verwijderen">{% csrf_token %}<button class="icon-button" type="submit" aria-label="Verwijder stap {{ step.title }}">{% icoon "prullenbak" %}</button></form>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <form class="inline-add{% if not subtasks %} alone{% endif %}" method="post" action="{% url 'festival_subtask_add' task.pk %}">
+    {% csrf_token %}
+    <div class="field"><label class="visually-hidden" for="{{ subtask_form.title.id_for_label }}">Nieuwe stap</label>{{ subtask_form.title }}</div>
+    <button class="button tonal" type="submit">{% icoon "plus" %}Stap</button>
+  </form>
+</section>
+
+<section class="section" id="bijlagen">
+  <div class="section-head"><h2>Foto's en bijlagen{% if attachments %} <span class="count">{{ attachments|length }}</span>{% endif %}</h2></div>
+  {% if attachments %}
+  <ul class="photo-grid">
+    {% for item in attachments %}{% if item.is_image %}
+    <li class="photo">
+      <a href="{% url 'festival_attachment' item.pk %}" target="_blank" rel="noopener"><img src="{% url 'festival_attachment_thumb' item.pk %}" alt="Foto {{ forloop.counter }}: {{ item.name }}" loading="lazy"></a>
+      <form method="post" action="{% url 'festival_attachment_delete' item.pk %}" data-confirm="Foto verwijderen?" data-confirm-label="Verwijderen">{% csrf_token %}<button class="icon-button" type="submit" aria-label="Verwijder foto {{ item.name }}">{% icoon "prullenbak" %}</button></form>
+    </li>
+    {% endif %}{% endfor %}
+  </ul>
+  <ul class="list dense">
+    {% for item in attachments %}{% if not item.is_image %}
+    <li>
+      <span class="item-lead icon-tile">{% icoon "downloaden" %}</span>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'festival_attachment' item.pk %}">{{ item.name }}</a></span>
+        <span class="item-sub">Pdf · {{ item.size|filesizeformat }}{% if item.uploaded_by %} · {{ item.uploaded_by }}{% endif %}</span>
+      </div>
+      <div class="item-trail">
+        <form method="post" action="{% url 'festival_attachment_delete' item.pk %}" data-confirm="Bijlage verwijderen?&#10;{{ item.name }}" data-confirm-label="Verwijderen">{% csrf_token %}<button class="icon-button" type="submit" aria-label="Verwijder bijlage {{ item.name }}">{% icoon "prullenbak" %}</button></form>
+      </div>
+    </li>
+    {% endif %}{% endfor %}
+  </ul>
+  {% endif %}
+  <form class="upload" method="post" action="{% url 'festival_attachment_add' task.pk %}" enctype="multipart/form-data">
+    {% csrf_token %}
+    <label class="button tonal upload-pick">{% icoon "afbeelding" %}Foto of pdf toevoegen<input type="file" name="files" accept="image/jpeg,image/png,image/webp,application/pdf" multiple data-photo-upload></label>
+    <button class="button" type="submit" data-upload-fallback>Toevoegen</button>
+    <span class="upload-status" data-upload-status aria-live="polite"></span>
+  </form>
+</section>
+
+<section class="section" id="logboek">
+  <div class="section-head"><h2>Reacties en logboek</h2></div>
+  <form class="comment-form" method="post" action="{% url 'festival_comment_add' task.pk %}">
+    {% csrf_token %}
+    <div class="field"><label class="visually-hidden" for="{{ comment_form.text.id_for_label }}">Reactie</label>{{ comment_form.text }}</div>
+    <div class="form-actions"><button class="button tonal" type="submit">Reageren</button></div>
+  </form>
+  <ul class="list dense">
+    {% for event in events reversed %}
+    <li class="{% if event.is_comment %}event-comment{% else %}event-change{% endif %}">
+      {% if event.is_comment %}<span class="avatar">{{ event.actor.get_full_name|default:"?"|slice:":1"|upper }}</span>{% endif %}
+      <div class="item-main">
+        <span class="item-title event-text">{{ event.text }}</span>
+        <span class="item-sub">{{ event.actor|default:"Onbekend" }} · {{ event.created_at|moment }}</span>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

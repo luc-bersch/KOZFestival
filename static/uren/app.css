@@ -16,15 +16,15 @@
 :root {
   color-scheme: light;
   /* Merk */
-  --primary: #D4144A;           /* gevulde hoofdknop, FAB-accent, focus */
+  --primary: #E94850;           /* gevulde hoofdknop, FAB-accent, focus */
   --on-primary: #FFFFFF;
-  --primary-text: #B5103F;      /* roze tekst/iconen op crème: 5,4:1 */
-  --primary-container: #FFD9E0; /* FAB */
-  --on-primary-container: #3F0016;
+  --primary-text: #B3232D;      /* roze tekst/iconen op crème: 5,4:1 */
+  --primary-container: #211A4A; /* FAB */
+  --on-primary-container: #F6F1DD;
   --secondary: #211A4A;         /* dieppaars uit het logo */
   --on-secondary: #F5F0DC;
-  --secondary-container: #E4DFF5;
-  --on-secondary-container: #211A4A;
+  --secondary-container: #211A4A;
+  --on-secondary-container: #F6F1DD;
   /* Vlakken */
   --surface: #F5F0DC;
   --surface-dim: #EFE9D2;
@@ -37,7 +37,7 @@
   --outline-variant: #DDD6BD;
   --inverse-surface: #211A4A;
   --inverse-on-surface: #F5F0DC;
-  --inverse-primary: #FF8FAE;
+  --inverse-primary: #FF9CA1;
   /* Staat */
   --error: #A32424;
   --error-container: #FFDAD6;
@@ -48,7 +48,7 @@
   --warning: #7A3A00;
   --warning-container: #FFE7CF;
   --on-warning-container: #4A2300;
-  --info-container: #E4DFF5;
+  --info-container: #E9E2C6;
   --on-info-container: #211A4A;
   /* Lagen */
   --state-hover: rgba(33, 26, 74, .06);
@@ -69,32 +69,32 @@
   --font-ui: "Rubik", system-ui, -apple-system, "Segoe UI", sans-serif;
   /* Oude namen die kiosk, poster en scanner nog gebruiken */
   --ink: var(--on-surface); --ink-soft: var(--on-surface-variant); --paper: var(--surface);
-  --surface-old: var(--card); --accent: #E5174F; --line: var(--outline-variant);
+  --surface-old: var(--card); --accent: #E94850; --line: var(--outline-variant);
 }
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --primary: #D4144A;
+    --primary: #E94850;
     --on-primary: #FFFFFF;
-    --primary-text: #FF8FAE;
-    --primary-container: #8C0F33;
-    --on-primary-container: #FFD9E0;
+    --primary-text: #FF9CA1;
+    --primary-container: #E94850;
+    --on-primary-container: #FFFFFF;
     --secondary: #C9C2F0;
     --on-secondary: #211A4A;
-    --secondary-container: #3A3170;
-    --on-secondary-container: #ECE8FF;
-    --surface: #0B0720;
-    --surface-dim: #090619;
-    --card: #19132F;
-    --container: #130E28;
-    --container-high: #241D42;
-    --on-surface: #F3F0FA;
-    --on-surface-variant: #C3BCD8;
+    --secondary-container: #F6F1DD;
+    --on-secondary-container: #211A4A;
+    --surface: #070415;
+    --surface-dim: #05030F;
+    --card: #13101F;
+    --container: #0E0B1A;
+    --container-high: #1D1830;
+    --on-surface: #F5F3FB;
+    --on-surface-variant: #B6B0C8;
     --outline: #8F88AB;
     --outline-variant: #322A52;
     --inverse-surface: #F3F0FA;
     --inverse-on-surface: #211A4A;
-    --inverse-primary: #B5103F;
+    --inverse-primary: #B3232D;
     --error: #FFA8A0;
     --error-container: #5C1414;
     --on-error-container: #FFDAD6;
@@ -104,8 +104,8 @@
     --warning: #FFC48A;
     --warning-container: #3A2410;
     --on-warning-container: #FFE7CF;
-    --info-container: #2C2450;
-    --on-info-container: #ECE8FF;
+    --info-container: #1D1830;
+    --on-info-container: #F5F3FB;
     --state-hover: rgba(243, 240, 250, .06);
     --state-press: rgba(243, 240, 250, .12);
     --scrim: rgba(0, 0, 0, .6);
@@ -1300,3 +1300,9 @@ form:has(select[name$="unit"]):not(:has(select[name$="unit"] option[value="custo
 fieldset > legend.visually-hidden + * { margin-top: 0; }
 .part-choices, .weekday-choices { align-items: center; }
 .row:has(> input, > select) > .button { align-self: stretch; }
+
+/* ---- KOZ-huisstijl: logo op schermen zonder navigatie --------------------
+   Met een eigen logo staat alleen het logo boven de kaart, groot en zonder
+   afgeronde hoeken (die sneden de letters af). */
+.auth-brand.has-logo { flex-direction: column; gap: 0; margin-bottom: 8px; }
+.auth-brand.has-logo img { width: auto; height: auto; max-width: min(240px, 70vw); max-height: 190px; border-radius: 0; }

@@ -5,7 +5,7 @@
 h1 { font-family: "Bebas Neue", Rubik, sans-serif; font-weight: 400; letter-spacing: .02em; }
 .print-toolbar { max-width: 180mm; margin: 0 auto 24px; display: flex; justify-content: space-between; align-items: center; }
 .print-toolbar a { color: #4e4775; font-weight: 600; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
-.print-toolbar button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; background: #d4144a; color: #fff; font: 600 1rem Rubik, sans-serif; cursor: pointer; }
+.print-toolbar button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; background: #e94850; color: #fff; font: 600 1rem Rubik, sans-serif; cursor: pointer; }
 .print-page { break-inside: avoid; }
 body { margin: 0; padding: 16px; }
 .print-page { max-width: 180mm; margin: 0 auto 32px; }

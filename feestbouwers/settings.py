@@ -43,6 +43,8 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "uren",
+    # Organisatiemodules van de festival-app (taken, besluiten). Zie festival/apps.py.
+    "festival",
 ]
 MIDDLEWARE = [
     "uren.middleware.TrustedProxyHeadersMiddleware",
@@ -81,6 +83,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "uren.context_processors.navigation",
+                "festival.context_processors.navigation",
             ],
             # Iconen en datums zijn in elke template nodig; zo hoeft niet
             # iedere template ze zelf te laden.
@@ -142,7 +145,7 @@ AUTH_PASSWORD_VALIDATORS = [
 AUTH_USER_MODEL = "uren.User"
 AUTHENTICATION_BACKENDS = ["uren.backends.AccountBackend"]
 LOGIN_URL = "login"
-LOGIN_REDIRECT_URL = "dashboard"
+LOGIN_REDIRECT_URL = "start"
 LOGOUT_REDIRECT_URL = "login"
 LANGUAGE_CODE = "nl"
 TIME_ZONE = os.environ.get("TIME_ZONE", "Europe/Amsterdam")

@@ -1844,6 +1844,10 @@ def invitation_accept(request, token):
                 user.is_controller = "controller" in locked.roles
                 user.is_admin = "admin" in locked.roles
                 user.save()
+                if "organisatie" in locked.roles:
+                    from festival.access import set_org_member
+
+                    set_org_member(user, True, actor=locked.created_by)
                 locked.use_count += 1
                 # Een link die zijn grens raakt wordt hier gesloten in plaats
                 # van bij de volgende poging: zo verdwijnt hij meteen uit
@@ -4202,6 +4206,12 @@ def admin_accounts(request):
     )
 
 
+def _is_org_account(account):
+    from festival.models import OrgMember
+
+    return OrgMember.objects.filter(user=account).exists()
+
+
 @admin_required
 def account_detail(request, account_id):
     """Eén account beheren: rechten, toegang, uren en verwijderen. Opent als
@@ -4215,7 +4225,11 @@ def account_detail(request, account_id):
     return render(
         request,
         "uren/admin_account.html",
-        {"account": accounts[0], "protected_admin_id": protected_admin_id},
+        {
+            "account": accounts[0],
+            "protected_admin_id": protected_admin_id,
+            "account_is_org": _is_org_account(accounts[0]),
+        },
     )
 
 def _invitation_expiry_context():
@@ -4897,7 +4911,7 @@ def invitation_create(request):
     multi_use = request.POST.get("invite_type") == "general"
     roles = [
         role
-        for role in ("volunteer", "controller", "admin")
+        for role in ("volunteer", "controller", "admin", "organisatie")
         if request.POST.get(role) == "on"
     ]
     if not roles:
@@ -5605,7 +5619,11 @@ def account_activate(request, user_id):
         "controller": request.POST.get("controller") == "on",
         "admin": request.POST.get("admin") == "on",
     }
-    if not any(requested_roles.values()):
+    # De module Organisatie (taken en besluiten) hoort bij de festival-app en
+    # staat los van de rollen hierboven; een account met alleen die module is
+    # geldig.
+    wants_organisation = request.POST.get("organisatie") == "on"
+    if not (any(requested_roles.values()) or wants_organisation):
         messages.error(request, "Een account moet minimaal één recht hebben.")
         return redirect("admin_accounts")
     requested_status = request.POST.get("status", User.Status.ACTIVE)
@@ -5708,6 +5726,9 @@ def account_activate(request, user_id):
         except ValidationError as exc:
             messages.error(request, " ".join(exc.messages))
             return redirect("admin_accounts")
+        from festival.access import set_org_member
+
+        set_org_member(user, wants_organisation, actor=request.user)
         if old["badge_only"] != user.badge_only:
             record_event(
                 "account.badge_only_updated",

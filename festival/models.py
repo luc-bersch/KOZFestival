@@ -1,0 +1,357 @@
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+from django.utils import timezone
+
+
+class OrgMember(models.Model):
+    """Wie bij de organisatie hoort en dus taken en besluiten ziet.
+
+    Een eigen tabel in plaats van een veld op ``uren.User``: zo blijft de
+    urenmodule ongewijzigd en kan zij los worden bijgewerkt.
+    """
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="org_membership",
+    )
+    added_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return str(self.user)
+
+
+class Edition(models.Model):
+    name = models.CharField("naam", max_length=80, unique=True)
+    is_current = models.BooleanField(
+        "huidige editie",
+        default=False,
+        help_text="Nieuwe taken en besluiten horen bij de huidige editie.",
+    )
+
+    class Meta:
+        ordering = ["-name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["is_current"],
+                condition=Q(is_current=True),
+                name="festival_one_current_edition",
+            )
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        if self.is_current:
+            Edition.objects.exclude(pk=self.pk).filter(is_current=True).update(
+                is_current=False
+            )
+        super().save(*args, **kwargs)
+
+    def validate_constraints(self, exclude=None):
+        # "Hoogstens één huidige editie" is geen invoerfout: save() zet de
+        # vorige huidige editie vanzelf terug. Zonder dit weigerde het
+        # formulier elke nieuwe huidige editie.
+        return None
+
+    @classmethod
+    def current(cls):
+        return cls.objects.filter(is_current=True).first()
+
+
+class EventDay(models.Model):
+    class Kind(models.TextChoices):
+        BUILD = "opbouw", "Opbouw"
+        SHOW = "show", "Showdag"
+        TEARDOWN = "afbraak", "Afbraak"
+        OTHER = "overig", "Overig"
+
+    edition = models.ForeignKey(
+        Edition, on_delete=models.CASCADE, related_name="days"
+    )
+    name = models.CharField("naam", max_length=80)
+    date = models.DateField("datum")
+    kind = models.CharField(
+        "soort", max_length=12, choices=Kind.choices, default=Kind.SHOW
+    )
+
+    class Meta:
+        ordering = ["date", "name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["edition", "name"], name="festival_day_name_per_edition"
+            )
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class Category(models.Model):
+    name = models.CharField("naam", max_length=60, unique=True)
+    active = models.BooleanField("in gebruik", default=True)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name_plural = "categories"
+
+    def __str__(self):
+        return self.name
+
+
+class Task(models.Model):
+    class Status(models.TextChoices):
+        OPEN = "open", "Open"
+        BUSY = "bezig", "Bezig"
+        DONE = "klaar", "Klaar"
+
+    class Priority(models.TextChoices):
+        HIGH = "hoog", "Hoog"
+        NORMAL = "normaal", "Normaal"
+        LOW = "laag", "Laag"
+
+    edition = models.ForeignKey(
+        Edition, on_delete=models.CASCADE, related_name="tasks"
+    )
+    title = models.CharField("taak", max_length=160)
+    description = models.TextField("toelichting", blank=True)
+    category = models.ForeignKey(
+        Category,
+        verbose_name="categorie",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="tasks",
+    )
+    assignee = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="toegewezen aan",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="festival_tasks",
+    )
+    event_day = models.ForeignKey(
+        EventDay,
+        verbose_name="eventdag",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="tasks",
+    )
+    due_date = models.DateField("klaar vóór", null=True, blank=True)
+    priority = models.CharField(
+        "prioriteit", max_length=8, choices=Priority.choices, default=Priority.NORMAL
+    )
+    status = models.CharField(
+        max_length=8, choices=Status.choices, default=Status.OPEN
+    )
+    yearly = models.BooleanField(
+        "jaarlijkse taak",
+        default=False,
+        help_text="Komt elk jaar terug: bij een nieuwe editie staat deze taak er vanzelf weer.",
+    )
+    # De taak van de vorige editie waar deze uit is overgenomen
+    # (festival/rollover.py). Zolang ``due_shift_pending`` aan staat is de
+    # deadline voorlopig een jaar opgeschoven; zodra de showdagen van de nieuwe
+    # editie bekend zijn, schuift hij mee met de festivaldatum.
+    source_task = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        editable=False,
+        on_delete=models.SET_NULL,
+        related_name="copies",
+    )
+    due_shift_pending = models.BooleanField(default=False, editable=False)
+    # Voor welke deadline al een herinnering is verstuurd; verschuift de
+    # deadline, dan volgt er vanzelf een nieuwe (festival/notify.py).
+    reminded_soon_for = models.DateField(null=True, blank=True, editable=False)
+    reminded_late_for = models.DateField(null=True, blank=True, editable=False)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["edition", "status"])]
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def is_done(self):
+        return self.status == self.Status.DONE
+
+    @property
+    def is_overdue(self):
+        return bool(
+            self.due_date
+            and not self.is_done
+            and self.due_date < timezone.localdate()
+        )
+
+    def set_status(self, status, actor):
+        """Zet de status en houdt bij wie de taak afrondde en wanneer."""
+        self.status = status
+        if status == self.Status.DONE:
+            self.completed_by = actor
+            self.completed_at = timezone.now()
+        else:
+            self.completed_by = None
+            self.completed_at = None
+
+
+class Decision(models.Model):
+    edition = models.ForeignKey(
+        Edition, on_delete=models.CASCADE, related_name="decisions"
+    )
+    title = models.CharField("onderwerp", max_length=160)
+    text = models.TextField("besluit")
+    decided_on = models.DateField("besloten op", default=timezone.localdate)
+    event_day = models.ForeignKey(
+        EventDay,
+        verbose_name="geldt voor eventdag",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="decisions",
+    )
+    category = models.ForeignKey(
+        Category,
+        verbose_name="categorie",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="decisions",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    updated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-decided_on", "-created_at"]
+
+    def __str__(self):
+        return self.title
+
+
+class Subtask(models.Model):
+    """Een regel van het afvinklijstje binnen een taak."""
+
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="subtasks")
+    title = models.CharField("stap", max_length=160)
+    done = models.BooleanField(default=False)
+    done_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    done_at = models.DateTimeField(null=True, blank=True)
+    position = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "pk"]
+
+    def __str__(self):
+        return self.title
+
+
+class TaskAttachment(models.Model):
+    """Foto of pdf bij een taak.
+
+    De bytes staan in de database, net als het logo van het platform: zo gaan
+    ze mee in de gewone back-up en heeft de webcontainer geen schrijfbare
+    schijf nodig. Foto's worden bij het uploaden verkleind (festival/files.py),
+    dus een bijlage is zelden groter dan een paar honderd kB.
+    """
+
+    class Kind(models.TextChoices):
+        IMAGE = "foto", "Foto"
+        PDF = "pdf", "Pdf"
+
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="attachments")
+    kind = models.CharField(max_length=4, choices=Kind.choices)
+    name = models.CharField(max_length=160)
+    data = models.BinaryField()
+    thumbnail = models.BinaryField(blank=True, default=bytes)
+    size = models.PositiveIntegerField()
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["uploaded_at", "pk"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def is_image(self):
+        return self.kind == self.Kind.IMAGE
+
+
+class TaskEvent(models.Model):
+    """Het logboek van een taak: reacties en wat er veranderde, in één rij."""
+
+    class Kind(models.TextChoices):
+        COMMENT = "reactie", "Reactie"
+        CHANGE = "wijziging", "Wijziging"
+
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="events")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    text = models.TextField()
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+
+    def __str__(self):
+        return self.text[:60]
+
+    @property
+    def is_comment(self):
+        return self.kind == self.Kind.COMMENT

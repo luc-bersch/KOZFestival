@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Mijn week · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
+{% block page_title %}Mijn week{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+{% if next_day %}
+<p class="intro">{% if days_until == 0 %}Vandaag: {{ next_day.name }}{% elif days_until == 1 %}Morgen: {{ next_day.name }}{% else %}Nog {{ days_until }} dagen tot {{ next_day.name }} ({{ next_day.date|datum }}){% endif %}</p>
+{% endif %}
+
+{% if nothing_now %}
+<div class="empty">{% icoon "vink" %}<strong>Niets dat deze week af moet</strong>{% if later_count %}<p>Je hebt nog {{ later_count }} ta{{ later_count|pluralize:"ak,ken" }} voor later.</p>{% endif %}<a class="button tonal" href="{% url 'festival_tasks' %}">Naar alle taken</a></div>
+{% else %}
+{% for section in sections %}{% if section.tasks %}
+<section class="section">
+  <div class="section-head"><h2>{{ section.title }} <span class="count">{{ section.tasks|length }}</span></h2></div>
+  <ul class="list">
+    {% for task in section.tasks %}
+    <li>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'festival_task' task.pk %}">{{ task.title }}</a>{% if task.priority == "hoog" %}<span class="tag error">Hoog</span>{% endif %}{% if task.status == "bezig" and section.title != "Mee bezig" %}<span class="tag warning">Bezig</span>{% endif %}</span>
+        <span class="item-sub">{% if task.due_date %}{{ task.due_date|datum }}{% else %}Geen datum{% endif %}{% if task.category %} · {{ task.category }}{% endif %}{% if task.subtask_total %} · {{ task.subtask_done }}/{{ task.subtask_total }} stappen{% endif %}</span>
+      </div>
+      <div class="item-trail">
+        <form method="post" action="{% url 'festival_task_status' task.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><input type="hidden" name="status" value="klaar"><button class="icon-button" type="submit" aria-label="Klaar: {{ task.title }}">{% icoon "check" %}</button></form>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}{% endfor %}
+{% if later_count %}<p class="intro"><a href="{% url 'festival_tasks' %}">En nog {{ later_count }} ta{{ later_count|pluralize:"ak,ken" }} voor later</a></p>{% endif %}
+{% endif %}
+
+{% if unassigned_count %}
+<section class="section">
+  <div class="section-head"><h2>Nog van niemand</h2></div>
+  <ul class="list">
+    <li>
+      <span class="item-lead icon-tile">{% icoon "crew" %}</span>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'festival_tasks' %}?toon=alle&amp;per=persoon">{{ unassigned_count }} ta{{ unassigned_count|pluralize:"ak,ken" }} zonder verantwoordelijke</a></span>
+        <span class="item-sub">Bekijk of er iets voor jou bij zit</span>
+      </div>
+      {% icoon "verder" "chevron" %}
+    </li>
+  </ul>
+</section>
+{% endif %}
+
+{% if decisions %}
+<section class="section">
+  <div class="section-head"><h2>Laatste besluiten</h2><a class="button text" href="{% url 'festival_decisions' %}">Alle</a></div>
+  <ul class="list">
+    {% for item in decisions %}
+    <li>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'festival_decisions' %}">{{ item.title }}</a></span>
+        <span class="item-sub event-text">{{ item.text|truncatechars:140 }}</span>
+        <span class="item-sub">{% if item.event_day %}{{ item.event_day }}{% else %}Algemeen{% endif %} · {{ item.decided_on|datum }}</span>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

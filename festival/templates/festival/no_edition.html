@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Organisatie · {{ platform_name }}{% endblock %}
+{% block page_title %}Organisatie{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+<div class="empty">{% icoon "planning" %}<strong>Er is nog geen editie</strong>
+  {% if nav_is_admin %}<p>Maak eerst een editie aan, bijvoorbeeld KOZ 2027.</p><a class="button filled" href="{% url 'festival_setup' %}">Naar inrichting</a>
+  {% else %}<p>Een beheerder moet eerst een editie aanmaken.</p>{% endif %}
+</div>
+{% endblock %}

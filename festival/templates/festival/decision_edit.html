@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Besluit aanpassen · {{ platform_name }}{% endblock %}
+{% block back %}{% terug 'festival_decisions' 'Besluiten' %}{% endblock %}
+{% block page_title %}Besluit aanpassen{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block content %}
+<p class="intro">Vastgelegd{% if decision.created_by %} door {{ decision.created_by }}{% endif %} op {{ decision.created_at|moment }}{% if decision.updated_at %}, gewijzigd{% if decision.updated_by %} door {{ decision.updated_by }}{% endif %} op {{ decision.updated_at|moment }}{% endif %}</p>
+<form method="post" class="form-card">
+  {% csrf_token %}
+  {% include "uren/partials/form_fields.html" %}
+  <div class="form-actions">
+    <span class="inline-feedback" aria-live="polite"></span>
+    <a class="button text" href="{% url 'festival_decisions' %}" data-dialog-close>Annuleren</a>
+    <button class="button filled" type="submit">Opslaan</button>
+  </div>
+</form>
+{% endblock %}

@@ -34,8 +34,9 @@
         <p class="muted small">Een persoonlijke link die één keer werkt.</p>
         <div class="field"><label for="invite-email">E-mailadres (optioneel)</label><input id="invite-email" type="email" name="email" autocomplete="off"></div>
         <div class="field"><label for="invite-single-expiry">Geldig tot en met</label><input id="invite-single-expiry" type="date" name="expires_on" value="{{ invite_personal_default }}" min="{{ invite_expiry_min }}" max="{{ invite_personal_max }}"><span class="helptext">Hoogstens twee weken.</span></div>
-        <fieldset class="field"><legend>Rechten</legend>
-          <label class="check"><input type="checkbox" name="volunteer" checked><span>Eigen uren bijhouden</span></label>
+        <fieldset class="field"><legend>Modules en rechten</legend>
+          <label class="check"><input type="checkbox" name="volunteer" checked><span>Uren <small class="muted">klokken en eigen uren bijhouden</small></span></label>
+          <label class="check"><input type="checkbox" name="organisatie"><span>Organisatie <small class="muted">taken en besluiten</small></span></label>
           <label class="check"><input type="checkbox" name="controller"><span>Aanwezigheid controleren</span></label>
           <label class="check"><input type="checkbox" name="admin"><span>Beheren</span></label>
         </fieldset>
@@ -47,8 +48,9 @@
         <div class="field"><label for="invite-label">Naam van de link</label><input id="invite-label" type="text" name="label" maxlength="120" required placeholder="Bijv. Decorploeg 2026"></div>
         <div class="field"><label for="invite-max">Hoeveel mensen?</label><input id="invite-max" type="number" name="max_uses" min="1" max="500" value="25" required inputmode="numeric"><span class="helptext">Houd dit zo krap als de groep toelaat.</span></div>
         <div class="field"><label for="invite-general-expiry">Geldig tot en met</label><input id="invite-general-expiry" type="date" name="expires_on" value="{{ invite_general_default }}" min="{{ invite_expiry_min }}" max="{{ invite_general_max }}"><span class="helptext">Bijvoorbeeld tot het einde van het seizoen; hoogstens zes maanden.</span></div>
-        <fieldset class="field"><legend>Rechten</legend>
-          <label class="check"><input type="checkbox" name="volunteer" checked><span>Eigen uren bijhouden</span></label>
+        <fieldset class="field"><legend>Modules en rechten</legend>
+          <label class="check"><input type="checkbox" name="volunteer" checked><span>Uren <small class="muted">klokken en eigen uren bijhouden</small></span></label>
+          <label class="check"><input type="checkbox" name="organisatie"><span>Organisatie <small class="muted">taken en besluiten</small></span></label>
           <label class="check"><input type="checkbox" name="controller"><span>Aanwezigheid controleren</span></label>
         </fieldset>
         <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Link maken</button></div>

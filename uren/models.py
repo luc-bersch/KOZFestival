@@ -1890,6 +1890,7 @@ class Invitation(models.Model):
             "volunteer": "eigen uren",
             "controller": "aanwezigheid controleren",
             "admin": "beheren",
+            "organisatie": "taken en besluiten",
         }
         return [labels.get(role, role) for role in self.roles]
 

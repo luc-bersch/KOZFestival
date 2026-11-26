@@ -1,0 +1,82 @@
+"""Meldingen over taken.
+
+Gebruikt de meldingen van de urenmodule (``uren.push.notify``): de melding
+staat altijd in de app en wekt het toestel als iemand pushberichten aan heeft.
+"""
+
+from datetime import timedelta
+
+from django.db.models import F
+from django.urls import reverse
+from django.utils import timezone
+
+from uren.push import notify
+
+from .models import Task
+
+KIND = "festival_taak"
+F_DUE = F("due_date")
+SOON_DAYS = 2
+
+
+def _send(task, user, title, body):
+    if user is None or not user.is_active_operator:
+        return None
+    return notify(
+        user,
+        kind=KIND,
+        title=title[:120],
+        body=body[:300],
+        url=reverse("festival_task", args=[task.pk]),
+    )
+
+
+def task_assigned(task, actor):
+    """Iemand kreeg een taak. Wie zichzelf een taak geeft, hoort niets."""
+    if task.assignee_id and task.assignee_id != getattr(actor, "pk", None):
+        due = f" Klaar vóór {task.due_date:%d-%m-%Y}." if task.due_date else ""
+        return _send(
+            task,
+            task.assignee,
+            "Nieuwe taak voor jou",
+            f"{actor} gaf je: {task.title}.{due}",
+        )
+    return None
+
+
+def task_commented(task, actor, text):
+    """Een reactie gaat naar de verantwoordelijke en naar wie de taak maakte."""
+    sent = []
+    for user in {task.assignee, task.created_by}:
+        if user is not None and user.pk != getattr(actor, "pk", None):
+            sent.append(_send(task, user, f"Reactie op: {task.title}", f"{actor}: {text}"))
+    return [item for item in sent if item]
+
+
+def send_reminders(today=None):
+    """Herinnert aan taken die bijna of al te laat zijn. Eén keer per deadline.
+
+    Bedoeld om elk uur of elke dag te draaien (beheercommando
+    ``festival_herinneringen``); hoe vaak maakt niet uit.
+    """
+    today = today or timezone.localdate()
+    open_tasks = (
+        Task.objects.exclude(status=Task.Status.DONE)
+        .filter(assignee__isnull=False, due_date__isnull=False)
+        .select_related("assignee")
+    )
+    late = soon = 0
+    for task in open_tasks.filter(due_date__lt=today).exclude(reminded_late_for=F_DUE):
+        _send(task, task.assignee, "Taak is te laat", f"{task.title} had op {task.due_date:%d-%m-%Y} klaar moeten zijn.")
+        task.reminded_late_for = task.due_date
+        task.save(update_fields=["reminded_late_for"])
+        late += 1
+    window = today + timedelta(days=SOON_DAYS)
+    for task in open_tasks.filter(due_date__gte=today, due_date__lte=window).exclude(reminded_soon_for=F_DUE):
+        when = "vandaag" if task.due_date == today else f"op {task.due_date:%d-%m-%Y}"
+        _send(task, task.assignee, "Taak moet bijna klaar zijn", f"{task.title} moet {when} klaar zijn.")
+        task.reminded_soon_for = task.due_date
+        task.save(update_fields=["reminded_soon_for"])
+        soon += 1
+    return {"te_laat": late, "bijna": soon}
+

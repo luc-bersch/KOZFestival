@@ -598,7 +598,7 @@ def test_volunteer_scans_only_a_local_signed_qr_code(
             })"""
         )
         page.get_by_text(
-            "Dit is geen geldige FeestBouwers QR-code."
+            "Dit is geen geldige QR-code van KOZ Festival."
         ).wait_for()
         assert scanner_dialog.is_visible()
         assert page.url == f"{live_server.url}/"

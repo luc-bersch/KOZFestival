@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Besluiten · {{ platform_name }}{% endblock %}
+{% block page_title %}Besluiten{% endblock %}
+{% block page_actions %}
+{% hulp "Afspraken die vaststaan, zoals openingstijden of prijzen. Hang een besluit aan een eventdag als het voor die dag geldt; dan staat alles van die dag bij elkaar." %}
+<details class="sheet"{% if form.errors %} open{% endif %}>
+  <summary class="fab">{% icoon "plus" %}Besluit</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Besluit vastleggen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      {% include "uren/partials/form_fields.html" %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Vastleggen</button></div>
+    </form>
+  </div>
+</details>
+{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+<div class="chips" role="group" aria-label="Indelen per">
+  <a class="chip" href="?per=dag{% if query %}&amp;q={{ query|urlencode }}{% endif %}"{% if grouping == "dag" %} aria-current="true"{% endif %}>Per eventdag</a>
+  <a class="chip" href="?per=datum{% if query %}&amp;q={{ query|urlencode }}{% endif %}"{% if grouping == "datum" %} aria-current="true"{% endif %}>Per besluitdatum</a>
+</div>
+{% if total %}
+<form method="get" class="search-form" role="search">
+  <input type="hidden" name="per" value="{{ grouping }}">
+  <div class="field"><label for="besluit-zoek">Zoeken in besluiten</label><input id="besluit-zoek" type="search" name="q" value="{{ query }}"></div>
+</form>
+{% endif %}
+{% if groups %}
+<ul class="list">
+  {% for group in groups %}
+    <li class="list-group">{% if group.heading.name %}{{ group.heading.name }} · {{ group.heading.date|datum }}{% elif grouping == "datum" %}{{ group.heading|datum }}{% else %}{{ group.heading }}{% endif %}</li>
+    {% for item in group.items %}
+    <li>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'festival_decision_edit' item.pk %}" data-dialog>{{ item.title }}</a></span>
+        <span class="item-sub decision-text">{{ item.text|linebreaksbr }}</span>
+        <span class="item-sub">{% if grouping == "dag" %}Besloten {{ item.decided_on|datum }}{% elif item.event_day %}{{ item.event_day }}{% else %}Algemeen{% endif %}{% if item.category %} · {{ item.category }}{% endif %}{% if item.updated_at %} · gewijzigd {{ item.updated_at|moment }}{% endif %}</span>
+      </div>
+      <div class="item-trail">
+        <details class="menu" data-dismiss-on-outside>
+          <summary class="icon-button" aria-label="Meer voor {{ item.title }}">{% icoon "meer" %}</summary>
+          <div class="menu-panel">
+            <a class="menu-item" href="{% url 'festival_decision_edit' item.pk %}" data-dialog>{% icoon "potlood" %}Aanpassen</a>
+            <hr>
+            <form method="post" action="{% url 'festival_decision_delete' item.pk %}" data-confirm="Besluit verwijderen?&#10;{{ item.title }}" data-confirm-label="Verwijderen">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="menu-item danger" type="submit">{% icoon "prullenbak" %}Verwijderen</button></form>
+          </div>
+        </details>
+      </div>
+    </li>
+    {% endfor %}
+  {% endfor %}
+</ul>
+{% else %}
+  <div class="empty">{% icoon "info" %}<strong>{% if query %}Geen besluit gevonden voor "{{ query }}"{% else %}Nog geen besluiten vastgelegd{% endif %}</strong>{% if not query %}<p>Leg een besluit vast met de knop Besluit.</p>{% endif %}</div>
+{% endif %}
+{% endblock %}

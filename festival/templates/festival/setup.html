@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Inrichting · {{ platform_name }}{% endblock %}
+{% block page_title %}Inrichting{% endblock %}
+{% block page_actions %}
+{% hulp "Hier richt je de organisatiemodule in: de editie met haar eventdagen, de categorieën voor taken en besluiten, en wie bij de organisatie hoort. Alleen beheerders zien dit scherm." %}
+{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+
+<section class="section">
+  <div class="section-head"><h2>Eventdagen{% if edition %} {{ edition.name }}{% endif %}</h2></div>
+  {% if edition %}
+  <ul class="list">
+    {% for day in days %}
+    <li>
+      <span class="item-lead icon-tile">{% icoon "planning" %}</span>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'festival_day_edit' day.pk %}" data-dialog>{{ day.name }}</a></span>
+        <span class="item-sub">{{ day.date|datum }} · {{ day.get_kind_display }}</span>
+      </div>
+    </li>
+    {% empty %}
+    <li><div class="item-main"><span class="item-sub">Nog geen eventdagen. Voeg de opbouwdagen, showdagen en afbraakdagen toe.</span></div></li>
+    {% endfor %}
+    <li><details class="sheet"{% if open_form == "day" %} open{% endif %}>
+      <summary class="list-item"><span class="item-lead icon-tile">{% icoon "kalender-plus" %}</span><span class="item-main"><span class="item-title">Eventdag toevoegen</span></span></summary>
+      <div class="sheet-panel">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <header class="dialog-head"><h2>Eventdag toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+        <form method="post" class="dialog-body">
+          {% csrf_token %}<input type="hidden" name="action" value="day">
+          {% include "uren/partials/form_fields.html" with form=forms.day %}
+          <div class="form-actions"><button class="button tonal" type="submit">Toevoegen</button></div>
+        </form>
+      </div>
+    </details></li>
+  </ul>
+  {% else %}
+  <div class="empty">{% icoon "planning" %}<strong>Maak eerst een editie aan</strong></div>
+  {% endif %}
+</section>
+
+<section class="section">
+  <div class="section-head"><h2>Edities {% hulp "Maak elk jaar een nieuwe editie aan en zet die op huidige. Taken die als jaarlijks zijn aangevinkt komen dan vanzelf mee, met hun stappen en bijlagen. De deadlines schuiven mee met de eerste showdag." %}</h2></div>
+  <ul class="list">
+    {% if yearly_pending and edition %}
+    <li>
+      <div class="item-main"><span class="item-title">{{ yearly_pending }} jaarlijkse ta{{ yearly_pending|pluralize:"ak,ken" }} nog niet in {{ edition.name }}</span></div>
+      <div class="item-trail"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="yearly"><button class="button tonal" type="submit">Overnemen</button></form></div>
+    </li>
+    {% endif %}
+    {% for item in editions %}
+    <li>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'festival_edition_edit' item.pk %}" data-dialog>{{ item.name }}</a>{% if item.is_current %}<span class="tag success">Huidige</span>{% endif %}</span>
+      </div>
+    </li>
+    {% endfor %}
+    <li><details class="sheet"{% if open_form == "edition" %} open{% endif %}>
+      <summary class="list-item"><span class="item-lead icon-tile">{% icoon "plus" %}</span><span class="item-main"><span class="item-title">Editie toevoegen</span></span></summary>
+      <div class="sheet-panel">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <header class="dialog-head"><h2>Editie toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+        <form method="post" class="dialog-body">
+          {% csrf_token %}<input type="hidden" name="action" value="edition">
+          {% include "uren/partials/form_fields.html" with form=forms.edition %}
+          <div class="form-actions"><button class="button tonal" type="submit">Toevoegen</button></div>
+        </form>
+      </div>
+    </details></li>
+  </ul>
+</section>
+
+<section class="section">
+  <div class="section-head"><h2>Categorieën</h2></div>
+  <ul class="list dense">
+    {% for item in categories %}
+    <li>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'festival_category_edit' item.pk %}" data-dialog>{{ item.name }}</a>{% if not item.active %}<span class="tag neutral">Niet in gebruik</span>{% endif %}</span>
+      </div>
+    </li>
+    {% endfor %}
+    <li><details class="sheet"{% if open_form == "category" %} open{% endif %}>
+      <summary class="list-item"><span class="item-lead icon-tile">{% icoon "plus" %}</span><span class="item-main"><span class="item-title">Categorie toevoegen</span></span></summary>
+      <div class="sheet-panel">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <header class="dialog-head"><h2>Categorie toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+        <form method="post" class="dialog-body">
+          {% csrf_token %}<input type="hidden" name="action" value="category">
+          {% include "uren/partials/form_fields.html" with form=forms.category %}
+          <div class="form-actions"><button class="button tonal" type="submit">Toevoegen</button></div>
+        </form>
+      </div>
+    </details></li>
+  </ul>
+</section>
+
+<section class="section">
+  <div class="section-head"><h2>Organisatie {% hulp "Wie hier staat ziet de taken en besluiten en kan taken toegewezen krijgen. Beheerders horen er altijd bij. Iemand toevoegen kan pas als die persoon een account heeft; een account maak je aan onder Beheer, Crew." %}</h2></div>
+  <ul class="list dense">
+    {% for person in members %}
+    <li>
+      <span class="avatar">{{ person.get_full_name|slice:":1"|upper }}</span>
+      <div class="item-main">
+        <span class="item-title">{{ person.get_full_name }}{% if person.is_admin %}<span class="tag neutral">Beheerder</span>{% endif %}</span>
+      </div>
+      {% if not person.is_admin %}
+      <div class="item-trail">
+        <form method="post" action="{% url 'festival_member_remove' person.pk %}" data-confirm="{{ person.get_full_name }} uit de organisatie halen?&#10;Het account blijft bestaan; toegewezen taken blijven staan." data-confirm-label="Weghalen">{% csrf_token %}<button class="button text" type="submit">Weghalen</button></form>
+      </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+    <li><details class="sheet"{% if open_form == "member" %} open{% endif %}>
+      <summary class="list-item"><span class="item-lead icon-tile">{% icoon "uitnodigen" %}</span><span class="item-main"><span class="item-title">Organisatielid toevoegen</span></span></summary>
+      <div class="sheet-panel">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <header class="dialog-head"><h2>Organisatielid toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+        <form method="post" class="dialog-body">
+          {% csrf_token %}<input type="hidden" name="action" value="member">
+          {% include "uren/partials/form_fields.html" with form=forms.member %}
+          <div class="form-actions"><button class="button tonal" type="submit">Toevoegen</button></div>
+        </form>
+      </div>
+    </details></li>
+  </ul>
+</section>
+{% endblock %}
