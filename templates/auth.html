@@ -12,7 +12,7 @@
 <div class="auth">
   {# Met een eigen logo staat alleen het logo er, groot: de naam staat er al in. #}
   <a class="auth-brand{% if brand_has_logo %} has-logo{% endif %}" href="{% url 'start' %}">
-    {% if brand_has_logo %}<img src="{% url 'brand_logo' %}?v={{ brand_version }}" alt=""><span class="visually-hidden">{{ platform_name }}</span>{% else %}<img src="{% static 'uren/icon.svg' %}" alt=""><span>{{ platform_name }}</span>{% endif %}
+    {% if brand_has_logo %}<img src="{% static 'uren/koz/logo-creme.png' %}" alt=""><span class="visually-hidden">{{ platform_name }}</span>{% else %}<img src="{% static 'uren/icon.svg' %}" alt=""><span>{{ platform_name }}</span>{% endif %}
   </a>
   <section class="auth-card">
     {% if messages %}{% for message in messages %}<p class="banner {% if 'error' in message.tags %}error{% elif 'warning' in message.tags %}warning{% else %}info{% endif %} auth-message" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</p>{% endfor %}{% endif %}

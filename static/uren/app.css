@@ -1306,3 +1306,81 @@ fieldset > legend.visually-hidden + * { margin-top: 0; }
    afgeronde hoeken (die sneden de letters af). */
 .auth-brand.has-logo { flex-direction: column; gap: 0; margin-bottom: 8px; }
 .auth-brand.has-logo img { width: auto; height: auto; max-width: min(240px, 70vw); max-height: 190px; border-radius: 0; }
+/* ---- KOZ-sfeer -----------------------------------------------------------
+   De uitstraling van website en drukwerk: Bebas-koppen, het verloop van roze
+   via rood naar oranje, en festivalfoto's op de schermen waar je binnenkomt.
+   Foto's staan in static/uren/koz (eigen beeld van KOZ Festival). */
+:root {
+  --koz-grad: linear-gradient(100deg, #FD226A 0%, #E94850 45%, #FF8A3D 100%);
+  --koz-night: #070415;
+}
+
+/* Een warme gloed bovenin elke pagina in plaats van een egaal vlak. */
+html {
+  background:
+    radial-gradient(900px 420px at 88% -120px, rgba(253, 34, 106, .13), transparent 70%),
+    radial-gradient(760px 380px at -8% -80px, rgba(255, 138, 61, .12), transparent 70%),
+    var(--surface);
+  background-attachment: fixed;
+}
+
+/* Koppen in het merklettertype. */
+.top-bar-title, .section-head h2, .auth-card h1, .dialog-head h2 {
+  font-family: var(--font-display); font-weight: 400; letter-spacing: .03em;
+}
+.top-bar-title { font-size: 1.875rem; line-height: 2.25rem; }
+.section-head h2 { font-size: 1.5rem; line-height: 1.75rem; }
+.section-head h2 .count { font-family: var(--font-ui); font-size: .875rem; font-weight: 600; letter-spacing: 0; }
+.auth-card h1 { font-size: 2rem; line-height: 2.25rem; }
+.dialog-head h2 { font-size: 1.625rem; line-height: 2rem; }
+@media (min-width: 901px) { .top-bar-title { font-size: 2.5rem; line-height: 2.75rem; } }
+
+/* De hoofdknop draagt het KOZ-verloop. */
+.button.filled { background: var(--koz-grad); border-color: transparent; color: #fff; text-shadow: 0 1px 1px rgba(33, 26, 74, .28); }
+.button.filled:hover { filter: brightness(1.06); }
+.tabs a[aria-current="page"]::after, .tabs a[aria-current="true"]::after { background: var(--koz-grad); }
+progress::-webkit-progress-value { background: var(--koz-grad); }
+progress::-moz-progress-bar { background: var(--koz-grad); }
+
+/* Schermen zonder navigatie (inloggen, uitnodiging, foutmelding): de
+   eindshow op de achtergrond, het logo in crème erboven. */
+body.auth-page {
+  min-height: 100dvh;
+  background:
+    linear-gradient(180deg, rgba(7, 4, 21, .50) 0%, rgba(33, 26, 74, .78) 60%, rgba(7, 4, 21, .94) 100%),
+    url("koz/inlog.jpg") center 30% / cover no-repeat fixed,
+    var(--koz-night);
+}
+.auth-page .auth-brand, .auth-page .auth-brand span { color: #F6F1DD; }
+.auth-brand.has-logo img { filter: drop-shadow(0 6px 18px rgba(7, 4, 21, .55)); }
+.auth-page .auth-card { box-shadow: 0 18px 50px rgba(7, 4, 21, .45); }
+.auth-page .auth > :not(.auth-card):not(.auth-brand),
+.auth-page .auth > :not(.auth-card):not(.auth-brand) a,
+.auth-page .site-footer, .auth-page .site-footer a { color: #F6F1DD; }
+
+/* De kop van het startscherm: foto, verloop en een grote groet. */
+.koz-hero {
+  position: relative; overflow: hidden; isolation: isolate;
+  margin-bottom: 20px; padding: 88px 20px 20px; border-radius: var(--r-xl);
+  color: #fff; background: var(--koz-night);
+}
+.koz-hero::before {
+  content: ""; position: absolute; inset: 0; z-index: -2;
+  background: url("koz/start.jpg") center 35% / cover no-repeat;
+}
+.koz-hero::after {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background:
+    linear-gradient(180deg, rgba(7, 4, 21, 0) 0%, rgba(7, 4, 21, .30) 38%, rgba(33, 26, 74, .92) 100%),
+    linear-gradient(100deg, rgba(253, 34, 106, .30), rgba(255, 138, 61, .10));
+}
+.koz-hero-kicker {
+  display: inline-block; margin: 0 0 8px; padding: 2px 10px; border-radius: var(--r-xs);
+  background: #F6F1DD; color: #211A4A; font-weight: 600; font-size: .8125rem;
+  letter-spacing: .04em; text-transform: uppercase; transform: rotate(-2deg);
+}
+.koz-hero-title { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 3.25rem; line-height: 1; letter-spacing: .02em; text-shadow: 0 2px 12px rgba(7, 4, 21, .5); }
+.koz-hero-sub { margin: 8px 0 0; font-size: 1rem; font-weight: 500; }
+.koz-hero-sub strong { font-family: var(--font-display); font-weight: 400; font-size: 1.75rem; letter-spacing: .02em; vertical-align: -2px; margin-right: 2px; }
+@media (min-width: 640px) { .koz-hero { padding: 150px 32px 28px; } .koz-hero-title { font-size: 4.5rem; } }
+@media (prefers-color-scheme: dark) { .koz-hero::before { background-image: url("koz/start-donker.jpg"); } }

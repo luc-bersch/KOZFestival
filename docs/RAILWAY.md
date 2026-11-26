@@ -2,9 +2,12 @@
 
 De app draait op Railway als één service naast een PostgreSQL-database. Een
 push naar `main` van `luc-bersch/kozfestival` rolt automatisch uit.
-`railway.json` bepaalt de build (de `Dockerfile`) en de start
-(`scripts/railway_start.sh`: migraties, eerste beheerder, huisstijl, worker,
-taakherinneringen en de webserver).
+De build gebruikt de `Dockerfile`. Het startcommando staat in Railway onder
+Settings, Deploy, Custom Start Command: `sh scripts/railway_start.sh`
+(migraties, eerste beheerder, huisstijl, worker, taakherinneringen en de
+webserver). Zonder dat commando start alleen de webserver op poort 8000 en
+reageert de app niet. De variabele `PORT` moet gelijk zijn aan de poort van
+het domein (nu 3000).
 
 ## Variabelen van de service
 

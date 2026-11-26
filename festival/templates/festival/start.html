@@ -2,11 +2,13 @@
 {% load static %}
 {% block title %}Start · {{ platform_name }}{% endblock %}
 {% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
-{% block page_title %}Hoi {{ first_name }}{% endblock %}
+{% block page_title %}Start{% endblock %}
 {% block content %}
-{% if next_day %}
-<p class="intro">{% if days_until == 0 %}Vandaag: {{ next_day.name }}{% elif days_until == 1 %}Morgen: {{ next_day.name }}{% else %}Nog {{ days_until }} dagen tot {{ next_day.name }}{% endif %}</p>
-{% endif %}
+<div class="koz-hero">
+  {% if edition %}<p class="koz-hero-kicker">{{ edition.name }}</p>{% endif %}
+  <p class="koz-hero-title">Hoi {{ first_name }}</p>
+  {% if next_day %}<p class="koz-hero-sub">{% if days_until == 0 %}Vandaag: {{ next_day.name }}{% elif days_until == 1 %}Morgen: {{ next_day.name }}{% else %}<strong>{{ days_until }}</strong> dagen tot {{ next_day.name }}{% endif %}</p>{% endif %}
+</div>
 
 {% if nothing %}
 <div class="empty">{% icoon "info" %}<strong>Er staat nog niets voor je klaar</strong><p>Vraag een beheerder om je toegang te geven tot de onderdelen die je nodig hebt.</p></div>
