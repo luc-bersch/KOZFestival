@@ -1846,12 +1846,17 @@ def invitation_accept(request, token):
                 user.is_controller = "controller" in locked.roles
                 user.is_admin = "admin" in locked.roles
                 user.save()
-                from festival.access import MODULE_KEYS, sync_modules
+                from festival.access import (
+                    MODULE_KEYS,
+                    MODULES_FOR_GROUP_INVITES,
+                    sync_modules,
+                )
 
                 granted = [
                     role
                     for role in locked.roles
-                    if role in MODULE_KEYS and not (locked.multi_use and role == "organisatie")
+                    if role in MODULE_KEYS
+                    and not (locked.multi_use and role not in MODULES_FOR_GROUP_INVITES)
                 ]
                 if granted:
                     sync_modules(user, granted, actor=locked.created_by)

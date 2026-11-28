@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_build, views_tasks
+from . import views, views_bands, views_build, views_tasks
 
 urlpatterns = [
     path("", views_tasks.home, name="festival_home"),
@@ -41,6 +41,34 @@ urlpatterns = [
         name="festival_build_attachment_thumb",
     ),
     path("opbouw/bijlage/<int:attachment_id>/verwijderen/", views_build.build_attachment_delete, name="festival_build_attachment_delete"),
+    # Bands en riders
+    path("bands/", views_bands.acts, name="festival_acts"),
+    path("bands/<int:act_id>/", views_bands.act_detail, name="festival_act"),
+    path("bands/<int:act_id>/aanpassen/", views_bands.act_edit, name="festival_act_edit"),
+    path("bands/<int:act_id>/verwijderen/", views_bands.act_delete, name="festival_act_delete"),
+    path("bands/<int:act_id>/regel/", views_bands.rider_item_add, name="festival_rider_item_add"),
+    path(
+        "bands/regel/<int:item_id>/geregeld/",
+        views_bands.rider_item_toggle,
+        {"step": "geregeld"},
+        name="festival_rider_item_arranged",
+    ),
+    path(
+        "bands/regel/<int:item_id>/klaar/",
+        views_bands.rider_item_toggle,
+        {"step": "klaar"},
+        name="festival_rider_item_ready",
+    ),
+    path("bands/regel/<int:item_id>/verwijderen/", views_bands.rider_item_delete, name="festival_rider_item_delete"),
+    path("bands/<int:act_id>/bijlage/", views_bands.act_attachment_add, name="festival_act_attachment_add"),
+    path("bands/bijlage/<int:attachment_id>/", views_bands.act_attachment_file, name="festival_act_attachment"),
+    path(
+        "bands/bijlage/<int:attachment_id>/klein/",
+        views_bands.act_attachment_file,
+        {"thumbnail": True},
+        name="festival_act_attachment_thumb",
+    ),
+    path("bands/bijlage/<int:attachment_id>/verwijderen/", views_bands.act_attachment_delete, name="festival_act_attachment_delete"),
     # Besluiten
     path("besluiten/", views.decisions, name="festival_decisions"),
     path("besluiten/<int:decision_id>/", views.decision_edit, name="festival_decision_edit"),

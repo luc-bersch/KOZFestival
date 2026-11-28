@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Bands · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
+{% block page_title %}Bands{% endblock %}
+{% block page_actions %}
+{% hulp "Per band de rider als afvinklijst. Vooraf vink je af wat geregeld is, op de dag zelf wat klaarstaat." %}
+{% if can_manage %}
+<details class="sheet"{% if form.errors %} open{% endif %}>
+  <summary class="fab">{% icoon "plus" %}Band</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Band toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body">
+      {% csrf_token %}
+      {% include "uren/partials/form_fields.html" %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+    </form>
+  </div>
+</details>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+{% if groups %}
+<ul class="list">
+  {% for group in groups %}
+    <li class="list-group">{% if group.heading.date %}{{ group.heading.name }} · {{ group.heading.date|datum }}{% else %}{{ group.heading }}{% endif %}</li>
+    {% for act in group.acts %}
+    <li>
+      <span class="item-lead icon-tile">{% if act.item_total and act.item_ready == act.item_total %}{% icoon "vink" %}{% else %}{% icoon "muziek" %}{% endif %}</span>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'festival_act' act.pk %}">{{ act.name }}</a>{% if act.item_total and act.item_ready == act.item_total %}<span class="tag success">Klaar</span>{% elif act.item_total and act.item_arranged == act.item_total %}<span class="tag neutral">Geregeld</span>{% endif %}</span>
+        <span class="item-sub">{% if act.start_time %}{{ act.start_time|time:"H:i" }}{% if act.end_time %}–{{ act.end_time|time:"H:i" }}{% endif %}{% else %}Nog geen tijd{% endif %}{% if act.stage %} · {{ act.stage }}{% endif %}</span>
+        <span class="item-sub">{% if act.item_total %}{{ act.item_arranged }} van {{ act.item_total }} geregeld · {{ act.item_ready }} klaar{% else %}Nog geen rider{% endif %}</span>
+        {% if act.item_total %}<progress class="task-progress" value="{{ act.item_ready }}" max="{{ act.item_total }}" aria-label="{{ act.item_ready }} van {{ act.item_total }} klaar"></progress>{% endif %}
+      </div>
+      {% icoon "verder" "chevron" %}
+    </li>
+    {% endfor %}
+  {% endfor %}
+</ul>
+{% else %}
+  <div class="empty">{% icoon "muziek" %}<strong>Nog geen bands</strong>{% if can_manage %}<p>Voeg een band toe en zet de rider erin.</p>{% else %}<p>De organisatie zet de bands en hun rider klaar.</p>{% endif %}</div>
+{% endif %}
+{% endblock %}

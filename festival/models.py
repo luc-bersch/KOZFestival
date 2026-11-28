@@ -16,6 +16,7 @@ class ModuleAccess(models.Model):
     class Module(models.TextChoices):
         ORGANISATION = "organisatie", "Organisatie"
         BUILD = "opbouw", "Opbouw"
+        BANDS = "bands", "Bands"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -479,6 +480,129 @@ class BuildAttachment(StoredFile):
     build_list = models.ForeignKey(
         BuildList, on_delete=models.CASCADE, related_name="attachments"
     )
+
+    class Meta(StoredFile.Meta):
+        pass
+
+
+class Act(models.Model):
+    """Een band of artiest op het festival, met de rider als afvinklijst.
+
+    De organisatie zet de act en de riderregels klaar. Wie de module Bands
+    heeft, vinkt in twee stappen af: vooraf *geregeld* (besteld, afgesproken)
+    en op de dag zelf *klaar* (het staat er).
+    """
+
+    edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="acts")
+    name = models.CharField("naam", max_length=120)
+    event_day = models.ForeignKey(
+        EventDay,
+        verbose_name="showdag",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="acts",
+    )
+    stage = models.CharField("podium", max_length=60, blank=True)
+    arrival_time = models.TimeField("aankomst", null=True, blank=True)
+    start_time = models.TimeField("begin optreden", null=True, blank=True)
+    end_time = models.TimeField("einde optreden", null=True, blank=True)
+    people = models.PositiveSmallIntegerField("aantal personen", null=True, blank=True)
+    contact_name = models.CharField("contactpersoon", max_length=80, blank=True)
+    contact_phone = models.CharField("telefoon", max_length=30, blank=True)
+    host = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="begeleider",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    description = models.TextField("bijzonderheden", blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["start_time", "name", "pk"]
+
+    def __str__(self):
+        return self.name
+
+
+class RiderItem(models.Model):
+    """Een regel uit de rider. ``ready`` kan alleen samen met ``arranged``:
+    wat klaarstaat is ook geregeld (zie ``set_step``)."""
+
+    class Kind(models.TextChoices):
+        HOSPITALITY = "eten", "Eten en drinken"
+        BACKSTAGE = "backstage", "Kleedkamer en backstage"
+        TECH = "techniek", "Techniek en podium"
+        OTHER = "overig", "Overig"
+
+    class Step(models.TextChoices):
+        ARRANGED = "geregeld", "Geregeld"
+        READY = "klaar", "Klaar"
+
+    act = models.ForeignKey(Act, on_delete=models.CASCADE, related_name="items")
+    kind = models.CharField(
+        "soort", max_length=10, choices=Kind.choices, default=Kind.HOSPITALITY
+    )
+    text = models.CharField("wat", max_length=200)
+    amount = models.CharField("hoeveel", max_length=40, blank=True)
+    note = models.CharField("opmerking", max_length=200, blank=True)
+    arranged = models.BooleanField(default=False)
+    arranged_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    arranged_at = models.DateTimeField(null=True, blank=True)
+    ready = models.BooleanField(default=False)
+    ready_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    ready_at = models.DateTimeField(null=True, blank=True)
+    position = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "pk"]
+
+    def __str__(self):
+        return self.text
+
+    def set_step(self, step, done, actor):
+        """Zet één van de twee vinkjes. Klaar zetten vinkt ook geregeld aan;
+        geregeld weghalen haalt ook klaar weg."""
+        now = timezone.now()
+        if step == self.Step.READY:
+            self.ready = done
+            self.ready_by = actor if done else None
+            self.ready_at = now if done else None
+            if done and not self.arranged:
+                self.arranged, self.arranged_by, self.arranged_at = True, actor, now
+        else:
+            self.arranged = done
+            self.arranged_by = actor if done else None
+            self.arranged_at = now if done else None
+            if not done:
+                self.ready, self.ready_by, self.ready_at = False, None, None
+
+
+class ActAttachment(StoredFile):
+    """De rider zelf, een stageplot of een foto bij een act."""
+
+    act = models.ForeignKey(Act, on_delete=models.CASCADE, related_name="attachments")
 
     class Meta(StoredFile.Meta):
         pass

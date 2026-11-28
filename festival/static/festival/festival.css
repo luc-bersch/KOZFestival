@@ -65,3 +65,17 @@
 .build-item.is-done .build-box { background: var(--secondary-container); border-color: transparent; }
 .build-item.is-done .build-what { text-decoration: line-through; color: var(--on-surface-variant); }
 .build-progress { width: 100%; margin-top: 12px; }
+
+/* Riders: twee vinkjes per regel, vooraf geregeld en op de dag zelf klaar. */
+.rider-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rider-item { display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 14px; background: var(--card); border-radius: var(--r-m); scroll-margin-top: 96px; }
+.rider-item > .build-text { flex: 1; padding-block: 6px; }
+.rider-item > form { display: flex; }
+.rider-tick { display: grid; justify-items: center; gap: 4px; min-width: 64px; min-height: 64px; padding: 8px 4px; border: 0; border-radius: var(--r-m); background: transparent; color: var(--on-surface-variant); font: inherit; cursor: pointer; }
+.rider-tick:hover { background: var(--state-hover); }
+.rider-tick:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; }
+.rider-tick.is-on .build-box { background: var(--secondary-container); border-color: transparent; }
+.rider-step { font-size: .75rem; font-weight: 600; }
+.rider-item.is-ready .build-what { text-decoration: line-through; color: var(--on-surface-variant); }
+.rider-progress { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px 12px; margin-top: 12px; font-size: .875rem; }
+.rider-progress progress { width: 100%; }

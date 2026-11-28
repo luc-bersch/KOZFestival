@@ -3,9 +3,20 @@ from django.contrib.auth import get_user_model
 from django.core.validators import MaxLengthValidator
 from django.db.models import Q
 
-from .access import build_users, org_users
+from .access import band_users, build_users, org_users
 from .limits import MAX_TEXT
-from .models import BuildItem, BuildList, Category, Decision, Edition, EventDay, Subtask, Task
+from .models import (
+    Act,
+    BuildItem,
+    BuildList,
+    Category,
+    Decision,
+    Edition,
+    EventDay,
+    RiderItem,
+    Subtask,
+    Task,
+)
 
 DATE = {"format": "%Y-%m-%d", "attrs": {"type": "date"}}
 
@@ -143,6 +154,57 @@ class BuildItemForm(forms.ModelForm):
             "text": forms.TextInput(attrs={"placeholder": "Wat"}),
             "amount": forms.TextInput(attrs={"placeholder": "Hoeveel, bv. 12 stuks"}),
             "note": forms.TextInput(attrs={"placeholder": "Opmerking, bv. waar het ligt"}),
+        }
+
+    def clean_text(self):
+        return self.cleaned_data["text"].strip()
+
+
+TIME = {"format": "%H:%M", "attrs": {"type": "time"}}
+
+
+class ActForm(forms.ModelForm):
+    class Meta:
+        model = Act
+        fields = [
+            "name", "event_day", "stage", "arrival_time", "start_time", "end_time",
+            "people", "contact_name", "contact_phone", "host", "description",
+        ]
+        widgets = {
+            "name": forms.TextInput(attrs={"placeholder": "Naam van de band of artiest"}),
+            "stage": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld Mainstage"}),
+            "arrival_time": forms.TimeInput(**TIME),
+            "start_time": forms.TimeInput(**TIME),
+            "end_time": forms.TimeInput(**TIME),
+            "people": forms.NumberInput(attrs={"min": 1, "max": 200, "inputmode": "numeric"}),
+            "contact_phone": forms.TextInput(attrs={"type": "tel", "autocomplete": "off"}),
+            "description": forms.Textarea(attrs={"rows": 3, "maxlength": MAX_TEXT}),
+        }
+
+    def __init__(self, *args, edition, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["event_day"].queryset = EventDay.objects.filter(edition=edition)
+        self.fields["event_day"].empty_label = "Nog geen dag"
+        current = self.instance.host_id if self.instance.pk else None
+        users = band_users()
+        if current:
+            users = (users | get_user_model().objects.filter(pk=current)).distinct()
+        self.fields["host"].queryset = users
+        self.fields["host"].empty_label = "Niemand"
+        self.fields["description"].validators.append(MaxLengthValidator(MAX_TEXT))
+
+    def clean_name(self):
+        return self.cleaned_data["name"].strip()
+
+
+class RiderItemForm(forms.ModelForm):
+    class Meta:
+        model = RiderItem
+        fields = ["kind", "text", "amount", "note"]
+        widgets = {
+            "text": forms.TextInput(attrs={"placeholder": "Wat"}),
+            "amount": forms.TextInput(attrs={"placeholder": "Hoeveel, bv. 2 kratten"}),
+            "note": forms.TextInput(attrs={"placeholder": "Opmerking, bv. merk of allergie"}),
         }
 
     def clean_text(self):

@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ act.name }} · {{ platform_name }}{% endblock %}
+{% block page_scripts %}
+<link rel="stylesheet" href="{% static 'festival/festival.css' %}">
+<script src="{% static 'festival/upload.js' %}" defer></script>
+{% endblock %}
+{% block back %}{% terug 'festival_acts' 'Bands' %}{% endblock %}
+{% block page_title %}{{ act.name }}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block page_actions %}
+{% if can_manage %}
+<details class="menu" data-dismiss-on-outside>
+  <summary class="icon-button" aria-label="Meer voor deze band">{% icoon "meer" %}</summary>
+  <div class="menu-panel">
+    <a class="menu-item" href="{% url 'festival_act_edit' act.pk %}" data-dialog>{% icoon "potlood" %}Aanpassen</a>
+    <hr>
+    <form method="post" action="{% url 'festival_act_delete' act.pk %}" data-confirm="Band verwijderen?&#10;Ook de rider en alle bijlagen verdwijnen." data-confirm-label="Verwijderen">{% csrf_token %}<button class="menu-item danger" type="submit">{% icoon "prullenbak" %}Verwijderen</button></form>
+  </div>
+</details>
+{% endif %}
+{% endblock %}
+{% block content %}
+<div class="task-card">
+  <div class="task-tags">{% if total and ready == total %}<span class="tag success">Alles klaar</span>{% elif total and arranged == total %}<span class="tag neutral">Alles geregeld</span>{% endif %}</div>
+  <dl class="meta-list">
+    {% if act.event_day %}<dt>Dag</dt><dd>{{ act.event_day }} · {{ act.event_day.date|datum }}</dd>{% endif %}
+    {% if act.start_time %}<dt>Optreden</dt><dd>{{ act.start_time|time:"H:i" }}{% if act.end_time %}–{{ act.end_time|time:"H:i" }}{% endif %}{% if act.stage %} · {{ act.stage }}{% endif %}</dd>{% elif act.stage %}<dt>Podium</dt><dd>{{ act.stage }}</dd>{% endif %}
+    {% if act.arrival_time %}<dt>Aankomst</dt><dd>{{ act.arrival_time|time:"H:i" }}</dd>{% endif %}
+    {% if act.people %}<dt>Personen</dt><dd>{{ act.people }}</dd>{% endif %}
+    {% if act.contact_name or act.contact_phone %}<dt>Contact</dt><dd>{{ act.contact_name }}{% if act.contact_phone %}{% if act.contact_name %} · {% endif %}<a href="tel:{{ act.contact_phone|cut:' ' }}">{{ act.contact_phone }}</a>{% endif %}</dd>{% endif %}
+    {% if act.host %}<dt>Begeleider</dt><dd>{{ act.host }}</dd>{% endif %}
+  </dl>
+  {% if total %}
+  <div class="rider-progress">
+    <span>Geregeld</span><progress value="{{ arranged }}" max="{{ total }}" aria-label="{{ arranged }} van {{ total }} geregeld"></progress><span>{{ arranged }} van {{ total }}</span>
+    <span>Klaar</span><progress value="{{ ready }}" max="{{ total }}" aria-label="{{ ready }} van {{ total }} klaar"></progress><span>{{ ready }} van {{ total }}</span>
+  </div>
+  {% endif %}
+  {% if act.description %}<p class="task-description event-text">{{ act.description }}</p>{% endif %}
+</div>
+
+{% if not total %}
+<div class="empty">{% icoon "muziek" %}<strong>Nog geen rider</strong>{% if can_manage %}<p>Zet hieronder regel voor regel wat de band nodig heeft.</p>{% else %}<p>De organisatie zet de rider klaar.</p>{% endif %}</div>
+{% endif %}
+
+{% for section in sections %}
+<section class="section" id="soort-{{ section.kind }}">
+  <div class="section-head"><h2>{{ section.title }} <span class="count">{{ section.ready }}/{{ section.items|length }}</span></h2></div>
+  <ul class="rider-items">
+    {% for item in section.items %}
+    <li id="regel-{{ item.pk }}" class="rider-item{% if item.ready %} is-ready{% endif %}">
+      <div class="build-text">
+        <span class="build-what">{{ item.text }}{% if item.amount %} <span class="build-amount">{{ item.amount }}</span>{% endif %}</span>
+        {% if item.note %}<span class="build-note">{{ item.note }}</span>{% endif %}
+        {% if item.ready and item.ready_by %}<span class="build-note">Klaar: {{ item.ready_by }}{% if item.ready_at %} · {{ item.ready_at|moment }}{% endif %}</span>{% elif item.arranged and item.arranged_by %}<span class="build-note">Geregeld: {{ item.arranged_by }}{% if item.arranged_at %} · {{ item.arranged_at|moment }}{% endif %}</span>{% endif %}
+      </div>
+      <form method="post" action="{% url 'festival_rider_item_arranged' item.pk %}">{% csrf_token %}
+        <button class="rider-tick{% if item.arranged %} is-on{% endif %}" type="submit" aria-pressed="{{ item.arranged|yesno:'true,false' }}" aria-label="Geregeld: {{ item.text }}">
+          <span class="build-box" aria-hidden="true">{% if item.arranged %}{% icoon "vink" %}{% endif %}</span><span class="rider-step" aria-hidden="true">Geregeld</span>
+        </button>
+      </form>
+      <form method="post" action="{% url 'festival_rider_item_ready' item.pk %}">{% csrf_token %}
+        <button class="rider-tick{% if item.ready %} is-on{% endif %}" type="submit" aria-pressed="{{ item.ready|yesno:'true,false' }}" aria-label="Klaar: {{ item.text }}">
+          <span class="build-box" aria-hidden="true">{% if item.ready %}{% icoon "vink" %}{% endif %}</span><span class="rider-step" aria-hidden="true">Klaar</span>
+        </button>
+      </form>
+      {% if can_manage %}<form method="post" action="{% url 'festival_rider_item_delete' item.pk %}" data-confirm="Regel verwijderen?&#10;{{ item.text }}" data-confirm-label="Verwijderen">{% csrf_token %}<button class="icon-button" type="submit" aria-label="Verwijder regel {{ item.text }}">{% icoon "prullenbak" %}</button></form>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+
+{% if can_manage %}
+<section class="section" id="toevoegen">
+  <div class="section-head"><h2>Regel toevoegen</h2></div>
+  <form class="form-card" method="post" action="{% url 'festival_rider_item_add' act.pk %}">
+    {% csrf_token %}
+    {% include "uren/partials/form_fields.html" with form=item_form %}
+    <div class="form-actions"><button class="button tonal" type="submit">{% icoon "plus" %}Toevoegen</button></div>
+  </form>
+</section>
+{% endif %}
+
+{% if attachments or can_manage %}
+<section class="section" id="bijlagen">
+  <div class="section-head"><h2>Rider en bijlagen{% if attachments %} <span class="count">{{ attachments|length }}</span>{% endif %} {% hulp "De rider zoals de band hem stuurde, een stageplot of een foto." %}</h2></div>
+  {% if attachments %}
+  <ul class="photo-grid">
+    {% for item in attachments %}{% if item.is_image %}
+    <li class="photo">
+      <a href="{% url 'festival_act_attachment' item.pk %}" target="_blank" rel="noopener"><img src="{% url 'festival_act_attachment_thumb' item.pk %}" alt="Foto {{ forloop.counter }}: {{ item.name }}" loading="lazy"></a>
+      {% if can_manage %}<form method="post" action="{% url 'festival_act_attachment_delete' item.pk %}" data-confirm="Foto verwijderen?" data-confirm-label="Verwijderen">{% csrf_token %}<button class="icon-button" type="submit" aria-label="Verwijder foto {{ item.name }}">{% icoon "prullenbak" %}</button></form>{% endif %}
+    </li>
+    {% endif %}{% endfor %}
+  </ul>
+  <ul class="list dense">
+    {% for item in attachments %}{% if not item.is_image %}
+    <li>
+      <span class="item-lead icon-tile">{% icoon "downloaden" %}</span>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'festival_act_attachment' item.pk %}">{{ item.name }}</a></span>
+        <span class="item-sub">Pdf · {{ item.size|filesizeformat }}</span>
+      </div>
+      {% if can_manage %}<div class="item-trail"><form method="post" action="{% url 'festival_act_attachment_delete' item.pk %}" data-confirm="Bijlage verwijderen?&#10;{{ item.name }}" data-confirm-label="Verwijderen">{% csrf_token %}<button class="icon-button" type="submit" aria-label="Verwijder bijlage {{ item.name }}">{% icoon "prullenbak" %}</button></form></div>{% endif %}
+    </li>
+    {% endif %}{% endfor %}
+  </ul>
+  {% endif %}
+  {% if can_manage %}
+  <form class="upload" method="post" action="{% url 'festival_act_attachment_add' act.pk %}" enctype="multipart/form-data">
+    {% csrf_token %}
+    <label class="button tonal upload-pick">{% icoon "afbeelding" %}Rider of foto toevoegen<input type="file" name="files" accept="image/jpeg,image/png,image/webp,application/pdf" multiple data-photo-upload></label>
+    <button class="button" type="submit" data-upload-fallback>Toevoegen</button>
+    <span class="upload-status" data-upload-status aria-live="polite"></span>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

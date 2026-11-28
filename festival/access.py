@@ -3,6 +3,8 @@
 - **Organisatie**: taken, besluiten en het klaarzetten van opbouwlijsten.
 - **Opbouw**: opbouwlijsten bekijken en afvinken. Organisatieleden hebben dit
   er vanzelf bij; de opbouwploeg krijgt alleen deze module.
+- **Bands**: acts en hun rider bekijken en afvinken, voor wie de artiesten
+  ontvangt. Ook dit heeft de organisatie er vanzelf bij.
 - Beheerders mogen alles: zij richten de app in en bepalen wie wat ziet.
 
 De module Uren is het bestaande recht "eigen uren" van de urenmodule en staat
@@ -25,11 +27,13 @@ Module = ModuleAccess.Module
 MODULE_KEYS = tuple(Module.values)
 # Wat een beheerder bij het vinkje ziet staan.
 MODULE_HINTS = {
-    Module.ORGANISATION: "taken, besluiten en opbouwlijsten klaarzetten",
+    Module.ORGANISATION: "taken, besluiten, opbouwlijsten en bands klaarzetten",
     Module.BUILD: "opbouwlijsten bekijken en afvinken",
+    Module.BANDS: "bands en riders bekijken en afvinken",
 }
 # Een groepslink maakt accounts die meteen actief zijn; daarmee geef je geen
-# toegang tot de organisatie, net zomin als beheerrechten.
+# toegang tot de organisatie, net zomin als beheerrechten. Ook niet tot Bands:
+# daar staan telefoonnummers van artiesten.
 MODULES_FOR_GROUP_INVITES = (Module.BUILD,)
 
 
@@ -46,13 +50,13 @@ def modules_of(user):
 
 def has_module(user, module):
     """Mag dit account bij de module? Beheerders altijd; de organisatie ook
-    bij Opbouw."""
+    bij Opbouw en Bands."""
     if not _active(user):
         return False
     if user.is_admin:
         return True
     allowed = {module}
-    if module == Module.BUILD:
+    if module in (Module.BUILD, Module.BANDS):
         allowed.add(Module.ORGANISATION)
     return ModuleAccess.objects.filter(user=user, module__in=allowed).exists()
 
@@ -63,6 +67,10 @@ def is_org_member(user):
 
 def can_see_build(user):
     return has_module(user, Module.BUILD)
+
+
+def can_see_bands(user):
+    return has_module(user, Module.BANDS)
 
 
 def set_module(user, module, enabled, actor=None):
@@ -118,7 +126,24 @@ def build_users():
     User = get_user_model()
     return (
         User.objects.filter(status=User.Status.ACTIVE, is_active=True)
-        .filter(Q(module_access__module__in=MODULE_KEYS) | Q(is_admin=True))
+        .filter(
+            Q(module_access__module__in=(Module.ORGANISATION, Module.BUILD))
+            | Q(is_admin=True)
+        )
+        .order_by("full_name", "username")
+        .distinct()
+    )
+
+
+def band_users():
+    """Actieve accounts die de bands zien: begeleider van een act."""
+    User = get_user_model()
+    return (
+        User.objects.filter(status=User.Status.ACTIVE, is_active=True)
+        .filter(
+            Q(module_access__module__in=(Module.ORGANISATION, Module.BANDS))
+            | Q(is_admin=True)
+        )
         .order_by("full_name", "username")
         .distinct()
     )
@@ -142,3 +167,4 @@ def _module_required(module):
 
 org_required = _module_required(Module.ORGANISATION)
 build_required = _module_required(Module.BUILD)
+bands_required = _module_required(Module.BANDS)

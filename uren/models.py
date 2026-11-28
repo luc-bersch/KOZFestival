@@ -1892,6 +1892,7 @@ class Invitation(models.Model):
             "admin": "beheren",
             "organisatie": "taken en besluiten",
             "opbouw": "opbouwlijsten",
+            "bands": "bands",
         }
         return [labels.get(role, role) for role in self.roles]
 
@@ -2935,6 +2936,7 @@ class AuditEvent(models.Model):
         "festival.decision_updated": "Besluit aangepast",
         "festival.decision_deleted": "Besluit verwijderd",
         "festival.build_list_deleted": "Opbouwlijst verwijderd",
+        "festival.act_deleted": "Band verwijderd",
         "festival.edition_created": "Editie toegevoegd",
         "festival.edition_updated": "Editie aangepast",
         "festival.day_deleted": "Eventdag verwijderd",

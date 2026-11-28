@@ -36,12 +36,16 @@ PROTECTED = [
     "/organisatie/taken/1/",
     "/organisatie/taken/bijlage/1/",
     "/organisatie/opbouw/bijlage/1/",
+    "/organisatie/bands/",
+    "/organisatie/bands/1/",
+    "/organisatie/bands/bijlage/1/",
 ]
 PAGES_AFTER_LOGIN = [
     "/",
     "/organisatie/",
     "/organisatie/taken/",
     "/organisatie/opbouw/",
+    "/organisatie/bands/",
     "/organisatie/besluiten/",
 ]
 

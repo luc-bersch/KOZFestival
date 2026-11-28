@@ -1,8 +1,9 @@
 """Het startscherm: de voordeur van de app.
 
 Iedereen komt hier binnen en ziet een blok per module waar zijn account bij
-mag: Uren (snel naar klokken), Organisatie (taken van deze week), Check en
-Beheer. Welke modules dat zijn, stelt een beheerder in onder Crew.
+mag: Uren (snel naar klokken), Organisatie (taken van deze week), Opbouw,
+Bands, Check en Beheer. Welke modules dat zijn, stelt een beheerder in onder
+Crew.
 """
 
 import os
@@ -17,8 +18,9 @@ from django.utils import timezone
 from uren.models import CreditsPage, TimeEntry
 from uren.timeutils import format_time
 
-from .access import can_see_build, is_org_member
-from .models import BuildList, Edition, EventDay, Task
+from .access import can_see_bands, can_see_build, is_org_member
+from .models import Act, BuildList, Edition, EventDay, Task
+from .views_bands import in_running_order, with_progress
 from .views_tasks import PRIORITY_RANK
 
 START_TASK_LIMIT = 5
@@ -81,6 +83,25 @@ def _build_lists(edition):
     }
 
 
+def _acts(edition, today):
+    """Bands waarvan de rider nog niet klaarstaat, in volgorde van optreden.
+    Wat al geweest is, hoeft niet meer op het startscherm."""
+    acts = in_running_order(
+        with_progress(
+            Act.objects.filter(edition=edition)
+            .filter(Q(event_day__isnull=True) | Q(event_day__date__gte=today))
+            .select_related("event_day")
+        )
+    )
+    open_acts = [act for act in acts if act.item_total == 0 or act.item_ready < act.item_total]
+    return {
+        "items": open_acts[:START_TASK_LIMIT],
+        "more": max(0, len(open_acts) - START_TASK_LIMIT),
+        "total": len(acts),
+        "open": len(open_acts),
+    }
+
+
 @login_required
 def start(request):
     user = request.user
@@ -106,7 +127,11 @@ def start(request):
     context["show_build"] = show_build
     if show_build and edition:
         context["build_lists"] = _build_lists(edition)
-    if (show_org or show_build) and edition:
+    show_bands = can_see_bands(user)
+    context["show_bands"] = show_bands
+    if show_bands and edition:
+        context["acts"] = _acts(edition, today)
+    if (show_org or show_build or show_bands) and edition:
         next_day = (
             EventDay.objects.filter(edition=edition, date__gte=today)
             .order_by("date")
@@ -116,7 +141,12 @@ def start(request):
             context["next_day"] = next_day
             context["days_until"] = (next_day.date - today).days
     context["nothing"] = not (
-        user.is_volunteer or show_org or show_build or user.is_controller or user.is_admin
+        user.is_volunteer
+        or show_org
+        or show_build
+        or show_bands
+        or user.is_controller
+        or user.is_admin
     )
     return render(request, "festival/start.html", context)
 

@@ -87,6 +87,35 @@
 </section>
 {% endif %}
 
+{% if show_bands %}
+<section class="section">
+  <div class="section-head"><h2>Bands{% if acts.open %} <span class="count">{{ acts.open }}</span>{% endif %}</h2><a class="button text" href="{% url 'festival_acts' %}">Alle bands</a></div>
+  {% if not edition %}
+  <div class="empty">{% icoon "planning" %}<strong>Er is nog geen editie</strong></div>
+  {% elif acts.items %}
+  <ul class="list">
+    {% for act in acts.items %}
+    <li>
+      <span class="item-lead icon-tile">{% icoon "muziek" %}</span>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'festival_act' act.pk %}">{{ act.name }}</a></span>
+        <span class="item-sub">{% if act.event_day %}{{ act.event_day }}{% else %}Nog geen dag{% endif %}{% if act.start_time %} · {{ act.start_time|time:"H:i" }}{% endif %}{% if act.stage %} · {{ act.stage }}{% endif %}</span>
+        <span class="item-sub">{% if act.item_total %}{{ act.item_arranged }} van {{ act.item_total }} geregeld · {{ act.item_ready }} klaar{% else %}Nog geen rider{% endif %}</span>
+        {% if act.item_total %}<progress class="task-progress" value="{{ act.item_ready }}" max="{{ act.item_total }}" aria-label="{{ act.item_ready }} van {{ act.item_total }} klaar"></progress>{% endif %}
+      </div>
+      {% icoon "verder" "chevron" %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if acts.more %}<p class="intro"><a href="{% url 'festival_acts' %}">En nog {{ acts.more }} band{{ acts.more|pluralize:"s" }}</a></p>{% endif %}
+  {% elif acts.total %}
+  <div class="empty">{% icoon "vink" %}<strong>Voor alle bands staat alles klaar</strong></div>
+  {% else %}
+  <div class="empty">{% icoon "muziek" %}<strong>Nog geen bands</strong></div>
+  {% endif %}
+</section>
+{% endif %}
+
 {% if show_check or show_admin %}
 <section class="section">
   <div class="section-head"><h2>Meer</h2></div>

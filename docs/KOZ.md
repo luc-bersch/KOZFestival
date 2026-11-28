@@ -8,12 +8,14 @@ daaraan toevoegt staat in de Django-app `festival/`.
 | Module | Wat | Wie |
 |---|---|---|
 | Uren | klokken, eigen uren, tegoeden (`uren/`, start op `/klokken/`) | het recht "eigen uren" |
-| Organisatie | taken, besluiten, Mijn week, opbouwlijsten klaarzetten | module `organisatie` |
+| Organisatie | taken, besluiten, Mijn week, opbouwlijsten en bands klaarzetten | module `organisatie` |
 | Opbouw | opbouwlijsten bekijken en afvinken | module `opbouw`, en de organisatie |
+| Bands | per act de rider afvinken in twee stappen: vooraf geregeld, op de dag klaar | module `bands`, en de organisatie |
 
 Beheerders mogen alles. Modules stel je in onder Beheer, Crew, bij het account
 of de uitnodiging (`festival/access.py`, tabel `ModuleAccess`). Een groepslink
-kan alleen Uren en Opbouw uitdelen. Iedereen komt binnen op het startscherm
+kan alleen Uren en Opbouw uitdelen (bij Bands staan telefoonnummers van
+artiesten). Iedereen komt binnen op het startscherm
 (`/`, `festival/views_start.py`), dat per module een blok toont.
 
 Een module toevoegen: een waarde in `ModuleAccess.Module`, een regel in
@@ -26,6 +28,7 @@ routes in `festival/urls.py`. De vinkjes onder Crew verschijnen vanzelf.
 |---|---|
 | `festival/views_tasks.py` | taken, stappen, bijlagen, reacties, Mijn week |
 | `festival/views_build.py` | opbouwlijsten |
+| `festival/views_bands.py` | bands en riders |
 | `festival/views.py` | besluiten en Inrichting (edities, dagen, categorieën) |
 | `festival/files.py` | foto's en pdf's inlezen, verkleinen, serveren |
 | `festival/limits.py` | grenzen en snelheidslimieten |
@@ -51,7 +54,7 @@ iets, los dan de oorzaak op en pas niet de test aan.
 ## Beveiliging in het kort
 
 - Elke route vraagt een ingelogd, geactiveerd account met de juiste module;
-  klaarzetten en aanpassen van opbouwlijsten alleen de organisatie, Inrichting
+  klaarzetten en aanpassen van opbouwlijsten en bands alleen de organisatie, Inrichting
   alleen beheerders. Wijzigen gaat alleen via POST met CSRF-token.
 - Modules wijzigen gebeurt onder Crew, met toestelbevestiging, en komt in het
   auditlog (`account.modules_updated`). Verwijderen van taken, besluiten en

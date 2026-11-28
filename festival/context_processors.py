@@ -1,6 +1,6 @@
 from django.utils.functional import SimpleLazyObject
 
-from .access import can_see_build, is_org_member
+from .access import can_see_bands, can_see_build, is_org_member
 
 # Bij welk onderdeel van de festival-app een pagina hoort, voor de markering in
 # de navigatie en de tabbladen.
@@ -13,6 +13,9 @@ SECTIONS = {
     "festival_build_lists": "opbouw",
     "festival_build_list": "opbouw",
     "festival_build_list_edit": "opbouw",
+    "festival_acts": "bands",
+    "festival_act": "bands",
+    "festival_act_edit": "bands",
     "festival_decisions": "besluiten",
     "festival_decision_edit": "besluiten",
     "festival_setup": "inrichting",
@@ -32,10 +35,12 @@ def navigation(request):
     return {
         "nav_is_org": is_org,
         "nav_can_build": SimpleLazyObject(lambda: can_see_build(user)),
+        "nav_can_bands": SimpleLazyObject(lambda: can_see_bands(user)),
         "nav_festival_section": section,
         # De tab Taken licht op bij de onderdelen van de organisatie. Voor de
-        # organisatie hoort Opbouw daar ook bij; de opbouwploeg heeft er een
-        # eigen tab voor.
+        # organisatie horen Opbouw en Bands daar ook bij; wie alleen zo'n
+        # module heeft, krijgt er een eigen tab voor.
         "nav_in_organisation": section in ORGANISATION_SECTIONS,
         "nav_in_build": section == "opbouw",
+        "nav_in_bands": section == "bands",
     }
