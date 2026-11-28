@@ -14,6 +14,7 @@ from .models import (
     Edition,
     EventDay,
     RiderItem,
+    RunItem,
     Subtask,
     Task,
 )
@@ -195,6 +196,34 @@ class ActForm(forms.ModelForm):
 
     def clean_name(self):
         return self.cleaned_data["name"].strip()
+
+
+class RunItemForm(forms.ModelForm):
+    class Meta:
+        model = RunItem
+        fields = ["event_day", "start_time", "end_time", "title", "location", "owner", "note"]
+        widgets = {
+            "start_time": forms.TimeInput(**TIME),
+            "end_time": forms.TimeInput(**TIME),
+            "title": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld Terrein open"}),
+            "location": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld Entree"}),
+            "note": forms.Textarea(attrs={"rows": 3, "maxlength": MAX_TEXT}),
+        }
+
+    def __init__(self, *args, edition, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["event_day"].queryset = EventDay.objects.filter(edition=edition)
+        self.fields["event_day"].empty_label = None
+        current = self.instance.owner_id if self.instance.pk else None
+        users = org_users()
+        if current:
+            users = (users | get_user_model().objects.filter(pk=current)).distinct()
+        self.fields["owner"].queryset = users
+        self.fields["owner"].empty_label = "Niemand in het bijzonder"
+        self.fields["note"].validators.append(MaxLengthValidator(MAX_TEXT))
+
+    def clean_title(self):
+        return self.cleaned_data["title"].strip()
 
 
 class RiderItemForm(forms.ModelForm):

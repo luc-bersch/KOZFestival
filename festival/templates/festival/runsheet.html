@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Draaiboek · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
+{% block page_title %}Draaiboek{% endblock %}
+{% block page_actions %}
+{% hulp "Per dag wat er op welk tijdstip gebeurt, waar, en wie het doet. Op de dag zelf vink je af wat gedaan is. De optredens en aankomsten komen uit Bands en pas je daar aan." %}
+{% if form %}
+<details class="sheet"{% if form.errors %} open{% endif %}>
+  <summary class="fab">{% icoon "plus" %}Regel</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Regel toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body">
+      {% csrf_token %}
+      {% include "uren/partials/form_fields.html" %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+    </form>
+  </div>
+</details>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+{% if not day %}
+<div class="empty">{% icoon "planning" %}<strong>Er zijn nog geen dagen</strong><p>{% if nav_is_admin %}Voeg de showdagen toe onder <a href="{% url 'festival_setup' %}">Inrichting</a>.{% else %}Een beheerder voegt de showdagen toe onder Inrichting.{% endif %}</p></div>
+{% else %}
+<div class="chips" role="group" aria-label="Dag">
+  {% for option in days %}<a class="chip" href="?dag={{ option.pk }}{% if mine %}&amp;wie=mij{% endif %}"{% if option.pk == day.pk %} aria-current="true"{% endif %}>{{ option.name }}</a>{% endfor %}
+</div>
+<div class="chips" role="group" aria-label="Welke regels">
+  <a class="chip" href="?dag={{ day.pk }}"{% if not mine %} aria-current="true"{% endif %}>Alles</a>
+  <a class="chip" href="?dag={{ day.pk }}&amp;wie=mij"{% if mine %} aria-current="true"{% endif %}>Van mij</a>
+</div>
+<p class="intro">{{ day.date|datum }}{% if own_total %} · {{ own_done }} van {{ own_total }} gedaan{% endif %}{% if is_today and has_rows %} · <a href="#nu">Naar nu</a>{% endif %}</p>
+
+{% if source %}
+<form method="post" action="{% url 'festival_run_copy' day.pk %}" class="banner info run-copy" data-confirm="Draaiboek van {{ source.edition }} overnemen?&#10;Alle regels van {{ source.name }} komen hier te staan, nog niet afgevinkt." data-confirm-label="Overnemen" data-confirm-danger="false">
+  {% csrf_token %}
+  <span>Voor {{ source.name }} is er een draaiboek uit {{ source.edition }}.</span>
+  <button class="button tonal" type="submit">{% icoon "kopie" %}Overnemen</button>
+</form>
+{% endif %}
+
+{% if rows %}
+<ul class="run-items">
+  {% for row in rows %}
+  {% if row.marker %}<li class="run-now" id="nu">Nu · {{ now|time:"H:i" }}</li>{% endif %}
+  <li class="run-item{% if row.state %} is-{{ row.state }}{% endif %}{% if row.item.done %} is-done{% endif %}"{% if row.item %} id="regel-{{ row.item.pk }}"{% endif %}>
+    <div class="run-time"><strong>{{ row.start|time:"H:i" }}</strong>{% if row.end %}<span>{{ row.end|time:"H:i" }}</span>{% endif %}</div>
+    <div class="build-text">
+      <span class="build-what">{% if row.act %}<a href="{% url 'festival_act' row.act.pk %}">{{ row.title }}</a>{% else %}{{ row.title }}{% endif %}{% if row.state == "nu" %} <span class="tag success live">Nu</span>{% endif %}</span>
+      {% if row.location or row.owner %}<span class="build-note">{{ row.location }}{% if row.location and row.owner %} · {% endif %}{% if row.owner %}{{ row.owner }}{% endif %}</span>{% endif %}
+      {% if row.note %}<span class="build-note event-text">{{ row.note }}</span>{% endif %}
+      {% if row.item.done and row.item.done_by %}<span class="build-note">Gedaan: {{ row.item.done_by }}{% if row.item.done_at %} · {{ row.item.done_at|moment }}{% endif %}</span>{% endif %}
+    </div>
+    {% if row.item %}
+    <form method="post" action="{% url 'festival_run_item_toggle' row.item.pk %}">{% csrf_token %}{% if mine %}<input type="hidden" name="wie" value="mij">{% endif %}
+      <button class="rider-tick{% if row.item.done %} is-on{% endif %}" type="submit" aria-pressed="{{ row.item.done|yesno:'true,false' }}" aria-label="Gedaan: {{ row.title }}">
+        <span class="build-box" aria-hidden="true">{% if row.item.done %}{% icoon "vink" %}{% endif %}</span><span class="rider-step" aria-hidden="true">Gedaan</span>
+      </button>
+    </form>
+    <a class="icon-button" href="{% url 'festival_run_item_edit' row.item.pk %}" data-dialog aria-label="Aanpassen: {{ row.title }}">{% icoon "potlood" %}</a>
+    {% else %}
+    <span class="run-band" title="Uit Bands">{% icoon "muziek" %}</span>
+    {% endif %}
+  </li>
+  {% endfor %}
+  {% if all_past and not mine %}<li class="run-now" id="nu">Nu · {{ now|time:"H:i" }}</li>{% endif %}
+</ul>
+{% elif mine and has_rows %}
+<div class="empty">{% icoon "vink" %}<strong>Er staat op deze dag niets op jouw naam</strong></div>
+{% else %}
+<div class="empty">{% icoon "planning" %}<strong>Nog geen draaiboek voor {{ day.name }}</strong><p>Voeg regel voor regel toe wat er gebeurt. Optredens uit Bands komen er vanzelf tussen.</p></div>
+{% endif %}
+{% endif %}
+{% endblock %}

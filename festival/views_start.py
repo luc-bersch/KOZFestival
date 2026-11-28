@@ -21,6 +21,7 @@ from uren.timeutils import format_time
 from .access import can_see_bands, can_see_build, is_org_member
 from .models import Act, BuildList, Edition, EventDay, Task
 from .views_bands import in_running_order, with_progress
+from .views_runsheet import festival_now, mark_states, rows_for
 from .views_tasks import PRIORITY_RANK
 
 START_TASK_LIMIT = 5
@@ -102,6 +103,24 @@ def _acts(edition, today):
     }
 
 
+def _runsheet(edition):
+    """Op een festivaldag: wat nu loopt en wat eraan komt."""
+    today, now_key = festival_now()
+    day = EventDay.objects.filter(edition=edition, date=today).order_by("name").first()
+    if day is None:
+        return None
+    rows = rows_for(day)
+    if not rows:
+        return None
+    mark_states(rows, now_key)
+    ahead = [row for row in rows if row.state != "voorbij"]
+    return {
+        "day": day,
+        "items": ahead[:START_TASK_LIMIT],
+        "more": max(0, len(ahead) - START_TASK_LIMIT),
+    }
+
+
 @login_required
 def start(request):
     user = request.user
@@ -123,6 +142,7 @@ def start(request):
         context["credits_visible"] = CreditsPage.objects.filter(pk=1, enabled=True).exists()
     if show_org and edition:
         context["tasks"] = _tasks(user, edition, today)
+        context["runsheet"] = _runsheet(edition)
     show_build = can_see_build(user)
     context["show_build"] = show_build
     if show_build and edition:

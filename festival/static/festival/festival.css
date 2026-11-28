@@ -79,3 +79,21 @@
 .rider-item.is-ready .build-what { text-decoration: line-through; color: var(--on-surface-variant); }
 .rider-progress { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px 12px; margin-top: 12px; font-size: .875rem; }
 .rider-progress progress { width: 100%; }
+
+/* Draaiboek: de tijd links, het vinkje rechts. Wat voorbij is treedt terug,
+   wat nu loopt krijgt een streep. */
+.run-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.run-item { display: flex; align-items: center; gap: 4px; min-height: 64px; padding: 6px 6px 6px 14px; background: var(--card); border-radius: var(--r-m); scroll-margin-top: 96px; }
+.run-item > .build-text { flex: 1; padding: 6px 8px; }
+.run-item > form { display: flex; }
+.run-time { flex: none; width: 3.25rem; display: grid; font-variant-numeric: tabular-nums; }
+.run-time strong { font-size: 1.0625rem; }
+.run-time span { color: var(--on-surface-variant); font-size: .875rem; }
+.run-band { flex: none; width: 48px; display: grid; place-items: center; color: var(--on-surface-variant); }
+.run-item.is-nu { box-shadow: inset 4px 0 0 var(--primary); }
+.run-item.is-voorbij .build-what, .run-item.is-voorbij .run-time strong { color: var(--on-surface-variant); font-weight: 400; }
+.run-item.is-done .build-what { text-decoration: line-through; color: var(--on-surface-variant); }
+.run-now { display: flex; align-items: center; gap: 12px; color: var(--primary); font-size: .875rem; font-weight: 600; scroll-margin-top: 96px; }
+.run-now::after { content: ""; flex: 1; height: 2px; border-radius: 1px; background: var(--primary); }
+.run-copy { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.run-item .rider-tick { min-width: 56px; }

@@ -29,6 +29,28 @@
 </section>
 {% endif %}
 
+{% if runsheet %}
+<section class="section">
+  <div class="section-head"><h2>Draaiboek vandaag</h2><a class="button text" href="{% url 'festival_runsheet' %}?dag={{ runsheet.day.pk }}#nu">Hele dag</a></div>
+  {% if runsheet.items %}
+  <ul class="run-items">
+    {% for row in runsheet.items %}
+    <li class="run-item is-{{ row.state }}{% if row.item.done %} is-done{% endif %}">
+      <div class="run-time"><strong>{{ row.start|time:"H:i" }}</strong>{% if row.end %}<span>{{ row.end|time:"H:i" }}</span>{% endif %}</div>
+      <div class="build-text">
+        <span class="build-what">{{ row.title }}{% if row.state == "nu" %} <span class="tag success live">Nu</span>{% endif %}</span>
+        {% if row.location or row.owner %}<span class="build-note">{{ row.location }}{% if row.location and row.owner %} · {% endif %}{% if row.owner %}{{ row.owner }}{% endif %}</span>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if runsheet.more %}<p class="intro"><a href="{% url 'festival_runsheet' %}?dag={{ runsheet.day.pk }}#nu">En nog {{ runsheet.more }} daarna</a></p>{% endif %}
+  {% else %}
+  <div class="empty">{% icoon "vink" %}<strong>Het draaiboek van vandaag is rond</strong></div>
+  {% endif %}
+</section>
+{% endif %}
+
 {% if show_org %}
 <section class="section">
   <div class="section-head"><h2>Mijn taken{% if tasks.open_total %} <span class="count">{{ tasks.open_total }}</span>{% endif %}</h2><a class="button text" href="{% url 'festival_home' %}">Mijn week</a></div>
@@ -54,6 +76,7 @@
   {% endif %}
   <ul class="list dense start-links">
     <li><span class="item-lead icon-tile">{% icoon "check" %}</span><div class="item-main"><a class="item-link item-title" href="{% url 'festival_tasks' %}">Alle taken</a></div>{% icoon "verder" "chevron" %}</li>
+    <li><span class="item-lead icon-tile">{% icoon "planning" %}</span><div class="item-main"><a class="item-link item-title" href="{% url 'festival_runsheet' %}">Draaiboek</a></div>{% icoon "verder" "chevron" %}</li>
     <li><span class="item-lead icon-tile">{% icoon "info" %}</span><div class="item-main"><a class="item-link item-title" href="{% url 'festival_decisions' %}">Besluiten</a></div>{% icoon "verder" "chevron" %}</li>
   </ul>
 </section>

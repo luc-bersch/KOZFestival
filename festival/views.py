@@ -210,7 +210,7 @@ def day_edit(request, day_id):
             "form": form,
             "title": day.name,
             "delete_url": reverse("festival_day_delete", args=[day.pk]),
-            "delete_confirm": f"Eventdag {day.name} verwijderen?\nTaken en besluiten van deze dag blijven bestaan, zonder dag.",
+            "delete_confirm": f"Eventdag {day.name} verwijderen?\nTaken en besluiten van deze dag blijven bestaan, zonder dag. Het draaiboek van deze dag verdwijnt.",
         },
     )
 
@@ -223,7 +223,12 @@ def day_delete(request, day_id):
     record_event(
         "festival.day_deleted",
         target=day,
-        details={"name": name, "date": str(day.date), "edition": day.edition.name},
+        details={
+            "name": name,
+            "date": str(day.date),
+            "edition": day.edition.name,
+            "run_items": day.run_items.count(),
+        },
     )
     day.delete()
     messages.success(request, f"Eventdag {name} is verwijderd.")

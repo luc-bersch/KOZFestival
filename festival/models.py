@@ -608,6 +608,60 @@ class ActAttachment(StoredFile):
         pass
 
 
+class RunItem(models.Model):
+    """Een regel in het draaiboek van één dag: wat er op welk tijdstip gebeurt,
+    waar, en wie het doet. De optredens staan er niet in: die komen uit de
+    module Bands en worden er op het scherm tussen gezet."""
+
+    edition = models.ForeignKey(
+        Edition, on_delete=models.CASCADE, related_name="run_items"
+    )
+    event_day = models.ForeignKey(
+        EventDay, verbose_name="dag", on_delete=models.CASCADE, related_name="run_items"
+    )
+    start_time = models.TimeField("begin")
+    end_time = models.TimeField("einde", null=True, blank=True)
+    title = models.CharField("wat", max_length=160)
+    location = models.CharField("waar", max_length=80, blank=True)
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="wie",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    note = models.TextField("toelichting", blank=True)
+    done = models.BooleanField(default=False)
+    done_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    done_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["start_time", "pk"]
+        indexes = [models.Index(fields=["event_day", "start_time"])]
+
+    def __str__(self):
+        return self.title
+
+    def set_done(self, done, actor):
+        self.done = done
+        self.done_by = actor if done else None
+        self.done_at = timezone.now() if done else None
+
+
 class AllowanceLimits(models.Model):
     """De wettelijke maxima van de vrijwilligersvergoeding in één kalenderjaar.
 
