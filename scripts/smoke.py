@@ -45,11 +45,13 @@ PROTECTED = [
     "/organisatie/contacten/",
     "/organisatie/contacten/1/",
     "/organisatie/contacten/importeren/",
+    "/organisatie/taken/lijsten/",
 ]
 PAGES_AFTER_LOGIN = [
     "/",
     "/organisatie/",
     "/organisatie/taken/",
+    "/organisatie/taken/lijsten/",
     "/organisatie/opbouw/",
     "/organisatie/bands/",
     "/organisatie/draaiboek/",

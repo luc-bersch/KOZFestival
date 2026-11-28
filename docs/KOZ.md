@@ -26,7 +26,8 @@ routes in `festival/urls.py`. De vinkjes onder Crew verschijnen vanzelf.
 
 | Bestand | Inhoud |
 |---|---|
-| `festival/views_tasks.py` | taken, stappen, bijlagen, reacties, Mijn week |
+| `festival/views_tasks.py` | taken, stappen, bijlagen, reacties, Mijn week; het takenscherm met lijsten, categoriefilter en snel toevoegen |
+| `festival/views_lists.py` | takenlijsten (`TaskList`) en hun categorieën (`Category.task_list`) beheren; lijsten horen niet bij een editie; een categorie zonder lijst is algemeen en wordt onder Inrichting beheerd |
 | `festival/views_build.py` | opbouwlijsten |
 | `festival/views_bands.py` | bands en riders |
 | `festival/views_runsheet.py` | draaiboek per dag (tabel `RunItem`); optredens en aankomsten komen uit Bands; een festivaldag loopt tot 05:00 |

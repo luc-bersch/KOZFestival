@@ -2943,6 +2943,7 @@ class AuditEvent(models.Model):
         "planning.buildday_deleted": "Bouwdag verwijderd",
         "account.modules_updated": "Modules van een account aangepast",
         "festival.task_deleted": "Taak verwijderd",
+        "festival.task_list_deleted": "Takenlijst verwijderd",
         "festival.contact_created": "Contact toegevoegd",
         "festival.contact_updated": "Contact aangepast",
         "festival.contact_deleted": "Contact verwijderd",

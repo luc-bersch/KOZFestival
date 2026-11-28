@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}Taken · {{ platform_name }}{% endblock %}
+{% block title %}{% if current_list %}{{ current_list.name }}{% else %}Taken{% endif %} · {{ platform_name }}{% endblock %}
 {% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
-{% block page_title %}Taken{% endblock %}
+{% block page_title %}{% if current_list %}{{ current_list.name }}{% else %}Taken{% endif %}{% endblock %}
 {% block page_actions %}
-{% hulp "Taken van de organisatie voor deze editie. Tik op een taak voor de stappen, foto's en reacties. Tik op het vinkje als de taak klaar is." %}
+{% hulp "Kies bovenaan een lijst en daaronder een categorie. In een lijst typ je onder elke categorie direct een nieuwe taak; de rest vul je later in. Tik op een taak voor stappen, foto's en reacties, en op het vinkje als hij klaar is. Lijsten en categorieën maak je zelf, via Lijsten." %}
 <details class="sheet"{% if form.errors %} open{% endif %}>
   <summary class="fab">{% icoon "plus" %}Taak</summary>
   <div class="sheet-panel">
@@ -21,27 +21,51 @@
 {% endblock %}
 {% block content %}
 {% include "festival/_tabs.html" %}
-<div class="chips" role="group" aria-label="Welke taken">
-  <a class="chip" href="?toon=mij&amp;per={{ grouping }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}"{% if scope == "mij" %} aria-current="true"{% endif %}>Van mij ({{ counts.mij }})</a>
-  <a class="chip" href="?toon=alle&amp;per={{ grouping }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}"{% if scope == "alle" %} aria-current="true"{% endif %}>Iedereen ({{ counts.alle }})</a>
-  <a class="chip" href="?toon=klaar&amp;per={{ grouping }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}"{% if scope == "klaar" %} aria-current="true"{% endif %}>Klaar ({{ counts.klaar }})</a>
+<div class="chips" role="group" aria-label="Lijst">
+  {% for chip in list_chips %}<a class="chip" href="{{ chip.url }}"{% if chip.current %} aria-current="true"{% endif %}>{{ chip.label }}{% if chip.count %} ({{ chip.count }}){% endif %}</a>{% endfor %}
+  <a class="chip chip-action" href="{% url 'festival_task_lists' %}">{% icoon "potlood" %}Lijsten</a>
 </div>
-<div class="chips" role="group" aria-label="Indelen per">
-  {% for key, label in groupings.items %}<a class="chip" href="?toon={{ scope }}&amp;per={{ key }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}"{% if grouping == key %} aria-current="true"{% endif %}>Per {{ label|lower }}</a>{% endfor %}
+{% if current_list.description %}<p class="intro">{{ current_list.description }}</p>{% endif %}
+{% if category_chips %}
+<div class="chips" role="group" aria-label="Categorie">
+  {% for chip in category_chips %}<a class="chip" href="{{ chip.url }}"{% if chip.current %} aria-current="true"{% endif %}>{{ chip.label }}</a>{% endfor %}
+</div>
+{% endif %}
+<div class="task-bar">
+  <div class="chips" role="group" aria-label="Welke taken">
+    {% for chip in scope_chips %}<a class="chip" href="{{ chip.url }}"{% if chip.current %} aria-current="true"{% endif %}>{{ chip.label }} ({{ chip.count }})</a>{% endfor %}
+  </div>
+  <details class="menu" data-dismiss-on-outside>
+    <summary class="button text">Per {{ grouping_label|lower }}{% icoon "omlaag" %}</summary>
+    <div class="menu-panel">
+      <span class="menu-label">Indelen</span>
+      {% for link in grouping_links %}<a class="menu-item" href="{{ link.url }}"{% if link.current %} aria-current="true"{% endif %}>{% if link.current %}{% icoon "vink" %}{% else %}{% icoon "vakje" "ghost" %}{% endif %}{{ link.label }}</a>{% endfor %}
+    </div>
+  </details>
 </div>
 <form method="get" class="search-form" role="search">
-  <input type="hidden" name="toon" value="{{ scope }}"><input type="hidden" name="per" value="{{ grouping }}">
-  <div class="field"><label class="visually-hidden" for="taak-zoek">Zoeken in taken</label><input id="taak-zoek" type="search" name="q" value="{{ query }}" placeholder="Zoeken in taken"></div>
+  {% for key, value in hidden.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+  <div class="field"><label class="visually-hidden" for="taak-zoek">Zoeken in taken</label><input id="taak-zoek" type="search" name="q" value="{{ query }}" placeholder="Zoeken in {% if current_list %}{{ current_list.name }}{% else %}taken{% endif %}"></div>
 </form>
+{% if not board and scope != "klaar" and not query %}
+<form class="inline-add alone quick-add" method="post" action="{% url 'festival_task_quick_add' %}">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="lijst" value="{{ quick.list }}"><input type="hidden" name="cat" value="{{ quick.cat }}"><input type="hidden" name="toon" value="{{ quick.scope }}">
+  <div class="field"><label class="visually-hidden" for="snel-taak">Nieuwe taak</label><input id="snel-taak" type="text" name="title" maxlength="160" placeholder="Typ een taak en druk op Enter" required></div>
+  <button class="button tonal" type="submit">{% icoon "plus" %}Taak</button>
+</form>
+{% endif %}
 {% if groups %}
-<ul class="list">
-  {% for group in groups %}
-    <li class="list-group">{% if group.heading.date %}{{ group.heading.name }} · {{ group.heading.date|datum }}{% else %}{{ group.heading }}{% endif %} ({{ group.tasks|length }})</li>
+{% for group in groups %}
+<section class="task-group" id="groep-{% if group.category %}{{ group.category.pk }}{% else %}{{ forloop.counter }}{% endif %}">
+  <h2 class="task-group-head">{% if group.heading.date %}{{ group.heading.name }} · {{ group.heading.date|datum }}{% else %}{{ group.heading }}{% endif %} <span class="count">{{ group.tasks|length }}</span></h2>
+  {% if group.tasks %}
+  <ul class="list">
     {% for task in group.tasks %}
     <li>
       <div class="item-main">
         <span class="item-title"><a class="item-link" href="{% url 'festival_task' task.pk %}">{{ task.title }}</a>{% if task.is_overdue %}<span class="tag error">Te laat</span>{% elif task.status == "bezig" %}<span class="tag warning">Bezig</span>{% endif %}{% if task.priority == "hoog" and not task.is_done %}<span class="tag error">Hoog</span>{% endif %}</span>
-        <span class="item-sub">{% if task.due_date %}{{ task.due_date|datum }}{% else %}Geen datum{% endif %}{% if grouping != "persoon" and scope != "mij" %} · {{ task.assignee|default:"Nog niemand" }}{% endif %}{% if task.category and grouping != "categorie" %} · {{ task.category }}{% endif %}{% if task.event_day and grouping != "dag" %} · {{ task.event_day }}{% endif %}{% if task.yearly %} · jaarlijks{% endif %}</span>
+        <span class="item-sub">{% if task.due_date %}{{ task.due_date|datum }}{% else %}Geen datum{% endif %}{% if grouping != "persoon" and scope != "mij" %} · {{ task.assignee|default:"Nog niemand" }}{% endif %}{% if task.task_list and not current_list %} · {{ task.task_list }}{% endif %}{% if task.category and grouping != "categorie" %} · {{ task.category }}{% endif %}{% if task.event_day and grouping != "dag" %} · {{ task.event_day }}{% endif %}{% if task.yearly %} · jaarlijks{% endif %}</span>
         {% if task.subtask_total or task.attachment_total or task.comment_total %}<span class="item-sub">{% if task.subtask_total %}{{ task.subtask_done }}/{{ task.subtask_total }} stappen{% endif %}{% if task.attachment_total %}{% if task.subtask_total %} · {% endif %}{{ task.attachment_total }} bijlage{{ task.attachment_total|pluralize:"n" }}{% endif %}{% if task.comment_total %}{% if task.subtask_total or task.attachment_total %} · {% endif %}{{ task.comment_total }} reactie{{ task.comment_total|pluralize:"s" }}{% endif %}</span>{% endif %}
         {% if task.subtask_total %}<progress class="task-progress" value="{{ task.subtask_done }}" max="{{ task.subtask_total }}" aria-label="{{ task.subtask_done }} van {{ task.subtask_total }} stappen klaar"></progress>{% endif %}
       </div>
@@ -56,15 +80,26 @@
             {% if task.status != "bezig" and not task.is_done %}<form method="post" action="{% url 'festival_task_status' task.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="status" value="bezig"><button class="menu-item" type="submit">{% icoon "klok" %}Bezig</button></form>{% endif %}
             {% if task.status != "open" %}<form method="post" action="{% url 'festival_task_status' task.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="status" value="open"><button class="menu-item" type="submit">{% icoon "oefenen" %}Weer open</button></form>{% endif %}
             <hr>
-            <form method="post" action="{% url 'festival_task_delete' task.pk %}" data-confirm="Taak verwijderen?&#10;{{ task.title }}" data-confirm-label="Verwijderen">{% csrf_token %}<button class="menu-item danger" type="submit">{% icoon "prullenbak" %}Verwijderen</button></form>
+            <form method="post" action="{% url 'festival_task_delete' task.pk %}" data-confirm="Taak verwijderen?&#10;{{ task.title }}" data-confirm-label="Verwijderen">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="menu-item danger" type="submit">{% icoon "prullenbak" %}Verwijderen</button></form>
           </div>
         </details>
       </div>
     </li>
     {% endfor %}
-  {% endfor %}
-</ul>
+  </ul>
+  {% endif %}
+  {% if board %}
+  <form class="inline-add{% if not group.tasks %} alone{% endif %} quick-add" method="post" action="{% url 'festival_task_quick_add' %}">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="lijst" value="{{ quick.list }}"><input type="hidden" name="cat" value="{% if group.category %}{{ group.category.pk }}{% endif %}"><input type="hidden" name="toon" value="{{ quick.scope }}">
+    <div class="field"><label class="visually-hidden" for="snel-{{ forloop.counter }}">Nieuwe taak in {{ group.heading }}</label><input id="snel-{{ forloop.counter }}" type="text" name="title" maxlength="160" placeholder="Taak toevoegen" required></div>
+    <button class="button tonal" type="submit" aria-label="Toevoegen in {{ group.heading }}">{% icoon "plus" %}</button>
+  </form>
+  {% endif %}
+</section>
+{% endfor %}
 {% else %}
-  <div class="empty">{% icoon "check" %}<strong>{% if query %}Geen taak gevonden voor "{{ query }}"{% elif scope == "mij" %}Je hebt geen open taken{% elif scope == "klaar" %}Nog niets afgerond{% else %}Er zijn geen open taken{% endif %}</strong>{% if scope != "klaar" and not query %}<p>Voeg een taak toe met de knop Taak.</p>{% endif %}</div>
+  <div class="empty">{% icoon "check" %}<strong>{% if query %}Geen taak gevonden voor "{{ query }}"{% elif scope == "mij" %}Je hebt hier geen open taken{% elif scope == "klaar" %}Nog niets afgerond{% else %}Er zijn geen open taken{% endif %}</strong>{% if scope != "klaar" and not query %}<p>Typ hierboven een taak, of gebruik de knop Taak voor alle velden.</p>{% endif %}</div>
 {% endif %}
+{% if not lists %}<p class="intro">Tip: deel de taken in met eigen <a href="{% url 'festival_task_lists' %}">lijsten en categorieën</a>, bijvoorbeeld Sponsoring of Productie.</p>{% endif %}
 {% endblock %}

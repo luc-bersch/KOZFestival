@@ -110,13 +110,62 @@ class EventDay(models.Model):
         return self.name
 
 
-class Category(models.Model):
+class TaskList(models.Model):
+    """Een takenlijst die de organisatie zelf aanmaakt, zoals Sponsoring of
+    Productie. Een lijst hoort niet bij één editie: hij blijft elk jaar staan
+    en toont de taken van de huidige editie. Elke lijst heeft zijn eigen
+    categorieën (``Category.task_list``)."""
+
     name = models.CharField("naam", max_length=60, unique=True)
-    active = models.BooleanField("in gebruik", default=True)
+    description = models.CharField("waarvoor", max_length=200, blank=True)
+    position = models.PositiveIntegerField(default=0, editable=False)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        editable=False,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["name"]
+        ordering = ["position", "name"]
+
+    def __str__(self):
+        return self.name
+
+
+class Category(models.Model):
+    """Een categorie. Zonder lijst is hij algemeen: te gebruiken in elke
+    takenlijst en bij besluiten (beheerders zetten die klaar onder Inrichting).
+    Met een lijst hoort hij alleen daarbij."""
+
+    name = models.CharField("naam", max_length=60)
+    active = models.BooleanField("in gebruik", default=True)
+    task_list = models.ForeignKey(
+        TaskList,
+        verbose_name="lijst",
+        null=True,
+        blank=True,
+        editable=False,
+        on_delete=models.CASCADE,
+        related_name="categories",
+    )
+    position = models.PositiveIntegerField(default=0, editable=False)
+
+    class Meta:
+        ordering = ["position", "name"]
         verbose_name_plural = "categories"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["task_list", "name"], name="festival_category_per_list"
+            ),
+            models.UniqueConstraint(
+                fields=["name"],
+                condition=models.Q(task_list__isnull=True),
+                name="festival_category_general",
+            ),
+        ]
 
     def __str__(self):
         return self.name
@@ -135,6 +184,14 @@ class Task(models.Model):
 
     edition = models.ForeignKey(
         Edition, on_delete=models.CASCADE, related_name="tasks"
+    )
+    task_list = models.ForeignKey(
+        TaskList,
+        verbose_name="lijst",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="tasks",
     )
     title = models.CharField("taak", max_length=160)
     description = models.TextField("toelichting", blank=True)

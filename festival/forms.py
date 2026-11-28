@@ -1,7 +1,7 @@
 from django import forms
 from django.contrib.auth import get_user_model
 from django.core.validators import MaxLengthValidator, RegexValidator, URLValidator
-from django.db.models import Q
+from django.db.models import F, Q
 
 from .access import band_users, build_users, org_users
 from .limits import MAX_TEXT
@@ -18,6 +18,7 @@ from .models import (
     RunItem,
     Subtask,
     Task,
+    TaskList,
 )
 
 DATE = {"format": "%Y-%m-%d", "attrs": {"type": "date"}}
@@ -46,7 +47,7 @@ class _EditionScopedForm(forms.ModelForm):
         self.fields["event_day"].queryset = EventDay.objects.filter(edition=edition)
         self.fields["event_day"].empty_label = "Geen bepaalde dag"
         current = self.instance.category_id if self.instance.pk else None
-        self.fields["category"].queryset = Category.objects.filter(
+        self.fields["category"].queryset = self.categories().filter(
             Q(active=True) | Q(pk=current)
         )
         self.fields["category"].empty_label = "Geen categorie"
@@ -56,12 +57,18 @@ class _EditionScopedForm(forms.ModelForm):
                 self.fields[name].validators.append(MaxLengthValidator(MAX_TEXT))
 
 
+    def categories(self):
+        """Welke categorieën dit formulier aanbiedt. Standaard alleen de
+        algemene; categorieën van een takenlijst horen bij taken."""
+        return Category.objects.filter(task_list__isnull=True)
+
+
 class TaskForm(_EditionScopedForm):
     class Meta:
         model = Task
         fields = [
-            "title", "assignee", "due_date", "priority",
-            "category", "event_day", "yearly", "description",
+            "title", "task_list", "category", "assignee", "due_date", "priority",
+            "event_day", "yearly", "description",
         ]
         widgets = {
             "due_date": forms.DateInput(**DATE),
@@ -75,6 +82,28 @@ class TaskForm(_EditionScopedForm):
         users = keeping(users, current)
         self.fields["assignee"].queryset = users
         self.fields["assignee"].empty_label = "Nog niemand"
+        self.fields["task_list"].empty_label = "Geen lijst"
+        self.fields["category"].label_from_instance = lambda category: (
+            f"{category.task_list} · {category.name}" if category.task_list_id else category.name
+        )
+        self.fields["category"].help_text = (
+            "Kies je een categorie van een lijst, dan komt de taak vanzelf in die lijst."
+        )
+
+    def categories(self):
+        # Algemene categorieën eerst, dan per lijst.
+        return Category.objects.select_related("task_list").order_by(
+            F("task_list__position").asc(nulls_first=True), "task_list__name", "position", "name"
+        )
+
+    def clean(self):
+        data = super().clean()
+        category = data.get("category")
+        # De categorie bepaalt de lijst: zo kan een taak nooit in lijst A staan
+        # met een categorie van lijst B.
+        if category is not None and category.task_list_id:
+            data["task_list"] = category.task_list
+        return data
 
 
 class SubtaskForm(forms.ModelForm):
@@ -135,6 +164,53 @@ class CategoryForm(forms.ModelForm):
     class Meta:
         model = Category
         fields = ["name", "active"]
+
+    def clean_name(self):
+        return unique_category_name(self.cleaned_data["name"], self.instance)
+
+
+def unique_category_name(name, instance):
+    """Een categorienaam die binnen zijn lijst (of binnen de algemene) nog
+    niet bestaat; hoofdletters maken niet uit."""
+    name = " ".join(name.split())
+    clash = Category.objects.filter(
+        task_list_id=instance.task_list_id, name__iexact=name
+    ).exclude(pk=instance.pk)
+    if clash.exists():
+        raise forms.ValidationError("Deze categorie bestaat hier al.")
+    return name
+
+
+class TaskListForm(forms.ModelForm):
+    class Meta:
+        model = TaskList
+        fields = ["name", "description"]
+        widgets = {
+            "name": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld Sponsoring"}),
+            "description": forms.TextInput(attrs={"placeholder": "Kort, voor wie de lijst niet kent"}),
+        }
+
+    def clean_name(self):
+        name = " ".join(self.cleaned_data["name"].split())
+        if TaskList.objects.filter(name__iexact=name).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("Er is al een lijst met deze naam.")
+        return name
+
+
+class ListCategoryForm(forms.ModelForm):
+    """Een categorie binnen één takenlijst."""
+
+    class Meta:
+        model = Category
+        fields = ["name"]
+        widgets = {"name": forms.TextInput(attrs={"placeholder": "Categorie toevoegen"})}
+
+    def __init__(self, *args, task_list, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.instance.task_list = task_list
+
+    def clean_name(self):
+        return unique_category_name(self.cleaned_data["name"], self.instance)
 
 
 class BuildListForm(forms.ModelForm):
