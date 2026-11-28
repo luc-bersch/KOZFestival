@@ -24,11 +24,11 @@ from .models import (
 
 
 TYPE_FIELDS = ("id", "key", "name", "unit", "unit_singular", "unit_plural", "decimals", "combine", "payable", "visible_on_page", "active", "sort_order", "annual_max")
-RULE_FIELDS = ("id", "name", "credit_type_id", "payout_kind", "amount", "max_amount", "hours_scope", "hours_special_day_id", "condition_operator", "repeat_per_threshold", "consumes_hours", "rounding", "order", "notify_on_award", "valid_from", "valid_through", "active", "min_hours_per_day")
+RULE_FIELDS = ("id", "name", "credit_type_id", "payout_kind", "amount", "max_amount", "hours_scope", "hours_special_day_id", "condition_operator", "repeat_per_threshold", "consumes_hours", "rounding", "order", "notify_on_award", "valid_from", "valid_through", "active", "min_hours_per_day", "audience")
 DAY_FIELDS = ("id", "key", "name", "starts_at", "ends_at", "weekdays", "repeat_from", "repeat_until", "daily_starts", "daily_ends")
 # Velden die pas in 2.0 bij de waardering kwamen. Een oudere momentopname heeft
 # ze niet; dan gelden de standaardwaarden (geen jaarmaximum, geen reeks).
-_LATER_FIELDS = {"annual_max", "min_hours_per_day", "weekdays", "repeat_from",
+_LATER_FIELDS = {"annual_max", "min_hours_per_day", "audience", "weekdays", "repeat_from",
                  "repeat_until", "daily_starts", "daily_ends"}
 CONDITION_FIELDS = ("id", "kind", "special_day_id", "threshold_hours", "moment")
 

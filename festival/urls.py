@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_bands, views_build, views_tasks
+from . import views, views_allowance, views_bands, views_build, views_tasks
 
 urlpatterns = [
     path("", views_tasks.home, name="festival_home"),
@@ -75,6 +75,7 @@ urlpatterns = [
     path("besluiten/<int:decision_id>/verwijderen/", views.decision_delete, name="festival_decision_delete"),
     # Inrichting
     path("inrichting/", views.setup, name="festival_setup"),
+    path("inrichting/vergoedingen/", views_allowance.allowance_page, name="festival_allowance"),
     path("inrichting/editie/<int:edition_id>/", views.edition_edit, name="festival_edition_edit"),
     path("inrichting/dag/<int:day_id>/", views.day_edit, name="festival_day_edit"),
     path("inrichting/dag/<int:day_id>/verwijderen/", views.day_delete, name="festival_day_delete"),

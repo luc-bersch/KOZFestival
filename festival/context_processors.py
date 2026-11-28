@@ -22,6 +22,7 @@ SECTIONS = {
     "festival_edition_edit": "inrichting",
     "festival_day_edit": "inrichting",
     "festival_category_edit": "inrichting",
+    "festival_allowance": "inrichting",
 }
 ORGANISATION_SECTIONS = {"week", "taken", "besluiten", "inrichting"}
 

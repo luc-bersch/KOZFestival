@@ -606,3 +606,41 @@ class ActAttachment(StoredFile):
 
     class Meta(StoredFile.Meta):
         pass
+
+
+class AllowanceLimits(models.Model):
+    """De wettelijke maxima van de vrijwilligersvergoeding in één kalenderjaar.
+
+    De Belastingdienst stelt ze elk jaar opnieuw vast. De app haalt ze op
+    (festival/allowance.py) en zet ze hier als voorstel neer; ze gelden pas
+    nadat een beheerder ze heeft bevestigd.
+    """
+
+    year = models.PositiveSmallIntegerField("jaar", unique=True)
+    hourly = models.DecimalField("per uur, vanaf 21 jaar", max_digits=6, decimal_places=2)
+    hourly_young = models.DecimalField("per uur, jonger dan 21", max_digits=6, decimal_places=2)
+    monthly = models.DecimalField("per maand", max_digits=8, decimal_places=2)
+    yearly = models.DecimalField("per jaar", max_digits=8, decimal_places=2)
+    # Kwamen de bedragen van de site van de Belastingdienst, of zijn ze
+    # overgenomen van het jaar ervoor omdat ophalen niet lukte?
+    fetched = models.BooleanField(default=False, editable=False)
+    checked_at = models.DateTimeField(null=True, blank=True, editable=False)
+    confirmed_at = models.DateTimeField(null=True, blank=True, editable=False)
+    confirmed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        editable=False,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+
+    class Meta:
+        ordering = ["-year"]
+
+    def __str__(self):
+        return f"Vrijwilligersvergoeding {self.year}"
+
+    @property
+    def is_confirmed(self):
+        return self.confirmed_at is not None

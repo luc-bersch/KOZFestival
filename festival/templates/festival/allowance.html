@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% load static festival_modules %}
+{% block title %}Vergoedingen · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
+{% block page_title %}Vergoedingen{% endblock %}
+{% block page_actions %}
+{% hulp "De opbouwploeg krijgt een vrijwilligersvergoeding per uur en een vast bedrag op de afbreekdagen. De KOZ-organisatie registreert alleen uren. Wie bij welke groep hoort, volgt uit de modules onder Crew: Opbouw is de opbouwploeg, Organisatie de KOZ-organisatie." %}
+{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+
+{% if pending %}
+<p class="banner warning" role="status">De bedragen voor {{ pending.year }} wachten op jouw bevestiging{% if pending.fetched %}: ze zijn opgehaald bij de Belastingdienst{% else %}. Ophalen lukte nog niet, dus dit zijn de bedragen van vorig jaar{% endif %}.</p>
+{% elif outdated %}
+<p class="banner warning" role="status">Er zijn nog geen bedragen voor {{ today.year }}. Tot die tijd gelden die van {{ current.year }}.</p>
+{% endif %}
+
+<section class="section" id="bedragen">
+  <div class="section-head"><h2>Wettelijke bedragen {% hulp "De Belastingdienst stelt de maxima elk jaar opnieuw vast. De app haalt ze in januari op en legt ze hier voor; ze gelden nadat je ze hebt bevestigd." %}</h2></div>
+  {% with shown=pending|default:current %}
+  <div class="task-card">
+    <div class="task-tags">{% if shown.is_confirmed %}<span class="tag success">Bevestigd voor {{ shown.year }}</span>{% else %}<span class="tag warning">Voorstel voor {{ shown.year }}</span>{% endif %}</div>
+    <dl class="meta-list">
+      <dt>Per uur</dt><dd>{{ shown.hourly|euro }} <span class="muted">(jonger dan 21: {{ shown.hourly_young|euro }})</span></dd>
+      <dt>Per maand</dt><dd>{{ shown.monthly|euro }}</dd>
+      <dt>Per jaar</dt><dd>{{ shown.yearly|euro }}</dd>
+    </dl>
+    <p class="intro">Bron: <a href="{{ source_url }}" target="_blank" rel="noopener noreferrer">Belastingdienst, vrijwilligersregeling</a>. De app gebruikt één uurbedrag voor iedereen: dat vanaf 21 jaar.</p>
+    <div class="form-actions">
+      <form method="post" data-requires-passkey>{% csrf_token %}<input type="hidden" name="action" value="ophalen"><button class="button text" type="submit">Opnieuw ophalen</button></form>
+      <details class="sheet"{% if open_form == "bedragen" %} open{% endif %}>
+        <summary class="button {% if shown.is_confirmed %}tonal{% else %}filled{% endif %}">{% if shown.is_confirmed %}Aanpassen{% else %}Controleren en bevestigen{% endif %}</summary>
+        <div class="sheet-panel">
+          <div class="sheet-handle" aria-hidden="true"></div>
+          <header class="dialog-head"><h2>Bedragen voor {{ today.year }}</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+          <form method="post" class="dialog-body" data-requires-passkey>
+            {% csrf_token %}<input type="hidden" name="action" value="bedragen">
+            {% include "uren/partials/form_fields.html" with form=limits_form %}
+            <p class="intro">Na het bevestigen volgen het uurbedrag van de opbouwploeg en het jaarmaximum deze bedragen.</p>
+            <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Bevestigen</button></div>
+          </form>
+        </div>
+      </details>
+    </div>
+  </div>
+  {% endwith %}
+</section>
+
+<section class="section" id="regels">
+  <div class="section-head"><h2>Regels voor de opbouwploeg</h2>{% if state.type %}<a class="button text" href="{% url 'credit_rules' %}">Alle regels</a>{% endif %}</div>
+  {% if state.rules %}
+  <ul class="list">
+    {% for rule in state.rules %}
+    <li>
+      <span class="item-lead icon-tile">{% icoon "geld" %}</span>
+      <div class="item-main">
+        <span class="item-title">{{ rule.name }}{% if not rule.active %}<span class="tag neutral">Staat uit</span>{% endif %}</span>
+        <span class="item-sub">{{ rule.payout_label }}{% if rule.hours_special_day %} · {{ rule.hours_special_day.starts_at|datum }}, in plaats van het uurbedrag{% endif %}</span>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">{% icoon "geld" %}<strong>Nog niet ingericht</strong><p>Met één tik staan het uurbedrag en de afbreekdagen klaar.</p></div>
+  {% endif %}
+  {% if state.missing_days %}
+  <p class="banner info" role="status">Nog geen vast bedrag voor: {% for day in state.missing_days %}{{ day.name }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+  {% elif not state.teardown_days %}
+  <p class="intro">Er staan nog geen afbraakdagen in de editie. Voeg ze toe onder Inrichting; daarna zet je hier het vaste bedrag van {{ teardown_amount|euro }} klaar.</p>
+  {% endif %}
+  {% if current and not ready %}
+  <form method="post" class="form-actions" data-requires-passkey>{% csrf_token %}<input type="hidden" name="action" value="inrichten"><button class="button filled" type="submit">{% if state.rules %}Bijwerken{% else %}Inrichten{% endif %}</button></form>
+  {% endif %}
+</section>
+
+<section class="section" id="maandmaximum">
+  <div class="section-head"><h2>Boven het maandmaximum{% if over %} <span class="count">{{ over|length }}</span>{% endif %} {% hulp "Wie in één kalendermaand meer verdient dan het maandmaximum, valt buiten de vrijwilligersregeling: de vergoeding is dan belast. De app keert gewoon uit; jij beslist wat je ermee doet." %}</h2></div>
+  {% if over %}
+  <ul class="list">
+    {% for row in over %}
+    <li>
+      <span class="item-lead icon-tile">{% icoon "let-op" %}</span>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'credit_balance_detail' row.user.pk %}">{{ row.user }}</a><span class="tag warning">{{ row.label }}</span></span>
+        <span class="item-sub">{{ row.earned_label }} verdiend, het maximum is {{ row.maximum_label }}</span>
+      </div>
+      {% icoon "verder" "chevron" %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">{% icoon "vink" %}<strong>Niemand boven het maandmaximum</strong></div>
+  {% endif %}
+</section>
+
+<section class="section" id="groepen">
+  <div class="section-head"><h2>Uren per groep</h2></div>
+  <ul class="list dense">
+    {% for group in groups %}
+    <li><span class="item-lead icon-tile">{% icoon "crew" %}</span><div class="item-main"><span class="item-title">{{ group.label }}</span><span class="item-sub">{{ group.people }} {% if group.people == 1 %}persoon{% else %}personen{% endif %} · {{ group.hours_label }} goedgekeurd in deze urenperiode</span></div></li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="section" id="vast-bedrag">
+  <div class="section-head"><h2>Vast bedrag voor de organisatie {% hulp "Aan het eind kun je de organisatie hetzelfde bedrag geven. Het komt als correctie op ieders saldo; het bankbestand maak je daarna onder Tegoeden, Uitbetalen." %}</h2></div>
+  {% if not state.type %}
+  <p class="intro">Richt eerst de vergoeding in.</p>
+  {% else %}
+  <details class="sheet"{% if open_form == "vast_bedrag" %} open{% endif %}>
+    <summary class="button tonal">{% icoon "geld" %}Bedrag boeken</summary>
+    <div class="sheet-panel">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <header class="dialog-head"><h2>Vast bedrag boeken</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+      <form method="post" class="dialog-body" data-requires-passkey data-confirm="Bedrag boeken bij de aangevinkte personen?" data-confirm-label="Boeken" data-confirm-danger="false">
+        {% csrf_token %}<input type="hidden" name="action" value="vast_bedrag">
+        {% include "uren/partials/form_fields.html" with form=flat_form %}
+        <fieldset class="field">
+          <legend>Voor wie</legend>
+          {% for person in organisation %}<label class="check"><input type="checkbox" name="accounts" value="{{ person.pk }}" checked><span>{{ person }}</span></label>
+          {% endfor %}
+        </fieldset>
+        <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Boeken</button></div>
+      </form>
+    </div>
+  </details>
+  {% endif %}
+</section>
+{% endblock %}

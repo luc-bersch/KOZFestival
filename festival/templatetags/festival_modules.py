@@ -30,3 +30,13 @@ def module_checks(selected=None, scope=""):
             if module in allowed
         ]
     }
+
+
+@register.filter
+def euro(value):
+    """``2200`` wordt ``€ 2.200,00``."""
+    try:
+        text = f"{value:,.2f}"
+    except (TypeError, ValueError):
+        return ""
+    return "€ " + text.replace(",", "X").replace(".", ",").replace("X", ".")

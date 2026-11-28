@@ -281,11 +281,15 @@ def reward_progress(user, *, now=None):
     context = build_context(now=now)
     summary = summarise(user, now=now, context=context, with_pending=False)
     approved = summary.approved_minutes
+    from festival.access import crew_group
+    group = crew_group(user)
     candidates = []
     for credit_type in context.credit_types:
         if is_money(credit_type) or not credit_type.active:
             continue
         for rule in context.rules_by_type.get(credit_type.pk, []):
+            if getattr(rule, "audience", "") and rule.audience != group:
+                continue
             if rule.valid_through and rule.valid_through < today:
                 continue
             conditions = list(rule.conditions.all())

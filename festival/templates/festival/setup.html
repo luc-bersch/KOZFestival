@@ -8,6 +8,12 @@
 {% include "festival/_tabs.html" %}
 
 <section class="section">
+  <ul class="list dense">
+    <li><span class="item-lead icon-tile">{% icoon "geld" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_allowance' %}">Vergoedingen</a></span><span class="item-sub">Vrijwilligersvergoeding van de opbouwploeg, wettelijke bedragen en het maandmaximum</span></div>{% icoon "verder" "chevron" %}</li>
+  </ul>
+</section>
+
+<section class="section">
   <div class="section-head"><h2>Eventdagen{% if edition %} {{ edition.name }}{% endif %}</h2></div>
   {% if edition %}
   <ul class="list">

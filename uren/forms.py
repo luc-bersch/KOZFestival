@@ -567,6 +567,7 @@ class CreditRuleForm(forms.ModelForm):
         fields = (
             "name",
             "credit_type",
+            "audience",
             "payout_kind",
             "amount",
             "min_hours_per_day",
@@ -587,6 +588,7 @@ class CreditRuleForm(forms.ModelForm):
         labels = {
             "name": "Naam",
             "credit_type": "Tegoedsoort",
+            "audience": "Geldt voor",
             "payout_kind": "Uitkering",
             "amount": "Bedrag",
             "min_hours_per_day": "Minstens uren per dag",
@@ -1737,6 +1739,7 @@ class AuditFilterForm(forms.Form):
         ("credits", "Tegoeden"),
         ("entry", "Urenbeoordeling"),
         ("export", "Downloads"),
+        ("festival", "Festival: taken, lijsten en vergoedingen"),
         ("kiosk", "QR-schermen"),
         ("location", "Werkplekken"),
         ("manual", "Zelf ingevoerde uren"),

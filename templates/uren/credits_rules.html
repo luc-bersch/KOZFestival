@@ -27,7 +27,7 @@
       <li>
         <div class="item-main">
           <span class="item-title"><a class="item-link" href="{% url 'credit_rule_edit' regel.pk %}">{{ regel.name }}</a>{% if not regel.active %}<span class="tag neutral">Uit</span>{% endif %}</span>
-          <span class="item-sub">{{ regel.payout_label }}{% if regel.hours_special_day %} · op {{ regel.hours_special_day.name }}{% endif %}{% for voorwaarde in regel.conditions.all %} · {{ voorwaarde.describe }}{% endfor %}</span>
+          <span class="item-sub">{{ regel.payout_label }}{% if regel.audience %} · {{ regel.get_audience_display|lower }}{% endif %}{% if regel.hours_special_day %} · op {{ regel.hours_special_day.name }}{% endif %}{% for voorwaarde in regel.conditions.all %} · {{ voorwaarde.describe }}{% endfor %}</span>
           <span class="inline-feedback" aria-live="polite"></span>
         </div>
         <div class="item-trail">

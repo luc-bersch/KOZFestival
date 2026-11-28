@@ -796,7 +796,7 @@ def build_context(*, now=None, credit_types=None):
 
 @serialised
 def summarise(user, *, now=None, credit_types=None, context=None, with_pending=True,
-              cycle=None, ledger=True, historical=False):
+              cycle=None, ledger=True, historical=False, entry_filter=None):
     """Alle tegoeden van deze vrijwilliger in de huidige urenperiode."""
     now = now or timezone.now()
     from .models import User
@@ -807,6 +807,10 @@ def summarise(user, *, now=None, credit_types=None, context=None, with_pending=T
     from .accounting import period_context
     stored_context, retained, retained_conditions, historical_exclusion = period_context(user, cycle)
     entries.extend(retained)
+    if entry_filter is not None:
+        # Voor een deelberekening, bijvoorbeeld wat iemand in één kalendermaand
+        # verdiende (festival/allowance.py). Nooit samen met het grootboek.
+        entries = [entry for entry in entries if entry_filter(entry)]
     entries.sort(key=lambda entry: (entry.started_at, entry.ended_at))
 
     if context is None:
@@ -844,9 +848,15 @@ def summarise(user, *, now=None, credit_types=None, context=None, with_pending=T
         else user.credits_excluded
     )
 
+    from festival.access import crew_group
+    group = crew_group(user)
+
     results = []
     for credit_type in credit_types:
-        type_rules = rules_by_type.get(credit_type.pk, [])
+        type_rules = [
+            rule for rule in rules_by_type.get(credit_type.pk, [])
+            if not getattr(rule, "audience", "") or rule.audience == group
+        ]
         outcomes = []
         earned = Decimal(0)
         if not excluded_from_credits:
@@ -1049,11 +1059,15 @@ def dashboard_special_days(user, summary, *, now=None, limit=4):
         return []
     day_ids = {day.pk for day in days}
     rules_by_day = {day.pk: [] for day in days}
+    from festival.access import crew_group
+    group = crew_group(user)
     for rule in (
         CreditRule.objects.filter(active=True)
         .select_related("credit_type", "hours_special_day")
         .prefetch_related("conditions")
     ):
+        if rule.audience and rule.audience != group:
+            continue  # een regel voor de andere groep valt hier niets te verdienen
         linked = set()
         if rule.hours_special_day_id in day_ids:
             linked.add(rule.hours_special_day_id)

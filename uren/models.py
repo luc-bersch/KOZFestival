@@ -900,6 +900,16 @@ class CreditRule(models.Model):
         default=False,
         help_text="De uren die deze regel meetelt, tellen niet meer mee voor regels die lager staan.",
     )
+    # Voor wie de regel geldt. De groepen komen uit de festival-app
+    # (festival/access.py: crew_group): de opbouwploeg krijgt een
+    # vrijwilligersvergoeding, de organisatie registreert alleen.
+    audience = models.CharField(
+        "geldt voor",
+        max_length=12,
+        blank=True,
+        default="",
+        choices=(("", "Iedereen"), ("opbouw", "Alleen de opbouwploeg"), ("organisatie", "Alleen de KOZ-organisatie")),
+    )
     excluded_special_days = models.ManyToManyField(
         SpecialDay,
         related_name="excluding_rules",
@@ -2937,6 +2947,8 @@ class AuditEvent(models.Model):
         "festival.decision_deleted": "Besluit verwijderd",
         "festival.build_list_deleted": "Opbouwlijst verwijderd",
         "festival.act_deleted": "Band verwijderd",
+        "festival.allowance_confirmed": "Bedragen vrijwilligersvergoeding bevestigd",
+        "festival.allowance_applied": "Regels vrijwilligersvergoeding bijgewerkt",
         "festival.edition_created": "Editie toegevoegd",
         "festival.edition_updated": "Editie aangepast",
         "festival.day_deleted": "Eventdag verwijderd",

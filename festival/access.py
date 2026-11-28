@@ -28,7 +28,7 @@ MODULE_KEYS = tuple(Module.values)
 # Wat een beheerder bij het vinkje ziet staan.
 MODULE_HINTS = {
     Module.ORGANISATION: "taken, besluiten, opbouwlijsten en bands klaarzetten",
-    Module.BUILD: "opbouwlijsten bekijken en afvinken",
+    Module.BUILD: "opbouwlijsten bekijken en afvinken; krijgt als opbouwploeg de vrijwilligersvergoeding",
     Module.BANDS: "bands en riders bekijken en afvinken",
 }
 # Een groepslink maakt accounts die meteen actief zijn; daarmee geef je geen
@@ -71,6 +71,21 @@ def can_see_build(user):
 
 def can_see_bands(user):
     return has_module(user, Module.BANDS)
+
+
+def crew_group(user):
+    """Bij welke groep iemand hoort voor de uren: ``organisatie`` (uren worden
+    alleen geregistreerd), ``opbouw`` (krijgt de vrijwilligersvergoeding) of
+    leeg. Volgt uit de modules: wie de organisatie heeft of beheerder is, hoort
+    bij de organisatie; wie alleen Opbouw heeft bij de opbouwploeg."""
+    if getattr(user, "is_admin", False):
+        return Module.ORGANISATION.value
+    modules = modules_of(user)
+    if Module.ORGANISATION in modules:
+        return Module.ORGANISATION.value
+    if Module.BUILD in modules:
+        return Module.BUILD.value
+    return ""
 
 
 def set_module(user, module, enabled, actor=None):

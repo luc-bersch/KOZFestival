@@ -52,7 +52,7 @@ if ($LASTEXITCODE -ne 0) { Write-Host "MISLUKT: de database reageert niet. Staat
 
 Step "Tests"
 $tests = if ($Volledig) { "festival uren/tests" } else {
-    "festival uren/tests/test_ui_inventory.py uren/tests/test_account_roles.py uren/tests/test_account_management_edges.py uren/tests/test_role_permissions.py uren/tests/test_passkeys.py uren/tests/test_production_fixes.py uren/tests/test_ui_findings_20261008.py uren/tests/test_worker_operations.py uren/tests/test_endpoint_smoke.py uren/tests/test_request_logging.py uren/tests/test_seizoen_en_uren.py"
+    "festival uren/tests/test_ui_inventory.py uren/tests/test_account_roles.py uren/tests/test_account_management_edges.py uren/tests/test_role_permissions.py uren/tests/test_passkeys.py uren/tests/test_production_fixes.py uren/tests/test_ui_findings_20261008.py uren/tests/test_worker_operations.py uren/tests/test_endpoint_smoke.py uren/tests/test_request_logging.py uren/tests/test_seizoen_en_uren.py uren/tests/test_audit_findings.py uren/tests/test_credits_engine.py uren/tests/test_credits_payouts.py"
 }
 $run = "pip install -q --disable-pip-version-check --root-user-action ignore --cache-dir /tmp/pipcache --require-hashes -r requirements-dev.lock 2>&1 | tail -3; python -m pytest -p no:cacheprovider -q $tests 2>&1 | tail -25; exit `${PIPESTATUS[0]}"
 docker run --rm --network kozapp-dev_default -e "DATABASE_URL=$dbUrl/kozcheck" -e "DJANGO_SECRET_KEY=$($envs['DJANGO_SECRET_KEY'])" -e "NFC_MASTER_KEY=$($envs['NFC_MASTER_KEY'])" -e STATIC_ROOT=/tmp/static -e PYTHONDONTWRITEBYTECODE=1 -e HOME=/tmp -v "${root}:/src:ro" -v kozapp-dev_pipcache:/tmp/pipcache -w /src python:3.13-slim bash -c $run

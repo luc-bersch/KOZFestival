@@ -29,11 +29,37 @@ routes in `festival/urls.py`. De vinkjes onder Crew verschijnen vanzelf.
 | `festival/views_tasks.py` | taken, stappen, bijlagen, reacties, Mijn week |
 | `festival/views_build.py` | opbouwlijsten |
 | `festival/views_bands.py` | bands en riders |
+| `festival/allowance.py`, `views_allowance.py` | vrijwilligersvergoeding, wettelijke bedragen |
 | `festival/views.py` | besluiten en Inrichting (edities, dagen, categorieën) |
 | `festival/files.py` | foto's en pdf's inlezen, verkleinen, serveren |
 | `festival/limits.py` | grenzen en snelheidslimieten |
 | `festival/notify.py` | meldingen en herinneringen |
 | `festival/rollover.py` | jaarlijkse taken en lijsten naar een nieuwe editie |
+
+## Uren en vergoedingen
+
+De urenmodule rekent tegoeden uit (`uren/credits_engine.py`); de festival-app
+richt die in voor KOZ (`festival/allowance.py`, scherm Inrichting,
+Vergoedingen, alleen beheerders).
+
+- **Twee groepen**, afgeleid van de modules (`access.crew_group`): wie
+  Organisatie heeft of beheerder is, hoort bij de KOZ-organisatie en
+  registreert alleen uren. Wie alleen Opbouw heeft, is opbouwploeg en krijgt de
+  vrijwilligersvergoeding. Een tegoedregel kan voor één groep gelden
+  (`CreditRule.audience`, veld *Geldt voor*).
+- **Regels**: het wettelijke uurbedrag voor alle uren, en per afbraakdag van de
+  editie een vast bedrag van € 100 in plaats van het uurbedrag (vanaf één uur
+  op die dag). *Inrichten* zet ze klaar; aanpassen kan onder Tegoeden, Regels.
+- **Wettelijke bedragen** staan per jaar in `AllowanceLimits`. De
+  herinneringstaak haalt ze in een nieuw jaar op bij de Belastingdienst en zet
+  ze als voorstel neer; ze gelden pas na bevestiging door een beheerder. Lukt
+  ophalen niet (of noemt de pagina het jaar nog niet), dan staat het vorige
+  jaar als voorstel klaar en probeert de app het dagelijks opnieuw. Verandert
+  de Belastingdienst de opzet van de pagina, pas dan `_PATTERNS` aan.
+- **Maandmaximum**: er wordt gewoon uitgekeerd; het scherm toont wie in een
+  kalendermaand boven het maximum komt. Het jaarmaximum begrenst wel.
+- **Vast bedrag voor de organisatie**: een gelijke correctie op ieders saldo;
+  het bankbestand komt daarna uit Tegoeden, Uitbetalen.
 
 ## Testen en uitrollen
 
