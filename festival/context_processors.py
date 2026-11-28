@@ -18,6 +18,8 @@ SECTIONS = {
     "festival_act_edit": "bands",
     "festival_runsheet": "draaiboek",
     "festival_run_item_edit": "draaiboek",
+    "festival_contacts": "contacten",
+    "festival_contact_edit": "contacten",
     "festival_decisions": "besluiten",
     "festival_decision_edit": "besluiten",
     "festival_setup": "inrichting",
@@ -26,7 +28,7 @@ SECTIONS = {
     "festival_category_edit": "inrichting",
     "festival_allowance": "inrichting",
 }
-ORGANISATION_SECTIONS = {"week", "taken", "draaiboek", "besluiten", "inrichting"}
+ORGANISATION_SECTIONS = {"week", "taken", "draaiboek", "contacten", "besluiten", "inrichting"}
 
 
 def navigation(request):

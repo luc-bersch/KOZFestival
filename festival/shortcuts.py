@@ -30,3 +30,9 @@ def to_anchor(url_name, pk, anchor=""):
     if anchor:
         response["Location"] += f"#{anchor}"
     return response
+
+
+# Een toevoegformulier staat vaak op dezelfde pagina als het venster waarin je
+# een bestaand item aanpast. Met eigen id's wijst elk label naar zijn eigen
+# veld; anders zet een tik op een label het veld in het andere formulier om.
+NEW_IDS = "nieuw-%s"

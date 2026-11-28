@@ -21,7 +21,7 @@ from . import limits
 from .access import org_required
 from .forms import RunItemForm
 from .models import Act, Edition, EventDay, RunItem
-from .shortcuts import no_edition
+from .shortcuts import NEW_IDS, no_edition
 
 DAY_STARTS = 5 * 60  # minuten na middernacht
 
@@ -152,7 +152,9 @@ def runsheet(request):
 
     form = None
     if day:
-        form = RunItemForm(request.POST or None, edition=edition, initial={"event_day": day})
+        form = RunItemForm(
+            request.POST or None, edition=edition, initial={"event_day": day}, auto_id=NEW_IDS
+        )
     if request.method == "POST" and form is not None:
         blocked = limits.limited(request, limits.WRITE)
         if blocked:

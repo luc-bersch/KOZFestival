@@ -662,6 +662,72 @@ class RunItem(models.Model):
         self.done_at = timezone.now() if done else None
 
 
+class Contact(models.Model):
+    """Een leverancier, sponsor, instantie of ander contact van buiten.
+
+    Contacten horen niet bij één editie: de tentenbouwer van dit jaar is die
+    van volgend jaar. Er staan gegevens van personen in, dus alleen de
+    organisatie ziet ze."""
+
+    class Kind(models.TextChoices):
+        SUPPLIER = "leverancier", "Leverancier"
+        SPONSOR = "sponsor", "Sponsor"
+        AUTHORITY = "overheid", "Gemeente en hulpdiensten"
+        ARTIST = "artiest", "Artiesten en boekers"
+        PRESS = "pers", "Pers en media"
+        OTHER = "overig", "Overig"
+
+    name = models.CharField("naam of bedrijf", max_length=160)
+    kind = models.CharField(
+        "soort", max_length=20, choices=Kind.choices, default=Kind.SUPPLIER
+    )
+    role = models.CharField("waarvoor", max_length=120, blank=True)
+    person = models.CharField("contactpersoon", max_length=120, blank=True)
+    phone = models.CharField("telefoon", max_length=40, blank=True)
+    email = models.EmailField("e-mail", blank=True)
+    website = models.URLField("website", blank=True)
+    on_day = models.BooleanField(
+        "nodig op de festivaldag",
+        default=False,
+        help_text="Staat dan onder Op de dag, voor wie je tijdens het festival snel moet kunnen bellen.",
+    )
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="ons aanspreekpunt",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    note = models.TextField("notitie", blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    updated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["name", "pk"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def phone_link(self):
+        """Het nummer zoals een telefoon het kiest: alleen cijfers en een plus."""
+        return "".join(ch for ch in self.phone if ch.isdigit() or ch == "+")
+
+
 class AllowanceLimits(models.Model):
     """De wettelijke maxima van de vrijwilligersvergoeding in één kalenderjaar.
 

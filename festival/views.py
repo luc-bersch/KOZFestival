@@ -14,7 +14,7 @@ from .access import org_required, org_users
 from .forms import CategoryForm, DecisionForm, EditionForm, EventDayForm
 from .models import Category, Decision, Edition, EventDay
 from .rollover import copy_yearly, day_added, pending_yearly_count
-from .shortcuts import back, no_edition
+from .shortcuts import NEW_IDS, back, no_edition
 
 
 # --- Besluiten ---------------------------------------------------------------
@@ -26,7 +26,7 @@ def decisions(request):
     if edition is None:
         return no_edition(request)
 
-    form = DecisionForm(request.POST or None, edition=edition)
+    form = DecisionForm(request.POST or None, edition=edition, auto_id=NEW_IDS)
     if request.method == "POST" and form.is_valid():
         decision = form.save(commit=False)
         decision.edition = edition

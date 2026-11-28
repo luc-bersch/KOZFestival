@@ -42,6 +42,8 @@ PROTECTED = [
     "/organisatie/inrichting/vergoedingen/",
     "/organisatie/draaiboek/",
     "/organisatie/draaiboek/1/aanpassen/",
+    "/organisatie/contacten/",
+    "/organisatie/contacten/1/",
 ]
 PAGES_AFTER_LOGIN = [
     "/",
@@ -50,6 +52,7 @@ PAGES_AFTER_LOGIN = [
     "/organisatie/opbouw/",
     "/organisatie/bands/",
     "/organisatie/draaiboek/",
+    "/organisatie/contacten/",
     "/organisatie/besluiten/",
 ]
 

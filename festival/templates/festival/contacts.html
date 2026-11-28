@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Contacten · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
+{% block page_title %}Contacten{% endblock %}
+{% block page_actions %}
+{% hulp "Leveranciers, sponsors, gemeente en wie je verder van buiten nodig hebt. De lijst gaat elk jaar mee. Vink 'nodig op de festivaldag' aan bij wie je tijdens het festival snel moet kunnen bellen; die staan dan onder Op de dag. Alleen de organisatie ziet deze gegevens." %}
+<details class="sheet"{% if form.errors %} open{% endif %}>
+  <summary class="fab">{% icoon "plus" %}Contact</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Contact toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      {% include "uren/partials/form_fields.html" %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+    </form>
+  </div>
+</details>
+{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+{% if total %}
+<div class="chips" role="group" aria-label="Soort contact">
+  <a class="chip" href="?{% if query %}q={{ query|urlencode }}{% endif %}"{% if not kind %} aria-current="true"{% endif %}>Alles</a>
+  {% if has_on_day %}<a class="chip" href="?soort=dag{% if query %}&amp;q={{ query|urlencode }}{% endif %}"{% if kind == "dag" %} aria-current="true"{% endif %}>Op de dag</a>{% endif %}
+  {% for key, label in kinds %}<a class="chip" href="?soort={{ key }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}"{% if kind == key %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+</div>
+<form method="get" class="search-form" role="search">
+  {% if kind %}<input type="hidden" name="soort" value="{{ kind }}">{% endif %}
+  <div class="field"><label for="contact-zoek">Zoeken in contacten</label><input id="contact-zoek" type="search" name="q" value="{{ query }}"></div>
+</form>
+{% endif %}
+{% if groups %}
+<ul class="list contact-list">
+  {% for group in groups %}
+    <li class="list-group">{{ group.heading }}</li>
+    {% for item in group.items %}
+    <li id="contact-{{ item.pk }}">
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'festival_contact_edit' item.pk %}" data-dialog>{{ item.name }}</a>{% if item.on_day %}<span class="tag warning">Op de dag</span>{% endif %}</span>
+        {% if item.role or item.person %}<span class="item-sub">{{ item.role }}{% if item.role and item.person %} · {% endif %}{{ item.person }}</span>{% endif %}
+        {% if item.phone %}<span class="item-sub contact-reach">{{ item.phone }}</span>{% endif %}
+        {% if item.email %}<span class="item-sub contact-reach">{{ item.email }}</span>{% endif %}
+        {% if item.website %}<span class="item-sub contact-reach"><a href="{{ item.website }}" target="_blank" rel="noopener noreferrer">{{ item.website }}</a></span>{% endif %}
+        {% if item.note %}<span class="item-sub decision-text">{{ item.note|linebreaksbr }}</span>{% endif %}
+        {% if item.owner %}<span class="item-sub">Aanspreekpunt: {{ item.owner }}</span>{% endif %}
+      </div>
+      <div class="item-trail contact-actions">
+        {% if item.phone_link %}<a class="icon-button" href="tel:{{ item.phone_link }}" aria-label="Bel {{ item.name }}">{% icoon "telefoon" %}</a>{% endif %}
+        {% if item.email %}<a class="icon-button" href="mailto:{{ item.email }}" aria-label="Mail {{ item.name }}">{% icoon "mail" %}</a>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  {% endfor %}
+</ul>
+{% else %}
+  <div class="empty">{% icoon "telefoon" %}<strong>{% if query %}Geen contact gevonden voor "{{ query }}"{% elif kind %}Hier staat nog niemand{% else %}Nog geen contacten{% endif %}</strong>{% if not query and not kind %}<p>Voeg een leverancier of ander contact toe met de knop Contact.</p>{% endif %}</div>
+{% endif %}
+{% endblock %}

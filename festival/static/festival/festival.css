@@ -97,3 +97,8 @@
 .run-now::after { content: ""; flex: 1; height: 2px; border-radius: 1px; background: var(--primary); }
 .run-copy { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .run-item .rider-tick { min-width: 56px; }
+
+/* Contacten: nummers en adressen breken netjes af, en de websitelink ligt
+   boven de regel-brede link naar het contact zodat je erop kunt tikken. */
+.contact-reach { overflow-wrap: anywhere; }
+.contact-reach a { position: relative; z-index: 1; }

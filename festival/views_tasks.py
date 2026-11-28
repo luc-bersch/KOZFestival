@@ -13,7 +13,7 @@ from .access import org_required
 from .files import MAX_FILES_PER_UPLOAD, serve, store_uploads
 from .forms import CommentForm, SubtaskForm, TaskForm
 from .models import Decision, Edition, EventDay, Subtask, Task, TaskAttachment, TaskEvent
-from .shortcuts import back, no_edition, to_anchor
+from .shortcuts import NEW_IDS, back, no_edition, to_anchor
 
 GROUPINGS = {
     "datum": "Datum",
@@ -145,6 +145,7 @@ def tasks(request):
         request.POST or None,
         edition=edition,
         initial={"assignee": request.user.pk},
+        auto_id=NEW_IDS,
     )
     if request.method == "POST" and form.is_valid():
         task = form.save(commit=False)
@@ -230,7 +231,7 @@ def task_detail(request, task_id):
             "subtasks_done": sum(1 for item in subtasks if item.done),
             "attachments": task.attachments.defer("data", "thumbnail"),
             "events": task.events.select_related("actor"),
-            "subtask_form": SubtaskForm(),
+            "subtask_form": SubtaskForm(auto_id="stap-%s"),
             "comment_form": CommentForm(),
             "max_files": MAX_FILES_PER_UPLOAD,
         },

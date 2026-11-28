@@ -8,7 +8,7 @@ daaraan toevoegt staat in de Django-app `festival/`.
 | Module | Wat | Wie |
 |---|---|---|
 | Uren | klokken, eigen uren, tegoeden (`uren/`, start op `/klokken/`) | het recht "eigen uren" |
-| Organisatie | taken, besluiten, Mijn week, draaiboek, opbouwlijsten en bands klaarzetten | module `organisatie` |
+| Organisatie | taken, besluiten, Mijn week, draaiboek, contacten, opbouwlijsten en bands klaarzetten | module `organisatie` |
 | Opbouw | opbouwlijsten bekijken en afvinken | module `opbouw`, en de organisatie |
 | Bands | per act de rider afvinken in twee stappen: vooraf geregeld, op de dag klaar | module `bands`, en de organisatie |
 
@@ -30,6 +30,7 @@ routes in `festival/urls.py`. De vinkjes onder Crew verschijnen vanzelf.
 | `festival/views_build.py` | opbouwlijsten |
 | `festival/views_bands.py` | bands en riders |
 | `festival/views_runsheet.py` | draaiboek per dag (tabel `RunItem`); optredens en aankomsten komen uit Bands; een festivaldag loopt tot 05:00 |
+| `festival/views_contacts.py` | contacten en leveranciers (tabel `Contact`); horen niet bij een editie en gaan elk jaar mee; persoonsgegevens, dus alleen de organisatie; in het auditlog komt bij verwijderen alleen de naam |
 | `festival/allowance.py`, `views_allowance.py` | vrijwilligersvergoeding, wettelijke bedragen |
 | `festival/views.py` | besluiten en Inrichting (edities, dagen, categorieën) |
 | `festival/files.py` | foto's en pdf's inlezen, verkleinen, serveren |
