@@ -46,3 +46,22 @@
 .start-clock { display: grid; gap: 12px; }
 .start-clock-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-weight: 500; }
 .start-links { margin-top: 8px; }
+
+/* Opbouwlijsten: de hele regel is de knop. Groot genoeg voor een duim met een
+   werkhandschoen, en in een oogopslag te zien wat af is. */
+.build-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.build-item { display: flex; align-items: stretch; gap: 4px; background: var(--card); border-radius: var(--r-m); scroll-margin-top: 96px; }
+.build-item > form:first-child { flex: 1; min-width: 0; display: flex; }
+.build-item > form:last-child:not(:first-child) { display: flex; align-items: center; padding-right: 4px; }
+.build-tick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 10px 14px; border: 0; border-radius: var(--r-m); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.build-tick:hover { background: var(--state-hover); }
+.build-tick:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; }
+.build-box { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border: 2px solid var(--outline); border-radius: var(--r-s); color: var(--on-secondary-container); }
+.build-box .icon { width: 24px; height: 24px; }
+.build-text { min-width: 0; display: grid; gap: 2px; }
+.build-what { font-size: 1.0625rem; font-weight: 500; overflow-wrap: anywhere; }
+.build-amount { display: inline-block; margin-left: 4px; padding: 0 8px; border-radius: var(--r-xs); background: var(--container); font-size: .875rem; font-weight: 600; white-space: nowrap; }
+.build-note { color: var(--on-surface-variant); font-size: .875rem; overflow-wrap: anywhere; }
+.build-item.is-done .build-box { background: var(--secondary-container); border-color: transparent; }
+.build-item.is-done .build-what { text-decoration: line-through; color: var(--on-surface-variant); }
+.build-progress { width: 100%; margin-top: 12px; }

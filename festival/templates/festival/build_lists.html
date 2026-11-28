@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Opbouw · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
+{% block page_title %}Opbouw{% endblock %}
+{% block page_actions %}
+{% hulp "Per plek op het terrein een lijst met wat er nodig is en wat er moet gebeuren. Tik op een lijst en vink af wat klaar is." %}
+{% if can_manage %}
+<details class="sheet"{% if form.errors %} open{% endif %}>
+  <summary class="fab">{% icoon "plus" %}Lijst</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Opbouwlijst toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body">
+      {% csrf_token %}
+      {% include "uren/partials/form_fields.html" %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+    </form>
+  </div>
+</details>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+{% if groups %}
+<ul class="list">
+  {% for group in groups %}
+    <li class="list-group">{% if group.heading.date %}{{ group.heading.name }} · {{ group.heading.date|datum }}{% else %}{{ group.heading }}{% endif %}</li>
+    {% for item in group.lists %}
+    <li>
+      <span class="item-lead icon-tile">{% if item.item_total and item.item_done == item.item_total %}{% icoon "vink" %}{% else %}{% icoon "check" %}{% endif %}</span>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'festival_build_list' item.pk %}">{{ item.title }}</a>{% if item.item_total and item.item_done == item.item_total %}<span class="tag success">Klaar</span>{% endif %}</span>
+        <span class="item-sub">{% if item.item_total %}{{ item.item_done }} van {{ item.item_total }} afgevinkt{% else %}Nog geen regels{% endif %}{% if item.lead %} · {{ item.lead }}{% endif %}</span>
+        {% if item.item_total %}<progress class="task-progress" value="{{ item.item_done }}" max="{{ item.item_total }}" aria-label="{{ item.item_done }} van {{ item.item_total }} afgevinkt"></progress>{% endif %}
+      </div>
+      {% icoon "verder" "chevron" %}
+    </li>
+    {% endfor %}
+  {% endfor %}
+</ul>
+{% else %}
+  <div class="empty">{% icoon "check" %}<strong>Nog geen opbouwlijsten</strong>{% if can_manage %}<p>Maak een lijst per plek, bijvoorbeeld Mainstage of Entree.</p>{% else %}<p>De organisatie zet de lijsten klaar.</p>{% endif %}</div>
+{% endif %}
+{% endblock %}

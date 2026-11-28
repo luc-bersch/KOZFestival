@@ -43,6 +43,8 @@ from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.templatetags.static import static
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.shortcuts import get_object_or_404, redirect, render
+
+from .home import home_url
 from django.template.loader import render_to_string
 from django.template.response import TemplateResponse
 from django.utils.functional import SimpleLazyObject
@@ -249,7 +251,7 @@ def manifest(request):
             "id": "/",
             "name": platform.name,
             "short_name": platform.name[:30],
-            "start_url": reverse("dashboard"),
+            "start_url": home_url(),
             "scope": "/",
             "display": "standalone",
             # Gelijk aan --paper; #f3f0e9 week af van de pagina (UI-FB-36). Een
@@ -1844,10 +1846,15 @@ def invitation_accept(request, token):
                 user.is_controller = "controller" in locked.roles
                 user.is_admin = "admin" in locked.roles
                 user.save()
-                if "organisatie" in locked.roles:
-                    from festival.access import set_org_member
+                from festival.access import MODULE_KEYS, sync_modules
 
-                    set_org_member(user, True, actor=locked.created_by)
+                granted = [
+                    role
+                    for role in locked.roles
+                    if role in MODULE_KEYS and not (locked.multi_use and role == "organisatie")
+                ]
+                if granted:
+                    sync_modules(user, granted, actor=locked.created_by)
                 locked.use_count += 1
                 # Een link die zijn grens raakt wordt hier gesloten in plaats
                 # van bij de volgende poging: zo verdwijnt hij meteen uit
@@ -1898,6 +1905,14 @@ def dashboard(request):
     """Klokken: shift, clock state and the scan button."""
     if request.user.is_active_operator and _start_page_name(request.user) != "dashboard":
         return redirect(_start_page_name(request.user))
+    # Een account zonder de module Uren (en zonder beheer) heeft hier niets te
+    # zoeken; het startscherm toont de modules die het wel heeft.
+    if (
+        request.user.is_active_operator
+        and not (request.user.is_volunteer or request.user.is_admin)
+        and home_url() != reverse("dashboard")
+    ):
+        return redirect(home_url())
     return _volunteer_page(request, "dashboard")
 
 
@@ -4206,10 +4221,10 @@ def admin_accounts(request):
     )
 
 
-def _is_org_account(account):
-    from festival.models import OrgMember
+def _account_modules(account):
+    from festival.access import modules_of
 
-    return OrgMember.objects.filter(user=account).exists()
+    return modules_of(account)
 
 
 @admin_required
@@ -4228,7 +4243,7 @@ def account_detail(request, account_id):
         {
             "account": accounts[0],
             "protected_admin_id": protected_admin_id,
-            "account_is_org": _is_org_account(accounts[0]),
+            "account_modules": _account_modules(accounts[0]),
         },
     )
 
@@ -4909,11 +4924,23 @@ def admin_password_reset_confirm(request, token):
 def invitation_create(request):
     require_recent_passkey(request)
     multi_use = request.POST.get("invite_type") == "general"
+    from festival.access import MODULE_KEYS, MODULES_FOR_GROUP_INVITES
+
     roles = [
         role
-        for role in ("volunteer", "controller", "admin", "organisatie")
+        for role in ("volunteer", "controller", "admin", *MODULE_KEYS)
         if request.POST.get(role) == "on"
     ]
+    # Een groepslink maakt accounts die meteen actief zijn. Daarmee deel je
+    # geen toegang tot de organisatie uit, net zomin als beheerrechten.
+    if multi_use and any(
+        role in MODULE_KEYS and role not in MODULES_FOR_GROUP_INVITES for role in roles
+    ):
+        messages.error(
+            request,
+            "Een algemene link kan geen toegang tot de organisatie geven. Gebruik daarvoor een eenmalige uitnodiging.",
+        )
+        return redirect(f"{reverse('admin_accounts')}?uitnodigen=groep")
     if not roles:
         messages.error(request, "Kies minimaal één rol.")
         return redirect(f"{reverse('admin_accounts')}?uitnodigen={'groep' if request.POST.get('invite_type') == 'general' else '1'}")
@@ -5622,8 +5649,10 @@ def account_activate(request, user_id):
     # De module Organisatie (taken en besluiten) hoort bij de festival-app en
     # staat los van de rollen hierboven; een account met alleen die module is
     # geldig.
-    wants_organisation = request.POST.get("organisatie") == "on"
-    if not (any(requested_roles.values()) or wants_organisation):
+    from festival.access import modules_of, requested_modules, sync_modules
+
+    wanted_modules = requested_modules(request.POST)
+    if not (any(requested_roles.values()) or wanted_modules):
         messages.error(request, "Een account moet minimaal één recht hebben.")
         return redirect("admin_accounts")
     requested_status = request.POST.get("status", User.Status.ACTIVE)
@@ -5726,9 +5755,14 @@ def account_activate(request, user_id):
         except ValidationError as exc:
             messages.error(request, " ".join(exc.messages))
             return redirect("admin_accounts")
-        from festival.access import set_org_member
-
-        set_org_member(user, wants_organisation, actor=request.user)
+        old_modules = sorted(modules_of(user))
+        module_changes = sync_modules(user, wanted_modules, actor=request.user)
+        if module_changes["toegevoegd"] or module_changes["weggehaald"]:
+            record_event(
+                "account.modules_updated",
+                target=user,
+                details={"old": old_modules, "new": sorted(wanted_modules)},
+            )
         if old["badge_only"] != user.badge_only:
             record_event(
                 "account.badge_only_updated",

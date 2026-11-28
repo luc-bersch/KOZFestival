@@ -1,7 +1,13 @@
-"""Wie mag bij de organisatiemodules.
+"""Wie mag bij welke module van de festival-app.
 
-Organisatieleden (``OrgMember``) en beheerders. Beheerders horen er altijd bij:
-zij richten edities, dagen en categorieën in en bepalen wie lid is.
+- **Organisatie**: taken, besluiten en het klaarzetten van opbouwlijsten.
+- **Opbouw**: opbouwlijsten bekijken en afvinken. Organisatieleden hebben dit
+  er vanzelf bij; de opbouwploeg krijgt alleen deze module.
+- Beheerders mogen alles: zij richten de app in en bepalen wie wat ziet.
+
+De module Uren is het bestaande recht "eigen uren" van de urenmodule en staat
+hier dus niet. Modules worden ingesteld onder Crew, op dezelfde plek en met
+dezelfde toestelbevestiging als de overige rechten van een account.
 """
 
 from functools import wraps
@@ -13,31 +19,87 @@ from django.db.models import Q
 
 from uren.decorators import _pending_response
 
-from .models import OrgMember
+from .models import ModuleAccess
+
+Module = ModuleAccess.Module
+MODULE_KEYS = tuple(Module.values)
+# Wat een beheerder bij het vinkje ziet staan.
+MODULE_HINTS = {
+    Module.ORGANISATION: "taken, besluiten en opbouwlijsten klaarzetten",
+    Module.BUILD: "opbouwlijsten bekijken en afvinken",
+}
+# Een groepslink maakt accounts die meteen actief zijn; daarmee geef je geen
+# toegang tot de organisatie, net zomin als beheerrechten.
+MODULES_FOR_GROUP_INVITES = (Module.BUILD,)
 
 
-def is_org_member(user):
-    if not (user and user.is_authenticated and user.is_active_operator):
+def _active(user):
+    return bool(user and user.is_authenticated and user.is_active_operator)
+
+
+def modules_of(user):
+    """De modules die dit account uitdrukkelijk heeft gekregen."""
+    return set(
+        ModuleAccess.objects.filter(user=user).values_list("module", flat=True)
+    )
+
+
+def has_module(user, module):
+    """Mag dit account bij de module? Beheerders altijd; de organisatie ook
+    bij Opbouw."""
+    if not _active(user):
         return False
     if user.is_admin:
         return True
-    return OrgMember.objects.filter(user=user).exists()
+    allowed = {module}
+    if module == Module.BUILD:
+        allowed.add(Module.ORGANISATION)
+    return ModuleAccess.objects.filter(user=user, module__in=allowed).exists()
 
 
-def set_org_member(user, member, actor=None):
-    """Zet de module Organisatie voor een account aan of uit.
+def is_org_member(user):
+    return has_module(user, Module.ORGANISATION)
 
-    Wordt aangeroepen vanuit Crew (account aanpassen, uitnodiging aannemen),
-    zodat modules en rechten op één plek worden ingesteld. Geeft terug of er
-    iets veranderde.
-    """
-    if member:
-        _, created = OrgMember.objects.get_or_create(
-            user=user, defaults={"added_by": actor}
+
+def can_see_build(user):
+    return has_module(user, Module.BUILD)
+
+
+def set_module(user, module, enabled, actor=None):
+    """Zet één module voor een account aan of uit. Geeft terug of er iets
+    veranderde."""
+    if module not in MODULE_KEYS:
+        raise ValueError(f"Onbekende module: {module}")
+    if enabled:
+        _, created = ModuleAccess.objects.get_or_create(
+            user=user, module=module, defaults={"added_by": actor}
         )
         return created
-    deleted, _ = OrgMember.objects.filter(user=user).delete()
+    deleted, _ = ModuleAccess.objects.filter(user=user, module=module).delete()
     return bool(deleted)
+
+
+def requested_modules(data):
+    """De aangevinkte modules uit een formulier van Crew."""
+    return [module for module in MODULE_KEYS if data.get(module) == "on"]
+
+
+def sync_modules(user, wanted, actor=None):
+    """Maakt de modules van een account gelijk aan ``wanted``.
+
+    Geeft de wijzigingen terug als ``{"toegevoegd": [...], "weggehaald": [...]}``
+    zodat de aanroeper ze in het auditlog kan zetten.
+    """
+    wanted = {module for module in wanted if module in MODULE_KEYS}
+    current = modules_of(user)
+    for module in wanted - current:
+        set_module(user, module, True, actor)
+    for module in current - wanted:
+        set_module(user, module, False, actor)
+    return {
+        "toegevoegd": sorted(wanted - current),
+        "weggehaald": sorted(current - wanted),
+    }
 
 
 def org_users():
@@ -45,20 +107,38 @@ def org_users():
     User = get_user_model()
     return (
         User.objects.filter(status=User.Status.ACTIVE, is_active=True)
-        .filter(Q(org_membership__isnull=False) | Q(is_admin=True))
+        .filter(Q(module_access__module=Module.ORGANISATION) | Q(is_admin=True))
         .order_by("full_name", "username")
         .distinct()
     )
 
 
-def org_required(view):
-    @login_required
-    @wraps(view)
-    def wrapped(request, *args, **kwargs):
-        if not request.user.is_active_operator:
-            return _pending_response(request)
-        if not is_org_member(request.user):
-            raise PermissionDenied
-        return view(request, *args, **kwargs)
+def build_users():
+    """Actieve accounts die opbouwlijsten zien: aanspreekpunt van een lijst."""
+    User = get_user_model()
+    return (
+        User.objects.filter(status=User.Status.ACTIVE, is_active=True)
+        .filter(Q(module_access__module__in=MODULE_KEYS) | Q(is_admin=True))
+        .order_by("full_name", "username")
+        .distinct()
+    )
 
-    return wrapped
+
+def _module_required(module):
+    def decorator(view):
+        @login_required
+        @wraps(view)
+        def wrapped(request, *args, **kwargs):
+            if not request.user.is_active_operator:
+                return _pending_response(request)
+            if not has_module(request.user, module):
+                raise PermissionDenied
+            return view(request, *args, **kwargs)
+
+        return wrapped
+
+    return decorator
+
+
+org_required = _module_required(Module.ORGANISATION)
+build_required = _module_required(Module.BUILD)

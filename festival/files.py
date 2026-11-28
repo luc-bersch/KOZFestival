@@ -1,18 +1,28 @@
-"""Foto's en pdf's bij taken.
+"""Foto's en pdf's bij taken en opbouwlijsten.
 
 Een foto wordt met Pillow gedecodeerd en opnieuw als JPEG opgeslagen. Dat haalt
 metadata weg (ook de GPS-locatie die een telefoon meestuurt), zet de foto
 rechtop en maakt hem klein genoeg voor de database. Een pdf wordt ongewijzigd
 bewaard en altijd als download aangeboden, nooit in de pagina getoond.
+
+Alles wat hier binnenkomt is door een ingelogd account geüpload, maar wordt
+toch als onbetrouwbaar behandeld: het type volgt uit de inhoud en niet uit de
+naam, en er zijn grenzen aan grootte en aantal.
 """
 
 import io
 
+from django.contrib import messages
 from django.core.exceptions import ValidationError
+from django.http import HttpResponse
 
-MAX_UPLOAD_BYTES = 12 * 1024 * 1024
+MAX_IMAGE_BYTES = 12 * 1024 * 1024
+MAX_PDF_BYTES = 5 * 1024 * 1024
 MAX_FILES_PER_UPLOAD = 10
-MAX_PIXELS = 50_000_000
+MAX_FILES_PER_OWNER = 40
+# Ruim genoeg voor een telefoonfoto (12-24 megapixel); een bestand dat klein
+# lijkt maar tot honderden megabytes uitpakt komt hier niet doorheen.
+MAX_PIXELS = 26_000_000
 IMAGE_SIDE = 1600
 THUMB_SIDE = 400
 IMAGE_FORMATS = ("JPEG", "PNG", "WEBP")
@@ -36,16 +46,25 @@ def read_upload(upload):
     from PIL import Image, ImageOps, UnidentifiedImageError
 
     name = upload.name or "bestand"
-    if upload.size > MAX_UPLOAD_BYTES:
+    if upload.size > MAX_IMAGE_BYTES:
         raise ValidationError(f"{name} is te groot (maximaal 12 MB).")
+    head = upload.read(5)
+    upload.seek(0)
+    if head == b"%PDF-":
+        if upload.size > MAX_PDF_BYTES:
+            raise ValidationError(f"{name} is te groot (een pdf mag hoogstens 5 MB zijn).")
+        return "pdf", upload.read(), b""
     data = upload.read()
-    if data[:5] == b"%PDF-":
-        return "pdf", data, b""
     try:
         image = Image.open(io.BytesIO(data), formats=IMAGE_FORMATS)
         if image.width * image.height > MAX_PIXELS:
             raise ValidationError(f"{name} heeft te veel pixels.")
+        # Een JPEG laat zich meteen op kleiner formaat decoderen; dat scheelt
+        # het meeste geheugen. Daarna eerst verkleinen en dan pas bewerken,
+        # zodat er nooit meer dan één volledige kopie in het geheugen staat.
+        image.draft("RGB", (IMAGE_SIDE, IMAGE_SIDE))
         image.load()
+        image.thumbnail((IMAGE_SIDE * 2, IMAGE_SIDE * 2))
         image = ImageOps.exif_transpose(image)
     except ValidationError:
         raise
@@ -53,6 +72,7 @@ def read_upload(upload):
         raise ValidationError(
             f"{name} kan niet worden toegevoegd. Gebruik een foto (JPG, PNG of WebP) of een pdf."
         ) from exc
+    image.thumbnail((IMAGE_SIDE, IMAGE_SIDE))
     if image.mode in ("RGBA", "LA", "P"):
         # Doorzichtige delen worden wit; JPEG kent geen doorzichtigheid.
         rgba = image.convert("RGBA")
@@ -62,3 +82,70 @@ def read_upload(upload):
     else:
         image = image.convert("RGB")
     return "foto", _jpeg(image, IMAGE_SIDE, 82), _jpeg(image, THUMB_SIDE, 75)
+
+
+def store_uploads(request, existing, create):
+    """Slaat de bestanden uit ``request.FILES["files"]`` op.
+
+    ``existing`` is het aantal bijlagen dat de eigenaar (taak of lijst) al
+    heeft; ``create(**velden)`` maakt één bijlage aan. Fouten gaan als melding
+    naar de gebruiker. Geeft het aantal toegevoegde bijlagen terug.
+    """
+    uploads = request.FILES.getlist("files")
+    if not uploads:
+        messages.error(request, "Kies eerst een foto of pdf.")
+        return 0
+    if len(uploads) > MAX_FILES_PER_UPLOAD:
+        messages.error(request, f"Voeg hoogstens {MAX_FILES_PER_UPLOAD} bestanden tegelijk toe.")
+        return 0
+    room = MAX_FILES_PER_OWNER - existing
+    if len(uploads) > room:
+        messages.error(
+            request,
+            f"Hier passen hoogstens {MAX_FILES_PER_OWNER} bijlagen. Haal eerst iets weg.",
+        )
+        return 0
+    added = 0
+    for upload in uploads:
+        try:
+            kind, data, thumbnail = read_upload(upload)
+        except ValidationError as exc:
+            messages.error(request, exc.messages[0])
+            continue
+        create(
+            kind=kind,
+            name=clean_name(upload.name),
+            data=data,
+            thumbnail=thumbnail,
+            size=len(data),
+            uploaded_by=request.user,
+        )
+        added += 1
+    return added
+
+
+def clean_name(name):
+    """Een bestandsnaam zonder pad of stuurtekens, voor weergave en download."""
+    name = (name or "bestand").replace("\\", "/").rsplit("/", 1)[-1]
+    name = "".join(char for char in name if char.isprintable()).strip()
+    return (name or "bestand")[:160]
+
+
+def serve(attachment, thumbnail=False):
+    """Het antwoord waarmee een bijlage naar de browser gaat.
+
+    Een foto is altijd een door ons opnieuw gemaakte JPEG. Een pdf gaat als
+    download met een veilige naam, en nooit als iets dat de browser in de
+    pagina kan uitvoeren.
+    """
+    if attachment.is_image:
+        body = bytes(attachment.thumbnail if thumbnail else attachment.data)
+        response = HttpResponse(body, content_type="image/jpeg")
+    else:
+        response = HttpResponse(bytes(attachment.data), content_type="application/pdf")
+        safe = "".join(c for c in attachment.name if c.isalnum() or c in " ._-").strip()
+        if not safe.lower().endswith(".pdf"):
+            safe = (safe or "bijlage") + ".pdf"
+        response["Content-Disposition"] = f'attachment; filename="{safe[:120]}"'
+    response["X-Content-Type-Options"] = "nosniff"
+    return response

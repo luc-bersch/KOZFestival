@@ -7,8 +7,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from festival.access import is_org_member
-from festival.models import OrgMember, Task
-from festival.tests import edition, make_user, organiser  # noqa: F401 (fixtures)
+from festival.models import ModuleAccess, Task
+from festival.conftest import give, make_user
 from uren.models import Invitation, TimeEntry, User
 from uren.tests.factories import mark_recent, passkey
 
@@ -51,9 +51,9 @@ def test_hours_only_account_sees_only_the_hours_block(client):
     assert "Ingeklokt sinds" in page and "Uitklokken" in page
 
 
-def test_organisation_only_account_sees_tasks_and_no_hours(client, edition):  # noqa: F811
+def test_organisation_only_account_sees_tasks_and_no_hours(client, edition):
     user = make_user("orga", is_volunteer=False)
-    OrgMember.objects.create(user=user)
+    give(user)
     client.force_login(user)
     today = timezone.localdate()
     Task.objects.create(edition=edition, title="Urgent ding", assignee=user, due_date=today)
@@ -72,7 +72,7 @@ def test_account_without_modules_gets_an_explanation(client):
     assert "Er staat nog niets voor je klaar" in start_page(client)
 
 
-def test_admin_sees_every_block(client, edition):  # noqa: F811
+def test_admin_sees_every_block(client, edition):
     client.force_login(make_user("baas", is_admin=True))
     page = start_page(client)
     assert "Inklokken" in page and "Mijn taken" in page
@@ -92,7 +92,7 @@ def test_admin_sets_modules_on_the_account_page(client):
     client.post(url, {"organisatie": "on", "status": "active"})
     person.refresh_from_db()
     assert not person.is_volunteer and is_org_member(person)
-    assert OrgMember.objects.get(user=person).added_by == admin
+    assert ModuleAccess.objects.get(user=person).added_by == admin
     page = client.get(reverse("account_detail", args=[person.pk])).content.decode()
     assert 'name="organisatie" checked' in page
 

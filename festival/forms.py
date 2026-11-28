@@ -1,9 +1,11 @@
 from django import forms
 from django.contrib.auth import get_user_model
+from django.core.validators import MaxLengthValidator
 from django.db.models import Q
 
-from .access import org_users
-from .models import Category, Decision, Edition, EventDay, Subtask, Task
+from .access import build_users, org_users
+from .limits import MAX_TEXT
+from .models import BuildItem, BuildList, Category, Decision, Edition, EventDay, Subtask, Task
 
 DATE = {"format": "%Y-%m-%d", "attrs": {"type": "date"}}
 
@@ -22,6 +24,10 @@ class _EditionScopedForm(forms.ModelForm):
             Q(active=True) | Q(pk=current)
         )
         self.fields["category"].empty_label = "Geen categorie"
+        # Lange teksten begrenzen, ook als iemand het formulier omzeilt.
+        for name in ("description", "text"):
+            if name in self.fields:
+                self.fields[name].validators.append(MaxLengthValidator(MAX_TEXT))
 
 
 class TaskForm(_EditionScopedForm):
@@ -33,7 +39,7 @@ class TaskForm(_EditionScopedForm):
         ]
         widgets = {
             "due_date": forms.DateInput(**DATE),
-            "description": forms.Textarea(attrs={"rows": 3}),
+            "description": forms.Textarea(attrs={"rows": 3, "maxlength": MAX_TEXT}),
         }
 
     def __init__(self, *args, **kwargs):
@@ -70,7 +76,7 @@ class DecisionForm(_EditionScopedForm):
         fields = ["title", "text", "decided_on", "event_day", "category"]
         widgets = {
             "decided_on": forms.DateInput(**DATE),
-            "text": forms.Textarea(attrs={"rows": 4}),
+            "text": forms.Textarea(attrs={"rows": 4, "maxlength": MAX_TEXT}),
         }
 
 
@@ -106,15 +112,38 @@ class CategoryForm(forms.ModelForm):
         fields = ["name", "active"]
 
 
-class MemberAddForm(forms.Form):
-    user = forms.ModelChoiceField(label="Account", queryset=None)
+class BuildListForm(forms.ModelForm):
+    class Meta:
+        model = BuildList
+        fields = ["title", "event_day", "lead", "yearly", "description"]
+        widgets = {
+            "title": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld Mainstage of Entree"}),
+            "description": forms.Textarea(attrs={"rows": 3, "maxlength": MAX_TEXT}),
+        }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, edition, **kwargs):
         super().__init__(*args, **kwargs)
-        User = get_user_model()
-        self.fields["user"].queryset = User.objects.filter(
-            status=User.Status.ACTIVE,
-            is_active=True,
-            is_admin=False,
-            org_membership__isnull=True,
-        ).order_by("full_name", "username")
+        self.fields["event_day"].queryset = EventDay.objects.filter(edition=edition)
+        self.fields["event_day"].empty_label = "Geen bepaalde dag"
+        current = self.instance.lead_id if self.instance.pk else None
+        users = build_users()
+        if current:
+            users = (users | get_user_model().objects.filter(pk=current)).distinct()
+        self.fields["lead"].queryset = users
+        self.fields["lead"].empty_label = "Niemand"
+        self.fields["description"].validators.append(MaxLengthValidator(MAX_TEXT))
+
+
+class BuildItemForm(forms.ModelForm):
+    class Meta:
+        model = BuildItem
+        fields = ["kind", "text", "amount", "note"]
+        widgets = {
+            "kind": forms.RadioSelect,
+            "text": forms.TextInput(attrs={"placeholder": "Wat"}),
+            "amount": forms.TextInput(attrs={"placeholder": "Hoeveel, bv. 12 stuks"}),
+            "note": forms.TextInput(attrs={"placeholder": "Opmerking, bv. waar het ligt"}),
+        }
+
+    def clean_text(self):
+        return self.cleaned_data["text"].strip()

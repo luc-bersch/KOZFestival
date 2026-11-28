@@ -4,18 +4,25 @@ from django.db.models import Q
 from django.utils import timezone
 
 
-class OrgMember(models.Model):
-    """Wie bij de organisatie hoort en dus taken en besluiten ziet.
+class ModuleAccess(models.Model):
+    """Tot welke modules van de festival-app een account toegang heeft.
 
-    Een eigen tabel in plaats van een veld op ``uren.User``: zo blijft de
-    urenmodule ongewijzigd en kan zij los worden bijgewerkt.
+    Eén rij per account en module. De module Uren staat hier niet in: dat is
+    het bestaande recht "eigen uren" van de urenmodule. Een eigen tabel in
+    plaats van velden op ``uren.User``, zodat de urenmodule los kan worden
+    bijgewerkt en er later modules bij kunnen zonder migratie daar.
     """
 
-    user = models.OneToOneField(
+    class Module(models.TextChoices):
+        ORGANISATION = "organisatie", "Organisatie"
+        BUILD = "opbouw", "Opbouw"
+
+    user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
-        related_name="org_membership",
+        related_name="module_access",
     )
+    module = models.CharField(max_length=16, choices=Module.choices)
     added_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -24,8 +31,15 @@ class OrgMember(models.Model):
     )
     added_at = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "module"], name="festival_one_access_per_module"
+            )
+        ]
+
     def __str__(self):
-        return str(self.user)
+        return f"{self.user}: {self.get_module_display()}"
 
 
 class Edition(models.Model):
@@ -290,20 +304,17 @@ class Subtask(models.Model):
         return self.title
 
 
-class TaskAttachment(models.Model):
-    """Foto of pdf bij een taak.
+class StoredFile(models.Model):
+    """Een foto of pdf waarvan de bytes in de database staan.
 
-    De bytes staan in de database, net als het logo van het platform: zo gaan
-    ze mee in de gewone back-up en heeft de webcontainer geen schrijfbare
-    schijf nodig. Foto's worden bij het uploaden verkleind (festival/files.py),
-    dus een bijlage is zelden groter dan een paar honderd kB.
+    Gedeelde velden voor bijlagen bij taken en bij opbouwlijsten. Inlezen,
+    verkleinen en serveren staat in ``festival/files.py``.
     """
 
     class Kind(models.TextChoices):
         IMAGE = "foto", "Foto"
         PDF = "pdf", "Pdf"
 
-    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="attachments")
     kind = models.CharField(max_length=4, choices=Kind.choices)
     name = models.CharField(max_length=160)
     data = models.BinaryField()
@@ -318,6 +329,7 @@ class TaskAttachment(models.Model):
     uploaded_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        abstract = True
         ordering = ["uploaded_at", "pk"]
 
     def __str__(self):
@@ -326,6 +338,21 @@ class TaskAttachment(models.Model):
     @property
     def is_image(self):
         return self.kind == self.Kind.IMAGE
+
+
+class TaskAttachment(StoredFile):
+    """Foto of pdf bij een taak.
+
+    De bytes staan in de database, net als het logo van het platform: zo gaan
+    ze mee in de gewone back-up en heeft de webcontainer geen schrijfbare
+    schijf nodig. Foto's worden bij het uploaden verkleind (festival/files.py),
+    dus een bijlage is zelden groter dan een paar honderd kB.
+    """
+
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="attachments")
+
+    class Meta(StoredFile.Meta):
+        pass
 
 
 class TaskEvent(models.Model):
@@ -355,3 +382,103 @@ class TaskEvent(models.Model):
     @property
     def is_comment(self):
         return self.kind == self.Kind.COMMENT
+
+
+class BuildList(models.Model):
+    """Een opbouwlijst: wat er nodig is en wat er moet gebeuren op één plek.
+
+    Bijvoorbeeld "Mainstage" of "Entree". De organisatie zet de lijst klaar,
+    de opbouwploeg vinkt af op het terrein.
+    """
+
+    edition = models.ForeignKey(
+        Edition, on_delete=models.CASCADE, related_name="build_lists"
+    )
+    title = models.CharField("naam", max_length=120)
+    description = models.TextField("toelichting", blank=True)
+    event_day = models.ForeignKey(
+        EventDay,
+        verbose_name="opbouwdag",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="build_lists",
+    )
+    lead = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="aanspreekpunt",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    yearly = models.BooleanField(
+        "elk jaar opnieuw",
+        default=True,
+        help_text="Bij een nieuwe editie staat deze lijst er weer, met alle regels open.",
+    )
+    source_list = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        editable=False,
+        on_delete=models.SET_NULL,
+        related_name="copies",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["title", "pk"]
+
+    def __str__(self):
+        return self.title
+
+
+class BuildItem(models.Model):
+    """Een regel op een opbouwlijst: iets dat er moet zijn of moet gebeuren."""
+
+    class Kind(models.TextChoices):
+        NEEDED = "nodig", "Nodig"
+        TODO = "doen", "Doen"
+
+    build_list = models.ForeignKey(
+        BuildList, on_delete=models.CASCADE, related_name="items"
+    )
+    kind = models.CharField("soort", max_length=5, choices=Kind.choices, default=Kind.TODO)
+    text = models.CharField("wat", max_length=200)
+    amount = models.CharField("hoeveel", max_length=40, blank=True)
+    note = models.CharField("opmerking", max_length=200, blank=True)
+    done = models.BooleanField(default=False)
+    done_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    done_at = models.DateTimeField(null=True, blank=True)
+    position = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["kind", "position", "pk"]
+
+    def __str__(self):
+        return self.text
+
+
+class BuildAttachment(StoredFile):
+    """Foto of pdf bij een opbouwlijst: hoe het eruit hoort te zien, een
+    tekening, een pakbon."""
+
+    build_list = models.ForeignKey(
+        BuildList, on_delete=models.CASCADE, related_name="attachments"
+    )
+
+    class Meta(StoredFile.Meta):
+        pass

@@ -11,9 +11,15 @@ het domein (nu 3000).
 
 ## Variabelen van de service
 
-De Django-sleutel en de NFC-hoofdsleutel maakt de app bij de eerste start zelf
-aan en bewaart ze in de database (`scripts/railway_secrets.py`). Zet je
-`DJANGO_SECRET_KEY` of `NFC_MASTER_KEY` als variabele, dan gaat die voor.
+**Sleutels.** Zet `DJANGO_SECRET_KEY` (lange willekeurige tekst) en
+`NFC_MASTER_KEY` (64 hexadecimale tekens) bij voorkeur zelf als variabele in
+Railway. Ontbreken ze, dan maakt de app ze bij de eerste start aan en bewaart
+ze in de database (`scripts/railway_secrets.py`). Dat werkt, maar wie de
+database of een back-up kan lezen heeft dan ook de sleutels, en kan daarmee
+klokbewijzen vervalsen. Overstappen op variabelen: lees de huidige waarden
+uit de tabel `koz_installatie_geheim` en zet precies die als variabele, want
+met nieuwe waarden werken bestaande stickers, pasjes en sessies niet meer.
+De deploy-log meldt bij elke start of de sleutels nog uit de database komen.
 
 | Naam | Waarde |
 |---|---|

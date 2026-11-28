@@ -1,19 +1,19 @@
 from datetime import timedelta
 
 from django.contrib import messages
-from django.core.exceptions import ValidationError
 from django.db.models import Case, Count, F, IntegerField, Max, Q, Value, When
-from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from . import notify
+from uren.audit import record_event
+
+from . import limits, notify
 from .access import org_required
-from .files import MAX_FILES_PER_UPLOAD, read_upload
+from .files import MAX_FILES_PER_UPLOAD, serve, store_uploads
 from .forms import CommentForm, SubtaskForm, TaskForm
 from .models import Decision, Edition, EventDay, Subtask, Task, TaskAttachment, TaskEvent
-from .views import _back, _no_edition
+from .shortcuts import back, no_edition, to_anchor
 
 GROUPINGS = {
     "datum": "Datum",
@@ -38,10 +38,7 @@ def log(task, actor, text):
 
 
 def _to_task(task, anchor=""):
-    response = redirect("festival_task", task.pk)
-    if anchor:
-        response["Location"] += f"#{anchor}"
-    return response
+    return to_anchor("festival_task", task.pk, anchor)
 
 
 def _group_tasks(tasks, grouping, today):
@@ -89,7 +86,7 @@ def home(request):
     """Mijn week: wat moet ik nu doen, en wat speelt er in de organisatie."""
     edition = Edition.current()
     if edition is None:
-        return _no_edition(request)
+        return no_edition(request)
     today = timezone.localdate()
     mine = (
         Task.objects.filter(edition=edition, assignee=request.user)
@@ -142,7 +139,7 @@ def home(request):
 def tasks(request):
     edition = Edition.current()
     if edition is None:
-        return _no_edition(request)
+        return no_edition(request)
 
     form = TaskForm(
         request.POST or None,
@@ -157,7 +154,7 @@ def tasks(request):
         log(task, request.user, "Taak aangemaakt")
         notify.task_assigned(task, request.user)
         messages.success(request, "De taak is toegevoegd.")
-        return _back(request, "festival_tasks")
+        return back(request, "festival_tasks")
 
     scope = request.GET.get("toon", "mij")
     if scope not in {"mij", "alle", "klaar"}:
@@ -290,7 +287,7 @@ def task_status(request, task_id):
     task = get_object_or_404(Task, pk=task_id)
     status = request.POST.get("status", "")
     if status not in Task.Status.values:
-        return _back(request, "festival_tasks")
+        return back(request, "festival_tasks")
     if status != task.status:
         task.set_status(status, request.user)
         task.save(update_fields=["status", "completed_by", "completed_at"])
@@ -311,7 +308,7 @@ def task_status(request, task_id):
             Task.Status.OPEN: f"Weer open: {task.title}",
         }[status],
     )
-    return _back(request, "festival_tasks")
+    return back(request, "festival_tasks")
 
 
 @require_POST
@@ -319,6 +316,16 @@ def task_status(request, task_id):
 def task_delete(request, task_id):
     task = get_object_or_404(Task, pk=task_id)
     title = task.title
+    record_event(
+        "festival.task_deleted",
+        target=task,
+        details={
+            "title": title,
+            "steps": task.subtasks.count(),
+            "attachments": task.attachments.count(),
+            "comments": task.events.filter(kind=TaskEvent.Kind.COMMENT).count(),
+        },
+    )
     task.delete()
     messages.success(request, f"Verwijderd: {title}")
     return redirect("festival_tasks")
@@ -331,15 +338,20 @@ def task_delete(request, task_id):
 @org_required
 def subtask_add(request, task_id):
     task = get_object_or_404(Task, pk=task_id)
+    blocked = limits.limited(request, limits.WRITE)
+    if blocked:
+        return blocked
     form = SubtaskForm(request.POST)
-    if form.is_valid():
+    if not form.is_valid():
+        messages.error(request, "Vul in wat er moet gebeuren.")
+    elif limits.room_left(
+        request, task.subtasks.count(), limits.MAX_STEPS_PER_TASK, "stappen"
+    ):
         subtask = form.save(commit=False)
         subtask.task = task
         last = task.subtasks.aggregate(last=Max("position"))["last"]
         subtask.position = (last or 0) + 1
         subtask.save()
-    else:
-        messages.error(request, "Vul in wat er moet gebeuren.")
     return _to_task(task, "stappen")
 
 
@@ -364,6 +376,7 @@ def subtask_toggle(request, subtask_id):
 def subtask_delete(request, subtask_id):
     subtask = get_object_or_404(Subtask.objects.select_related("task"), pk=subtask_id)
     task = subtask.task
+    log(task, request.user, f"Stap verwijderd: {subtask.title}")
     subtask.delete()
     return _to_task(task, "stappen")
 
@@ -375,30 +388,14 @@ def subtask_delete(request, subtask_id):
 @org_required
 def attachment_add(request, task_id):
     task = get_object_or_404(Task, pk=task_id)
-    uploads = request.FILES.getlist("files")
-    if not uploads:
-        messages.error(request, "Kies eerst een foto of pdf.")
-        return _to_task(task, "bijlagen")
-    if len(uploads) > MAX_FILES_PER_UPLOAD:
-        messages.error(request, f"Voeg hoogstens {MAX_FILES_PER_UPLOAD} bestanden tegelijk toe.")
-        return _to_task(task, "bijlagen")
-    added = 0
-    for upload in uploads:
-        try:
-            kind, data, thumbnail = read_upload(upload)
-        except ValidationError as exc:
-            messages.error(request, exc.messages[0])
-            continue
-        TaskAttachment.objects.create(
-            task=task,
-            kind=kind,
-            name=(upload.name or "bestand")[:160],
-            data=data,
-            thumbnail=thumbnail,
-            size=len(data),
-            uploaded_by=request.user,
-        )
-        added += 1
+    blocked = limits.limited(request, limits.UPLOAD)
+    if blocked:
+        return blocked
+    added = store_uploads(
+        request,
+        existing=task.attachments.count(),
+        create=lambda **fields: TaskAttachment.objects.create(task=task, **fields),
+    )
     if added:
         text = "1 bijlage toegevoegd" if added == 1 else f"{added} bijlagen toegevoegd"
         log(task, request.user, text)
@@ -409,17 +406,7 @@ def attachment_add(request, task_id):
 @require_GET
 @org_required
 def attachment_file(request, attachment_id, thumbnail=False):
-    attachment = get_object_or_404(TaskAttachment, pk=attachment_id)
-    if attachment.is_image:
-        body = bytes(attachment.thumbnail if thumbnail else attachment.data)
-        response = HttpResponse(body, content_type="image/jpeg")
-    else:
-        # Een pdf wordt nooit in de pagina getoond: altijd als download.
-        response = HttpResponse(bytes(attachment.data), content_type="application/pdf")
-        safe = "".join(c for c in attachment.name if c.isalnum() or c in " ._-")[:120] or "bijlage.pdf"
-        response["Content-Disposition"] = f'attachment; filename="{safe}"'
-    response["X-Content-Type-Options"] = "nosniff"
-    return response
+    return serve(get_object_or_404(TaskAttachment, pk=attachment_id), thumbnail)
 
 
 @require_POST
@@ -443,13 +430,21 @@ def attachment_delete(request, attachment_id):
 @org_required
 def comment_add(request, task_id):
     task = get_object_or_404(Task.objects.select_related("assignee", "created_by"), pk=task_id)
+    blocked = limits.limited(request, limits.WRITE)
+    if blocked:
+        return blocked
     form = CommentForm(request.POST)
-    if form.is_valid():
+    if not form.is_valid():
+        messages.error(request, "Schrijf eerst een reactie.")
+    elif limits.room_left(
+        request,
+        task.events.filter(kind=TaskEvent.Kind.COMMENT).count(),
+        limits.MAX_COMMENTS_PER_TASK,
+        "reacties",
+    ):
         text = form.cleaned_data["text"]
         TaskEvent.objects.create(
             task=task, actor=request.user, kind=TaskEvent.Kind.COMMENT, text=text
         )
         notify.task_commented(task, request.user, text)
-    else:
-        messages.error(request, "Schrijf eerst een reactie.")
     return _to_task(task, "logboek")

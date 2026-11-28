@@ -1,0 +1,267 @@
+"""Opbouwlijsten: wat er nodig is en wat er moet gebeuren, om af te vinken.
+
+De organisatie zet de lijsten klaar en past ze aan. Iedereen met de module
+Opbouw (de opbouwploeg, de organisatie en beheerders) kan ze bekijken en
+afvinken.
+"""
+
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied
+from django.db.models import Count, Max, Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_GET, require_POST
+
+from uren.audit import record_event
+
+from . import limits
+from .access import build_required, is_org_member
+from .files import MAX_FILES_PER_UPLOAD, serve, store_uploads
+from .forms import BuildItemForm, BuildListForm
+from .models import BuildAttachment, BuildItem, BuildList, Edition
+from .shortcuts import no_edition, to_anchor
+
+
+def _manager_only(request):
+    """Klaarzetten en aanpassen is aan de organisatie."""
+    if not is_org_member(request.user):
+        raise PermissionDenied
+
+
+def _with_progress(queryset):
+    return queryset.annotate(
+        item_total=Count("items", distinct=True),
+        item_done=Count("items", filter=Q(items__done=True), distinct=True),
+    )
+
+
+def _to_list(build_list, anchor=""):
+    return to_anchor("festival_build_list", build_list.pk, anchor)
+
+
+@build_required
+def build_lists(request):
+    edition = Edition.current()
+    if edition is None:
+        return no_edition(request)
+    can_manage = is_org_member(request.user)
+
+    form = BuildListForm(request.POST or None, edition=edition) if can_manage else None
+    if request.method == "POST":
+        _manager_only(request)
+        if form.is_valid():
+            build_list = form.save(commit=False)
+            build_list.edition = edition
+            build_list.created_by = request.user
+            build_list.save()
+            messages.success(request, "De opbouwlijst is toegevoegd.")
+            return _to_list(build_list)
+
+    lists = list(
+        _with_progress(
+            BuildList.objects.filter(edition=edition).select_related("event_day", "lead")
+        ).order_by("title")
+    )
+    groups = {}
+    for item in lists:
+        if item.event_day:
+            key = (0, str(item.event_day.date), item.event_day.name)
+            heading = item.event_day
+        else:
+            key, heading = (1, "", ""), "Zonder dag"
+        groups.setdefault(key, {"heading": heading, "lists": []})["lists"].append(item)
+
+    return render(
+        request,
+        "festival/build_lists.html",
+        {
+            "edition": edition,
+            "form": form,
+            "can_manage": can_manage,
+            "groups": [groups[key] for key in sorted(groups)],
+        },
+    )
+
+
+@build_required
+def build_list_detail(request, list_id):
+    build_list = get_object_or_404(
+        BuildList.objects.select_related("event_day", "lead"), pk=list_id
+    )
+    items = list(build_list.items.select_related("done_by"))
+    sections = [
+        {
+            "kind": kind,
+            "title": title,
+            "items": [item for item in items if item.kind == kind],
+        }
+        for kind, title in (
+            (BuildItem.Kind.NEEDED, "Wat is er nodig"),
+            (BuildItem.Kind.TODO, "Wat moet er gebeuren"),
+        )
+    ]
+    for section in sections:
+        section["done"] = sum(1 for item in section["items"] if item.done)
+    can_manage = is_org_member(request.user)
+    return render(
+        request,
+        "festival/build_list.html",
+        {
+            "build_list": build_list,
+            "sections": sections,
+            "total": len(items),
+            "done": sum(1 for item in items if item.done),
+            "attachments": build_list.attachments.defer("data", "thumbnail"),
+            "can_manage": can_manage,
+            "item_form": BuildItemForm() if can_manage else None,
+            "max_files": MAX_FILES_PER_UPLOAD,
+        },
+    )
+
+
+@build_required
+def build_list_edit(request, list_id):
+    _manager_only(request)
+    build_list = get_object_or_404(BuildList, pk=list_id)
+    form = BuildListForm(
+        request.POST or None, instance=build_list, edition=build_list.edition
+    )
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "De opbouwlijst is bijgewerkt.")
+        return _to_list(build_list)
+    return render(
+        request,
+        "festival/build_list_edit.html",
+        {"form": form, "build_list": build_list},
+    )
+
+
+@require_POST
+@build_required
+def build_list_delete(request, list_id):
+    _manager_only(request)
+    build_list = get_object_or_404(BuildList, pk=list_id)
+    title = build_list.title
+    record_event(
+        "festival.build_list_deleted",
+        target=build_list,
+        details={
+            "title": title,
+            "items": build_list.items.count(),
+            "attachments": build_list.attachments.count(),
+        },
+    )
+    build_list.delete()
+    messages.success(request, f"Verwijderd: {title}")
+    return redirect("festival_build_lists")
+
+
+@require_POST
+@build_required
+def build_list_reset(request, list_id):
+    """Alle vinkjes weg, bijvoorbeeld na een oefenronde."""
+    _manager_only(request)
+    build_list = get_object_or_404(BuildList, pk=list_id)
+    cleared = build_list.items.filter(done=True).update(
+        done=False, done_by=None, done_at=None
+    )
+    messages.success(
+        request, f"{cleared} vinkje{'s' if cleared != 1 else ''} weggehaald."
+    )
+    return _to_list(build_list)
+
+
+# --- Regels ------------------------------------------------------------------
+
+
+@require_POST
+@build_required
+def build_item_add(request, list_id):
+    _manager_only(request)
+    build_list = get_object_or_404(BuildList, pk=list_id)
+    blocked = limits.limited(request, limits.WRITE)
+    if blocked:
+        return blocked
+    form = BuildItemForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Vul in wat er nodig is of moet gebeuren.")
+    elif limits.room_left(
+        request, build_list.items.count(), limits.MAX_ITEMS_PER_BUILD_LIST, "regels"
+    ):
+        item = form.save(commit=False)
+        item.build_list = build_list
+        last = build_list.items.filter(kind=item.kind).aggregate(last=Max("position"))["last"]
+        item.position = (last or 0) + 1
+        item.save()
+    return _to_list(build_list, f"soort-{form.data.get('kind', '')}"[:20])
+
+
+@require_POST
+@build_required
+def build_item_toggle(request, item_id):
+    """Afvinken of het vinkje weghalen: de kern van de module, voor iedereen
+    die de lijst mag zien."""
+    item = get_object_or_404(BuildItem.objects.select_related("build_list"), pk=item_id)
+    blocked = limits.limited(request, limits.WRITE)
+    if blocked:
+        return blocked
+    item.done = not item.done
+    item.done_by = request.user if item.done else None
+    item.done_at = timezone.now() if item.done else None
+    item.save(update_fields=["done", "done_by", "done_at"])
+    return _to_list(item.build_list, f"regel-{item.pk}")
+
+
+@require_POST
+@build_required
+def build_item_delete(request, item_id):
+    _manager_only(request)
+    item = get_object_or_404(BuildItem.objects.select_related("build_list"), pk=item_id)
+    build_list = item.build_list
+    item.delete()
+    return _to_list(build_list)
+
+
+# --- Foto's en bijlagen ------------------------------------------------------
+
+
+@require_POST
+@build_required
+def build_attachment_add(request, list_id):
+    _manager_only(request)
+    build_list = get_object_or_404(BuildList, pk=list_id)
+    blocked = limits.limited(request, limits.UPLOAD)
+    if blocked:
+        return blocked
+    added = store_uploads(
+        request,
+        existing=build_list.attachments.count(),
+        create=lambda **fields: BuildAttachment.objects.create(
+            build_list=build_list, **fields
+        ),
+    )
+    if added:
+        messages.success(
+            request, "1 bijlage toegevoegd." if added == 1 else f"{added} bijlagen toegevoegd."
+        )
+    return _to_list(build_list, "bijlagen")
+
+
+@require_GET
+@build_required
+def build_attachment_file(request, attachment_id, thumbnail=False):
+    return serve(get_object_or_404(BuildAttachment, pk=attachment_id), thumbnail)
+
+
+@require_POST
+@build_required
+def build_attachment_delete(request, attachment_id):
+    _manager_only(request)
+    attachment = get_object_or_404(
+        BuildAttachment.objects.defer("data", "thumbnail").select_related("build_list"),
+        pk=attachment_id,
+    )
+    build_list = attachment.build_list
+    attachment.delete()
+    return _to_list(build_list, "bijlagen")

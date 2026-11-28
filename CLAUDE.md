@@ -91,3 +91,18 @@ own container and network for exactly that reason.
   deletes production data unless the owner asks for exactly that.
 - Never replace `secrets/backup_encryption_key`: every existing backup
   becomes unreadable.
+
+## KOZ Festival-app (branch `koz`)
+
+This repository is now the KOZ Festival app: FeestBouwers is the hours module
+(`uren/`) and the Django app `festival/` adds the start screen, tasks,
+decisions and build lists. Read `docs/KOZ.md` first. It runs on Railway
+(`docs/RAILWAY.md`); a push of `koz` to `github main` deploys.
+
+- On Windows the gate is `scripts\koz_check.ps1` (tests, migration check,
+  production dry run with `scripts/smoke.py`). Run it before every push and
+  `scripts\koz_check.ps1 -Live` after. `make`/`scripts/gate.sh` need Linux.
+- `festival/test_beveiliging.py` guards access on every route. A failure
+  there is a security bug, not a test to adjust.
+- New files and templates may not use inline styles or scripts (strict CSP).
+- The visible name is KOZ Festival; never reintroduce "FeestBouwers" in the UI.

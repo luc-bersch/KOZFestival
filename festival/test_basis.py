@@ -4,33 +4,10 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from festival.models import Decision, Edition, EventDay, OrgMember, Task
-from uren.models import User
+from festival.models import Decision, Edition, EventDay, ModuleAccess, Task
+from festival.conftest import give, make_user
 
 pytestmark = pytest.mark.django_db
-
-
-def make_user(username, **extra):
-    return User.objects.create_user(
-        username=username,
-        password="een-lang-testwachtwoord",
-        full_name=username.title(),
-        status=User.Status.ACTIVE,
-        **extra,
-    )
-
-
-@pytest.fixture
-def edition():
-    return Edition.objects.get(is_current=True)
-
-
-@pytest.fixture
-def organiser(client):
-    user = make_user("orga")
-    OrgMember.objects.create(user=user)
-    client.force_login(user)
-    return user
 
 
 def test_seed_gives_a_current_edition_and_categories(edition):
@@ -145,7 +122,7 @@ def test_decision_create_search_and_edit_trail(client, organiser, edition):
     assert decision.updated_by == organiser and decision.updated_at
 
 
-def test_admin_manages_days_and_members(client, edition):
+def test_admin_manages_days_and_sees_members(client, edition):
     admin = make_user("baas", is_admin=True)
     client.force_login(admin)
     assert client.get(reverse("festival_tasks")).status_code == 200
@@ -163,11 +140,15 @@ def test_admin_manages_days_and_members(client, edition):
     )
     assert duplicate.status_code == 200 and EventDay.objects.count() == 1
 
+    # Wie bij de organisatie hoort, regel je alleen onder Crew (met de
+    # toestelbevestiging die daar geldt); Inrichting toont de lijst en neemt
+    # geen wijzigingen aan.
     helper = make_user("helper")
-    client.post(reverse("festival_setup"), {"action": "member", "lid-user": helper.pk})
-    assert OrgMember.objects.filter(user=helper, added_by=admin).exists()
-    client.post(reverse("festival_member_remove", args=[helper.pk]))
-    assert not OrgMember.objects.filter(user=helper).exists()
+    give(helper)
+    page = client.get(reverse("festival_setup")).content.decode()
+    assert reverse("account_detail", args=[helper.pk]) in page
+    client.post(reverse("festival_setup"), {"action": "member", "lid-user": make_user("nieuw").pk})
+    assert ModuleAccess.objects.count() == 1
 
 
 def test_only_one_current_edition(edition):

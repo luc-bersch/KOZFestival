@@ -425,7 +425,7 @@ class PasskeyAccountIsolationTests(TestCase):
             },
         )
 
-        self.assertRedirects(login, reverse("dashboard"))
+        self.assertRedirects(login, reverse("start"))
         self.assertNotIn("passkey_verified_at", self.client.session)
         self.assertNotIn("passkey_id", self.client.session)
         self.assertNotIn("passkey_purpose", self.client.session)
@@ -452,7 +452,7 @@ class PasskeyAccountIsolationTests(TestCase):
             },
         )
 
-        self.assertRedirects(switched, reverse("dashboard"))
+        self.assertRedirects(switched, reverse("start"))
         self.assertNotIn("passkey_verified_at", self.client.session)
         self.assertNotIn("passkey_id", self.client.session)
         self.assertNotIn("passkey_purpose", self.client.session)

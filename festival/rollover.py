@@ -10,11 +10,21 @@ beide edities een showdag hebben, schuift de deadline met het verschil tussen
 de eerste showdagen. Tot die tijd staat hij voorlopig een jaar verder.
 """
 
+from dataclasses import dataclass
 from datetime import date
 
 from django.db import transaction
 
-from .models import EventDay, Subtask, Task, TaskAttachment, TaskEvent
+from .models import (
+    BuildAttachment,
+    BuildItem,
+    BuildList,
+    EventDay,
+    Subtask,
+    Task,
+    TaskAttachment,
+    TaskEvent,
+)
 
 
 def anchor(edition):
@@ -103,14 +113,104 @@ def copy_yearly_tasks(edition, actor=None):
     return count
 
 
+def pending_build_lists(edition):
+    """Opbouwlijsten uit andere edities die nog nergens zijn overgenomen."""
+    return (
+        BuildList.objects.filter(yearly=True, copies__isnull=True)
+        .exclude(edition=edition)
+        .select_related("edition", "event_day")
+    )
+
+
+@transaction.atomic
+def copy_yearly_build_lists(edition, actor=None):
+    """Zet de opbouwlijsten van vorig jaar klaar in ``edition``: dezelfde
+    regels, allemaal weer open, met de foto's van hoe het hoort."""
+    days = {day.name.casefold(): day for day in edition.days.all()}
+    count = 0
+    for source in pending_build_lists(edition):
+        copy = BuildList.objects.create(
+            edition=edition,
+            title=source.title,
+            description=source.description,
+            lead=source.lead,
+            yearly=True,
+            source_list=source,
+            event_day=days.get(source.event_day.name.casefold()) if source.event_day else None,
+            created_by=actor,
+        )
+        BuildItem.objects.bulk_create(
+            BuildItem(
+                build_list=copy,
+                kind=item.kind,
+                text=item.text,
+                amount=item.amount,
+                note=item.note,
+                position=item.position,
+            )
+            for item in source.items.all()
+        )
+        for attachment in source.attachments.all():
+            BuildAttachment.objects.create(
+                build_list=copy,
+                kind=attachment.kind,
+                name=attachment.name,
+                data=bytes(attachment.data),
+                thumbnail=bytes(attachment.thumbnail),
+                size=attachment.size,
+                uploaded_by=attachment.uploaded_by,
+            )
+        count += 1
+    return count
+
+
+@dataclass(frozen=True)
+class Copied:
+    tasks: int
+    build_lists: int
+
+    @property
+    def total(self):
+        return self.tasks + self.build_lists
+
+    @property
+    def sentence(self):
+        parts = []
+        if self.tasks:
+            parts.append(f"{self.tasks} jaarlijkse ta{'ak' if self.tasks == 1 else 'ken'}")
+        if self.build_lists:
+            parts.append(
+                f"{self.build_lists} opbouwlijst{'' if self.build_lists == 1 else 'en'}"
+            )
+        return f"{' en '.join(parts)} overgenomen." if parts else ""
+
+
+def copy_yearly(edition, actor=None):
+    """Alles wat elk jaar terugkomt naar ``edition``: taken en opbouwlijsten."""
+    return Copied(
+        tasks=copy_yearly_tasks(edition, actor),
+        build_lists=copy_yearly_build_lists(edition, actor),
+    )
+
+
+def pending_yearly_count(edition):
+    return pending_yearly(edition).count() + pending_build_lists(edition).count()
+
+
 def day_added(day):
     """Werkt overgenomen taken bij zodra de nieuwe editie een dag krijgt.
 
-    Koppelt taken aan de dag met dezelfde naam als vorig jaar, en zet
-    voorlopige deadlines definitief zodra de eerste showdag bekend is. Een
-    deadline die iemand intussen zelf heeft aangepast, blijft staan.
+    Koppelt taken en opbouwlijsten aan de dag met dezelfde naam als vorig
+    jaar, en zet voorlopige deadlines definitief zodra de eerste showdag
+    bekend is. Een deadline die iemand intussen zelf heeft aangepast, blijft
+    staan.
     """
     edition = day.edition
+    BuildList.objects.filter(
+        edition=edition,
+        event_day__isnull=True,
+        source_list__event_day__name__iexact=day.name,
+    ).update(event_day=day)
     linked = Task.objects.filter(
         edition=edition,
         event_day__isnull=True,

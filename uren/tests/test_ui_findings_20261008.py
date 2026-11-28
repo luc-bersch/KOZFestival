@@ -109,7 +109,7 @@ class LabelTargetTests(TestCase):
         self.assertEqual(sorted(attrs["class"] for attrs in brand), sorted(brand_classes))
         for attrs in brand:
             self.assertNotIn("aria-label", attrs)
-            self.assertEqual(attrs["href"], reverse("dashboard"))
+            self.assertEqual(attrs["href"], reverse("start"))
         drawer = html.split('class="drawer-brand"', 1)[1].split("</a>", 1)[0]
         self.assertIn("<span>FeestBouwers</span>", drawer)
         top = html.split('class="top-bar-brand"', 1)[1].split("</a>", 1)[0]

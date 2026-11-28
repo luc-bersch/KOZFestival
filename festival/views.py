@@ -1,37 +1,20 @@
+"""Besluiten en de inrichting van de organisatiemodule."""
+
 from django.contrib import messages
 from django.db.models import Q
-from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
+from uren.audit import record_event
 from uren.decorators import admin_required
 
 from .access import org_required, org_users
-from .forms import (
-    CategoryForm,
-    DecisionForm,
-    EditionForm,
-    EventDayForm,
-    MemberAddForm,
-)
-from .models import Category, Decision, Edition, EventDay, OrgMember
-from .rollover import copy_yearly_tasks, day_added, pending_yearly
-
-def _back(request, fallback):
-    """Terug naar de lijst waar de actie vandaan kwam, met filters en al."""
-    target = request.POST.get("next", "")
-    if target and url_has_allowed_host_and_scheme(
-        target, allowed_hosts={request.get_host()}, require_https=request.is_secure()
-    ):
-        return redirect(target)
-    return redirect(fallback)
-
-
-def _no_edition(request):
-    return render(request, "festival/no_edition.html")
+from .forms import CategoryForm, DecisionForm, EditionForm, EventDayForm
+from .models import Category, Decision, Edition, EventDay
+from .rollover import copy_yearly, day_added, pending_yearly_count
+from .shortcuts import back, no_edition
 
 
 # --- Besluiten ---------------------------------------------------------------
@@ -41,7 +24,7 @@ def _no_edition(request):
 def decisions(request):
     edition = Edition.current()
     if edition is None:
-        return _no_edition(request)
+        return no_edition(request)
 
     form = DecisionForm(request.POST or None, edition=edition)
     if request.method == "POST" and form.is_valid():
@@ -50,7 +33,7 @@ def decisions(request):
         decision.created_by = request.user
         decision.save()
         messages.success(request, "Het besluit is vastgelegd.")
-        return _back(request, "festival_decisions")
+        return back(request, "festival_decisions")
 
     query = request.GET.get("q", "").strip()
     grouping = request.GET.get("per", "dag")
@@ -95,11 +78,21 @@ def decision_edit(request, decision_id):
     form = DecisionForm(
         request.POST or None, instance=decision, edition=decision.edition
     )
+    old = {"title": decision.title, "text": decision.text}
     if request.method == "POST" and form.is_valid():
         decision = form.save(commit=False)
         decision.updated_by = request.user
         decision.updated_at = timezone.now()
         decision.save()
+        new = {"title": decision.title, "text": decision.text}
+        if new != old:
+            # De oude tekst blijft zo terug te vinden; een besluit is een
+            # afspraak en mag niet ongemerkt veranderen.
+            record_event(
+                "festival.decision_updated",
+                target=decision,
+                details={"old": old, "new": new},
+            )
         messages.success(request, "Het besluit is bijgewerkt.")
         return redirect("festival_decisions")
     return render(
@@ -112,9 +105,14 @@ def decision_edit(request, decision_id):
 def decision_delete(request, decision_id):
     decision = get_object_or_404(Decision, pk=decision_id)
     title = decision.title
+    record_event(
+        "festival.decision_deleted",
+        target=decision,
+        details={"title": title, "text": decision.text, "decided_on": str(decision.decided_on)},
+    )
     decision.delete()
     messages.success(request, f"Verwijderd: {title}")
-    return _back(request, "festival_decisions")
+    return back(request, "festival_decisions")
 
 
 # --- Inrichting (alleen beheerders) --------------------------------------------
@@ -126,7 +124,6 @@ def setup(request):
     forms = {
         "edition": EditionForm(prefix="editie", initial={"is_current": True}),
         "category": CategoryForm(prefix="categorie", initial={"active": True}),
-        "member": MemberAddForm(prefix="lid"),
         "day": EventDayForm(prefix="dag", edition=edition) if edition else None,
     }
     action = request.POST.get("action", "")
@@ -134,16 +131,20 @@ def setup(request):
         forms["edition"] = form = EditionForm(request.POST, prefix="editie")
         if form.is_valid():
             new_edition = form.save()
-            copied = copy_yearly_tasks(new_edition, request.user) if new_edition.is_current else 0
+            record_event(
+                "festival.edition_created",
+                target=new_edition,
+                details={"name": new_edition.name, "current": new_edition.is_current},
+            )
+            copied = copy_yearly(new_edition, request.user) if new_edition.is_current else None
             messages.success(
                 request,
-                "De editie is toegevoegd."
-                + (f" {copied} jaarlijkse ta{'ak' if copied == 1 else 'ken'} overgenomen." if copied else ""),
+                "De editie is toegevoegd." + (f" {copied.sentence}" if copied and copied.total else ""),
             )
             return redirect("festival_setup")
     elif request.method == "POST" and action == "yearly" and edition:
-        copied = copy_yearly_tasks(edition, request.user)
-        messages.success(request, f"{copied} jaarlijkse ta{'ak' if copied == 1 else 'ken'} overgenomen in {edition}.")
+        copied = copy_yearly(edition, request.user)
+        messages.success(request, copied.sentence if copied.total else "Er viel niets over te nemen.")
         return redirect("festival_setup")
     elif request.method == "POST" and action == "day" and edition:
         forms["day"] = form = EventDayForm(request.POST, prefix="dag", edition=edition)
@@ -157,15 +158,6 @@ def setup(request):
             form.save()
             messages.success(request, "De categorie is toegevoegd.")
             return redirect("festival_setup")
-    elif request.method == "POST" and action == "member":
-        forms["member"] = form = MemberAddForm(request.POST, prefix="lid")
-        if form.is_valid():
-            user = form.cleaned_data["user"]
-            OrgMember.objects.get_or_create(
-                user=user, defaults={"added_by": request.user}
-            )
-            messages.success(request, f"{user} hoort nu bij de organisatie.")
-            return redirect("festival_setup")
 
     return render(
         request,
@@ -176,7 +168,7 @@ def setup(request):
             "days": edition.days.all() if edition else [],
             "categories": Category.objects.all(),
             "members": org_users(),
-            "yearly_pending": pending_yearly(edition).count() if edition else 0,
+            "yearly_pending": pending_yearly_count(edition) if edition else 0,
             "forms": forms,
             "open_form": action if request.method == "POST" else "",
         },
@@ -188,7 +180,12 @@ def edition_edit(request, edition_id):
     edition = get_object_or_404(Edition, pk=edition_id)
     form = EditionForm(request.POST or None, instance=edition)
     if request.method == "POST" and form.is_valid():
-        form.save()
+        edition = form.save()
+        record_event(
+            "festival.edition_updated",
+            target=edition,
+            details={"name": edition.name, "current": edition.is_current},
+        )
         messages.success(request, "De editie is bijgewerkt.")
         return redirect("festival_setup")
     return render(
@@ -223,6 +220,11 @@ def day_edit(request, day_id):
 def day_delete(request, day_id):
     day = get_object_or_404(EventDay, pk=day_id)
     name = day.name
+    record_event(
+        "festival.day_deleted",
+        target=day,
+        details={"name": name, "date": str(day.date), "edition": day.edition.name},
+    )
     day.delete()
     messages.success(request, f"Eventdag {name} is verwijderd.")
     return redirect("festival_setup")
@@ -241,17 +243,3 @@ def category_edit(request, category_id):
         "festival/setup_edit.html",
         {"form": form, "title": category.name},
     )
-
-
-@require_POST
-@admin_required
-def member_remove(request, user_id):
-    membership = get_object_or_404(OrgMember, user_id=user_id)
-    name = str(membership.user)
-    try:
-        membership.delete()
-    except ProtectedError:
-        messages.error(request, f"{name} kan niet worden verwijderd.")
-    else:
-        messages.success(request, f"{name} hoort niet meer bij de organisatie.")
-    return redirect("festival_setup")

@@ -2,6 +2,7 @@ from django.conf import settings
 from django.utils.functional import SimpleLazyObject
 
 from .models import CreditsPage, PlatformSettings, WorkerHeartbeat
+from .home import home_url
 from .security import passkey_required, recent_passkey
 
 
@@ -183,6 +184,7 @@ def navigation(request):
         )
 
     return {
+        "home_url": home_url(),
         "platform_name": platform.name,
         "practice_active": platform.practice_active,
         "brand_has_logo": SimpleLazyObject(lambda: platform.has_logo),

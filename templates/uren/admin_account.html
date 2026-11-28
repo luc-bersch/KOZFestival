@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load festival_modules %}
 {% block title %}{{ account.get_full_name }} · {{ platform_name }}{% endblock %}
 {% block back %}{% terug 'admin_accounts' 'Crew' %}{% endblock %}
 {% block page_title %}{{ account.get_full_name }}{% endblock %}
@@ -11,7 +12,7 @@
   <fieldset class="field">
     <legend>Modules en rechten</legend>
     <label class="check"><input type="checkbox" name="volunteer" {% if account.is_volunteer %}checked{% endif %}><span>Uren <small class="muted">klokken en eigen uren bijhouden</small></span></label>
-    <label class="check"><input type="checkbox" name="organisatie" {% if account_is_org %}checked{% endif %}><span>Organisatie <small class="muted">taken en besluiten</small></span></label>
+    {% module_checks account_modules %}
     <label class="check"><input type="checkbox" name="controller" {% if account.is_controller %}checked{% endif %}><span>Aanwezigheid controleren</span></label>
     {% if account.pk == protected_admin_id %}
       <input type="hidden" name="admin" value="on"><input type="hidden" name="status" value="active">

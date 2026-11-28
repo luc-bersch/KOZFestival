@@ -1,9 +1,10 @@
 from django.urls import path
 
-from . import views, views_tasks
+from . import views, views_build, views_tasks
 
 urlpatterns = [
     path("", views_tasks.home, name="festival_home"),
+    # Taken
     path("taken/", views_tasks.tasks, name="festival_tasks"),
     path("taken/<int:task_id>/", views_tasks.task_detail, name="festival_task"),
     path("taken/<int:task_id>/aanpassen/", views_tasks.task_edit, name="festival_task_edit"),
@@ -22,13 +23,32 @@ urlpatterns = [
     ),
     path("taken/bijlage/<int:attachment_id>/verwijderen/", views_tasks.attachment_delete, name="festival_attachment_delete"),
     path("taken/<int:task_id>/reactie/", views_tasks.comment_add, name="festival_comment_add"),
+    # Opbouwlijsten
+    path("opbouw/", views_build.build_lists, name="festival_build_lists"),
+    path("opbouw/<int:list_id>/", views_build.build_list_detail, name="festival_build_list"),
+    path("opbouw/<int:list_id>/aanpassen/", views_build.build_list_edit, name="festival_build_list_edit"),
+    path("opbouw/<int:list_id>/verwijderen/", views_build.build_list_delete, name="festival_build_list_delete"),
+    path("opbouw/<int:list_id>/opnieuw/", views_build.build_list_reset, name="festival_build_list_reset"),
+    path("opbouw/<int:list_id>/regel/", views_build.build_item_add, name="festival_build_item_add"),
+    path("opbouw/regel/<int:item_id>/", views_build.build_item_toggle, name="festival_build_item_toggle"),
+    path("opbouw/regel/<int:item_id>/verwijderen/", views_build.build_item_delete, name="festival_build_item_delete"),
+    path("opbouw/<int:list_id>/bijlage/", views_build.build_attachment_add, name="festival_build_attachment_add"),
+    path("opbouw/bijlage/<int:attachment_id>/", views_build.build_attachment_file, name="festival_build_attachment"),
+    path(
+        "opbouw/bijlage/<int:attachment_id>/klein/",
+        views_build.build_attachment_file,
+        {"thumbnail": True},
+        name="festival_build_attachment_thumb",
+    ),
+    path("opbouw/bijlage/<int:attachment_id>/verwijderen/", views_build.build_attachment_delete, name="festival_build_attachment_delete"),
+    # Besluiten
     path("besluiten/", views.decisions, name="festival_decisions"),
     path("besluiten/<int:decision_id>/", views.decision_edit, name="festival_decision_edit"),
     path("besluiten/<int:decision_id>/verwijderen/", views.decision_delete, name="festival_decision_delete"),
+    # Inrichting
     path("inrichting/", views.setup, name="festival_setup"),
     path("inrichting/editie/<int:edition_id>/", views.edition_edit, name="festival_edition_edit"),
     path("inrichting/dag/<int:day_id>/", views.day_edit, name="festival_day_edit"),
     path("inrichting/dag/<int:day_id>/verwijderen/", views.day_delete, name="festival_day_delete"),
     path("inrichting/categorie/<int:category_id>/", views.category_edit, name="festival_category_edit"),
-    path("inrichting/lid/<int:user_id>/verwijderen/", views.member_remove, name="festival_member_remove"),
 ]

@@ -45,7 +45,7 @@
   <ul class="list">
     {% if yearly_pending and edition %}
     <li>
-      <div class="item-main"><span class="item-title">{{ yearly_pending }} jaarlijkse ta{{ yearly_pending|pluralize:"ak,ken" }} nog niet in {{ edition.name }}</span></div>
+      <div class="item-main"><span class="item-title">{{ yearly_pending }} jaarlijkse {{ yearly_pending|pluralize:"taak of lijst,taken en lijsten" }} nog niet in {{ edition.name }}</span></div>
       <div class="item-trail"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="yearly"><button class="button tonal" type="submit">Overnemen</button></form></div>
     </li>
     {% endif %}
@@ -97,33 +97,17 @@
 </section>
 
 <section class="section">
-  <div class="section-head"><h2>Organisatie {% hulp "Wie hier staat ziet de taken en besluiten en kan taken toegewezen krijgen. Beheerders horen er altijd bij. Iemand toevoegen kan pas als die persoon een account heeft; een account maak je aan onder Beheer, Crew." %}</h2></div>
+  <div class="section-head"><h2>Organisatie {% hulp "Wie hier staat ziet de taken en besluiten en kan taken toegewezen krijgen. Beheerders horen er altijd bij. Wie erbij hoort stel je in onder Beheer, Crew: open het account en vink de module Organisatie aan." %}</h2><a class="button text" href="{% url 'admin_accounts' %}">Crew</a></div>
   <ul class="list dense">
     {% for person in members %}
     <li>
       <span class="avatar">{{ person.get_full_name|slice:":1"|upper }}</span>
       <div class="item-main">
-        <span class="item-title">{{ person.get_full_name }}{% if person.is_admin %}<span class="tag neutral">Beheerder</span>{% endif %}</span>
+        <span class="item-title"><a class="item-link" href="{% url 'account_detail' person.pk %}">{{ person.get_full_name }}</a>{% if person.is_admin %}<span class="tag neutral">Beheerder</span>{% endif %}</span>
       </div>
-      {% if not person.is_admin %}
-      <div class="item-trail">
-        <form method="post" action="{% url 'festival_member_remove' person.pk %}" data-confirm="{{ person.get_full_name }} uit de organisatie halen?&#10;Het account blijft bestaan; toegewezen taken blijven staan." data-confirm-label="Weghalen">{% csrf_token %}<button class="button text" type="submit">Weghalen</button></form>
-      </div>
-      {% endif %}
+      {% icoon "verder" "chevron" %}
     </li>
     {% endfor %}
-    <li><details class="sheet"{% if open_form == "member" %} open{% endif %}>
-      <summary class="list-item"><span class="item-lead icon-tile">{% icoon "uitnodigen" %}</span><span class="item-main"><span class="item-title">Organisatielid toevoegen</span></span></summary>
-      <div class="sheet-panel">
-        <div class="sheet-handle" aria-hidden="true"></div>
-        <header class="dialog-head"><h2>Organisatielid toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
-        <form method="post" class="dialog-body">
-          {% csrf_token %}<input type="hidden" name="action" value="member">
-          {% include "uren/partials/form_fields.html" with form=forms.member %}
-          <div class="form-actions"><button class="button tonal" type="submit">Toevoegen</button></div>
-        </form>
-      </div>
-    </details></li>
   </ul>
 </section>
 {% endblock %}

@@ -5,18 +5,20 @@ mag: Uren (snel naar klokken), Organisatie (taken van deze week), Check en
 Beheer. Welke modules dat zijn, stelt een beheerder in onder Crew.
 """
 
+import os
 from datetime import timedelta
 
 from django.contrib.auth.decorators import login_required
-from django.db.models import F
+from django.db.models import Count, F, Q
+from django.http import HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 
 from uren.models import CreditsPage, TimeEntry
 from uren.timeutils import format_time
 
-from .access import is_org_member
-from .models import Edition, EventDay, Task
+from .access import can_see_build, is_org_member
+from .models import BuildList, Edition, EventDay, Task
 from .views_tasks import PRIORITY_RANK
 
 START_TASK_LIMIT = 5
@@ -59,6 +61,26 @@ def _tasks(user, edition, today):
     }
 
 
+def _build_lists(edition):
+    """Opbouwlijsten die nog niet af zijn, de eerstvolgende dag voorop."""
+    lists = (
+        BuildList.objects.filter(edition=edition)
+        .select_related("event_day")
+        .annotate(
+            item_total=Count("items", distinct=True),
+            item_done=Count("items", filter=Q(items__done=True), distinct=True),
+        )
+        .order_by(F("event_day__date").asc(nulls_last=True), "title")
+    )
+    open_lists = [item for item in lists if item.item_total == 0 or item.item_done < item.item_total]
+    return {
+        "items": open_lists[:START_TASK_LIMIT],
+        "more": max(0, len(open_lists) - START_TASK_LIMIT),
+        "total": len(lists),
+        "open": len(open_lists),
+    }
+
+
 @login_required
 def start(request):
     user = request.user
@@ -80,6 +102,11 @@ def start(request):
         context["credits_visible"] = CreditsPage.objects.filter(pk=1, enabled=True).exists()
     if show_org and edition:
         context["tasks"] = _tasks(user, edition, today)
+    show_build = can_see_build(user)
+    context["show_build"] = show_build
+    if show_build and edition:
+        context["build_lists"] = _build_lists(edition)
+    if (show_org or show_build) and edition:
         next_day = (
             EventDay.objects.filter(edition=edition, date__gte=today)
             .order_by("date")
@@ -89,6 +116,13 @@ def start(request):
             context["next_day"] = next_day
             context["days_until"] = (next_day.date - today).days
     context["nothing"] = not (
-        user.is_volunteer or show_org or user.is_controller or user.is_admin
+        user.is_volunteer or show_org or show_build or user.is_controller or user.is_admin
     )
     return render(request, "festival/start.html", context)
+
+
+def version(request):
+    """Welke commit er draait. Daarmee controleert de rooktest na een uitrol
+    dat de nieuwe versie er echt staat. Zegt verder niets over de app."""
+    commit = os.environ.get("RAILWAY_GIT_COMMIT_SHA", "")[:7] or "onbekend"
+    return HttpResponse(commit + "\n", content_type="text/plain; charset=utf-8")

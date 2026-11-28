@@ -58,6 +58,13 @@ def main():
                 "SELECT waarde FROM koz_installatie_geheim WHERE naam = %s", (name,)
             ).fetchone()[0]
             print(f"export {name}={shlex.quote(value)}")
+            # Naar stderr: stdout wordt door het startscript ingelezen en mag
+            # alleen de export-regels bevatten. De waarde zelf komt nooit in de log.
+            print(
+                f"railway_secrets: {name} komt uit de database. Veiliger is een "
+                "eigen variabele in Railway; zie docs/RAILWAY.md.",
+                file=sys.stderr,
+            )
     return 0
 
 

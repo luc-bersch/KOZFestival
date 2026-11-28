@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from uren.push import notify
 
+from .access import is_org_member
 from .models import Task
 
 KIND = "festival_taak"
@@ -20,7 +21,9 @@ SOON_DAYS = 2
 
 
 def _send(task, user, title, body):
-    if user is None or not user.is_active_operator:
+    # Wie niet meer bij de organisatie hoort, krijgt ook geen titels of
+    # reacties meer toegestuurd van taken die nog op zijn naam staan.
+    if user is None or not is_org_member(user):
         return None
     return notify(
         user,

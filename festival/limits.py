@@ -1,0 +1,32 @@
+"""Grenzen die voorkomen dat één account de app kan vullen of vertragen.
+
+Organisatieleden en de opbouwploeg zijn bekenden, maar een gestolen wachtwoord
+of een op hol geslagen script is dat niet. De aantallen liggen ver boven
+gewoon gebruik.
+"""
+
+from django.contrib import messages
+
+from uren.rate_limits import RateLimit, enforce, user_identity
+
+# Per account, per vijf minuten (instelbaar via de omgevingsvariabelen).
+UPLOAD = RateLimit("festival_upload", "RATE_LIMIT_FESTIVAL_UPLOAD", 300)
+WRITE = RateLimit("festival_write", "RATE_LIMIT_FESTIVAL_WRITE", 300)
+
+MAX_STEPS_PER_TASK = 100
+MAX_COMMENTS_PER_TASK = 500
+MAX_ITEMS_PER_BUILD_LIST = 300
+MAX_TEXT = 5000
+
+
+def limited(request, rule):
+    """Het 429-antwoord als dit account te snel gaat, anders ``None``."""
+    return enforce(request, rule, user_identity(request))
+
+
+def room_left(request, count, maximum, what):
+    """Is er nog plek? Zo niet, dan staat de uitleg klaar als melding."""
+    if count < maximum:
+        return True
+    messages.error(request, f"Hier passen hoogstens {maximum} {what}.")
+    return False

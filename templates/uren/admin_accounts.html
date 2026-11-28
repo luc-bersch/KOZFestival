@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load festival_modules %}
 {% block title %}Crew · {{ platform_name }}{% endblock %}
 {% block page_title %}Crew{% endblock %}
 {% block page_actions %}
@@ -36,7 +37,7 @@
         <div class="field"><label for="invite-single-expiry">Geldig tot en met</label><input id="invite-single-expiry" type="date" name="expires_on" value="{{ invite_personal_default }}" min="{{ invite_expiry_min }}" max="{{ invite_personal_max }}"><span class="helptext">Hoogstens twee weken.</span></div>
         <fieldset class="field"><legend>Modules en rechten</legend>
           <label class="check"><input type="checkbox" name="volunteer" checked><span>Uren <small class="muted">klokken en eigen uren bijhouden</small></span></label>
-          <label class="check"><input type="checkbox" name="organisatie"><span>Organisatie <small class="muted">taken en besluiten</small></span></label>
+          {% module_checks %}
           <label class="check"><input type="checkbox" name="controller"><span>Aanwezigheid controleren</span></label>
           <label class="check"><input type="checkbox" name="admin"><span>Beheren</span></label>
         </fieldset>
@@ -50,7 +51,7 @@
         <div class="field"><label for="invite-general-expiry">Geldig tot en met</label><input id="invite-general-expiry" type="date" name="expires_on" value="{{ invite_general_default }}" min="{{ invite_expiry_min }}" max="{{ invite_general_max }}"><span class="helptext">Bijvoorbeeld tot het einde van het seizoen; hoogstens zes maanden.</span></div>
         <fieldset class="field"><legend>Modules en rechten</legend>
           <label class="check"><input type="checkbox" name="volunteer" checked><span>Uren <small class="muted">klokken en eigen uren bijhouden</small></span></label>
-          <label class="check"><input type="checkbox" name="organisatie"><span>Organisatie <small class="muted">taken en besluiten</small></span></label>
+          {% module_checks None "groep" %}
           <label class="check"><input type="checkbox" name="controller"><span>Aanwezigheid controleren</span></label>
         </fieldset>
         <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Link maken</button></div>

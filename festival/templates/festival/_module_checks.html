@@ -1,0 +1,2 @@
+{% for module in modules %}<label class="check"><input type="checkbox" name="{{ module.key }}"{% if module.checked %} checked{% endif %}><span>{{ module.label }} <small class="muted">{{ module.hint }}</small></span></label>
+{% endfor %}

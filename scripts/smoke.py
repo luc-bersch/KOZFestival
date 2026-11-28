@@ -1,0 +1,198 @@
+"""Rooktest: werkt de draaiende app, en staan de deuren dicht?
+
+Na elke uitrol te draaien tegen het echte adres, en vóór een uitrol tegen de
+proefcontainer (scripts/koz_check.ps1 doet dat). Alleen de standaardbibliotheek,
+dus overal te draaien waar Python staat:
+
+    python scripts/smoke.py https://kozfestival-production.up.railway.app
+    python scripts/smoke.py https://... --verwacht 8fb153e
+
+Met de variabelen SMOKE_USER en SMOKE_PASSWORD logt de test ook in en loopt hij
+de schermen na. Zonder die twee controleert hij alleen wat een bezoeker zonder
+account ziet. De test leest alleen; hij maakt of wijzigt niets.
+
+De uitgang is 0 als alles klopt en 1 zodra één controle faalt.
+"""
+
+import argparse
+import http.cookiejar
+import os
+import re
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+PROTECTED = [
+    "/",
+    "/klokken/",
+    "/mijn-uren/",
+    "/beheer/",
+    "/organisatie/",
+    "/organisatie/taken/",
+    "/organisatie/opbouw/",
+    "/organisatie/besluiten/",
+    "/organisatie/inrichting/",
+    "/organisatie/taken/1/",
+    "/organisatie/taken/bijlage/1/",
+    "/organisatie/opbouw/bijlage/1/",
+]
+PAGES_AFTER_LOGIN = [
+    "/",
+    "/organisatie/",
+    "/organisatie/taken/",
+    "/organisatie/opbouw/",
+    "/organisatie/besluiten/",
+]
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+class Check:
+    def __init__(self, base):
+        self.base = base.rstrip("/")
+        self.https = self.base.startswith("https://")
+        self.failed = 0
+        self.passed = 0
+        self.jar = http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(
+            NoRedirect, urllib.request.HTTPCookieProcessor(self.jar)
+        )
+        self.opener.addheaders = [("User-Agent", "koz-rooktest")]
+
+    def request(self, path, data=None, headers=None, base=None):
+        url = (base or self.base) + path
+        body = urllib.parse.urlencode(data).encode() if data is not None else None
+        request = urllib.request.Request(url, data=body, headers=headers or {})
+        try:
+            response = self.opener.open(request, timeout=30)
+        except urllib.error.HTTPError as error:
+            response = error
+        text = response.read().decode("utf-8", "replace")
+        return response.status if hasattr(response, "status") else response.code, response.headers, text
+
+    def ok(self, condition, label, detail=""):
+        if condition:
+            self.passed += 1
+            print(f"  ok    {label}")
+        else:
+            self.failed += 1
+            print(f"  FOUT  {label}{': ' + detail if detail else ''}")
+        return condition
+
+    # --- controles -----------------------------------------------------------
+
+    def login_page(self):
+        print("Inlogpagina")
+        status, headers, text = self.request("/inloggen/")
+        self.ok(status == 200, "inlogpagina geeft 200", str(status))
+        self.ok("KOZ Festival" in text, "de naam KOZ Festival staat erop")
+        self.ok("FeestBouwers" not in text, "de oude naam staat er niet meer")
+        self.ok('name="csrfmiddlewaretoken"' in text, "het formulier heeft een CSRF-token")
+        csp = headers.get("Content-Security-Policy", "")
+        self.ok("script-src 'self'" in csp and "unsafe-inline" not in csp, "strikte Content-Security-Policy", csp[:80])
+        self.ok(headers.get("X-Frame-Options", "").upper() == "DENY", "niet in een frame te laden")
+        self.ok(headers.get("X-Content-Type-Options") == "nosniff", "nosniff staat aan")
+        self.ok(bool(headers.get("Referrer-Policy")), "Referrer-Policy is gezet")
+        if self.https:
+            cookies = headers.get_all("Set-Cookie") or []
+            self.ok(all("Secure" in cookie for cookie in cookies), "cookies alleen over https")
+        assets = re.findall(r'(?:href|src)="(/static/[^"]+)"', text)
+        self.ok(bool(assets), "de pagina verwijst naar stijl en scripts")
+        for asset in sorted(set(assets))[:8]:
+            asset_status, _, _ = self.request(asset)
+            self.ok(asset_status == 200, f"bestand laadt: {asset.rsplit('/', 1)[-1]}", str(asset_status))
+        return text
+
+    def doors_closed(self):
+        print("Zonder account")
+        for path in PROTECTED:
+            status, headers, _ = self.request(path)
+            target = headers.get("Location", "")
+            self.ok(
+                status == 302 and "/inloggen/" in target,
+                f"{path} stuurt naar inloggen",
+                f"{status} {target}",
+            )
+        status, _, _ = self.request("/organisatie/taken/", data={"title": "rooktest"})
+        self.ok(status == 403, "een formulier zonder CSRF-token wordt geweigerd", str(status))
+        status, _, _ = self.request("/django-admin/")
+        self.ok(status in (302, 404), "de Django-beheerpagina ligt niet open", str(status))
+        status, _, text = self.request("/bestaat-niet-rooktest/")
+        self.ok(status in (302, 404) and "Traceback" not in text, "een onbekende pagina lekt geen foutdetails", str(status))
+
+    def https_redirect(self):
+        if not self.https:
+            return
+        print("Versleuteling")
+        plain = "http://" + self.base[len("https://"):]
+        try:
+            status, headers, _ = self.request("/inloggen/", base=plain)
+        except Exception as error:  # noqa: BLE001 - poort 80 dicht is ook goed
+            self.ok(True, f"http is niet bereikbaar ({type(error).__name__})")
+            return
+        self.ok(
+            status in (301, 302, 307, 308) and headers.get("Location", "").startswith("https://"),
+            "http gaat door naar https",
+            f"{status} {headers.get('Location', '')}",
+        )
+
+    def version(self, expected):
+        print("Versie")
+        status, _, text = self.request("/status/versie/")
+        self.ok(status == 200, "versie is op te vragen", str(status))
+        live = text.strip()
+        if expected:
+            self.ok(
+                live.startswith(expected[:7]) or expected.startswith(live),
+                f"de uitgerolde versie is {expected[:7]}",
+                f"live staat {live}",
+            )
+        else:
+            print(f"        live versie: {live}")
+
+    def signed_in(self, login_html, user, password):
+        print("Ingelogd")
+        token = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', login_html)
+        if not self.ok(bool(token), "CSRF-token gevonden om in te loggen"):
+            return
+        status, headers, _ = self.request(
+            "/inloggen/",
+            data={"csrfmiddlewaretoken": token.group(1), "username": user, "password": password},
+            headers={"Referer": self.base + "/inloggen/"},
+        )
+        if not self.ok(status == 302 and "/inloggen/" not in headers.get("Location", ""), "inloggen lukt", str(status)):
+            return
+        for path in PAGES_AFTER_LOGIN:
+            status, _, text = self.request(path)
+            self.ok(status in (200, 403) and "Traceback" not in text, f"{path} opent zonder fout", str(status))
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Rooktest voor de KOZ Festival-app")
+    parser.add_argument("base", help="adres van de app, bijvoorbeeld https://...")
+    parser.add_argument("--verwacht", default="", help="commit die live hoort te staan")
+    args = parser.parse_args()
+
+    check = Check(args.base)
+    try:
+        html = check.login_page()
+        check.doors_closed()
+        check.https_redirect()
+        check.version(args.verwacht)
+        user, password = os.environ.get("SMOKE_USER"), os.environ.get("SMOKE_PASSWORD")
+        if user and password:
+            check.signed_in(html, user, password)
+    except Exception as error:  # noqa: BLE001 - elke storing is een mislukte rooktest
+        check.failed += 1
+        print(f"  FOUT  de app is niet bereikbaar: {type(error).__name__}: {error}")
+
+    print(f"\n{check.passed} goed, {check.failed} fout")
+    return 1 if check.failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

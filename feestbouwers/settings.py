@@ -19,6 +19,16 @@ SECRET_KEY = secret_value(
     "DJANGO_SECRET_KEY", "DJANGO_SECRET_KEY_FILE", "dev-only-change-me"
 )
 DEBUG = os.environ.get("DEBUG", "0") == "1"
+# Op Railway zet het startscript de sleutels klaar (scripts/railway_start.sh).
+# Start de container daar zonder dat script, bijvoorbeeld omdat het
+# startcommando is weggevallen, dan zou de app met de bekende ontwikkelsleutel
+# tegen de echte database draaien. Dan liever niet starten.
+if os.environ.get("RAILWAY_ENVIRONMENT") and SECRET_KEY == "dev-only-change-me":
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured(
+        "Geen DJANGO_SECRET_KEY: start de service met 'sh scripts/railway_start.sh'."
+    )
 ENABLE_DJANGO_ADMIN = os.environ.get("ENABLE_DJANGO_ADMIN", "0") == "1"
 # Openbare zelfregistratie staat standaard uit. Op een van internet bereikbare
 # installatie kan iedereen anders ongelimiteerd wachtende accounts aanmaken die
@@ -353,6 +363,9 @@ BADGE_TAP_COOLDOWN_SECONDS = int(
 )
 RATE_LIMIT_PASSKEY_API = int(os.environ.get("RATE_LIMIT_PASSKEY_API", "120"))
 RATE_LIMIT_EXPORT = int(os.environ.get("RATE_LIMIT_EXPORT", "12"))
+# Festival-app: uploads en schrijfacties per account per vijf minuten.
+RATE_LIMIT_FESTIVAL_UPLOAD = int(os.environ.get("RATE_LIMIT_FESTIVAL_UPLOAD", "40"))
+RATE_LIMIT_FESTIVAL_WRITE = int(os.environ.get("RATE_LIMIT_FESTIVAL_WRITE", "300"))
 
 WORKER_HEARTBEAT_MAX_AGE_SECONDS = int(
     os.environ.get("WORKER_HEARTBEAT_MAX_AGE_SECONDS", "180")

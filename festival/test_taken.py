@@ -10,8 +10,8 @@ from django.utils import timezone
 from PIL import Image
 
 from festival import notify
-from festival.models import OrgMember, Subtask, Task, TaskAttachment, TaskEvent
-from festival.tests import edition, make_user, organiser  # noqa: F401 (fixtures)
+from festival.models import Subtask, Task, TaskAttachment, TaskEvent
+from festival.conftest import give, make_user
 from uren.models import Notification
 
 pytestmark = pytest.mark.django_db
@@ -25,17 +25,17 @@ def photo(name="foto.png", size=(2400, 1200), mode="RGB"):
 
 
 @pytest.fixture
-def task(organiser, edition):  # noqa: F811
+def task(organiser, edition):
     return Task.objects.create(edition=edition, title="Podium bouwen", created_by=organiser)
 
 
-def test_detail_page_and_refusal_for_volunteers(client, organiser, task):  # noqa: F811
+def test_detail_page_and_refusal_for_volunteers(client, organiser, task):
     assert client.get(reverse("festival_task", args=[task.pk])).status_code == 200
     client.force_login(make_user("buitenstaander"))
     assert client.get(reverse("festival_task", args=[task.pk])).status_code == 403
 
 
-def test_subtasks_add_toggle_delete_and_progress(client, organiser, task):  # noqa: F811
+def test_subtasks_add_toggle_delete_and_progress(client, organiser, task):
     for title in ("Vloer leggen", "Dak erop"):
         client.post(reverse("festival_subtask_add", args=[task.pk]), {"title": title})
     first, second = Subtask.objects.order_by("position")
@@ -59,7 +59,7 @@ def test_subtasks_add_toggle_delete_and_progress(client, organiser, task):  # no
     assert Subtask.objects.count() == 1
 
 
-def test_photo_is_shrunk_and_served_only_to_the_organisation(client, organiser, task):  # noqa: F811
+def test_photo_is_shrunk_and_served_only_to_the_organisation(client, organiser, task):
     response = client.post(
         reverse("festival_attachment_add", args=[task.pk]),
         {"files": [photo(), photo("doorzichtig.png", (300, 300), "RGBA")]},
@@ -84,7 +84,7 @@ def test_photo_is_shrunk_and_served_only_to_the_organisation(client, organiser, 
     assert TaskAttachment.objects.count() == 2
 
 
-def test_pdf_is_a_download_and_other_files_are_refused(client, organiser, task):  # noqa: F811
+def test_pdf_is_a_download_and_other_files_are_refused(client, organiser, task):
     pdf = SimpleUploadedFile("plattegrond.pdf", b"%PDF-1.4 test", content_type="application/pdf")
     script = SimpleUploadedFile("kwaad.html", b"<script>alert(1)</script>", content_type="text/html")
     fake = SimpleUploadedFile("nep.jpg", b"geen plaatje", content_type="image/jpeg")
@@ -99,9 +99,9 @@ def test_pdf_is_a_download_and_other_files_are_refused(client, organiser, task):
     assert not TaskAttachment.objects.exists()
 
 
-def test_comment_notifies_the_others_but_not_the_writer(client, organiser, task):  # noqa: F811
+def test_comment_notifies_the_others_but_not_the_writer(client, organiser, task):
     colleague = make_user("collega")
-    OrgMember.objects.create(user=colleague)
+    give(colleague)
     task.assignee = colleague
     task.save()
 
@@ -117,9 +117,9 @@ def test_comment_notifies_the_others_but_not_the_writer(client, organiser, task)
     assert TaskEvent.objects.filter(kind=TaskEvent.Kind.COMMENT).count() == 1
 
 
-def test_assignment_notifies_and_edits_land_in_the_log(client, organiser, task):  # noqa: F811
+def test_assignment_notifies_and_edits_land_in_the_log(client, organiser, task):
     colleague = make_user("collega")
-    OrgMember.objects.create(user=colleague)
+    give(colleague)
     client.post(
         reverse("festival_task_edit", args=[task.pk]),
         {"title": task.title, "assignee": colleague.pk, "priority": "hoog", "due_date": "2027-05-01"},
@@ -140,7 +140,7 @@ def test_assignment_notifies_and_edits_land_in_the_log(client, organiser, task):
     assert not Notification.objects.filter(user=organiser).exists()
 
 
-def test_reminders_go_out_once_per_deadline(organiser, edition):  # noqa: F811
+def test_reminders_go_out_once_per_deadline(organiser, edition):
     today = timezone.localdate()
     late = Task.objects.create(
         edition=edition, title="Te laat", assignee=organiser, due_date=today - timedelta(days=1)
@@ -168,7 +168,7 @@ def test_reminders_go_out_once_per_deadline(organiser, edition):  # noqa: F811
     assert late.reminded_late_for == late.due_date
 
 
-def test_search_and_priority_order(client, organiser, edition):  # noqa: F811
+def test_search_and_priority_order(client, organiser, edition):
     Task.objects.create(edition=edition, title="Laag ding", assignee=organiser, priority="laag")
     Task.objects.create(edition=edition, title="Hoog ding", assignee=organiser, priority="hoog")
     with_step = Task.objects.create(edition=edition, title="Iets anders", assignee=organiser)

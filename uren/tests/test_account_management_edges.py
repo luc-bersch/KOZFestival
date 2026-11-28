@@ -71,7 +71,7 @@ class AccountAccessTests(TestCase):
             session.get_decoded().get("_auth_user_id") == str(self.person.pk)
             for session in Session.objects.all()
         ))
-        self.assertRedirects(phone.get(reverse("dashboard")), f"{reverse('login')}?next=/",
+        self.assertRedirects(phone.get(reverse("dashboard")), f"{reverse('login')}?next={reverse('dashboard')}",
                              fetch_redirect_response=False)
 
     def test_an_admin_who_blocks_himself_is_logged_out(self):

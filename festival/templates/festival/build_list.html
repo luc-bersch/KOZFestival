@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ build_list.title }} · {{ platform_name }}{% endblock %}
+{% block page_scripts %}
+<link rel="stylesheet" href="{% static 'festival/festival.css' %}">
+<script src="{% static 'festival/upload.js' %}" defer></script>
+{% endblock %}
+{% block back %}{% terug 'festival_build_lists' 'Opbouw' %}{% endblock %}
+{% block page_title %}{{ build_list.title }}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block page_actions %}
+{% if can_manage %}
+<details class="menu" data-dismiss-on-outside>
+  <summary class="icon-button" aria-label="Meer voor deze lijst">{% icoon "meer" %}</summary>
+  <div class="menu-panel">
+    <a class="menu-item" href="{% url 'festival_build_list_edit' build_list.pk %}" data-dialog>{% icoon "potlood" %}Aanpassen</a>
+    <form method="post" action="{% url 'festival_build_list_reset' build_list.pk %}" data-confirm="Alle vinkjes weghalen?&#10;De regels blijven staan." data-confirm-label="Weghalen" data-confirm-danger="false">{% csrf_token %}<button class="menu-item" type="submit">{% icoon "oefenen" %}Vinkjes weghalen</button></form>
+    <hr>
+    <form method="post" action="{% url 'festival_build_list_delete' build_list.pk %}" data-confirm="Opbouwlijst verwijderen?&#10;Ook alle regels en foto's verdwijnen." data-confirm-label="Verwijderen">{% csrf_token %}<button class="menu-item danger" type="submit">{% icoon "prullenbak" %}Verwijderen</button></form>
+  </div>
+</details>
+{% endif %}
+{% endblock %}
+{% block content %}
+<div class="task-card">
+  <div class="task-tags">{% if total and done == total %}<span class="tag success">Alles klaar</span>{% endif %}{% if build_list.yearly %}<span class="tag neutral">Elk jaar</span>{% endif %}</div>
+  <dl class="meta-list">
+    {% if build_list.event_day %}<dt>Dag</dt><dd>{{ build_list.event_day }} · {{ build_list.event_day.date|datum }}</dd>{% endif %}
+    {% if build_list.lead %}<dt>Aanspreekpunt</dt><dd>{{ build_list.lead }}</dd>{% endif %}
+    <dt>Voortgang</dt><dd>{% if total %}{{ done }} van {{ total }} afgevinkt{% else %}Nog geen regels{% endif %}</dd>
+  </dl>
+  {% if total %}<progress class="build-progress" value="{{ done }}" max="{{ total }}" aria-label="{{ done }} van {{ total }} afgevinkt"></progress>{% endif %}
+  {% if build_list.description %}<p class="task-description event-text">{{ build_list.description }}</p>{% endif %}
+</div>
+
+{% for section in sections %}
+{% if section.items or can_manage %}
+<section class="section" id="soort-{{ section.kind }}">
+  <div class="section-head"><h2>{{ section.title }}{% if section.items %} <span class="count">{{ section.done }}/{{ section.items|length }}</span>{% endif %}</h2></div>
+  {% if section.items %}
+  <ul class="build-items">
+    {% for item in section.items %}
+    <li id="regel-{{ item.pk }}" class="build-item{% if item.done %} is-done{% endif %}">
+      <form method="post" action="{% url 'festival_build_item_toggle' item.pk %}">{% csrf_token %}
+        <button class="build-tick" type="submit" aria-pressed="{{ item.done|yesno:'true,false' }}">
+          <span class="build-box" aria-hidden="true">{% if item.done %}{% icoon "vink" %}{% endif %}</span>
+          <span class="build-text">
+            <span class="build-what">{{ item.text }}{% if item.amount %} <span class="build-amount">{{ item.amount }}</span>{% endif %}</span>
+            {% if item.note %}<span class="build-note">{{ item.note }}</span>{% endif %}
+            {% if item.done and item.done_by %}<span class="build-note">{{ item.done_by }}{% if item.done_at %} · {{ item.done_at|moment }}{% endif %}</span>{% endif %}
+          </span>
+        </button>
+      </form>
+      {% if can_manage %}<form method="post" action="{% url 'festival_build_item_delete' item.pk %}" data-confirm="Regel verwijderen?&#10;{{ item.text }}" data-confirm-label="Verwijderen">{% csrf_token %}<button class="icon-button" type="submit" aria-label="Verwijder regel {{ item.text }}">{% icoon "prullenbak" %}</button></form>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="intro">Nog niets toegevoegd.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endfor %}
+
+{% if can_manage %}
+<section class="section" id="toevoegen">
+  <div class="section-head"><h2>Regel toevoegen</h2></div>
+  <form class="form-card" method="post" action="{% url 'festival_build_item_add' build_list.pk %}">
+    {% csrf_token %}
+    {% include "uren/partials/form_fields.html" with form=item_form %}
+    <div class="form-actions"><button class="button tonal" type="submit">{% icoon "plus" %}Toevoegen</button></div>
+  </form>
+</section>
+{% endif %}
+
+{% if attachments or can_manage %}
+<section class="section" id="bijlagen">
+  <div class="section-head"><h2>Zo hoort het{% if attachments %} <span class="count">{{ attachments|length }}</span>{% endif %} {% hulp "Foto's van hoe het er opgebouwd uit moet zien, een tekening of een pakbon." %}</h2></div>
+  {% if attachments %}
+  <ul class="photo-grid">
+    {% for item in attachments %}{% if item.is_image %}
+    <li class="photo">
+      <a href="{% url 'festival_build_attachment' item.pk %}" target="_blank" rel="noopener"><img src="{% url 'festival_build_attachment_thumb' item.pk %}" alt="Foto {{ forloop.counter }}: {{ item.name }}" loading="lazy"></a>
+      {% if can_manage %}<form method="post" action="{% url 'festival_build_attachment_delete' item.pk %}" data-confirm="Foto verwijderen?" data-confirm-label="Verwijderen">{% csrf_token %}<button class="icon-button" type="submit" aria-label="Verwijder foto {{ item.name }}">{% icoon "prullenbak" %}</button></form>{% endif %}
+    </li>
+    {% endif %}{% endfor %}
+  </ul>
+  <ul class="list dense">
+    {% for item in attachments %}{% if not item.is_image %}
+    <li>
+      <span class="item-lead icon-tile">{% icoon "downloaden" %}</span>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'festival_build_attachment' item.pk %}">{{ item.name }}</a></span>
+        <span class="item-sub">Pdf · {{ item.size|filesizeformat }}</span>
+      </div>
+      {% if can_manage %}<div class="item-trail"><form method="post" action="{% url 'festival_build_attachment_delete' item.pk %}" data-confirm="Bijlage verwijderen?&#10;{{ item.name }}" data-confirm-label="Verwijderen">{% csrf_token %}<button class="icon-button" type="submit" aria-label="Verwijder bijlage {{ item.name }}">{% icoon "prullenbak" %}</button></form></div>{% endif %}
+    </li>
+    {% endif %}{% endfor %}
+  </ul>
+  {% endif %}
+  {% if can_manage %}
+  <form class="upload" method="post" action="{% url 'festival_build_attachment_add' build_list.pk %}" enctype="multipart/form-data">
+    {% csrf_token %}
+    <label class="button tonal upload-pick">{% icoon "afbeelding" %}Foto of pdf toevoegen<input type="file" name="files" accept="image/jpeg,image/png,image/webp,application/pdf" multiple data-photo-upload></label>
+    <button class="button" type="submit" data-upload-fallback>Toevoegen</button>
+    <span class="upload-status" data-upload-status aria-live="polite"></span>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

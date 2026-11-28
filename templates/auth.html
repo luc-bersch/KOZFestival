@@ -11,7 +11,7 @@
 {% block content %}
 <div class="auth">
   {# Met een eigen logo staat alleen het logo er, groot: de naam staat er al in. #}
-  <a class="auth-brand{% if brand_has_logo %} has-logo{% endif %}" href="{% url 'start' %}">
+  <a class="auth-brand{% if brand_has_logo %} has-logo{% endif %}" href="{{ home_url }}">
     {% if brand_has_logo %}<img src="{% static 'uren/koz/logo-creme.png' %}" alt=""><span class="visually-hidden">{{ platform_name }}</span>{% else %}<img src="{% static 'uren/icon.svg' %}" alt=""><span>{{ platform_name }}</span>{% endif %}
   </a>
   <section class="auth-card">

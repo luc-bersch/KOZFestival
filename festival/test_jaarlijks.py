@@ -16,13 +16,13 @@ from festival.models import (
     TaskAttachment,
     TaskEvent,
 )
-from festival.tests import edition, make_user, organiser  # noqa: F401 (fixtures)
+from festival.conftest import make_user
 
 pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
-def yearly(organiser, edition):  # noqa: F811
+def yearly(organiser, edition):
     """Een jaarlijkse taak in 2027: 14 dagen voor de eerste showdag."""
     EventDay.objects.create(edition=edition, name="Cantus", date=date(2027, 5, 6))
     saturday = EventDay.objects.create(edition=edition, name="Zaterdag", date=date(2027, 5, 8))
@@ -44,7 +44,7 @@ def yearly(organiser, edition):  # noqa: F811
     return task
 
 
-def test_copy_takes_content_but_not_history(organiser, yearly):  # noqa: F811
+def test_copy_takes_content_but_not_history(organiser, yearly):
     new = Edition.objects.create(name="KOZ 2028", is_current=True)
     assert rollover.copy_yearly_tasks(new, organiser) == 1
     copy = Task.objects.get(edition=new)
@@ -68,7 +68,7 @@ def test_copy_takes_content_but_not_history(organiser, yearly):  # noqa: F811
     assert Task.objects.filter(edition=new).count() == 1
 
 
-def test_deadline_and_day_follow_the_new_festival_date(organiser, yearly):  # noqa: F811
+def test_deadline_and_day_follow_the_new_festival_date(organiser, yearly):
     new = Edition.objects.create(name="KOZ 2028", is_current=True)
     rollover.copy_yearly_tasks(new, organiser)
 
@@ -88,7 +88,7 @@ def test_deadline_and_day_follow_the_new_festival_date(organiser, yearly):  # no
     assert copy.event_day == saturday
 
 
-def test_days_known_up_front_shift_immediately(organiser, yearly):  # noqa: F811
+def test_days_known_up_front_shift_immediately(organiser, yearly):
     new = Edition.objects.create(name="KOZ 2028")
     EventDay.objects.create(edition=new, name="Zaterdag", date=date(2028, 5, 27))
     rollover.copy_yearly_tasks(new, organiser)
@@ -98,7 +98,7 @@ def test_days_known_up_front_shift_immediately(organiser, yearly):  # noqa: F811
     assert not copy.due_shift_pending and copy.event_day.name == "Zaterdag"
 
 
-def test_a_deadline_someone_changed_is_left_alone(organiser, yearly):  # noqa: F811
+def test_a_deadline_someone_changed_is_left_alone(organiser, yearly):
     new = Edition.objects.create(name="KOZ 2028", is_current=True)
     rollover.copy_yearly_tasks(new, organiser)
     copy = Task.objects.get(edition=new)
@@ -109,7 +109,7 @@ def test_a_deadline_someone_changed_is_left_alone(organiser, yearly):  # noqa: F
     assert copy.due_date == date(2028, 3, 1) and not copy.due_shift_pending
 
 
-def test_the_chain_continues_the_year_after(organiser, yearly):  # noqa: F811
+def test_the_chain_continues_the_year_after(organiser, yearly):
     second = Edition.objects.create(name="KOZ 2028", is_current=True)
     rollover.copy_yearly_tasks(second, organiser)
     third = Edition.objects.create(name="KOZ 2029", is_current=True)
@@ -117,7 +117,7 @@ def test_the_chain_continues_the_year_after(organiser, yearly):  # noqa: F811
     assert Task.objects.get(edition=third).source_task.edition == second
 
 
-def test_new_current_edition_copies_through_the_setup_screen(client, yearly):  # noqa: F811
+def test_new_current_edition_copies_through_the_setup_screen(client, yearly):
     admin = make_user("baas", is_admin=True)
     client.force_login(admin)
     response = client.post(
@@ -133,7 +133,7 @@ def test_new_current_edition_copies_through_the_setup_screen(client, yearly):  #
     late = Task.objects.get(title="Eenmalig ding")
     late.yearly = True
     late.save()
-    assert "1 jaarlijkse taak nog niet in KOZ 2028" in client.get(reverse("festival_setup")).content.decode()
+    assert "1 jaarlijkse taak of lijst nog niet in KOZ 2028" in client.get(reverse("festival_setup")).content.decode()
     client.post(reverse("festival_setup"), {"action": "yearly"})
     assert Task.objects.filter(edition=new).count() == 2
 
@@ -144,7 +144,7 @@ def test_new_current_edition_copies_through_the_setup_screen(client, yearly):  #
     assert not Task.objects.filter(edition=new, due_shift_pending=True).exists()
 
 
-def test_yearly_checkbox_in_the_form_and_the_log(client, organiser, edition):  # noqa: F811
+def test_yearly_checkbox_in_the_form_and_the_log(client, organiser, edition):
     client.post(
         reverse("festival_tasks"),
         {"title": "Vergunning aanvragen", "priority": "normaal", "yearly": "on"},
@@ -161,7 +161,7 @@ def test_yearly_checkbox_in_the_form_and_the_log(client, organiser, edition):  #
     assert task.events.filter(text="Niet meer jaarlijks").exists()
 
 
-def test_my_week(client, organiser, edition):  # noqa: F811
+def test_my_week(client, organiser, edition):
     today = timezone.localdate()
     make = lambda title, **kw: Task.objects.create(edition=edition, title=title, **kw)  # noqa: E731
     make("Achterstallig", assignee=organiser, due_date=today - timedelta(days=3))
@@ -185,6 +185,6 @@ def test_my_week(client, organiser, edition):  # noqa: F811
     assert client.get(reverse("festival_home")).status_code == 403
 
 
-def test_my_week_when_there_is_nothing_to_do(client, organiser, edition):  # noqa: F811
+def test_my_week_when_there_is_nothing_to_do(client, organiser, edition):
     page = client.get(reverse("festival_home")).content.decode()
     assert "Niets dat deze week af moet" in page
