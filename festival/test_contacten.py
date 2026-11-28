@@ -118,9 +118,12 @@ def test_editing_and_deleting(client, organiser):
     assert client.get(delete).status_code == 405 and Contact.objects.exists()
     client.post(delete)
     assert not Contact.objects.exists()
-    # In het auditlog staat de naam, niet het nummer of het adres.
+    # In het auditlog staat geen naam, nummer of adres.
+    assert AuditEvent.objects.get(action="festival.contact_updated").details == {
+        "fields": ["email", "kind", "name", "phone"]
+    }
     assert AuditEvent.objects.get(action="festival.contact_deleted").details == {
-        "name": "Brouwerij Bavaria"
+        "kind": "sponsor"
     }
 
 

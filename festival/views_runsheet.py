@@ -21,7 +21,7 @@ from . import limits
 from .access import org_required
 from .forms import RunItemForm
 from .models import Act, Edition, EventDay, RunItem
-from .shortcuts import NEW_IDS, no_edition
+from .shortcuts import NEW_IDS, no_edition, wanted
 
 DAY_STARTS = 5 * 60  # minuten na middernacht
 
@@ -121,7 +121,7 @@ def pick_day(days, requested, today):
 
 
 def previous_source(day):
-    """De dag met dezelfde naam uit een eerdere editie waar een draaiboek van
+    """De dag met dezelfde naam uit een andere editie (de meest recente) waar een draaiboek van
     is, om over te nemen."""
     return (
         EventDay.objects.filter(name__iexact=day.name, run_items__isnull=False)
@@ -156,9 +156,6 @@ def runsheet(request):
             request.POST or None, edition=edition, initial={"event_day": day}, auto_id=NEW_IDS
         )
     if request.method == "POST" and form is not None:
-        blocked = limits.limited(request, limits.WRITE)
-        if blocked:
-            return blocked
         if form.is_valid():
             target = form.cleaned_data["event_day"]
             if limits.room_left(
@@ -179,6 +176,16 @@ def runsheet(request):
             all_past = bool(rows) and not mark_states(rows, now_key)
     own = [row.item for row in rows if row.item]
     shown = [row for row in rows if row.owner == request.user] if mine else rows
+    has_now = is_today and bool(shown)
+    if has_now and mine:
+        # De streep "Nu" hoort bij wat er op het scherm staat: de eerste van
+        # mijn regels die nog niet voorbij is.
+        for row in rows:
+            row.marker = False
+        upcoming = next((row for row in shown if row.state != "voorbij"), None)
+        if upcoming:
+            upcoming.marker = True
+        all_past = upcoming is None
     return render(
         request,
         "festival/runsheet.html",
@@ -190,7 +197,8 @@ def runsheet(request):
             "has_rows": bool(rows),
             "mine": mine,
             "is_today": is_today,
-            "all_past": all_past,
+            "all_past": all_past and bool(shown),
+            "has_now": has_now,
             "now": timezone.localtime(),
             "own_total": len(own),
             "own_done": sum(1 for item in own if item.done),
@@ -215,11 +223,10 @@ def run_item_edit(request, item_id):
 @org_required
 def run_item_toggle(request, item_id):
     item = get_object_or_404(RunItem.objects.select_related("event_day"), pk=item_id)
-    blocked = limits.limited(request, limits.WRITE)
-    if blocked:
-        return blocked
-    item.set_done(not item.done, request.user)
-    item.save()
+    want = wanted(request, item.done)
+    if want != item.done:
+        item.set_done(want, request.user)
+        item.save(update_fields=["done", "done_by", "done_at"])
     return _to_day(item.event_day, f"regel-{item.pk}", request.POST.get("wie") == "mij")
 
 
@@ -239,9 +246,6 @@ def run_copy(request, day_id):
     """Neemt het draaiboek van dezelfde dag uit een eerdere editie over, met
     alles weer open. Alleen in een dag die nog leeg is."""
     day = get_object_or_404(EventDay, pk=day_id)
-    blocked = limits.limited(request, limits.WRITE)
-    if blocked:
-        return blocked
     source = previous_source(day)
     if day.run_items.exists() or source is None:
         messages.error(request, "Hier valt niets over te nemen.")

@@ -63,6 +63,7 @@
   {% else %}
   <div class="empty">{% icoon "geld" %}<strong>Nog niet ingericht</strong><p>Met één tik staan het uurbedrag en de afbreekdagen klaar.</p></div>
   {% endif %}
+  {% for rule in state.stale_rules %}<p class="banner warning" role="status">Er staat nog een vast bedrag op {{ rule.hours_special_day.starts_at|date:"d-m-Y" }}, maar dat is geen afbraakdag meer. Kies Bijwerken om het uit te zetten.</p>{% endfor %}
   {% if state.missing_days %}
   <p class="banner info" role="status">Nog geen vast bedrag voor: {% for day in state.missing_days %}{{ day.name }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
   {% elif not state.teardown_days %}
@@ -117,7 +118,7 @@
         {% include "uren/partials/form_fields.html" with form=flat_form %}
         <fieldset class="field">
           <legend>Voor wie</legend>
-          {% for person in organisation %}<label class="check"><input type="checkbox" name="accounts" value="{{ person.pk }}" checked><span>{{ person }}</span></label>
+          {% for person in organisation %}<label class="check"><input type="checkbox" name="accounts" value="{{ person.pk }}"{% if flat_chosen is None or person.pk in flat_chosen %} checked{% endif %}><span>{{ person }}</span></label>
           {% endfor %}
         </fieldset>
         <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Boeken</button></div>

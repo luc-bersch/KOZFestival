@@ -5,9 +5,11 @@ Bands (artiestenbegeleiding, de organisatie en beheerders) ziet ze en vinkt af:
 vooraf *geregeld*, op de dag zelf *klaar*.
 """
 
+from datetime import time
+
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.db.models import Count, F, Max, Q
+from django.db.models import Case, Count, F, Max, Q, Value, When
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
@@ -15,10 +17,11 @@ from uren.audit import record_event
 
 from . import limits
 from .access import bands_required, is_org_member
-from .files import MAX_FILES_PER_UPLOAD, serve, store_uploads
+from .files import MAX_FILES_PER_UPLOAD, fetch, serve, store_uploads
 from .forms import ActForm, RiderItemForm
 from .models import Act, ActAttachment, Edition, RiderItem
-from .shortcuts import no_edition, to_anchor
+from .shortcuts import no_edition, to_anchor, wanted
+from .views_runsheet import DAY_STARTS
 
 
 def _manager_only(request):
@@ -36,9 +39,17 @@ def with_progress(queryset):
 
 
 def in_running_order(queryset):
-    """Op dag, dan op begintijd; acts zonder dag of tijd achteraan."""
-    return queryset.order_by(
+    """Op dag, dan op begintijd; acts zonder dag of tijd achteraan. Een
+    festivaldag loopt tot 05:00, net als in het draaiboek: een act om 00:30
+    komt dus na die van 23:00."""
+    return queryset.annotate(
+        after_midnight=Case(
+            When(start_time__lt=time(DAY_STARTS // 60, DAY_STARTS % 60), then=Value(1)),
+            default=Value(0),
+        )
+    ).order_by(
         F("event_day__date").asc(nulls_last=True),
+        "after_midnight",
         F("start_time").asc(nulls_last=True),
         "name",
     )
@@ -58,7 +69,9 @@ def acts(request):
     form = ActForm(request.POST or None, edition=edition) if can_manage else None
     if request.method == "POST":
         _manager_only(request)
-        if form.is_valid():
+        if form.is_valid() and limits.room_left(
+            request, Act.objects.filter(edition=edition).count(), limits.MAX_ACTS_PER_EDITION, "bands"
+        ):
             act = form.save(commit=False)
             act.edition = edition
             act.created_by = request.user
@@ -156,9 +169,6 @@ def act_delete(request, act_id):
 def rider_item_add(request, act_id):
     _manager_only(request)
     act = get_object_or_404(Act, pk=act_id)
-    blocked = limits.limited(request, limits.WRITE)
-    if blocked:
-        return blocked
     form = RiderItemForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Vul in wat de band nodig heeft.")
@@ -177,12 +187,11 @@ def rider_item_toggle(request, item_id, step):
     """Eén van de twee vinkjes zetten of weghalen: de kern van de module, voor
     iedereen die de bands mag zien."""
     item = get_object_or_404(RiderItem.objects.select_related("act"), pk=item_id)
-    blocked = limits.limited(request, limits.WRITE)
-    if blocked:
-        return blocked
     current = item.ready if step == RiderItem.Step.READY else item.arranged
-    item.set_step(step, not current, request.user)
-    item.save()
+    want = wanted(request, current)
+    if want != current:
+        item.set_step(step, want, request.user)
+        item.save()
     return _to_act(item.act, f"regel-{item.pk}")
 
 
@@ -222,7 +231,7 @@ def act_attachment_add(request, act_id):
 @require_GET
 @bands_required
 def act_attachment_file(request, attachment_id, thumbnail=False):
-    return serve(get_object_or_404(ActAttachment, pk=attachment_id), thumbnail)
+    return serve(fetch(ActAttachment, attachment_id, thumbnail), thumbnail)
 
 
 @require_POST

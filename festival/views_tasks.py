@@ -1,7 +1,19 @@
 from datetime import timedelta
 
 from django.contrib import messages
-from django.db.models import Case, Count, F, IntegerField, Max, Q, Value, When
+from django.db.models import (
+    Case,
+    Count,
+    F,
+    IntegerField,
+    Max,
+    OuterRef,
+    Q,
+    Subquery,
+    Value,
+    When,
+)
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
@@ -10,10 +22,24 @@ from uren.audit import record_event
 
 from . import limits, notify
 from .access import org_required
-from .files import MAX_FILES_PER_UPLOAD, serve, store_uploads
+from .files import MAX_FILES_PER_UPLOAD, fetch, serve, store_uploads
 from .forms import CommentForm, SubtaskForm, TaskForm
 from .models import Decision, Edition, EventDay, Subtask, Task, TaskAttachment, TaskEvent
-from .shortcuts import NEW_IDS, back, no_edition, to_anchor
+from .shortcuts import NEW_IDS, back, no_edition, search_term, to_anchor, wanted
+
+def _count(model, **filters):
+    """Telt per taak de gerelateerde rijen in een eigen subquery. Meerdere
+    tellingen via joins vermenigvuldigen de rijen met elkaar (stappen x
+    bijlagen x logregels), wat bij veel taken de lijst traag maakt."""
+    rows = (
+        model.objects.filter(task=OuterRef("pk"), **filters)
+        .order_by()
+        .values("task")
+        .annotate(total=Count("pk"))
+        .values("total")
+    )
+    return Coalesce(Subquery(rows), 0)
+
 
 GROUPINGS = {
     "datum": "Datum",
@@ -92,10 +118,7 @@ def home(request):
         Task.objects.filter(edition=edition, assignee=request.user)
         .exclude(status=Task.Status.DONE)
         .select_related("category", "event_day")
-        .annotate(
-            subtask_total=Count("subtasks", distinct=True),
-            subtask_done=Count("subtasks", filter=Q(subtasks__done=True), distinct=True),
-        )
+        .annotate(subtask_total=_count(Subtask), subtask_done=_count(Subtask, done=True))
         .order_by(F("due_date").asc(nulls_last=True), PRIORITY_RANK, "title")
     )
     week_end = today + timedelta(days=7)
@@ -147,7 +170,16 @@ def tasks(request):
         initial={"assignee": request.user.pk},
         auto_id=NEW_IDS,
     )
-    if request.method == "POST" and form.is_valid():
+    if (
+        request.method == "POST"
+        and form.is_valid()
+        and limits.room_left(
+            request,
+            Task.objects.filter(edition=edition).count(),
+            limits.MAX_TASKS_PER_EDITION,
+            "taken",
+        )
+    ):
         task = form.save(commit=False)
         task.edition = edition
         task.created_by = request.user
@@ -163,18 +195,16 @@ def tasks(request):
     grouping = request.GET.get("per", "datum")
     if grouping not in GROUPINGS:
         grouping = "datum"
-    query = request.GET.get("q", "").strip()
+    query = search_term(request)
 
     items = (
         Task.objects.filter(edition=edition)
         .select_related("category", "assignee", "event_day")
         .annotate(
-            subtask_total=Count("subtasks", distinct=True),
-            subtask_done=Count("subtasks", filter=Q(subtasks__done=True), distinct=True),
-            attachment_total=Count("attachments", distinct=True),
-            comment_total=Count(
-                "events", filter=Q(events__kind=TaskEvent.Kind.COMMENT), distinct=True
-            ),
+            subtask_total=_count(Subtask),
+            subtask_done=_count(Subtask, done=True),
+            attachment_total=_count(TaskAttachment),
+            comment_total=_count(TaskEvent, kind=TaskEvent.Kind.COMMENT),
         )
         .order_by(F("due_date").asc(nulls_last=True), PRIORITY_RANK, "title")
     )
@@ -221,7 +251,7 @@ def task_detail(request, task_id):
         ),
         pk=task_id,
     )
-    subtasks = list(task.subtasks.all())
+    subtasks = list(task.subtasks.select_related("done_by"))
     return render(
         request,
         "festival/task_detail.html",
@@ -229,7 +259,7 @@ def task_detail(request, task_id):
             "task": task,
             "subtasks": subtasks,
             "subtasks_done": sum(1 for item in subtasks if item.done),
-            "attachments": task.attachments.defer("data", "thumbnail"),
+            "attachments": task.attachments.defer("data", "thumbnail").select_related("uploaded_by"),
             "events": task.events.select_related("actor"),
             "subtask_form": SubtaskForm(auto_id="stap-%s"),
             "comment_form": CommentForm(),
@@ -339,9 +369,6 @@ def task_delete(request, task_id):
 @org_required
 def subtask_add(request, task_id):
     task = get_object_or_404(Task, pk=task_id)
-    blocked = limits.limited(request, limits.WRITE)
-    if blocked:
-        return blocked
     form = SubtaskForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Vul in wat er moet gebeuren.")
@@ -360,7 +387,10 @@ def subtask_add(request, task_id):
 @org_required
 def subtask_toggle(request, subtask_id):
     subtask = get_object_or_404(Subtask.objects.select_related("task"), pk=subtask_id)
-    subtask.done = not subtask.done
+    want = wanted(request, subtask.done)
+    if want == subtask.done:
+        return _to_task(subtask.task, "stappen")
+    subtask.done = want
     subtask.done_by = request.user if subtask.done else None
     subtask.done_at = timezone.now() if subtask.done else None
     subtask.save(update_fields=["done", "done_by", "done_at"])
@@ -407,7 +437,7 @@ def attachment_add(request, task_id):
 @require_GET
 @org_required
 def attachment_file(request, attachment_id, thumbnail=False):
-    return serve(get_object_or_404(TaskAttachment, pk=attachment_id), thumbnail)
+    return serve(fetch(TaskAttachment, attachment_id, thumbnail), thumbnail)
 
 
 @require_POST
@@ -431,9 +461,6 @@ def attachment_delete(request, attachment_id):
 @org_required
 def comment_add(request, task_id):
     task = get_object_or_404(Task.objects.select_related("assignee", "created_by"), pk=task_id)
-    blocked = limits.limited(request, limits.WRITE)
-    if blocked:
-        return blocked
     form = CommentForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Schrijf eerst een reactie.")

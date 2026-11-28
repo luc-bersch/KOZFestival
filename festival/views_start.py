@@ -60,7 +60,6 @@ def _tasks(user, edition, today):
         "items": urgent[:START_TASK_LIMIT],
         "more": max(0, len(urgent) - START_TASK_LIMIT),
         "open_total": len(mine),
-        "late_total": sum(1 for task in mine if task.due_date and task.due_date < today),
     }
 
 
@@ -150,7 +149,9 @@ def start(request):
     show_bands = can_see_bands(user)
     context["show_bands"] = show_bands
     if show_bands and edition:
-        context["acts"] = _acts(edition, today)
+        # Na middernacht is het nog de festivaldag van gisteren: de bands van
+        # die avond blijven staan, net als het draaiboek.
+        context["acts"] = _acts(edition, festival_now()[0])
     if (show_org or show_build or show_bands) and edition:
         next_day = (
             EventDay.objects.filter(edition=edition, date__gte=today)

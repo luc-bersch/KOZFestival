@@ -55,9 +55,11 @@ def _shifted(source, target_anchor):
 
 
 def pending_yearly(edition):
-    """Jaarlijkse taken uit andere edities die nog nergens zijn overgenomen."""
+    """Jaarlijkse taken uit andere edities die nog niet zijn overgenomen. Wat
+    al eens is overgenomen telt niet meer mee, ook als de kopie daarna is
+    verwijderd: verwijderd is verwijderd."""
     return (
-        Task.objects.filter(yearly=True, copies__isnull=True)
+        Task.objects.filter(yearly=True, carried_over=False, copies__isnull=True)
         .exclude(edition=edition)
         .select_related("edition", "event_day")
     )
@@ -86,6 +88,7 @@ def copy_yearly_tasks(edition, actor=None):
             source_task=source,
             due_date=due_date,
             due_shift_pending=pending,
+            due_auto=due_date,
             event_day=days.get(source.event_day.name.casefold()) if source.event_day else None,
             created_by=actor,
         )
@@ -109,6 +112,8 @@ def copy_yearly_tasks(edition, actor=None):
             kind=TaskEvent.Kind.CHANGE,
             text=f"Jaarlijkse taak, overgenomen uit {source.edition}",
         )
+        source.carried_over = True
+        source.save(update_fields=["carried_over"])
         count += 1
     return count
 
@@ -116,7 +121,7 @@ def copy_yearly_tasks(edition, actor=None):
 def pending_build_lists(edition):
     """Opbouwlijsten uit andere edities die nog nergens zijn overgenomen."""
     return (
-        BuildList.objects.filter(yearly=True, copies__isnull=True)
+        BuildList.objects.filter(yearly=True, carried_over=False, copies__isnull=True)
         .exclude(edition=edition)
         .select_related("edition", "event_day")
     )
@@ -160,6 +165,8 @@ def copy_yearly_build_lists(edition, actor=None):
                 size=attachment.size,
                 uploaded_by=attachment.uploaded_by,
             )
+        source.carried_over = True
+        source.save(update_fields=["carried_over"])
         count += 1
     return count
 
@@ -217,24 +224,50 @@ def day_added(day):
         source_task__event_day__name__iexact=day.name,
     ).update(event_day=day)
 
-    shifted = 0
+    return {"gekoppeld": linked, "verschoven": refresh_deadlines(edition)}
+
+
+def refresh_deadlines(edition):
+    """Rekent de deadlines van overgenomen taken opnieuw uit.
+
+    Nodig telkens als de showdagen van de editie veranderen: een dag erbij,
+    een datum verbeterd, een dag weg. Wie eerst zaterdag invoert en daarna
+    vrijdag, krijgt zo toch deadlines die op vrijdag zijn afgestemd. Een
+    deadline die iemand zelf heeft aangepast (hij wijkt af van wat de app het
+    laatst uitrekende) blijft staan. Geeft terug hoeveel deadlines verschoven.
+    """
     target_anchor = anchor(edition)
-    if target_anchor:
-        waiting = Task.objects.filter(
-            edition=edition, due_shift_pending=True, source_task__isnull=False
-        ).select_related("source_task__edition")
-        for task in waiting:
-            source = task.source_task
-            untouched = (
-                source.due_date is not None
-                and task.due_date == _a_year_later(source.due_date)
-            )
-            source_anchor = anchor(source.edition)
-            if untouched and source_anchor:
-                task.due_date = source.due_date + (target_anchor - source_anchor)
-                shifted += 1
-            if untouched and not source_anchor:
-                continue  # het oude jaar heeft geen showdag: blijft voorlopig
-            task.due_shift_pending = False
-            task.save(update_fields=["due_date", "due_shift_pending"])
-    return {"gekoppeld": linked, "verschoven": shifted}
+    anchors = {}
+    shifted = 0
+    tasks = Task.objects.filter(edition=edition, source_task__isnull=False).select_related(
+        "source_task__edition"
+    )
+    for task in tasks:
+        source = task.source_task
+        if source.due_date is None:
+            continue
+        # Taken van vóór dit veld: voorlopig en nog precies een jaar verder.
+        legacy = (
+            task.due_auto is None
+            and task.due_shift_pending
+            and task.due_date == _a_year_later(source.due_date)
+        )
+        if task.due_date != task.due_auto and not legacy:
+            if task.due_shift_pending:
+                task.due_shift_pending = False
+                task.save(update_fields=["due_shift_pending"])
+            continue
+        if source.edition_id not in anchors:
+            anchors[source.edition_id] = anchor(source.edition)
+        source_anchor = anchors[source.edition_id]
+        if source_anchor and target_anchor:
+            due_date, pending = source.due_date + (target_anchor - source_anchor), False
+        else:
+            due_date, pending = _a_year_later(source.due_date), True
+        if (due_date, pending, due_date) == (task.due_date, task.due_shift_pending, task.due_auto):
+            continue
+        shifted += task.due_date != due_date
+        task.due_date = task.due_auto = due_date
+        task.due_shift_pending = pending
+        task.save(update_fields=["due_date", "due_auto", "due_shift_pending"])
+    return shifted

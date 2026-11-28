@@ -234,6 +234,13 @@ def apply(limits, actor=None):
 
     edition = Edition.current()
     days = EventDay.objects.filter(edition=edition, kind=EventDay.Kind.TEARDOWN) if edition else []
+    for rule in stale_teardown_rules(kind, days):
+        rule.active = False
+        rule.save(update_fields=["active"])
+        done.append(
+            f"Vast bedrag op {timezone.localtime(rule.hours_special_day.starts_at):%d-%m-%Y} uitgezet: "
+            "daar staat geen afbraakdag meer."
+        )
     for day in days:
         start, end = _day_window(day.date)
         special, new_day = SpecialDay.objects.get_or_create(
@@ -263,6 +270,27 @@ def apply(limits, actor=None):
     return done
 
 
+def stale_teardown_rules(kind, teardown_days):
+    """Actieve afbreekregels op een dag die geen afbraakdag (meer) is.
+
+    Ontstaat als een afbraakdag is verplaatst, verwijderd of van soort
+    veranderd nadat de vergoeding was ingericht: wie op de oude datum een uur
+    klokt, zou anders het vaste bedrag krijgen. Alleen dagen die nog moeten
+    komen; wat geweest is, is al verdiend en blijft zoals het was.
+    """
+    keep = {f"afbraak_{day.date:%Y%m%d}" for day in teardown_days}
+    return list(
+        CreditRule.objects.filter(
+            credit_type=kind,
+            active=True,
+            hours_special_day__key__startswith="afbraak_",
+            hours_special_day__starts_at__gte=_day_window(timezone.localdate())[0],
+        )
+        .exclude(hours_special_day__key__in=keep)
+        .select_related("hours_special_day")
+    )
+
+
 def status():
     """Wat er nu is ingericht, voor het scherm Vergoedingen."""
     kind = credit_type()
@@ -288,6 +316,7 @@ def status():
         "hourly": next((r for r in rules if r.payout_kind == CreditRule.Payout.PER_HOUR), None),
         "teardown_days": teardown_days,
         "missing_days": [d for d in teardown_days if f"afbraak_{d.date:%Y%m%d}" not in covered],
+        "stale_rules": stale_teardown_rules(kind, teardown_days) if kind else [],
     }
 
 

@@ -85,6 +85,8 @@ urlpatterns = [
     path("draaiboek/dag/<int:day_id>/overnemen/", views_runsheet.run_copy, name="festival_run_copy"),
     # Contacten
     path("contacten/", views_contacts.contacts, name="festival_contacts"),
+    path("contacten/importeren/", views_contacts.contact_import, name="festival_contact_import"),
+    path("contacten/voorbeeld/", views_contacts.contact_example, name="festival_contact_example"),
     path("contacten/<int:contact_id>/", views_contacts.contact_edit, name="festival_contact_edit"),
     path("contacten/<int:contact_id>/verwijderen/", views_contacts.contact_delete, name="festival_contact_delete"),
     # Besluiten

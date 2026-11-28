@@ -30,7 +30,7 @@ routes in `festival/urls.py`. De vinkjes onder Crew verschijnen vanzelf.
 | `festival/views_build.py` | opbouwlijsten |
 | `festival/views_bands.py` | bands en riders |
 | `festival/views_runsheet.py` | draaiboek per dag (tabel `RunItem`); optredens en aankomsten komen uit Bands; een festivaldag loopt tot 05:00 |
-| `festival/views_contacts.py` | contacten en leveranciers (tabel `Contact`); horen niet bij een editie en gaan elk jaar mee; persoonsgegevens, dus alleen de organisatie; in het auditlog komt bij verwijderen alleen de naam |
+| `festival/views_contacts.py`, `contact_import.py` | contacten en leveranciers (tabel `Contact`) en de import uit Excel of CSV; horen niet bij een editie en gaan elk jaar mee; persoonsgegevens, dus alleen de organisatie |
 | `festival/allowance.py`, `views_allowance.py` | vrijwilligersvergoeding, wettelijke bedragen |
 | `festival/views.py` | besluiten en Inrichting (edities, dagen, categorieën) |
 | `festival/files.py` | foto's en pdf's inlezen, verkleinen, serveren |
@@ -95,7 +95,44 @@ iets, los dan de oorzaak op en pas niet de test aan.
 - Op Railway weigert de app te starten met de ontwikkelsleutel
   (`feestbouwers/settings.py`).
 
-Nog open: bewaartermijnen en het verwijderen van accounts uit de urenmodule
-kennen de tabellen van `festival` nog niet (namen in logboekregels blijven
-staan), er zijn geen back-ups op Railway, en de sleutels staan daar in de
-database tot ze als variabele zijn gezet (zie `docs/RAILWAY.md`).
+- Elke schrijfactie (POST) op een festivalscherm telt mee voor een limiet per
+  account; dat zit in de toegangscontrole zelf (`festival/access.py`), zodat
+  een nieuwe view hem niet kan vergeten. Uploads hebben een eigen, strengere
+  limiet. Daarnaast plafonds per editie (taken, besluiten, lijsten, bands) en
+  2 GB voor alle bijlagen samen (`festival/limits.py`).
+- Een verzoek groter dan 2 MB wordt geweigerd vóór het wordt ingelezen, ook
+  zonder account; alleen de routes voor foto's en pdf's mogen groter
+  (`festival/middleware.py`).
+- Afvinken stuurt de bedoelde stand mee (`shortcuts.wanted`), zodat twee
+  mensen of een dubbele tik een vinkje niet terugklappen.
+- Contacten importeren (`festival/contact_import.py`): Excel of CSV, begrensd
+  in grootte en regels, elke regel door de controle van het gewone formulier,
+  bevestiging met een ondertekende lijst die alleen voor dat account geldt.
+- Wordt een account verwijderd, dan vervallen modules, lopende taken en
+  koppelingen, en verdwijnt de naam uit het takenlogboek (`festival/privacy.py`).
+- In het auditlog staan van contacten geen namen, nummers of adressen.
+- Nieuwe wachtwoorden: minstens 12 tekens (`PASSWORD_MIN_LENGTH`).
+- Op Railway weigert de app te starten met `DEBUG` aan. Een sleutel die als
+  variabele is gezet met dezelfde waarde als in de database, wordt daar
+  verwijderd (`scripts/railway_secrets.py`).
+- Inrichting toont beheerders onder Beveiliging wat de eigenaar nog moet
+  regelen (`festival/security_status.py`): variabelen die weg moeten, sleutels
+  die nog in de database staan, en het adres waarmee de app je ziet.
+
+Nog open, uit de review van 28 november 2026 (tweede ronde):
+
+- **Back-ups.** Op Railway zijn er geen. Alles, ook foto's, staat in één
+  database. Vraagt een bucket en een sleutelpaar van de eigenaar.
+- **Bewaartermijnen** voor contacten, artiestencontacten, foto's en reacties
+  zijn niet vastgesteld en dus niet ingebouwd; er wordt niets automatisch
+  gewist. Wel: opruimen bij accountverwijdering (zie boven).
+- **Client-adres achter Railway** is niet bewezen juist; controleer het op
+  Inrichting, Beveiliging. Klopt het niet, dan `request_ip` in
+  `uren/middleware.py` laten lezen uit `X-Real-IP`.
+- **Databaserol.** De app verbindt op Railway als eigenaar van de database;
+  de auditketen is daardoor niet afdwingbaar onwisbaar.
+- **Auditlog** bevat de ingetypte gebruikersnaam bij een mislukte login en de
+  volledige tekst van gewijzigde besluiten, tot zeven jaar.
+- `/healthz` en `/status/versie/` zijn openbaar (commit en status).
+- Vergoedingen: het overzicht rekent per persoon per maand en wordt traag bij
+  een grote ploeg; het uurbedrag voor jongeren onder 21 wordt niet toegepast.

@@ -36,3 +36,26 @@ def to_anchor(url_name, pk, anchor=""):
 # een bestaand item aanpast. Met eigen id's wijst elk label naar zijn eigen
 # veld; anders zet een tik op een label het veld in het andere formulier om.
 NEW_IDS = "nieuw-%s"
+
+
+def search_term(request, name="q"):
+    """De zoektekst uit de adresbalk: ingekort, en zonder het nul-teken waar
+    de database op stukloopt."""
+    return request.GET.get(name, "").replace("\x00", "").strip()[:100]
+
+
+def wanted(request, current):
+    """De stand die de gebruiker met een vinkje bedoelt.
+
+    Het formulier stuurt mee wat het wil bereiken (``done`` = 1 of 0), afgeleid
+    van wat er op dat moment op het scherm stond. Zo klapt een vinkje niet
+    terug als twee mensen dezelfde regel aantikken of iemand dubbel tikt: de
+    tweede tik vraagt om de stand die er al is. Zonder ``done`` (een oud
+    formulier) wisselt de stand.
+    """
+    value = request.POST.get("done")
+    if value == "1":
+        return True
+    if value == "0":
+        return False
+    return not current

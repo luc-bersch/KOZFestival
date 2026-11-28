@@ -32,7 +32,7 @@
   <a class="chip" href="?dag={{ day.pk }}"{% if not mine %} aria-current="true"{% endif %}>Alles</a>
   <a class="chip" href="?dag={{ day.pk }}&amp;wie=mij"{% if mine %} aria-current="true"{% endif %}>Van mij</a>
 </div>
-<p class="intro">{{ day.date|datum }}{% if own_total %} · {{ own_done }} van {{ own_total }} gedaan{% endif %}{% if is_today and has_rows %} · <a href="#nu">Naar nu</a>{% endif %}</p>
+<p class="intro">{{ day.date|datum }}{% if own_total %} · {{ own_done }} van {{ own_total }} gedaan{% endif %}{% if has_now %} · <a href="#nu">Naar nu</a>{% endif %}</p>
 
 {% if source %}
 <form method="post" action="{% url 'festival_run_copy' day.pk %}" class="banner info run-copy" data-confirm="Draaiboek van {{ source.edition }} overnemen?&#10;Alle regels van {{ source.name }} komen hier te staan, nog niet afgevinkt." data-confirm-label="Overnemen" data-confirm-danger="false">
@@ -55,7 +55,7 @@
       {% if row.item.done and row.item.done_by %}<span class="build-note">Gedaan: {{ row.item.done_by }}{% if row.item.done_at %} · {{ row.item.done_at|moment }}{% endif %}</span>{% endif %}
     </div>
     {% if row.item %}
-    <form method="post" action="{% url 'festival_run_item_toggle' row.item.pk %}">{% csrf_token %}{% if mine %}<input type="hidden" name="wie" value="mij">{% endif %}
+    <form method="post" action="{% url 'festival_run_item_toggle' row.item.pk %}">{% csrf_token %}<input type="hidden" name="done" value="{{ row.item.done|yesno:'0,1' }}">{% if mine %}<input type="hidden" name="wie" value="mij">{% endif %}
       <button class="rider-tick{% if row.item.done %} is-on{% endif %}" type="submit" aria-pressed="{{ row.item.done|yesno:'true,false' }}" aria-label="Gedaan: {{ row.title }}">
         <span class="build-box" aria-hidden="true">{% if row.item.done %}{% icoon "vink" %}{% endif %}</span><span class="rider-step" aria-hidden="true">Gedaan</span>
       </button>
@@ -66,7 +66,7 @@
     {% endif %}
   </li>
   {% endfor %}
-  {% if all_past and not mine %}<li class="run-now" id="nu">Nu · {{ now|time:"H:i" }}</li>{% endif %}
+  {% if all_past %}<li class="run-now" id="nu">Nu · {{ now|time:"H:i" }}</li>{% endif %}
 </ul>
 {% elif mine and has_rows %}
 <div class="empty">{% icoon "vink" %}<strong>Er staat op deze dag niets op jouw naam</strong></div>

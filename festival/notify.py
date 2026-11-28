@@ -65,7 +65,7 @@ def send_reminders(today=None):
     today = today or timezone.localdate()
     open_tasks = (
         Task.objects.exclude(status=Task.Status.DONE)
-        .filter(assignee__isnull=False, due_date__isnull=False)
+        .filter(assignee__isnull=False, due_date__isnull=False, edition__is_current=True)
         .select_related("assignee")
     )
     late = soon = 0

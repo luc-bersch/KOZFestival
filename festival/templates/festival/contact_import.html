@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Contacten importeren · {{ platform_name }}{% endblock %}
+{% block back %}{% terug 'festival_contacts' 'Contacten' %}{% endblock %}
+{% block page_title %}Contacten importeren{% endblock %}
+{% block page_actions %}{% hulp "Een Excel-bestand (.xlsx) of CSV met op de eerste regel de kolomkoppen. Alleen 'naam' is verplicht; verder herkent de app soort, waarvoor, contactpersoon, telefoon, e-mail, website, op de dag (ja of nee) en notitie. Wie al in de lijst staat wordt overgeslagen. Er wordt niets opgeslagen voordat je bevestigt." %}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block content %}
+{% if not parsed or not parsed.new %}
+<form method="post" enctype="multipart/form-data" class="form-card stack">
+  {% csrf_token %}
+  <div class="field"><label for="contact-file">Excel- of CSV-bestand</label><input id="contact-file" name="file" type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></div>
+  {% if problem %}<p class="form-error" role="alert">{{ problem }}</p>{% endif %}
+  <div class="form-actions">
+    <a class="button text" href="{% url 'festival_contact_example' %}">{% icoon "downloaden" %}Voorbeeldbestand</a>
+    <span class="spacer"></span>
+    <button class="button filled" type="submit">Controleren</button>
+  </div>
+</form>
+{% endif %}
+
+{% if parsed %}
+<section class="section">
+  <div class="section-head"><h2>{{ parsed.rows|length }} regel{{ parsed.rows|length|pluralize:"s" }} gelezen</h2></div>
+  <p class="muted small">{{ parsed.new }} nieuw{% if parsed.existing %} · {{ parsed.existing }} staan al in de lijst{% endif %}{% if parsed.failed %} · {{ parsed.failed }} met een fout{% endif %}. Er is nog niets opgeslagen.{% if parsed.failed %} Regels met een fout worden overgeslagen; pas ze aan in het bestand en lees het daarna nog eens in.{% endif %}</p>
+  {% if parsed.new %}
+  <form method="post" class="form-actions">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="import">
+    <input type="hidden" name="payload" value="{{ payload }}">
+    <span class="inline-feedback" aria-live="polite"></span>
+    <a class="button text" href="{% url 'festival_contact_import' %}">Ander bestand</a>
+    <button class="button filled" type="submit">{{ parsed.new }} contact{{ parsed.new|pluralize:"en" }} toevoegen</button>
+  </form>
+  {% endif %}
+  <ul class="list dense">
+    {% for row in parsed.rows %}
+    <li>
+      <span class="item-lead small muted">{{ row.line }}</span>
+      <div class="item-main">
+        <span class="item-title">{{ row.name|default:"(geen naam)" }}{% if row.state == "nieuw" %}<span class="tag success">Nieuw</span>{% elif row.state == "bestaat" %}<span class="tag">Staat er al</span>{% else %}<span class="tag error">Fout</span>{% endif %}</span>
+        <span class="item-sub">{{ row.data.role }}{% if row.data.role and row.data.person %} · {% endif %}{{ row.data.person }}{% if row.data.phone %} · {{ row.data.phone }}{% endif %}{% if row.data.email %} · {{ row.data.email }}{% endif %}</span>
+        {% if row.errors %}<span class="item-sub{% if row.state == 'fout' %} attention{% endif %}">{{ row.errors|join:" " }}</span>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

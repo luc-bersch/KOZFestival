@@ -15,6 +15,9 @@ import io
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.http import HttpResponse
+from django.utils.http import content_disposition_header
+
+from . import limits
 
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
 MAX_PDF_BYTES = 5 * 1024 * 1024
@@ -43,7 +46,7 @@ def read_upload(upload):
     niet te lezen valt, geeft een ``ValidationError`` met een zin voor de
     gebruiker.
     """
-    from PIL import Image, ImageOps, UnidentifiedImageError
+    from PIL import Image, ImageOps
 
     name = upload.name or "bestand"
     if upload.size > MAX_IMAGE_BYTES:
@@ -68,10 +71,25 @@ def read_upload(upload):
         image = ImageOps.exif_transpose(image)
     except ValidationError:
         raise
-    except (UnidentifiedImageError, OSError, SyntaxError, ValueError, Image.DecompressionBombError) as exc:
+    except Exception as exc:  # noqa: BLE001
         raise ValidationError(
             f"{name} kan niet worden toegevoegd. Gebruik een foto (JPG, PNG of WebP) of een pdf."
         ) from exc
+    # Ook het omzetten zelf kan op een beschadigd bestand stuklopen; Pillow
+    # geeft daarbij allerlei soorten fouten. Voor de gebruiker is het steeds
+    # hetzelfde: dit bestand kan er niet bij.
+    try:
+        return "foto", *_as_jpegs(image)
+    except Exception as exc:  # noqa: BLE001
+        raise ValidationError(
+            f"{name} kan niet worden toegevoegd. Gebruik een foto (JPG, PNG of WebP) of een pdf."
+        ) from exc
+
+
+def _as_jpegs(image):
+    """(foto, miniatuur) als JPEG-bytes van een ingelezen afbeelding."""
+    from PIL import Image
+
     image.thumbnail((IMAGE_SIDE, IMAGE_SIDE))
     if image.mode in ("RGBA", "LA", "P"):
         # Doorzichtige delen worden wit; JPEG kent geen doorzichtigheid.
@@ -81,7 +99,7 @@ def read_upload(upload):
         image = flat
     else:
         image = image.convert("RGB")
-    return "foto", _jpeg(image, IMAGE_SIDE, 82), _jpeg(image, THUMB_SIDE, 75)
+    return _jpeg(image, IMAGE_SIDE, 82), _jpeg(image, THUMB_SIDE, 75)
 
 
 def store_uploads(request, existing, create):
@@ -97,6 +115,12 @@ def store_uploads(request, existing, create):
         return 0
     if len(uploads) > MAX_FILES_PER_UPLOAD:
         messages.error(request, f"Voeg hoogstens {MAX_FILES_PER_UPLOAD} bestanden tegelijk toe.")
+        return 0
+    if stored_bytes() >= limits.MAX_STORED_BYTES:
+        messages.error(
+            request,
+            "De opslag voor foto's en pdf's is vol. Vraag een beheerder om oude bijlagen op te ruimen.",
+        )
         return 0
     room = MAX_FILES_PER_OWNER - existing
     if len(uploads) > room:
@@ -124,11 +148,32 @@ def store_uploads(request, existing, create):
     return added
 
 
+def stored_bytes():
+    """Hoeveel alle bijlagen samen innemen."""
+    from django.db.models import Sum
+
+    from .models import ActAttachment, BuildAttachment, TaskAttachment
+
+    return sum(
+        model.objects.aggregate(total=Sum("size"))["total"] or 0
+        for model in (TaskAttachment, BuildAttachment, ActAttachment)
+    )
+
+
 def clean_name(name):
     """Een bestandsnaam zonder pad of stuurtekens, voor weergave en download."""
     name = (name or "bestand").replace("\\", "/").rsplit("/", 1)[-1]
     name = "".join(char for char in name if char.isprintable()).strip()
     return (name or "bestand")[:160]
+
+
+def fetch(model, pk, thumbnail=False):
+    """Haalt een bijlage op om te serveren. Voor een miniatuur blijft de
+    volledige foto in de database: een lijst met veertig foto's zou anders bij
+    elke weergave veertig keer het hele bestand ophalen."""
+    from django.shortcuts import get_object_or_404
+
+    return get_object_or_404(model.objects.defer("data" if thumbnail else "thumbnail"), pk=pk)
 
 
 def serve(attachment, thumbnail=False):
@@ -146,6 +191,6 @@ def serve(attachment, thumbnail=False):
         safe = "".join(c for c in attachment.name if c.isalnum() or c in " ._-").strip()
         if not safe.lower().endswith(".pdf"):
             safe = (safe or "bijlage") + ".pdf"
-        response["Content-Disposition"] = f'attachment; filename="{safe[:120]}"'
+        response["Content-Disposition"] = content_disposition_header(True, safe[:120])
     response["X-Content-Type-Options"] = "nosniff"
     return response

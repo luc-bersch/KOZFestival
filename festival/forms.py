@@ -204,6 +204,7 @@ class ActForm(forms.ModelForm):
         self.fields["host"].queryset = users
         self.fields["host"].empty_label = "Niemand"
         self.fields["description"].validators.append(MaxLengthValidator(MAX_TEXT))
+        self.fields["contact_phone"].validators.append(PHONE)
 
     def clean_name(self):
         return self.cleaned_data["name"].strip()

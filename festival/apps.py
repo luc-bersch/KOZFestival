@@ -9,3 +9,7 @@ class FestivalConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
     name = "festival"
     verbose_name = "Festivalorganisatie"
+
+    def ready(self):
+        # Koppelt het opruimen bij accountverwijdering aan het accountmodel.
+        from . import privacy  # noqa: F401

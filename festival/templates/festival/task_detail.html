@@ -47,7 +47,7 @@
   <ul class="list dense">
     {% for step in subtasks %}
     <li{% if step.done %} class="step-done"{% endif %}>
-      <form class="step-toggle" method="post" action="{% url 'festival_subtask_toggle' step.pk %}">{% csrf_token %}<button class="icon-button" type="submit" aria-label="{% if step.done %}Vinkje weghalen bij{% else %}Afvinken:{% endif %} {{ step.title }}" aria-pressed="{{ step.done|yesno:'true,false' }}">{% if step.done %}{% icoon "vink" %}{% else %}{% icoon "vakje" %}{% endif %}</button></form>
+      <form class="step-toggle" method="post" action="{% url 'festival_subtask_toggle' step.pk %}">{% csrf_token %}<input type="hidden" name="done" value="{{ step.done|yesno:'0,1' }}"><button class="icon-button" type="submit" aria-label="{% if step.done %}Vinkje weghalen bij{% else %}Afvinken:{% endif %} {{ step.title }}" aria-pressed="{{ step.done|yesno:'true,false' }}">{% if step.done %}{% icoon "vink" %}{% else %}{% icoon "vakje" %}{% endif %}</button></form>
       <div class="item-main">
         <span class="item-title">{{ step.title }}</span>
         {% if step.done and step.done_by %}<span class="item-sub">{{ step.done_by }} · {{ step.done_at|moment }}</span>{% endif %}

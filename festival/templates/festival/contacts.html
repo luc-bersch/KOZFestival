@@ -58,4 +58,5 @@
 {% else %}
   <div class="empty">{% icoon "telefoon" %}<strong>{% if query %}Geen contact gevonden voor "{{ query }}"{% elif kind %}Hier staat nog niemand{% else %}Nog geen contacten{% endif %}</strong>{% if not query and not kind %}<p>Voeg een leverancier of ander contact toe met de knop Contact.</p>{% endif %}</div>
 {% endif %}
+<p class="intro"><a href="{% url 'festival_contact_import' %}">Contacten importeren uit Excel</a></p>
 {% endblock %}

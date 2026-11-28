@@ -19,6 +19,13 @@ MAX_ITEMS_PER_BUILD_LIST = 300
 MAX_ITEMS_PER_ACT = 200
 MAX_RUN_ITEMS_PER_DAY = 300
 MAX_CONTACTS = 1000
+MAX_TASKS_PER_EDITION = 2000
+MAX_DECISIONS_PER_EDITION = 2000
+MAX_BUILD_LISTS_PER_EDITION = 300
+MAX_ACTS_PER_EDITION = 300
+# Alle foto's en pdf's samen. Ze staan in de database; zonder plafond kan
+# één account die volschrijven en ligt de app plat.
+MAX_STORED_BYTES = 2 * 1024 * 1024 * 1024
 MAX_TEXT = 5000
 
 

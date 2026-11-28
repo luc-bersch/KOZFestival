@@ -188,7 +188,14 @@ def allowance_page(request):
             "limits_form": limits_form,
             "flat_form": flat_form,
             "state": state,
-            "ready": bool(state["hourly"]) and not state["missing_days"],
+            "ready": bool(state["hourly"]) and not state["missing_days"] and not state["stale_rules"],
+            # Na een fout blijft staan wie er was aangevinkt; bij een vers
+            # scherm staat iedereen aan.
+            "flat_chosen": (
+                {int(pk) for pk in request.POST.getlist("accounts") if pk.isdigit()}
+                if action == "vast_bedrag"
+                else None
+            ),
             "over": allowance.monthly_overview(current),
             "groups": allowance.group_hours(),
             "organisation": allowance.organisation_crew(),

@@ -20,6 +20,7 @@ SECTIONS = {
     "festival_run_item_edit": "draaiboek",
     "festival_contacts": "contacten",
     "festival_contact_edit": "contacten",
+    "festival_contact_import": "contacten",
     "festival_decisions": "besluiten",
     "festival_decision_edit": "besluiten",
     "festival_setup": "inrichting",

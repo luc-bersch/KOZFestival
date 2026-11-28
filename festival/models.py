@@ -187,6 +187,13 @@ class Task(models.Model):
         related_name="copies",
     )
     due_shift_pending = models.BooleanField(default=False, editable=False)
+    # De deadline die de app zelf het laatst heeft uitgerekend. Staat de
+    # deadline daar nog op, dan heeft niemand hem aangepast en mag hij mee
+    # blijven schuiven als de showdagen veranderen.
+    due_auto = models.DateField(null=True, blank=True, editable=False)
+    # Al eens overgenomen naar een volgende editie. Wordt de kopie daar
+    # verwijderd, dan komt deze taak niet opnieuw terug.
+    carried_over = models.BooleanField(default=False, editable=False)
     # Voor welke deadline al een herinnering is verstuurd; verschuift de
     # deadline, dan volgt er vanzelf een nieuwe (festival/notify.py).
     reminded_soon_for = models.DateField(null=True, blank=True, editable=False)
@@ -426,6 +433,8 @@ class BuildList(models.Model):
         on_delete=models.SET_NULL,
         related_name="copies",
     )
+    # Al eens overgenomen; een verwijderde kopie komt niet opnieuw terug.
+    carried_over = models.BooleanField(default=False, editable=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -532,6 +541,15 @@ class Act(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def contact_phone_link(self):
+        return dialable(self.contact_phone)
+
+
+def dialable(phone):
+    """Een telefoonnummer zoals een toestel het kiest: cijfers en een plus."""
+    return "".join(ch for ch in phone if ch.isdigit() or ch == "+")
 
 
 class RiderItem(models.Model):
@@ -725,7 +743,7 @@ class Contact(models.Model):
     @property
     def phone_link(self):
         """Het nummer zoals een telefoon het kiest: alleen cijfers en een plus."""
-        return "".join(ch for ch in self.phone if ch.isdigit() or ch == "+")
+        return dialable(self.phone)
 
 
 class AllowanceLimits(models.Model):

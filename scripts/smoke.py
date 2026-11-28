@@ -44,6 +44,7 @@ PROTECTED = [
     "/organisatie/draaiboek/1/aanpassen/",
     "/organisatie/contacten/",
     "/organisatie/contacten/1/",
+    "/organisatie/contacten/importeren/",
 ]
 PAGES_AFTER_LOGIN = [
     "/",

@@ -199,3 +199,9 @@ def test_add_and_edit_forms_on_one_page_have_their_own_field_ids(client, organis
     assert 'id="stap-title"' in html and 'id="id_title"' not in html
     edit = client.get(reverse("festival_contact_edit", args=[Contact.objects.get().pk])).content.decode()
     assert 'id="id_on_day"' in edit
+
+
+def test_search_survives_odd_input(client, organiser, edition):
+    for name in ("festival_tasks", "festival_decisions", "festival_contacts"):
+        for query in ("%00", "a" * 5000, "%FF%FE", "'; DROP TABLE x; --"):
+            assert client.get(reverse(name) + "?q=" + query).status_code == 200, (name, query)

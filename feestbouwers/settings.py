@@ -29,6 +29,12 @@ if os.environ.get("RAILWAY_ENVIRONMENT") and SECRET_KEY == "dev-only-change-me":
     raise ImproperlyConfigured(
         "Geen DJANGO_SECRET_KEY: start de service met 'sh scripts/railway_start.sh'."
     )
+# Met DEBUG aan toont elke fout de broncode, instellingen en gegevens aan wie
+# hem veroorzaakt. Dat mag op de echte installatie nooit per ongeluk aan staan.
+if os.environ.get("RAILWAY_ENVIRONMENT") and DEBUG:
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured("DEBUG staat aan op Railway. Haal de variabele DEBUG weg.")
 ENABLE_DJANGO_ADMIN = os.environ.get("ENABLE_DJANGO_ADMIN", "0") == "1"
 # Openbare zelfregistratie staat standaard uit. Op een van internet bereikbare
 # installatie kan iedereen anders ongelimiteerd wachtende accounts aanmaken die
@@ -60,6 +66,7 @@ MIDDLEWARE = [
     "uren.middleware.TrustedProxyHeadersMiddleware",
     "uren.middleware.SecurityHeadersMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "festival.middleware.RequestSizeMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -148,7 +155,12 @@ else:
 # Django's eigen controles, met helpteksten in de je-vorm (uren/password_validation.py).
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "uren.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "uren.password_validation.MinimumLengthValidator"},
+    {
+        "NAME": "uren.password_validation.MinimumLengthValidator",
+        # Met een wachtwoord alleen kom je bij contactgegevens van derden;
+        # acht tekens is daarvoor te weinig.
+        "OPTIONS": {"min_length": int(os.environ.get("PASSWORD_MIN_LENGTH", "12"))},
+    },
     {"NAME": "uren.password_validation.CommonPasswordValidator"},
     {"NAME": "uren.password_validation.NumericPasswordValidator"},
 ]

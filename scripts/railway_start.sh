@@ -41,7 +41,7 @@ export AUDIT_CHECKPOINT_PATH="${AUDIT_CHECKPOINT_PATH:-/tmp/audit-checkpoint.jso
 
 exec gunicorn feestbouwers.wsgi:application \
   --bind "0.0.0.0:${PORT:-8000}" \
-  --workers "${WEB_WORKERS:-2}" --threads "${WEB_THREADS:-2}" --timeout 30 \
+  --workers "${WEB_WORKERS:-2}" --threads "${WEB_THREADS:-4}" --timeout 30 \
   --logger-class feestbouwers.request_logging.RouteLogger \
   --access-logfile - --error-logfile - \
   --no-control-socket --worker-tmp-dir /dev/shm

@@ -4,7 +4,8 @@ Op een eigen server staan de Django-sleutel en de NFC-hoofdsleutel als bestand
 in ``secrets/``. Railway kent dat niet. Dit script maakt ontbrekende sleutels
 één keer aan, bewaart ze in de database en print ze als ``export``-regels voor
 het startscript. Een sleutel die als variabele is gezet gaat altijd voor en
-wordt niet opgeslagen.
+wordt niet opgeslagen; stond hij al in de database, dan wordt die kopie
+verwijderd zodra de variabele dezelfde waarde heeft.
 
 De sleutels staan daarmee naast de gegevens die ze beschermen: wie de database
 kan lezen, heeft ze ook. Wil je dat scheiden, zet ze dan als variabele in
@@ -25,23 +26,66 @@ GENERATORS = {
 }
 
 
-def main():
-    missing = [name for name in GENERATORS if not os.environ.get(name)]
-    if not missing:
-        return 0
-    url = os.environ.get("DATABASE_URL")
-    if not url:
-        print("railway_secrets: DATABASE_URL ontbreekt.", file=sys.stderr)
-        return 1
+def _connect(url):
     parsed = urlparse(url)
-    with psycopg.connect(
+    return psycopg.connect(
         host=parsed.hostname,
         port=parsed.port or 5432,
         dbname=parsed.path.lstrip("/"),
         user=unquote(parsed.username or ""),
         password=unquote(parsed.password or ""),
         autocommit=True,
-    ) as connection:
+    )
+
+
+def _clean_up(connection, names):
+    """Haalt een sleutel uit de database zodra hij als variabele is gezet.
+
+    Alleen als de variabele dezelfde waarde heeft: dan is de kopie in de
+    database overbodig en alleen nog een risico (elke dump of back-up bevat
+    hem). Wijkt de variabele af, dan blijft de rij staan en volgt een
+    waarschuwing: met een andere sleutel werken bestaande pasjes, stickers en
+    sessies niet meer, en dat hoort een bewuste keuze te zijn.
+    """
+    exists = connection.execute("SELECT to_regclass('koz_installatie_geheim')").fetchone()[0]
+    if not exists:
+        return
+    for name in names:
+        row = connection.execute(
+            "SELECT waarde FROM koz_installatie_geheim WHERE naam = %s", (name,)
+        ).fetchone()
+        if row is None:
+            continue
+        if row[0] == os.environ[name]:
+            connection.execute("DELETE FROM koz_installatie_geheim WHERE naam = %s", (name,))
+            print(
+                f"railway_secrets: {name} staat nu als variabele; de kopie in de "
+                "database is verwijderd.",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                f"railway_secrets: LET OP, de variabele {name} wijkt af van de sleutel "
+                "waarmee deze installatie is begonnen. De oude staat nog in de database; "
+                "zie docs/RAILWAY.md.",
+                file=sys.stderr,
+            )
+
+
+def main():
+    missing = [name for name in GENERATORS if not os.environ.get(name)]
+    present = [name for name in GENERATORS if name not in missing]
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        if not missing:
+            return 0
+        print("railway_secrets: DATABASE_URL ontbreekt.", file=sys.stderr)
+        return 1
+    with _connect(url) as connection:
+        if present:
+            _clean_up(connection, present)
+        if not missing:
+            return 0
         connection.execute(
             "CREATE TABLE IF NOT EXISTS koz_installatie_geheim ("
             "naam text PRIMARY KEY, waarde text NOT NULL, "
@@ -65,6 +109,8 @@ def main():
                 "eigen variabele in Railway; zie docs/RAILWAY.md.",
                 file=sys.stderr,
             )
+        # Zodat de app aan beheerders kan laten zien dat dit nog open staat.
+        print(f"export KOZ_SECRETS_FROM_DATABASE={shlex.quote(','.join(missing))}")
     return 0
 
 
