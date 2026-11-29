@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ act.name }} · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'bezoekers/beheer.css' %}">{% endblock %}
+{% block back %}{% terug 'bezoekers_timetable' 'Bezoekersapp' %}{% endblock %}
+{% block page_title %}{{ act.name }}{% endblock %}
+{% block page_actions %}{% hulp "Naam, dag en tijden zijn dezelfde als bij Bands. De omschrijving en de foto zijn voor het publiek; de rider en de contactgegevens blijven bij Bands en gaan nooit naar buiten." %}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block content %}
+{% if listing.image_hash %}<img class="listing-photo" src="{% url 'bezoekers_listing_image' act.pk listing.image_hash %}" alt="Foto van {{ act.name }}">{% endif %}
+<form method="post" enctype="multipart/form-data" class="form-card">
+  {% csrf_token %}
+  {% include "uren/partials/form_fields.html" %}
+  <div class="form-actions">
+    <span class="inline-feedback" aria-live="polite"></span>
+    <a class="button text" href="{% url 'bezoekers_timetable' %}{% if act.event_day_id %}?dag={{ act.event_day_id }}{% endif %}">Annuleren</a>
+    <button class="button filled" type="submit">Opslaan</button>
+  </div>
+</form>
+{% if nav_can_bands %}<p class="intro"><a href="{% url 'festival_act' act.pk %}">Rider en contactgegevens bij Bands</a></p>{% endif %}
+{% endblock %}

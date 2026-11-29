@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ poi.name }} · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'bezoekers/beheer.css' %}"><script src="{% static 'bezoekers/beheer.js' %}" defer></script>{% endblock %}
+{% block back %}{% terug 'bezoekers_map' 'Plattegrond' %}{% endblock %}
+{% block page_title %}{{ poi.name }}{% endblock %}
+{% block content %}
+{% if site_map %}{% include "bezoekers/_map_canvas.html" with pick_for="punt-form" %}{% endif %}
+<form method="post" class="form-card" id="punt-form">
+  {% csrf_token %}
+  {% include "uren/partials/form_fields.html" %}
+  <div class="form-actions">
+    <span class="inline-feedback" aria-live="polite"></span>
+    <a class="button text" href="{% url 'bezoekers_map' %}">Annuleren</a>
+    <button class="button filled" type="submit">Opslaan</button>
+  </div>
+</form>
+<form method="post" action="{% url 'bezoekers_poi_delete' poi.pk %}" class="form-card" data-confirm="Punt verwijderen?&#10;{{ poi.name }}" data-confirm-label="Verwijderen">
+  {% csrf_token %}
+  <div class="form-actions"><button class="button danger" type="submit">Verwijderen</button></div>
+</form>
+{% endblock %}

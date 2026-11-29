@@ -20,6 +20,7 @@ urlpatterns = [
     path("uitloggen/", auth_views.LogoutView.as_view(), name="logout"),
     path("", festival_start, name="start"),
     path("status/versie/", festival_version, name="version"),
+    path("organisatie/bezoekers/", include("bezoekers.urls")),
     path("organisatie/", include("festival.urls")),
     path("", include("uren.urls")),
 ]

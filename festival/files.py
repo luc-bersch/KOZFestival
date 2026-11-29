@@ -31,6 +31,9 @@ IMAGE_FORMATS = ("JPEG", "PNG", "WEBP")
 def _jpeg(image, side, quality):
     copy = image.copy()
     copy.thumbnail((side, side))
+    # Niets uit het origineel mag mee, ook geen commentaarveld: Pillow neemt
+    # dat anders over in de nieuwe JPEG.
+    copy.info.clear()
     out = io.BytesIO()
     copy.save(out, format="JPEG", quality=quality, optimize=True)
     return out.getvalue()

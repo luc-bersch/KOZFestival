@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ day.name }} · {{ platform_name }}{% endblock %}
+{% block back %}{% terug 'bezoekers_timetable' 'Bezoekersapp' %}{% endblock %}
+{% block page_title %}{{ day.name }}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block content %}
+<form method="post" class="form-card">
+  {% csrf_token %}
+  {% include "uren/partials/form_fields.html" %}
+  <div class="form-actions">
+    <span class="inline-feedback" aria-live="polite"></span>
+    <a class="button text" href="{% url 'bezoekers_timetable' %}?dag={{ day.pk }}" data-dialog-close>Annuleren</a>
+    <button class="button filled" type="submit">Opslaan</button>
+  </div>
+</form>
+{% endblock %}

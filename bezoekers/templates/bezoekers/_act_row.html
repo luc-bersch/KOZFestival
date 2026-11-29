@@ -1,0 +1,8 @@
+<li id="act-{{ row.act.pk }}">
+  <span class="item-lead icon-tile">{% icoon "muziek" %}</span>
+  <div class="item-main">
+    <span class="item-title"><a class="item-link" href="{% url 'bezoekers_listing_edit' row.act.pk %}">{{ row.act.name }}</a>{% if row.visible %}<span class="tag success">Zichtbaar</span>{% else %}<span class="tag neutral">Verborgen</span>{% endif %}</span>
+    <span class="item-sub">{% if row.act.start_time %}{{ row.act.start_time|time:"H:i" }}{% if row.act.end_time %}–{{ row.act.end_time|time:"H:i" }}{% endif %}{% else %}Nog geen tijd{% endif %} · {% if row.listing.stage %}{{ row.listing.stage.name }}{% else %}Nog geen podium{% endif %}</span>
+  </div>
+  {% icoon "verder" "chevron" %}
+</li>

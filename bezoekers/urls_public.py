@@ -1,0 +1,23 @@
+"""De routes van het bezoekersadres (zie ``bezoekers/middleware.py``).
+
+Alles wat hier staat is voor iedereen op internet bereikbaar. Een route
+toevoegen betekent ook een regel in ``bezoekers/test_publiek.py``.
+"""
+
+from django.urls import path
+
+from . import views_public
+
+handler404 = "bezoekers.views_public.not_found"
+handler500 = "bezoekers.views_public.server_error"
+
+urlpatterns = [
+    path("", views_public.index, name="pub_index"),
+    path("api/inhoud.json", views_public.content_json, name="pub_content"),
+    path("media/kaart-<str:image_hash>.jpg", views_public.map_image, name="pub_map_image"),
+    path(
+        "media/act/<int:act_id>-<str:image_hash>.jpg",
+        views_public.act_image,
+        name="pub_act_image",
+    ),
+]

@@ -1,5 +1,23 @@
 # Changelog
 
+## Bezoekersapp, stap 1 — 2026-11-29
+
+De basis voor de app voor het publiek, op een eigen adres in dezelfde
+installatie (`docs/BEZOEKERS.md`).
+
+- Nieuwe Django-app `bezoekers/`: podia, publieke vermelding per act,
+  openingstijden per showdag, plattegrond met punten (migratie
+  `bezoekers.0001`).
+- Tweede adres via `VISITOR_HOST`: daar alleen de publieke routes
+  (`/`, `/api/inhoud.json`, kaart- en actafbeeldingen), alleen GET en HEAD,
+  zonder cookies. Zonder `VISITOR_HOST` is de bezoekersapp niet bereikbaar.
+- Beheer onder Organisatie, tab Bezoekersapp: timetable, podia, dagen,
+  plattegrond, punten importeren, en een knop voor het programma van 2027.
+  Niets is zichtbaar voor het publiek tot iemand het zichtbaar maakt; dat komt
+  in het auditlog (`bezoekers.*`).
+- Uploads: de ontvangst stopt boven `UPLOAD_MAX_TOTAL_BYTES` (130 MB), ook voor
+  de crew-app. Foto's verliezen ook hun commentaarveld.
+
 ## [2.1.0] — 2026-11-07
 
 Beveiliging en onderhoud: de laatste open punten uit de audit van 2 november

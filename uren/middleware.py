@@ -77,7 +77,10 @@ class SecurityHeadersMiddleware:
         match = getattr(request, "resolver_match", None)
         public = match and match.url_name in {"assetlinks", "manifest", "service_worker", "health"}
         static = request.path_info.startswith(settings.STATIC_URL) and response.status_code == 200
-        if not public and not static:
+        # Publieke inhoud van de bezoekersapp zet zelf een Cache-Control en
+        # meldt dat met ``allow_public_cache`` (bezoekers/views_public.py).
+        shared = getattr(response, "allow_public_cache", False)
+        if not public and not static and not shared:
             add_never_cache_headers(response)
         return response
 

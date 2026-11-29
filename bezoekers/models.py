@@ -1,0 +1,167 @@
+"""Wat het publiek van het festival te zien krijgt.
+
+De gegevens van de organisatie (``festival``) en die voor het publiek staan
+bewust in aparte tabellen. Een act heeft bij Bands een rider, een
+contactpersoon en een telefoonnummer; wat daarvan naar buiten mag, staat hier
+in ``ActListing`` en nergens anders. De publieke kant leest alleen uit
+``bezoekers/content.py``, dat elk veld bij naam noemt.
+"""
+
+from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
+from django.db import models
+
+from festival.models import Act, Edition, EventDay
+
+HEX_COLOR = RegexValidator(r"^#[0-9A-Fa-f]{6}$", "Geef een kleur als #RRGGBB.")
+PERCENT = [MinValueValidator(0), MaxValueValidator(100)]
+
+
+class DayInfo(models.Model):
+    """Wat het publiek over een showdag moet weten: de naam van het onderdeel
+    (KOZ Kids, KOZ-Cantus) en wanneer het terrein open is."""
+
+    event_day = models.OneToOneField(
+        EventDay, on_delete=models.CASCADE, related_name="visitor_info"
+    )
+    title = models.CharField(
+        "naam voor het publiek",
+        max_length=60,
+        blank=True,
+        help_text="Bijvoorbeeld KOZ Kids. Leeg: de naam van de dag.",
+    )
+    opens = models.TimeField("open", null=True, blank=True)
+    closes = models.TimeField("dicht", null=True, blank=True)
+    # Een showdag zonder deze rij is niet zichtbaar: een dag die onder
+    # Inrichting wordt toegevoegd staat dus niet vanzelf op internet.
+    published = models.BooleanField(
+        "zichtbaar in de app",
+        default=True,
+        help_text="Uit: de dag en zijn optredens staan niet in de bezoekersapp.",
+    )
+
+    def __str__(self):
+        return self.title or self.event_day.name
+
+
+class Poi(models.Model):
+    """Een punt op de plattegrond: een bar, de EHBO, een podium."""
+
+    class Category(models.TextChoices):
+        STAGE = "podium", "Podium"
+        FOOD = "eten", "Eten en drinken"
+        FACILITY = "voorziening", "Voorzieningen"
+        ATTRACTION = "attractie", "Attracties"
+        KIDS = "kids", "Kids"
+        HELP = "hulp", "Hulp en veiligheid"
+        OTHER = "overig", "Overig"
+
+    edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="pois")
+    name = models.CharField("naam", max_length=80)
+    category = models.CharField(
+        "soort", max_length=12, choices=Category.choices, default=Category.FACILITY
+    )
+    # De plek als percentage van de breedte en hoogte van de kaart, zodat een
+    # punt blijft kloppen als de kaart op een ander formaat wordt getoond.
+    x = models.DecimalField("van links (%)", max_digits=5, decimal_places=2, validators=PERCENT)
+    y = models.DecimalField("van boven (%)", max_digits=5, decimal_places=2, validators=PERCENT)
+    description = models.CharField("toelichting", max_length=300, blank=True)
+    active = models.BooleanField("zichtbaar in de app", default=True)
+
+    class Meta:
+        ordering = ["category", "name", "pk"]
+
+    def __str__(self):
+        return self.name
+
+
+class Stage(models.Model):
+    """Een podium, met de kleur waarin het in de timetable staat."""
+
+    edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="stages")
+    name = models.CharField("naam", max_length=60)
+    color = models.CharField(
+        "kleur", max_length=7, default="#FF4F81", validators=[HEX_COLOR]
+    )
+    poi = models.ForeignKey(
+        Poi,
+        verbose_name="plek op de kaart",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="stages",
+    )
+    position = models.PositiveIntegerField("volgorde", default=0)
+
+    class Meta:
+        ordering = ["position", "name", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["edition", "name"], name="bezoekers_stage_name_per_edition"
+            )
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class ActListing(models.Model):
+    """Hoe een act in de timetable van het publiek staat.
+
+    De act zelf (naam, dag, tijden) komt uit Bands, zodat een tijd maar op één
+    plek wordt bijgehouden. Zonder deze rij, of met ``published`` uit, bestaat
+    de act voor het publiek niet.
+    """
+
+    act = models.OneToOneField(Act, on_delete=models.CASCADE, related_name="listing")
+    stage = models.ForeignKey(
+        Stage,
+        verbose_name="podium",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="listings",
+    )
+    description = models.TextField("omschrijving voor het publiek", blank=True)
+    # Een door ons opnieuw gemaakte JPEG (bezoekers/images.py). De hash staat in
+    # het adres van de afbeelding, zodat telefoons hem voorgoed mogen bewaren.
+    image = models.BinaryField(blank=True, default=bytes, editable=False)
+    image_hash = models.CharField(max_length=16, blank=True, editable=False)
+    published = models.BooleanField("zichtbaar in de app", default=False)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return str(self.act)
+
+
+class SiteMap(models.Model):
+    """De plattegrond van één editie: een afbeelding waar de punten op staan."""
+
+    edition = models.OneToOneField(
+        Edition, on_delete=models.CASCADE, related_name="site_map"
+    )
+    image = models.BinaryField(editable=False)
+    image_hash = models.CharField(max_length=16, editable=False)
+    width = models.PositiveIntegerField(editable=False)
+    height = models.PositiveIntegerField(editable=False)
+    # Een kaart in aanbouw kan plekken tonen die niet voor het publiek zijn
+    # (kassa, backstage). Daarom begint zij verborgen; zolang zij verborgen
+    # is, gaan ook de punten niet naar buiten.
+    published = models.BooleanField("zichtbaar in de app", default=False)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    uploaded_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Plattegrond {self.edition}"

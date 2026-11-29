@@ -1735,6 +1735,7 @@ class AuditFilterForm(forms.Form):
         ("audit", "Auditketen"),
         ("authentication", "In- en uitloggen"),
         ("badge", "Pasjes"),
+        ("bezoekers", "Bezoekersapp: timetable en plattegrond"),
         ("clock", "Klokken"),
         ("credits", "Tegoeden"),
         ("entry", "Urenbeoordeling"),

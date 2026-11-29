@@ -1,0 +1,13 @@
+/* Bezoekersapp. Kleuren uit de huisstijl (Bezoekers app/CLAUDE.md). Tekst op
+   roze, geel en mint is altijd donkerpaars: wit haalt daar geen 4,5:1. */
+:root {
+  --bg: #160F2E; --card: #241A45; --pink: #FF4F81; --yellow: #FFC43D;
+  --mint: #2ED3B7; --text: #FFFFFF; --muted: #B9B0D6;
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); color: var(--text); font-family: system-ui, sans-serif; line-height: 1.5; }
+body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+a { color: var(--yellow); }
+.soon { max-width: 28rem; text-align: center; }
+.soon h1 { margin: 0 0 12px; font-size: 2rem; line-height: 1.1; color: var(--pink); }
+.soon p { margin: 0; color: var(--muted); }

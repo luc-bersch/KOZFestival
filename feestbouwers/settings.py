@@ -45,6 +45,41 @@ CSRF_TRUSTED_ORIGINS = [
     u.strip() for u in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if u.strip()
 ]
 
+# De hostnaam van de bezoekersapp, bijvoorbeeld app.koz-festival.nl. Op dat
+# adres bestaan alleen de publieke routes (bezoekers/urls_public.py); leeg =
+# de bezoekersapp is niet bereikbaar.
+def _bare_host(value):
+    """Maakt van wat iemand als adres invult een kale hostnaam: zonder
+    "https://", pad, poort of punt aan het eind. Met zo'n toevoeging zou de
+    naam nooit overeenkomen met de Host-kop, en stond op het bezoekersdomein
+    de crew-app of niets. Een fout hier mag de crew-app niet laten omvallen,
+    dus er wordt hersteld in plaats van geweigerd."""
+    import re
+    import sys
+
+    host = value.strip().lower()
+    host = re.sub(r"^[a-z]+://", "", host).split("/", 1)[0].rsplit(":", 1)[0].rstrip(".")
+    if host and not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+", host):
+        print(f"VISITOR_HOST is geen geldige hostnaam en wordt genegeerd: {value!r}", file=sys.stderr)
+        return ""
+    if host != value.strip():
+        print(f"VISITOR_HOST gelezen als {host!r}; zet de kale hostnaam.", file=sys.stderr)
+    return host
+
+
+VISITOR_HOST = _bare_host(os.environ.get("VISITOR_HOST", ""))
+if VISITOR_HOST and VISITOR_HOST not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(VISITOR_HOST)
+
+# Een upload wordt volledig ontvangen voordat een view de grootte kan
+# controleren. Deze grens breekt de ontvangst zelf af (feestbouwers/uploads.py).
+UPLOAD_MAX_TOTAL_BYTES = int(os.environ.get("UPLOAD_MAX_TOTAL_BYTES", str(130 * 1024 * 1024)))
+FILE_UPLOAD_HANDLERS = [
+    "feestbouwers.uploads.QuotaUploadHandler",
+    "django.core.files.uploadhandler.MemoryFileUploadHandler",
+    "django.core.files.uploadhandler.TemporaryFileUploadHandler",
+]
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -55,9 +90,13 @@ INSTALLED_APPS = [
     "uren",
     # Organisatiemodules van de festival-app (taken, besluiten). Zie festival/apps.py.
     "festival",
+    # De bezoekersapp en het beheer daarvan. Zie docs/BEZOEKERS.md.
+    "bezoekers",
 ]
 MIDDLEWARE = [
     "uren.middleware.TrustedProxyHeadersMiddleware",
+    # Kiest op hostnaam tussen de crew-app en de bezoekersapp.
+    "bezoekers.middleware.VisitorHostMiddleware",
     "uren.middleware.SecurityHeadersMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",

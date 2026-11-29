@@ -1,0 +1,4 @@
+<div class="chips" role="group" aria-label="Onderdeel van de bezoekersapp">
+  <a class="chip" href="{% url 'bezoekers_timetable' %}"{% if part == "timetable" %} aria-current="true"{% endif %}>Timetable</a>
+  <a class="chip" href="{% url 'bezoekers_map' %}"{% if part == "kaart" %} aria-current="true"{% endif %}>Plattegrond</a>
+</div>

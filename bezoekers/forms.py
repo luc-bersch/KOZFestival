@@ -1,0 +1,226 @@
+from django import forms
+from django.core.validators import MaxLengthValidator
+from django.db.models import Q
+
+from festival.forms import TIME
+from festival.limits import MAX_TEXT
+from festival.models import EventDay
+
+from .models import ActListing, DayInfo, Poi, Stage
+
+IMAGE_ACCEPT = "image/jpeg,image/png,image/webp"
+
+
+def show_days(edition):
+    return EventDay.objects.filter(edition=edition, kind=EventDay.Kind.SHOW)
+
+
+class StageForm(forms.ModelForm):
+    class Meta:
+        model = Stage
+        fields = ["name", "color", "poi", "position"]
+        widgets = {
+            "name": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld Mainstage"}),
+            "color": forms.TextInput(attrs={"type": "color"}),
+            "position": forms.NumberInput(attrs={"min": 0, "max": 99, "inputmode": "numeric"}),
+        }
+
+    def __init__(self, *args, edition, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.edition = edition
+        self.fields["poi"].queryset = Poi.objects.filter(edition=edition)
+        self.fields["poi"].empty_label = "Nog niet op de kaart"
+
+    def clean_name(self):
+        name = self.cleaned_data["name"].strip()
+        clash = Stage.objects.filter(edition=self.edition, name__iexact=name)
+        if self.instance.pk:
+            clash = clash.exclude(pk=self.instance.pk)
+        if clash.exists():
+            raise forms.ValidationError("Er is al een podium met deze naam.")
+        return name
+
+
+class DayInfoForm(forms.ModelForm):
+    class Meta:
+        model = DayInfo
+        fields = ["title", "opens", "closes", "published"]
+        widgets = {
+            "title": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld KOZ Kids"}),
+            "opens": forms.TimeInput(**TIME),
+            "closes": forms.TimeInput(**TIME),
+        }
+
+
+class _ActTimesMixin:
+    """De velden die bij Bands horen maar hier ook in te vullen zijn, zodat
+    de timetable op één scherm te maken is."""
+
+    def _setup_act_fields(self, edition):
+        self.fields["event_day"].queryset = show_days(edition)
+        self.fields["event_day"].empty_label = "Nog geen dag"
+        self.fields["stage"].queryset = Stage.objects.filter(edition=edition)
+        self.fields["stage"].empty_label = "Nog geen podium"
+
+
+class ActAddForm(_ActTimesMixin, forms.Form):
+    """Een nieuwe act, meteen met zijn plek in de timetable. De act staat
+    daarna ook bij Bands, waar de rider en de contactgegevens bij komen."""
+
+    name = forms.CharField(
+        label="Naam",
+        max_length=120,
+        widget=forms.TextInput(attrs={"placeholder": "Naam van de band of artiest"}),
+    )
+    event_day = forms.ModelChoiceField(label="Dag", queryset=EventDay.objects.none(), required=False)
+    stage = forms.ModelChoiceField(label="Podium", queryset=Stage.objects.none(), required=False)
+    start_time = forms.TimeField(label="Begin", required=False, widget=forms.TimeInput(**TIME))
+    end_time = forms.TimeField(label="Einde", required=False, widget=forms.TimeInput(**TIME))
+
+    def __init__(self, *args, edition, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._setup_act_fields(edition)
+
+    def clean_name(self):
+        return self.cleaned_data["name"].strip()
+
+
+class ListingForm(_ActTimesMixin, forms.ModelForm):
+    name = forms.CharField(label="Naam", max_length=120)
+    event_day = forms.ModelChoiceField(label="Dag", queryset=EventDay.objects.none(), required=False)
+    start_time = forms.TimeField(label="Begin", required=False, widget=forms.TimeInput(**TIME))
+    end_time = forms.TimeField(label="Einde", required=False, widget=forms.TimeInput(**TIME))
+    photo = forms.FileField(
+        label="Foto",
+        required=False,
+        widget=forms.ClearableFileInput(attrs={"accept": IMAGE_ACCEPT}),
+        help_text="JPG, PNG of WebP. Wordt verkleind opgeslagen.",
+    )
+    remove_photo = forms.BooleanField(label="Foto weghalen", required=False)
+
+    field_order = [
+        "name", "event_day", "stage", "start_time", "end_time",
+        "description", "photo", "remove_photo", "published",
+    ]
+
+    class Meta:
+        model = ActListing
+        fields = ["stage", "description", "published"]
+        widgets = {"description": forms.Textarea(attrs={"rows": 4, "maxlength": MAX_TEXT})}
+
+    def __init__(self, *args, act, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.act = act
+        self._setup_act_fields(act.edition)
+        if act.event_day_id:
+            # Een act die bij Bands op een andere dag staat (bijvoorbeeld een
+            # opbouwdag) houdt die dag tot iemand hem hier verplaatst.
+            self.fields["event_day"].queryset = EventDay.objects.filter(
+                Q(pk=act.event_day_id) | Q(edition=act.edition, kind=EventDay.Kind.SHOW)
+            )
+        self.fields["description"].validators.append(MaxLengthValidator(MAX_TEXT))
+        if not self.is_bound:
+            for name in ("name", "event_day", "start_time", "end_time"):
+                self.fields[name].initial = getattr(act, name)
+        if not self.instance.image_hash:
+            del self.fields["remove_photo"]
+
+    def clean_name(self):
+        return self.cleaned_data["name"].strip()
+
+    def clean(self):
+        data = super().clean()
+        if data.get("published") and not (data.get("event_day") and data.get("start_time")):
+            self.add_error(
+                "published",
+                "Zichtbaar maken kan pas als de dag en de begintijd zijn ingevuld.",
+            )
+        return data
+
+    def save_act(self):
+        """Schrijft naam, dag en tijden terug naar de act van Bands. Het
+        podium staat daar als tekst en volgt de keuze hier."""
+        act = self.act
+        data = self.cleaned_data
+        act.name = data["name"]
+        act.event_day = data["event_day"]
+        act.start_time = data["start_time"]
+        act.end_time = data["end_time"]
+        if data.get("stage"):
+            act.stage = data["stage"].name
+        act.save(update_fields=["name", "event_day", "start_time", "end_time", "stage"])
+        return act
+
+
+class MapForm(forms.Form):
+    image = forms.FileField(
+        label="Plattegrond",
+        widget=forms.ClearableFileInput(attrs={"accept": IMAGE_ACCEPT}),
+        help_text="JPG, PNG of WebP, hoogstens 12 MB. De punten blijven op hun plek staan.",
+    )
+
+
+class PoiImportForm(forms.Form):
+    """Een lijst punten in één keer, als JSON: ``[{"name": .., "category": ..,
+    "x": .., "y": ..}, ...]`` met x en y als percentage van de kaart. Bedoeld
+    voor de punten die uit de terreintekening komen."""
+
+    MAX_BYTES = 200_000
+
+    file = forms.FileField(
+        label="Bestand met punten",
+        widget=forms.ClearableFileInput(attrs={"accept": "application/json,.json"}),
+        help_text="Een .json-bestand. Punten die er al staan worden overgeslagen.",
+    )
+
+    def clean_file(self):
+        import json
+
+        upload = self.cleaned_data["file"]
+        if upload.size > self.MAX_BYTES:
+            raise forms.ValidationError("Het bestand is te groot.")
+        try:
+            rows = json.loads(upload.read().decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise forms.ValidationError("Dit is geen geldig JSON-bestand.") from exc
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise forms.ValidationError("Het bestand moet een lijst met punten zijn.")
+        if not rows:
+            raise forms.ValidationError("Er staan geen punten in het bestand.")
+        points = []
+        for number, row in enumerate(rows, start=1):
+            # Elk punt gaat door hetzelfde formulier als een met de hand
+            # ingevoerd punt; alleen de bekende velden tellen.
+            form = PoiForm(
+                {
+                    "name": row.get("name", ""),
+                    "category": row.get("category", ""),
+                    "x": row.get("x", ""),
+                    "y": row.get("y", ""),
+                    "description": row.get("description", ""),
+                    "active": "on",
+                }
+            )
+            if not form.is_valid():
+                field, errors = next(iter(form.errors.items()))
+                raise forms.ValidationError(
+                    f"Punt {number} klopt niet ({form.fields[field].label}): {errors[0]}"
+                )
+            points.append(form.cleaned_data)
+        return points
+
+
+class PoiForm(forms.ModelForm):
+    class Meta:
+        model = Poi
+        fields = ["name", "category", "x", "y", "description", "active"]
+        widgets = {
+            "name": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld EHBO"}),
+            "x": forms.NumberInput(attrs={"min": 0, "max": 100, "step": "0.1", "inputmode": "decimal", "data-map-x": ""}),
+            "y": forms.NumberInput(attrs={"min": 0, "max": 100, "step": "0.1", "inputmode": "decimal", "data-map-y": ""}),
+            "description": forms.TextInput(),
+        }
+
+    def clean_name(self):
+        return self.cleaned_data["name"].strip()
+

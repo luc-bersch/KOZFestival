@@ -35,6 +35,7 @@ De deploy-log meldt bij elke start of de sleutels nog uit de database komen.
 | `SECURE_COOKIES` | `1` |
 | `SECURE_SSL_REDIRECT` | `1` |
 | `SECURE_HSTS_SECONDS` | `31536000` |
+| `VISITOR_HOST` | het adres van de bezoekersapp, bijvoorbeeld `app.koz-festival.nl` (zie `docs/BEZOEKERS.md`); leeg = uit |
 | `INITIAL_ADMIN_USERNAME` | `beheer` |
 | `INITIAL_ADMIN_FULL_NAME` | naam van de eerste beheerder |
 | `INITIAL_ADMIN_PASSWORD` | zelf kiezen, minstens 12 tekens; na de eerste start weer weghalen |
