@@ -107,7 +107,10 @@ class TrustedProxyHeadersMiddleware:
             except ValueError:
                 trusted = False
         request.feestbouwers_trusted_proxy = trusted
+        client_header = settings.CLIENT_IP_META
         if not trusted:
+            if client_header:
+                request.META.pop(client_header, None)
             for header in self.forwarded_headers:
                 request.META.pop(header, None)
         return self.get_response(request)
@@ -127,6 +130,15 @@ class AuditContextMiddleware:
 
 def request_ip(request):
     if getattr(request, "feestbouwers_trusted_proxy", False):
+        # Sommige hosters (Railway) zetten het adres van de bezoeker in een
+        # eigen kop en overschrijven wat de bezoeker daar zelf in stuurt. In
+        # X-Forwarded-For staat daar als laatste het adres van hun eigen rand,
+        # zodat anders iedereen hetzelfde adres lijkt te hebben.
+        if settings.CLIENT_IP_META:
+            try:
+                return str(ip_address(request.META.get(settings.CLIENT_IP_META, "").strip()))
+            except ValueError:
+                pass  # ontbreekt of is geen adres: val terug op de keten
         forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
         if forwarded:
             # A reverse proxy appends the real peer to any client-supplied

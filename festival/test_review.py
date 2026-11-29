@@ -499,3 +499,42 @@ def test_new_passwords_need_twelve_characters():
     with pytest.raises(ValidationError):
         validate_password("Kort-w8woor")  # elf tekens
     validate_password("Lang-genoeg-w8woord")
+
+
+# --- Het adres van de bezoeker achter de hoster ------------------------------
+
+
+def _seen_ip(**meta):
+    from django.http import HttpResponse
+    from django.test import RequestFactory
+
+    from uren.middleware import TrustedProxyHeadersMiddleware, request_ip
+
+    request = RequestFactory().get("/", **meta)
+    TrustedProxyHeadersMiddleware(lambda req: HttpResponse())(request)
+    return request_ip(request)
+
+
+@override_settings(
+    TRUST_PROXY_HEADERS=True, TRUSTED_PROXY_IPS=["100.64.0.0/10"], CLIENT_IP_META="HTTP_X_REAL_IP"
+)
+def test_the_hosters_header_gives_the_visitors_address():
+    """Op Railway staat in X-Forwarded-For als laatste het adres van hun eigen
+    rand; het adres van de bezoeker staat in X-Real-IP."""
+    edge = {"REMOTE_ADDR": "100.64.0.5", "HTTP_X_FORWARDED_FOR": "89.98.199.252, 152.233.12.242"}
+    assert _seen_ip(**edge, HTTP_X_REAL_IP="89.98.199.252") == "89.98.199.252"
+    assert _seen_ip(**edge, HTTP_X_REAL_IP=" 2001:db8::1 ") == "2001:db8::1"
+    # Ontbreekt de kop of staat er onzin in, dan telt de keten zoals voorheen.
+    assert _seen_ip(**edge) == "152.233.12.242"
+    assert _seen_ip(**edge, HTTP_X_REAL_IP="<script>") == "152.233.12.242"
+    # Wie niet via de hoster komt, kan zich geen adres aanmeten.
+    assert _seen_ip(REMOTE_ADDR="198.51.100.20", HTTP_X_REAL_IP="203.0.113.77") == "198.51.100.20"
+
+
+@override_settings(TRUST_PROXY_HEADERS=True, TRUSTED_PROXY_IPS=["172.18.0.0/16"], CLIENT_IP_META="")
+def test_without_that_header_the_forwarded_chain_counts():
+    """Op een eigen server achter nginx verandert er niets."""
+    assert (
+        _seen_ip(REMOTE_ADDR="172.18.0.1", HTTP_X_FORWARDED_FOR="vervalst, 203.0.113.10", HTTP_X_REAL_IP="1.2.3.4")
+        == "203.0.113.10"
+    )

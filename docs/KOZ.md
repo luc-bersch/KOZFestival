@@ -127,9 +127,6 @@ Nog open, uit de review van 28 november 2026 (tweede ronde):
 - **Bewaartermijnen** voor contacten, artiestencontacten, foto's en reacties
   zijn niet vastgesteld en dus niet ingebouwd; er wordt niets automatisch
   gewist. Wel: opruimen bij accountverwijdering (zie boven).
-- **Client-adres achter Railway** is niet bewezen juist; controleer het op
-  Inrichting, Beveiliging. Klopt het niet, dan `request_ip` in
-  `uren/middleware.py` laten lezen uit `X-Real-IP`.
 - **Databaserol.** De app verbindt op Railway als eigenaar van de database;
   de auditketen is daardoor niet afdwingbaar onwisbaar.
 - **Auditlog** bevat de ingetypte gebruikersnaam bij een mislukte login en de

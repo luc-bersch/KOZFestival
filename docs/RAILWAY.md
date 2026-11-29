@@ -32,6 +32,7 @@ De deploy-log meldt bij elke start of de sleutels nog uit de database komen.
 | `PASSKEY_RP_NAME` | `KOZ Festival` |
 | `TRUST_PROXY_HEADERS` | `1` |
 | `TRUSTED_PROXY_IPS` | `100.64.0.0/10` (het interne netwerk van Railway) |
+| `CLIENT_IP_HEADER` | hoeft niet: op Railway is `X-Real-IP` de standaard. Daaruit leest de app het adres van de bezoeker (voor limieten en het auditlog) |
 | `SECURE_COOKIES` | `1` |
 | `SECURE_SSL_REDIRECT` | `1` |
 | `SECURE_HSTS_SECONDS` | `31536000` |

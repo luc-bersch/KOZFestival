@@ -41,6 +41,16 @@ ENABLE_DJANGO_ADMIN = os.environ.get("ENABLE_DJANGO_ADMIN", "0") == "1"
 # een beheerder handmatig moet opruimen. Onboarding loopt via uitnodigingen.
 PUBLIC_REGISTRATION = os.environ.get("PUBLIC_REGISTRATION", "0") == "1"
 TRUST_PROXY_HEADERS = os.environ.get("TRUST_PROXY_HEADERS", "0") == "1"
+# De kop waarin de hoster het echte adres van de bezoeker zet, bijvoorbeeld
+# X-Real-IP. Alleen gebruikt als het verzoek van een vertrouwde proxy komt.
+# Railway zet en overschrijft X-Real-IP zelf (nagegaan op 29 november 2026),
+# dus daar is dat de standaard; elders leeg, dan telt X-Forwarded-For.
+CLIENT_IP_HEADER = os.environ.get(
+    "CLIENT_IP_HEADER", "X-Real-IP" if os.environ.get("RAILWAY_ENVIRONMENT") else ""
+).strip()
+CLIENT_IP_META = (
+    "HTTP_" + CLIENT_IP_HEADER.upper().replace("-", "_") if CLIENT_IP_HEADER else ""
+)
 TRUSTED_PROXY_IPS = [
     value.strip()
     for value in os.environ.get("TRUSTED_PROXY_IPS", "127.0.0.1,::1").split(",")
