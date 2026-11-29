@@ -10,6 +10,11 @@
   {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
   <button class="button filled large block" type="submit">Inloggen</button>
 </form>
+{# Alleen zichtbaar als de browser passkeys kent (app.js haalt hidden weg). #}
+<div class="fields passkey-login" data-passkey-login-box hidden>
+  <button class="button tonal large block" type="button" data-passkey-login data-next="{{ next }}">{% icoon "toestel" %}Inloggen met je telefoon</button>
+  <p class="inline-feedback" aria-live="polite"></p>
+</div>
 {% endblock %}
 {% block auth_after %}
 <div class="auth-links">

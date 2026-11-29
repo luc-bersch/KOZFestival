@@ -38,7 +38,11 @@
       <div class="wizard-actions"><a class="button filled large block" href="{{ next_url }}">Volgende</a></div>
     {% else %}
       <h1 class="wizard-title">Koppel je telefoon</h1>
+      {% if passkeys_optional %}
+      <p class="muted">Dit mag, het hoeft niet. Met een gekoppelde telefoon log je makkelijker in: met je vingerafdruk, gezicht of pincode in plaats van je wachtwoord. Het duurt tien seconden en je vingerafdruk blijft op je telefoon.</p>
+      {% else %}
       <p class="muted">Zo kan niemand anders voor jou klokken. Het duurt tien seconden en je vingerafdruk blijft op je telefoon.</p>
+      {% endif %}
       <div class="field"><label for="welcome-device-name">Naam van deze telefoon</label><input id="welcome-device-name" class="device-name-input" value="Mijn telefoon" maxlength="100"></div>
       <div class="wizard-actions">
         <button class="button filled large block" type="button"
@@ -46,7 +50,7 @@
           data-passkey-name-input="#welcome-device-name"
           data-passkey-success-url="{{ next_url }}">{% if registration_blocked %}Vraag eerst hulp via Mijn account{% else %}Koppelen{% endif %}</button>
         <p class="inline-feedback" aria-live="polite"></p>
-        <a class="button text" href="{{ next_url }}">Later</a>
+        <a class="button text" href="{{ next_url }}">{% if passkeys_optional %}Overslaan{% else %}Later{% endif %}</a>
       </div>
       <p class="card error" data-passkey-unsupported hidden>Deze browser kan dit niet. Open de app in Safari of Chrome en zet een schermvergrendeling aan.</p>
     {% endif %}

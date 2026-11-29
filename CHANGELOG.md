@@ -34,7 +34,12 @@ optioneel.
   passkey heeft, bevestigt er het beleid en zijn toestellen nog mee.
 - `koz_passkeybeleid` zet productie bij de start één keer op optioneel, alleen
   als het beleid nooit is aangepast, met een regel in het auditlog.
-- De welkomststap "Koppel je telefoon" vervalt als passkeys optioneel zijn.
+- De welkomststap "Koppel je telefoon" blijft, maar als keuze: het mag, het
+  hoeft niet, en wie het doet logt voortaan makkelijker in.
+- **Inloggen met je telefoon**: op het inlogscherm, zonder gebruikersnaam of
+  wachtwoord, met een gekoppelde passkey. Alleen voor actieve accounts met een
+  niet-ingetrokken passkey; elke weigering geeft dezelfde melding, er is een
+  limiet per adres en het komt in het auditlog (`account.passkey_login`).
 
 ## Bezoekersapp, stap 1 — 2026-11-29
 

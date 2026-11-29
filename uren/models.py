@@ -2837,6 +2837,7 @@ class AuditEvent(models.Model):
         "passkey.recovery_rejected": "Herstel van toestel afgewezen",
         "passkey.recovery_completed": "Herstel van toestel afgerond",
         "security.passkey_policy_updated": "Passkeybeleid aangepast",
+        "account.passkey_login": "Ingelogd met een passkey",
         "security.passkey_exception_updated": "Passkeybeleid voor account aangepast",
         "clock.in": "Ingeklokt",
         "clock.out": "Uitgeklokt",

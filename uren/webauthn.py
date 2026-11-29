@@ -216,3 +216,77 @@ def _b64url_decode(value):
     import base64
 
     return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
+
+# --- Inloggen met een passkey ------------------------------------------------------
+#
+# Zonder gebruikersnaam: de telefoon kiest zelf de passkey voor dit adres
+# (passkeys worden "vindbaar" geregistreerd, zie registration_options). De
+# uitdaging staat in de sessie van de bezoeker en geldt één keer.
+
+LOGIN_CHALLENGE = "webauthn_login_challenge"
+LOGIN_STARTED = "webauthn_login_started_at"
+
+
+def login_options(request):
+    options = generate_authentication_options(
+        rp_id=settings.PASSKEY_RP_ID,
+        user_verification=UserVerificationRequirement.REQUIRED,
+    )
+    request.session[LOGIN_CHALLENGE] = options.challenge.hex()
+    request.session[LOGIN_STARTED] = int(time.time())
+    return options_to_json(options)
+
+
+def complete_login(request, credential):
+    """Geeft de passkey terug waarmee iemand zich heeft aangemeld, of weigert.
+
+    Alleen een actief account met een niet-ingetrokken passkey komt erin. De
+    melding is bij elke weigering dezelfde, zodat niemand zo kan nagaan welke
+    passkeys of accounts bestaan."""
+    from .models import User
+
+    refused = PermissionDenied("Inloggen met je telefoon is niet gelukt. Probeer het opnieuw of log in met je wachtwoord.")
+    challenge_hex = request.session.pop(LOGIN_CHALLENGE, None)
+    started_at = request.session.pop(LOGIN_STARTED, 0)
+    if not challenge_hex or int(time.time()) - int(started_at) > settings.WEBAUTHN_CHALLENGE_SECONDS:
+        raise refused
+    try:
+        credential_id = _b64url_decode(credential["rawId"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise refused from exc
+    passkey = (
+        Passkey.objects.select_related("user")
+        .filter(credential_id=credential_id, revoked_at__isnull=True)
+        .first()
+    )
+    if passkey is None:
+        raise refused
+    user = passkey.user
+    if not user.is_active or user.status != User.Status.ACTIVE:
+        raise refused
+    # De telefoon zegt bij een vindbare passkey ook voor welk account hij is;
+    # dat moet hetzelfde account zijn als dat van de passkey.
+    handle = (credential.get("response") or {}).get("userHandle")
+    if handle:
+        try:
+            if _b64url_decode(handle) != str(user.pk).encode():
+                raise refused
+        except (TypeError, ValueError) as exc:
+            raise refused from exc
+    try:
+        verification = verify_authentication_response(
+            credential=credential,
+            expected_challenge=bytes.fromhex(challenge_hex),
+            expected_rp_id=settings.PASSKEY_RP_ID,
+            expected_origin=settings.PASSKEY_ORIGIN,
+            credential_public_key=bytes(passkey.public_key),
+            credential_current_sign_count=passkey.sign_count,
+            require_user_verification=True,
+        )
+    except Exception as exc:  # noqa: BLE001 - elke fout van de controle is een weigering
+        raise refused from exc
+    passkey.sign_count = verification.new_sign_count
+    passkey.last_used_at = timezone.now()
+    passkey.save(update_fields=("sign_count", "last_used_at"))
+    return passkey

@@ -2548,6 +2548,37 @@ def passkey_registration_complete(request):
 
 
 @require_POST
+def passkey_login_options(request):
+    """Inloggen met de telefoon, stap 1: een uitdaging zonder gebruikersnaam."""
+    limited = enforce(request, PASSKEY_API, f"ip:{ip_identity(request)}")
+    if limited:
+        return limited
+    return HttpResponse(passkey_service.login_options(request), content_type="application/json")
+
+
+@require_POST
+def passkey_login_complete(request):
+    """Inloggen met de telefoon, stap 2: de passkey controleren en inloggen."""
+    limited = enforce(request, PASSKEY_API, f"ip:{ip_identity(request)}")
+    if limited:
+        return limited
+    try:
+        data = json.loads(request.body or "{}")
+        passkey = passkey_service.complete_login(request, data["credential"])
+    except PermissionDenied as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=403)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return JsonResponse({"ok": False, "error": "Dit verzoek klopt niet."}, status=400)
+    user = passkey.user
+    login(request, user, backend=settings.AUTHENTICATION_BACKENDS[0])
+    record_event("account.passkey_login", actor=user, target=passkey)
+    target = str(data.get("next") or "")
+    if not url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        target = home_url()
+    return JsonResponse({"ok": True, "redirect": target})
+
+
+@require_POST
 @active_operator_required
 def passkey_authentication_options(request):
     limited = enforce(request, PASSKEY_API, user_identity(request))
@@ -7082,17 +7113,13 @@ def welcome(request):
         and CreditType.objects.filter(active=True, payable=True).exists()
         and not PayoutAccount.objects.filter(user=request.user).exists()
     )
-    # Zijn passkeys optioneel, dan hoort koppelen niet bij de eerste stappen;
-    # het kan altijd later via Mijn account.
+    steps = [step for step in WELCOME_STEPS if step != "rekening" or needs_payout]
+    # Zijn passkeys optioneel, dan blijft de stap staan maar als keuze: de
+    # tekst zegt dat het mag en niet hoeft.
     passkeys_optional = PlatformSettings.current().passkey_policy in (
         PlatformSettings.PasskeyPolicy.OPTIONAL,
         PlatformSettings.PasskeyPolicy.DISABLED,
-    ) and not has_active_passkey
-    steps = [
-        step
-        for step in WELCOME_STEPS
-        if (step != "rekening" or needs_payout) and (step != "passkey" or not passkeys_optional)
-    ]
+    )
     step = request.GET.get("stap", steps[0])
     if step not in steps:
         step = steps[0]
@@ -7120,6 +7147,7 @@ def welcome(request):
             "next_url": next_url,
             "previous_url": f"{reverse('welcome')}?stap={steps[index - 1]}" if index else "",
             "has_active_passkey": has_active_passkey,
+            "passkeys_optional": passkeys_optional,
             "can_add": not has_history or bool(recent_passkey(request)),
             "registration_blocked": has_history and not has_active_passkey,
             "payout_form": payout_form,

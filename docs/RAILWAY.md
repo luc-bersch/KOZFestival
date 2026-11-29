@@ -80,6 +80,11 @@ wachtwoord is dan genoeg: crew uitnodigen, klokken en beheren kan zonder
 passkey. Wie wel een passkey heeft, bevestigt er nog steeds het beleid en zijn
 eigen toestellen mee. Terugzetten kan onder Instellingen, Beveiliging.
 
+Wie een telefoon koppelt, kan op het inlogscherm **Inloggen met je telefoon**
+kiezen: zonder gebruikersnaam en wachtwoord. Een passkey hoort bij het adres
+(`PASSKEY_RP_ID`); na de verhuizing naar crew.koz-festival.nl koppelt iedereen
+opnieuw.
+
 ## Verschillen met een eigen server
 
 - **Back-ups.** De back-upcontainer uit `compose.yaml` draait hier niet. Zet

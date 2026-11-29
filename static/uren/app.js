@@ -457,6 +457,29 @@
     });
   });
 
+  // Inloggen met de telefoon (passkey), zonder gebruikersnaam.
+  if (window.PublicKeyCredential) {
+    document.querySelectorAll("[data-passkey-login-box]").forEach(box => { box.hidden = false; });
+  }
+  document.addEventListener("click", async event => {
+    const button = event.target.closest("[data-passkey-login]");
+    if (!button) return;
+    button.disabled = true;
+    feedback(button, "Kies je passkey op je telefoon…");
+    try {
+      const options = await post("/api/passkeys/inloggen/start/", {});
+      const credential = await navigator.credentials.get({publicKey: normalizeAuthentication(options)});
+      const result = await post("/api/passkeys/inloggen/voltooien/", {
+        credential: credentialJSON(credential),
+        next: button.dataset.next || ""
+      });
+      window.location.assign(result.redirect || "/");
+    } catch (error) {
+      feedback(button, readableError(error, "Inloggen met je telefoon is niet gelukt. Log in met je wachtwoord."), true);
+      button.disabled = false;
+    }
+  });
+
   document.addEventListener("submit", async event => {
     const form = event.target.closest("form[data-requires-passkey]");
     if (!form || form.dataset.passkeyReady === "true") return;
