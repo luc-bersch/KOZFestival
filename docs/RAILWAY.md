@@ -25,7 +25,7 @@ De deploy-log meldt bij elke start of de sleutels nog uit de database komen.
 |---|---|
 | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
 | `DEBUG` | `0` |
-| `ALLOWED_HOSTS` | het domein, bijvoorbeeld `kozfestival-production.up.railway.app` |
+| `ALLOWED_HOSTS` | de domeinen, nu `crew.koz-festival.nl,kozfestival-production.up.railway.app` |
 | `CSRF_TRUSTED_ORIGINS` | `https://` + het domein |
 | `PASSKEY_RP_ID` | het domein |
 | `PASSKEY_ORIGIN` | `https://` + het domein |
@@ -50,6 +50,11 @@ De tabel `koz_installatie_geheim` hoort bij de installatie: gooi hem niet weg,
 want stickers, pasjes en sessies hangen aan die sleutels.
 
 ## Het crew-adres verhuizen (crew.koz-festival.nl)
+
+Gedaan op 29 november 2026: domein in Railway, CNAME `crew` en TXT
+`_railway-verify.crew` bij Superior (cp.superior.nl), variabelen gezet.
+Let op: het wildcard-record `*` wijst naar de webhosting; een nieuw subdomein
+heeft dus altijd een eigen record nodig.
 
 De crew-app staat op `crew.koz-festival.nl`; het Railway-adres stuurt door
 (`festival/hosts.py`): GET met een 301, de rest met een 308, pad en

@@ -21,7 +21,7 @@
 param(
     [switch]$Volledig,
     [switch]$Live,
-    [string]$Adres = "https://kozfestival-production.up.railway.app"
+    [string]$Adres = "https://crew.koz-festival.nl"
 )
 $ErrorActionPreference = "Continue"
 $root = Split-Path $PSScriptRoot -Parent

@@ -4,7 +4,7 @@ Na elke uitrol te draaien tegen het echte adres, en vóór een uitrol tegen de
 proefcontainer (scripts/koz_check.ps1 doet dat). Alleen de standaardbibliotheek,
 dus overal te draaien waar Python staat:
 
-    python scripts/smoke.py https://kozfestival-production.up.railway.app
+    python scripts/smoke.py https://crew.koz-festival.nl
     python scripts/smoke.py https://... --verwacht 8fb153e
 
 Met de variabelen SMOKE_USER en SMOKE_PASSWORD logt de test ook in en loopt hij
