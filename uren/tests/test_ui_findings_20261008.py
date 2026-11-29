@@ -54,7 +54,9 @@ class ConfirmTextTests(TestCase):
         start = timezone.now() + timedelta(days=1)
         Shift.objects.create(volunteer=person, location=location(), starts_at=start,
                              ends_at=start + timedelta(hours=4), created_by=admin)
-        html = self.client.get(reverse("admin_shifts")).content.decode()
+        # "Alles" en niet de huidige week: de dienst is morgen, en op zondag
+        # valt morgen in de volgende week. Zonder dit faalde de test elke zondag.
+        html = self.client.get(reverse("admin_shifts") + "?week=alles").content.decode()
         confirms = [attrs["data-confirm"] for _, attrs in elements(html) if "data-confirm" in attrs]
         texts = [text for text in confirms if "dienst van" in text.lower()]
         self.assertEqual(len(texts), 1)
