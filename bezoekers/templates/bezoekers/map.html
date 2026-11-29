@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Plattegrond · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'bezoekers/beheer.css' %}"><script src="{% static 'bezoekers/beheer.js' %}" defer></script>{% endblock %}
+{% block page_title %}Bezoekersapp{% endblock %}
+{% block page_actions %}{% hulp "Upload de plattegrond en zet er de punten op: bars, toiletten, EHBO, podia. Tik op de kaart om de plek van een nieuw punt te kiezen." %}{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+{% include "bezoekers/_chips.html" with part="kaart" %}
+
+{% if site_map %}
+<form method="post" action="{% url 'bezoekers_map_visibility' %}" class="banner info run-copy"{% if not site_map.published %} data-confirm="Plattegrond zichtbaar maken?&#10;Het publiek ziet dan de kaart en alle punten die op zichtbaar staan." data-confirm-label="Zichtbaar maken" data-confirm-danger="false"{% endif %}>
+  {% csrf_token %}
+  {% if site_map.published %}
+  <input type="hidden" name="visible" value="0">
+  <span>De plattegrond is zichtbaar in de app.</span>
+  <button class="button tonal" type="submit">Verbergen</button>
+  {% else %}
+  <input type="hidden" name="visible" value="1">
+  <span>De plattegrond is nog verborgen: het publiek ziet de kaart en de punten niet.</span>
+  <button class="button tonal" type="submit">{% icoon "oog" %}Zichtbaar maken</button>
+  {% endif %}
+</form>
+<section class="section" id="nieuw-punt">
+  <div class="section-head"><h2>Punt toevoegen</h2></div>
+  <p class="intro">Tik op de kaart waar het punt moet komen en vul daaronder de naam in.</p>
+  {% include "bezoekers/_map_canvas.html" with pick_for="punt-form" %}
+  <form method="post" class="form-card" id="punt-form">
+    {% csrf_token %}<input type="hidden" name="action" value="poi">
+    {% include "uren/partials/form_fields.html" with form=forms.poi %}
+    <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+  </form>
+</section>
+
+<section class="section">
+  <div class="section-head"><h2>Punten</h2><span class="count">{{ pois|length }}</span></div>
+  {% if groups %}
+  <ul class="list">
+    {% for group in groups %}
+    <li class="list-group">{{ group.label }}</li>
+    {% for poi in group.pois %}
+    <li id="punt-{{ poi.pk }}">
+      <span class="item-lead icon-tile">{% icoon "locatie" %}</span>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'bezoekers_poi_edit' poi.pk %}">{{ poi.name }}</a>{% if not poi.active %}<span class="tag neutral">Verborgen</span>{% endif %}</span>
+        {% if poi.description %}<span class="item-sub">{{ poi.description }}</span>{% endif %}
+      </div>
+      {% icoon "verder" "chevron" %}
+    </li>
+    {% endfor %}
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">{% icoon "locatie" %}<strong>Nog geen punten</strong></div>
+  {% endif %}
+</section>
+<section class="section">
+  <div class="section-head"><h2>Punten importeren {% hulp "Voor de punten uit de terreintekening: een bestand met per punt de naam, de soort en de plek op de kaart. Punten die er al staan worden overgeslagen." %}</h2></div>
+  <form method="post" action="{% url 'bezoekers_poi_import' %}" enctype="multipart/form-data" class="form-card">
+    {% csrf_token %}
+    {% include "uren/partials/form_fields.html" with form=forms.import %}
+    <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button tonal" type="submit">Importeren</button></div>
+  </form>
+</section>
+{% else %}
+<div class="empty">{% icoon "locatie" %}<strong>Nog geen plattegrond</strong><p>Upload hieronder de kaart van het terrein. Daarna zet je er de punten op.</p></div>
+{% endif %}
+
+<section class="section">
+  <div class="section-head"><h2>{% if site_map %}Plattegrond vervangen{% else %}Plattegrond uploaden{% endif %}</h2></div>
+  <form method="post" enctype="multipart/form-data" class="form-card">
+    {% csrf_token %}<input type="hidden" name="action" value="map">
+    {% include "uren/partials/form_fields.html" with form=forms.map %}
+    <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button tonal" type="submit">Uploaden</button></div>
+  </form>
+</section>
+{% endblock %}

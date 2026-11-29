@@ -1,0 +1,8 @@
+{% load l10n %}{% comment %}De kaart met de punten erop. beheer.js zet de punten op hun plek
+(inline stijlen mogen niet van de CSP) en vult bij een tik de velden x en y
+van het formulier waar data-map-pick naar wijst.{% endcomment %}
+<div class="map-canvas"{% if pick_for %} data-map-pick="{{ pick_for }}"{% endif %}>
+  <img src="{% url 'bezoekers_map_image' site_map.image_hash %}" width="{{ site_map.width|unlocalize }}" height="{{ site_map.height|unlocalize }}" alt="Plattegrond van het terrein">
+  {% for other in pois %}<span class="map-pin is-{{ other.category }}" data-x="{{ other.x|unlocalize }}" data-y="{{ other.y|unlocalize }}" title="{{ other.name }}"></span>{% endfor %}
+  {% if pick_for %}<span class="map-pin is-picking" data-map-marker hidden></span>{% endif %}
+</div>

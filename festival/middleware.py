@@ -10,6 +10,7 @@ Alleen de routes waar foto's en pdf's binnenkomen mogen groot zijn. Al het
 andere is een formulier of een klein importbestand.
 """
 
+from django.conf import settings
 from django.http import HttpResponse
 from django.urls import Resolver404, resolve
 
@@ -24,17 +25,25 @@ UPLOAD_ROUTES = frozenset(
         "festival_act_attachment_add",
     }
 )
+# Routes waar precies één afbeelding binnenkomt (de plattegrond en de foto
+# bij een act in de bezoekersapp): ruimte voor één foto, niet voor tien.
+SINGLE_IMAGE_LIMIT = MAX_IMAGE_BYTES + 1024 * 1024
+SINGLE_IMAGE_ROUTES = frozenset({"bezoekers_map", "bezoekers_listing_edit"})
 MESSAGE = (
     "Dit is te groot om te versturen. Kies minder of kleinere bestanden en probeer het opnieuw."
 )
 
 
-def limit_for(path):
+def limit_for(path, urlconf=None):
     try:
-        name = resolve(path).url_name
+        name = resolve(path, urlconf).url_name
     except Resolver404:
         return DEFAULT_LIMIT
-    return UPLOAD_LIMIT if name in UPLOAD_ROUTES else DEFAULT_LIMIT
+    if name in UPLOAD_ROUTES:
+        return UPLOAD_LIMIT
+    if name in SINGLE_IMAGE_ROUTES:
+        return SINGLE_IMAGE_LIMIT
+    return DEFAULT_LIMIT
 
 
 class RequestSizeMiddleware:
@@ -47,7 +56,13 @@ class RequestSizeMiddleware:
                 length = int(request.META.get("CONTENT_LENGTH") or 0)
             except ValueError:
                 length = 0
-            if length > limit_for(request.path_info):
+            # Grote verzoeken alleen van iemand met een sessie: wie niet is
+            # ingelogd, kan op geen enkele route iets uploaden, en hoeft dus
+            # ook niet tientallen megabytes naar schijf te laten schrijven
+            # voordat de inlogcontrole hem weigert.
+            signed_in = settings.SESSION_COOKIE_NAME in request.COOKIES
+            limit = limit_for(request.path_info, getattr(request, "urlconf", None))
+            if length > (limit if signed_in else DEFAULT_LIMIT):
                 response = HttpResponse(MESSAGE, status=413, content_type="text/plain; charset=utf-8")
                 # De rest van de inhoud lezen we niet meer; de verbinding kan
                 # daarna niet opnieuw worden gebruikt.

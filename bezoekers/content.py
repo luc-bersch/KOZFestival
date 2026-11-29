@@ -1,0 +1,207 @@
+"""Het inhoudspakket: alles wat de bezoekersapp nodig heeft, in één bestand.
+
+De telefoon haalt dit één keer op en bewaart het, zodat timetable en kaart
+zonder netwerk werken. Het is voor iedereen hetzelfde en bevat niets
+persoonlijks, dus een CDN mag het uitserveren.
+
+**Dit is de enige plek waar gegevens naar het publiek gaan.** Elk veld staat
+hier bij naam; een nieuw veld op ``Act`` of ``EventDay`` komt dus nooit
+vanzelf naar buiten. ``bezoekers/test_publiek.py`` bewaakt dat.
+
+Niets is zichtbaar tot iemand het zichtbaar maakt: een dag heeft daarvoor een
+``DayInfo`` met het vinkje aan nodig, een act een ``ActListing`` met het
+vinkje aan, en de plattegrond (met haar punten) het vinkje op de kaart. De
+afbeeldingen volgen dezelfde regels (``visible_listings``, ``visible_map``),
+zodat een foto nooit te zien is van iets dat niet in het pakket staat.
+"""
+
+import hashlib
+import json
+from datetime import datetime, timedelta
+
+from django.core.cache import cache
+from django.db import transaction
+from django.utils import timezone
+
+from festival.models import Edition, EventDay
+from festival.views_runsheet import DAY_STARTS
+
+from .models import ActListing, Poi, SiteMap, Stage
+
+CACHE_KEY = "bezoekers:inhoud"
+# Hoe lang een webproces het pakket onthoudt. Een wijziging in het beheer is
+# dus binnen deze tijd (plus de cache van de telefoon) overal zichtbaar.
+CACHE_SECONDS = 30
+
+
+def _moment(day, value):
+    """Datum en tijd van een optreden. Wat vóór 05:00 begint hoort bij de
+    nacht van de festivaldag en valt dus op de volgende kalenderdag."""
+    if value is None:
+        return None
+    date = day.date
+    if value.hour * 60 + value.minute < DAY_STARTS:
+        date += timedelta(days=1)
+    moment = timezone.make_aware(datetime.combine(date, value))
+    return moment.isoformat(timespec="minutes")
+
+
+def _clock(value):
+    return value.strftime("%H:%M") if value else None
+
+
+# --- Wat zichtbaar is ----------------------------------------------------------
+
+
+def visible_days(edition):
+    """Showdagen die uitdrukkelijk zichtbaar zijn gemaakt."""
+    return (
+        EventDay.objects.filter(
+            edition=edition, kind=EventDay.Kind.SHOW, visitor_info__published=True
+        )
+        .select_related("visitor_info")
+        .order_by("date", "name")
+    )
+
+
+def visible_listings(edition):
+    """Acts die het publiek mag zien: zichtbaar gemaakt, op een zichtbare
+    showdag en met een begintijd."""
+    return ActListing.objects.filter(
+        published=True,
+        act__edition=edition,
+        # Ook de dag zelf moet bij deze editie horen; één scheve regel mag het
+        # pakket niet voor iedereen laten stuklopen.
+        act__event_day__edition=edition,
+        act__start_time__isnull=False,
+        act__event_day__kind=EventDay.Kind.SHOW,
+        act__event_day__visitor_info__published=True,
+    )
+
+
+def visible_map(edition):
+    return SiteMap.objects.filter(edition=edition, published=True)
+
+
+# --- Het pakket ----------------------------------------------------------------
+
+
+def build(edition):
+    """Het pakket voor één editie, als gewone dict."""
+    days = {day.pk: day for day in visible_days(edition)}
+
+    acts = []
+    used_stages = set()
+    for listing in visible_listings(edition).select_related("act").defer("image"):
+        act = listing.act
+        day = days.get(act.event_day_id)
+        if day is None:
+            continue
+        used_stages.add(listing.stage_id)
+        acts.append(
+            {
+                "id": act.pk,
+                "name": act.name,
+                "day": day.pk,
+                "stage": listing.stage_id,
+                "start": _moment(day, act.start_time),
+                "end": _moment(day, act.end_time),
+                "start_label": _clock(act.start_time),
+                "end_label": _clock(act.end_time),
+                "description": listing.description,
+                "image": (
+                    f"/media/act/{act.pk}-{listing.image_hash}.jpg"
+                    if listing.image_hash
+                    else None
+                ),
+            }
+        )
+    acts.sort(key=lambda item: (item["start"], item["name"].casefold()))
+
+    site_map = visible_map(edition).defer("image").first()
+    # Zonder zichtbare kaart ook geen punten: een kaart in aanbouw kan plekken
+    # tonen die niet voor het publiek zijn.
+    pois = list(Poi.objects.filter(edition=edition, active=True)) if site_map else []
+    poi_ids = {poi.pk for poi in pois}
+
+    return {
+        "edition": edition.name,
+        "days": [
+            {
+                "id": day.pk,
+                "name": day.visitor_info.title or day.name,
+                "date": day.date.isoformat(),
+                "opens": _moment(day, day.visitor_info.opens),
+                "closes": _moment(day, day.visitor_info.closes),
+            }
+            for day in days.values()
+        ],
+        # Alleen podia waar een zichtbare act op staat.
+        "stages": [
+            {
+                "id": stage.pk,
+                "name": stage.name,
+                "color": stage.color.upper(),
+                "poi": stage.poi_id if stage.poi_id in poi_ids else None,
+            }
+            for stage in Stage.objects.filter(edition=edition)
+            if stage.pk in used_stages
+        ],
+        "acts": acts,
+        "map": (
+            {
+                "image": f"/media/kaart-{site_map.image_hash}.jpg",
+                "width": site_map.width,
+                "height": site_map.height,
+            }
+            if site_map
+            else None
+        ),
+        "pois": [
+            {
+                "id": poi.pk,
+                "name": poi.name,
+                "category": poi.category,
+                "x": float(poi.x),
+                "y": float(poi.y),
+                "description": poi.description,
+            }
+            for poi in pois
+        ],
+        "categories": [
+            {"id": value, "name": label} for value, label in Poi.Category.choices
+        ],
+    }
+
+
+def _dump(data):
+    return json.dumps(
+        data, ensure_ascii=False, separators=(",", ":"), sort_keys=True
+    ).encode()
+
+
+def current():
+    """(json-bytes, etag) van de huidige editie; kort onthouden per proces."""
+    cached = cache.get(CACHE_KEY)
+    if cached is not None:
+        return cached
+    edition = Edition.current()
+    data = build(edition) if edition else {"edition": None}
+    # De versie is de hash van de inhoud en zit ook in het pakket zelf, zodat
+    # de app kan zien of zij al de nieuwste inhoud heeft.
+    version = hashlib.sha256(_dump(data)).hexdigest()[:16]
+    result = (_dump({**data, "version": version}), f'"{version}"')
+    cache.set(CACHE_KEY, result, CACHE_SECONDS)
+    return result
+
+
+def changed():
+    """Na een wijziging in het beheer: dit proces toont meteen het nieuwe
+    pakket. De andere webprocessen volgen binnen ``CACHE_SECONDS``.
+
+    Ook ná de commit nog een keer: een bezoeker die tijdens de transactie het
+    pakket opvraagt, zou anders de oude inhoud opnieuw onthouden. Dat telt het
+    zwaarst bij iets dat juist van de app af moet.
+    """
+    cache.delete(CACHE_KEY)
+    transaction.on_commit(lambda: cache.delete(CACHE_KEY))

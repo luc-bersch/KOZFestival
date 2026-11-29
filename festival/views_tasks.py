@@ -619,9 +619,7 @@ def subtask_delete(request, subtask_id):
 @org_required
 def attachment_add(request, task_id):
     task = get_object_or_404(Task, pk=task_id)
-    blocked = limits.limited(request, limits.UPLOAD)
-    if blocked:
-        return blocked
+    # De uploadlimiet telt de toegangscontrole al (festival/access.py).
     added = store_uploads(
         request,
         existing=task.attachments.count(),

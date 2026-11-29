@@ -22,6 +22,9 @@ Een module toevoegen: een waarde in `ModuleAccess.Module`, een regel in
 `MODULE_HINTS`, een decorator in `access.py`, een blok op het startscherm en de
 routes in `festival/urls.py`. De vinkjes onder Crew verschijnen vanzelf.
 
+De bezoekersapp (voor het publiek, op een eigen adres) en het beheer daarvan
+staan in de Django-app `bezoekers/`; zie `docs/BEZOEKERS.md`.
+
 ## Wat waar staat
 
 | Bestand | Inhoud |

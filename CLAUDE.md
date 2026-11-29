@@ -104,5 +104,9 @@ decisions and build lists. Read `docs/KOZ.md` first. It runs on Railway
   `scripts\koz_check.ps1 -Live` after. `make`/`scripts/gate.sh` need Linux.
 - `festival/test_beveiliging.py` guards access on every route. A failure
   there is a security bug, not a test to adjust.
+- `bezoekers/` is the visitor app on its own hostname (`docs/BEZOEKERS.md`).
+  Everything in `bezoekers/urls_public.py` is open to the internet; data only
+  leaves through `bezoekers/content.py`, field by field.
+  `bezoekers/test_publiek.py` guards that, same rule as `test_beveiliging.py`.
 - New files and templates may not use inline styles or scripts (strict CSP).
 - The visible name is KOZ Festival; never reintroduce "FeestBouwers" in the UI.

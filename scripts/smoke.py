@@ -46,6 +46,9 @@ PROTECTED = [
     "/organisatie/contacten/1/",
     "/organisatie/contacten/importeren/",
     "/organisatie/taken/lijsten/",
+    "/organisatie/bezoekers/",
+    "/organisatie/bezoekers/kaart/",
+    "/organisatie/bezoekers/act/1/",
 ]
 PAGES_AFTER_LOGIN = [
     "/",
@@ -57,6 +60,8 @@ PAGES_AFTER_LOGIN = [
     "/organisatie/draaiboek/",
     "/organisatie/contacten/",
     "/organisatie/besluiten/",
+    "/organisatie/bezoekers/",
+    "/organisatie/bezoekers/kaart/",
 ]
 
 
@@ -168,6 +173,26 @@ class Check:
         else:
             print(f"        live versie: {live}")
 
+    def visitor_site(self, base):
+        """Het bezoekersadres (VISITOR_HOST): openbaar, alleen lezen, en
+        niets van de crew-app."""
+        print("Bezoekersapp")
+        base = base.rstrip("/")
+        status, headers, _ = self.request("/", base=base)
+        self.ok(status == 200, "de voorpagina geeft 200", str(status))
+        self.ok("unsafe-inline" not in headers.get("Content-Security-Policy", "x unsafe-inline"), "strikte Content-Security-Policy")
+        self.ok(not headers.get_all("Set-Cookie"), "er wordt geen cookie gezet")
+        status, headers, text = self.request("/api/inhoud.json", base=base)
+        self.ok(status == 200 and text.startswith("{"), "het inhoudspakket laadt", str(status))
+        self.ok(headers.get("Cache-Control", "").startswith("public"), "het pakket mag gedeeld worden", headers.get("Cache-Control", ""))
+        for secret in ("06-", "contact_phone", "contact_name", "rider"):
+            self.ok(secret not in text, f"geen {secret} in het pakket")
+        for path in ("/inloggen/", "/organisatie/", "/organisatie/bezoekers/", "/beheer/"):
+            status, _, _ = self.request(path, base=base)
+            self.ok(status == 404, f"{path} bestaat hier niet", str(status))
+        status, _, _ = self.request("/", data={"x": "1"}, base=base)
+        self.ok(status == 405, "schrijven kan niet", str(status))
+
     def signed_in(self, login_html, user, password):
         print("Ingelogd")
         token = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', login_html)
@@ -189,6 +214,7 @@ def main():
     parser = argparse.ArgumentParser(description="Rooktest voor de KOZ Festival-app")
     parser.add_argument("base", help="adres van de app, bijvoorbeeld https://...")
     parser.add_argument("--verwacht", default="", help="commit die live hoort te staan")
+    parser.add_argument("--bezoekers", default="", help="adres van de bezoekersapp, als die aan staat")
     args = parser.parse_args()
 
     check = Check(args.base)
@@ -197,6 +223,8 @@ def main():
         check.doors_closed()
         check.https_redirect()
         check.version(args.verwacht)
+        if args.bezoekers:
+            check.visitor_site(args.bezoekers)
         user, password = os.environ.get("SMOKE_USER"), os.environ.get("SMOKE_PASSWORD")
         if user and password:
             check.signed_in(html, user, password)

@@ -213,9 +213,7 @@ def rider_item_delete(request, item_id):
 def act_attachment_add(request, act_id):
     _manager_only(request)
     act = get_object_or_404(Act, pk=act_id)
-    blocked = limits.limited(request, limits.UPLOAD)
-    if blocked:
-        return blocked
+    # De uploadlimiet telt de toegangscontrole al (festival/access.py).
     added = store_uploads(
         request,
         existing=act.attachments.count(),

@@ -2957,6 +2957,16 @@ class AuditEvent(models.Model):
         "festival.edition_created": "Editie toegevoegd",
         "festival.edition_updated": "Editie aangepast",
         "festival.day_deleted": "Eventdag verwijderd",
+        "bezoekers.programme_seeded": "Showdagen van het programma klaargezet",
+        "bezoekers.act_visibility": "Act zichtbaar gemaakt of verborgen in de bezoekersapp",
+        "bezoekers.day_acts_published": "Alle acts van een dag zichtbaar gemaakt",
+        "bezoekers.day_visibility": "Dag zichtbaar gemaakt of verborgen in de bezoekersapp",
+        "bezoekers.map_uploaded": "Plattegrond geüpload",
+        "bezoekers.map_visibility": "Plattegrond zichtbaar gemaakt of verborgen",
+        "bezoekers.pois_imported": "Punten op de plattegrond geïmporteerd",
+        "bezoekers.public_changed": "Iets aangepast wat het publiek in de bezoekersapp ziet",
+        "bezoekers.stage_deleted": "Podium verwijderd",
+        "bezoekers.poi_deleted": "Punt op de plattegrond verwijderd",
 
         "shift.imported": "Rooster geïmporteerd",
     }

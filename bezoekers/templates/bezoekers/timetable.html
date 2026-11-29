@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Bezoekersapp · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'bezoekers/beheer.css' %}"><script src="{% static 'bezoekers/beheer.js' %}" defer></script>{% endblock %}
+{% block page_title %}Bezoekersapp{% endblock %}
+{% block page_actions %}
+{% hulp "Wat het publiek in de bezoekersapp ziet. Een act staat ook bij Bands; naam, dag en tijden zijn hier en daar dezelfde. Pas als een act zichtbaar is gemaakt, staat hij in de timetable van het publiek." %}
+<details class="sheet"{% if open_form == "act" %} open{% endif %}>
+  <summary class="fab">{% icoon "plus" %}Act</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Act toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body">
+      {% csrf_token %}<input type="hidden" name="action" value="act">
+      {% include "uren/partials/form_fields.html" with form=forms.act %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+    </form>
+  </div>
+</details>
+{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+{% include "bezoekers/_chips.html" with part="timetable" %}
+{% if not day and can_seed %}
+<form method="post" action="{% url 'bezoekers_programme_seed' %}" class="banner info run-copy">
+  {% csrf_token %}
+  <span>Het programma van {{ edition.name }} staat klaar: de onderdelen met hun openingstijden.</span>
+  <button class="button tonal" type="submit">{% icoon "kalender-plus" %}Klaarzetten</button>
+</form>
+{% endif %}
+{% if not day %}
+<div class="empty">{% icoon "planning" %}<strong>Er zijn nog geen showdagen</strong><p>{% if nav_is_admin %}Voeg ze toe onder <a href="{% url 'festival_setup' %}">Inrichting</a>.{% else %}Een beheerder voegt de showdagen toe onder Inrichting.{% endif %}</p></div>
+{% else %}
+<div class="chips" role="group" aria-label="Dag">
+  {% for option in days %}<a class="chip" href="?dag={{ option.pk }}"{% if option.pk == day.pk %} aria-current="true"{% endif %}>{{ option.name }}</a>{% endfor %}
+</div>
+<p class="intro">{% if info.title %}{{ info.title }} · {% endif %}{{ day.date|datum }}{% if info.opens %} · open {{ info.opens|time:"H:i" }}{% if info.closes %}–{{ info.closes|time:"H:i" }}{% endif %}{% endif %}{% if not day_visible %} · <span class="tag warning">Dag verborgen</span>{% endif %} · <a href="{% url 'bezoekers_day_edit' day.pk %}" data-dialog>Dag aanpassen</a></p>
+{% if not day_visible %}<p class="banner info">Deze dag staat nog niet in de app, en zijn acts dus ook niet. Maak hem zichtbaar onder Dag aanpassen.</p>{% endif %}
+
+{% if hidden_total %}
+<form method="post" action="{% url 'bezoekers_day_publish' day.pk %}" class="banner info run-copy" data-confirm="Alle acts van {{ day.name }} zichtbaar maken?&#10;Ze staan daarna in de timetable van het publiek." data-confirm-label="Zichtbaar maken" data-confirm-danger="false">
+  {% csrf_token %}
+  <span>{{ hidden_total }} van {{ rows|length }} nog niet zichtbaar gemaakt.</span>
+  <button class="button tonal" type="submit">{% icoon "oog" %}Alles zichtbaar</button>
+</form>
+{% endif %}
+
+{% if rows %}
+<ul class="list">
+  {% for row in rows %}{% include "bezoekers/_act_row.html" %}{% endfor %}
+</ul>
+{% else %}
+<div class="empty">{% icoon "muziek" %}<strong>Nog geen acts op {{ day.name }}</strong><p>Voeg een act toe, of geef een act bij Bands deze dag.</p></div>
+{% endif %}
+{% endif %}
+
+{% if loose %}
+<section class="section">
+  <div class="section-head"><h2>Nog niet ingedeeld {% hulp "Acts zonder showdag. Ze staan niet in de timetable tot ze een dag en een begintijd hebben." %}</h2></div>
+  <ul class="list">
+    {% for row in loose %}{% include "bezoekers/_act_row.html" %}{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="section" id="podia">
+  <div class="section-head"><h2>Podia</h2></div>
+  <ul class="list">
+    {% for stage in stages %}
+    <li>
+      <span class="item-lead stage-dot" data-color="{{ stage.color }}" aria-hidden="true"></span>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'bezoekers_stage_edit' stage.pk %}" data-dialog>{{ stage.name }}</a></span>
+        <span class="item-sub">{% if stage.poi %}Op de kaart: {{ stage.poi.name }}{% else %}Nog niet op de kaart{% endif %}</span>
+      </div>
+    </li>
+    {% empty %}
+    <li><div class="item-main"><span class="item-sub">Nog geen podia. Voeg ze toe, dan kun je acts indelen.</span></div></li>
+    {% endfor %}
+    <li><details class="sheet"{% if open_form == "stage" %} open{% endif %}>
+      <summary class="list-item"><span class="item-lead icon-tile">{% icoon "plus" %}</span><span class="item-main"><span class="item-title">Podium toevoegen</span></span></summary>
+      <div class="sheet-panel">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <header class="dialog-head"><h2>Podium toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+        <form method="post" class="dialog-body">
+          {% csrf_token %}<input type="hidden" name="action" value="stage">
+          {% include "uren/partials/form_fields.html" with form=forms.stage %}
+          <div class="form-actions"><button class="button tonal" type="submit">Toevoegen</button></div>
+        </form>
+      </div>
+    </details></li>
+  </ul>
+</section>
+{% endblock %}
