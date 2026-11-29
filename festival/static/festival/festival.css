@@ -97,3 +97,27 @@
 .run-now::after { content: ""; flex: 1; height: 2px; border-radius: 1px; background: var(--primary); }
 .run-copy { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .run-item .rider-tick { min-width: 56px; }
+
+/* Contacten: nummers en adressen breken netjes af, en de websitelink ligt
+   boven de regel-brede link naar het contact zodat je erop kunt tikken. */
+.contact-reach { overflow-wrap: anywhere; }
+.contact-reach a { position: relative; z-index: 1; }
+
+/* Takenlijsten: per groep een kop, de taken en een regel om er een bij te
+   typen. De balk erboven houdt "welke taken" en "indelen" op één rij. */
+.task-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.task-bar .chips { flex: 1; min-width: 0; margin: 0; }
+.task-bar .menu { flex-shrink: 0; }
+.task-bar .menu summary { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; padding-inline: 8px; }
+.task-bar .menu summary .icon { width: 18px; height: 18px; }
+.chip-action { gap: 6px; border-style: dashed; }
+.chip-action .icon { width: 16px; height: 16px; }
+.task-group { margin-block: 16px; }
+.task-group-head { display: flex; align-items: center; gap: 8px; margin: 0 4px 8px; font-size: 1rem; }
+.task-group-head .count { color: var(--on-surface-variant); font-size: .875rem; font-weight: 500; }
+.quick-add input { border-color: transparent; background: transparent; }
+.quick-add input:focus { border-color: var(--primary); background: var(--surface); }
+.menu-item .icon.ghost { visibility: hidden; }
+.list-tools { display: flex; align-items: center; }
+.list-tools form { display: contents; }
+.icon.flip { transform: rotate(180deg); }

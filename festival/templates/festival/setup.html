@@ -116,4 +116,10 @@
     {% endfor %}
   </ul>
 </section>
+
+<section class="section" id="beveiliging">
+  <div class="section-head"><h2>Beveiliging</h2></div>
+  {% for item in security %}<p class="banner {{ item.level }}" role="status">{{ item.text }}</p>
+  {% endfor %}
+</section>
 {% endblock %}

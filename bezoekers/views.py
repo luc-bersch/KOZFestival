@@ -6,8 +6,6 @@ Voor de organisatie. Wat hier wordt klaargezet gaat via het inhoudspakket
 weer weghaalt, komt in het auditlog.
 """
 
-from functools import wraps
-
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
@@ -38,23 +36,18 @@ from .models import ActListing, DayInfo, Poi, SiteMap, Stage
 
 MAX_STAGES = 30
 MAX_POIS = 300
-MAX_ACTS = 400
+# Een act hier is ook een act bij Bands; dus hetzelfde plafond.
+MAX_ACTS = limits.MAX_ACTS_PER_EDITION
+
+# Voor de organisatie. Elke schrijfactie zonder bestand telt mee voor de
+# limiet per account; dat doet de toegangscontrole zelf (festival/access.py).
+# Met een bestand telt de strengere uploadlimiet, hieronder per view.
+manages = org_required
 
 
-def manages(view):
-    """Voor de organisatie, en elke schrijfactie telt mee voor de limiet per
-    account (``festival/limits.py``)."""
-
-    @org_required
-    @wraps(view)
-    def wrapped(request, *args, **kwargs):
-        if request.method == "POST":
-            blocked = limits.limited(request, limits.WRITE)
-            if blocked:
-                return blocked
-        return view(request, *args, **kwargs)
-
-    return wrapped
+def _upload_allowed(request):
+    """De uploadlimiet per account; ``None`` als het mag, anders een 429."""
+    return limits.limited(request, limits.UPLOAD)
 
 
 def _to_day(day, anchor=""):
@@ -188,11 +181,12 @@ def listing_edit(request, act_id):
     was_visible = bool(listing.pk and listing.published)
     form = ListingForm(request.POST or None, request.FILES or None, instance=listing, act=act)
     if request.method == "POST":
-        photo = None
-        if form.is_valid() and form.cleaned_data.get("photo"):
-            blocked = limits.limited(request, limits.UPLOAD)
+        if request.FILES:
+            blocked = _upload_allowed(request)
             if blocked:
                 return blocked
+        photo = None
+        if form.is_valid() and form.cleaned_data.get("photo"):
             try:
                 photo = read_image(form.cleaned_data["photo"], ACT_SIDE)
             except ValidationError as exc:
@@ -325,12 +319,13 @@ def site_map(request):
         "import": PoiImportForm(prefix="punten"),
     }
     action = request.POST.get("action", "")
+    if request.method == "POST" and request.FILES:
+        blocked = _upload_allowed(request)
+        if blocked:
+            return blocked
     if request.method == "POST" and action == "map":
         forms["map"] = form = MapForm(request.POST, request.FILES, prefix="kaart")
         if form.is_valid():
-            blocked = limits.limited(request, limits.UPLOAD)
-            if blocked:
-                return blocked
             try:
                 data, image_hash, width, height = read_image(form.cleaned_data["image"], MAP_SIDE)
             except ValidationError as exc:
@@ -418,6 +413,10 @@ def poi_import(request):
     edition = Edition.current()
     if edition is None:
         return no_edition(request)
+    if request.FILES:
+        blocked = _upload_allowed(request)
+        if blocked:
+            return blocked
     form = PoiImportForm(request.POST, request.FILES, prefix="punten")
     if not form.is_valid():
         messages.error(request, form.errors["file"][0])

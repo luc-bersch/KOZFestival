@@ -1,7 +1,7 @@
 from django import forms
 from django.contrib.auth import get_user_model
-from django.core.validators import MaxLengthValidator
-from django.db.models import Q
+from django.core.validators import MaxLengthValidator, RegexValidator, URLValidator
+from django.db.models import F, Q
 
 from .access import band_users, build_users, org_users
 from .limits import MAX_TEXT
@@ -10,6 +10,7 @@ from .models import (
     BuildItem,
     BuildList,
     Category,
+    Contact,
     Decision,
     Edition,
     EventDay,
@@ -17,9 +18,23 @@ from .models import (
     RunItem,
     Subtask,
     Task,
+    TaskList,
 )
 
 DATE = {"format": "%Y-%m-%d", "attrs": {"type": "date"}}
+
+
+def keeping(users, current):
+    """De kiesbare accounts, plus wie er nu al gekozen is. Zo blijft iemand
+    staan die de module intussen kwijt is, en verdwijnt die niet stilletjes
+    bij het opslaan."""
+    if not current:
+        return users
+    return (
+        get_user_model()
+        .objects.filter(Q(pk__in=users.values("pk")) | Q(pk=current))
+        .order_by("full_name", "username")
+    )
 
 
 class _EditionScopedForm(forms.ModelForm):
@@ -32,7 +47,7 @@ class _EditionScopedForm(forms.ModelForm):
         self.fields["event_day"].queryset = EventDay.objects.filter(edition=edition)
         self.fields["event_day"].empty_label = "Geen bepaalde dag"
         current = self.instance.category_id if self.instance.pk else None
-        self.fields["category"].queryset = Category.objects.filter(
+        self.fields["category"].queryset = self.categories().filter(
             Q(active=True) | Q(pk=current)
         )
         self.fields["category"].empty_label = "Geen categorie"
@@ -42,12 +57,18 @@ class _EditionScopedForm(forms.ModelForm):
                 self.fields[name].validators.append(MaxLengthValidator(MAX_TEXT))
 
 
+    def categories(self):
+        """Welke categorieën dit formulier aanbiedt. Standaard alleen de
+        algemene; categorieën van een takenlijst horen bij taken."""
+        return Category.objects.filter(task_list__isnull=True)
+
+
 class TaskForm(_EditionScopedForm):
     class Meta:
         model = Task
         fields = [
-            "title", "assignee", "due_date", "priority",
-            "category", "event_day", "yearly", "description",
+            "title", "task_list", "category", "assignee", "due_date", "priority",
+            "event_day", "yearly", "description",
         ]
         widgets = {
             "due_date": forms.DateInput(**DATE),
@@ -58,10 +79,31 @@ class TaskForm(_EditionScopedForm):
         super().__init__(*args, **kwargs)
         current = self.instance.assignee_id if self.instance.pk else None
         users = org_users()
-        if current:
-            users = (users | get_user_model().objects.filter(pk=current)).distinct()
+        users = keeping(users, current)
         self.fields["assignee"].queryset = users
         self.fields["assignee"].empty_label = "Nog niemand"
+        self.fields["task_list"].empty_label = "Geen lijst"
+        self.fields["category"].label_from_instance = lambda category: (
+            f"{category.task_list} · {category.name}" if category.task_list_id else category.name
+        )
+        self.fields["category"].help_text = (
+            "Kies je een categorie van een lijst, dan komt de taak vanzelf in die lijst."
+        )
+
+    def categories(self):
+        # Algemene categorieën eerst, dan per lijst.
+        return Category.objects.select_related("task_list").order_by(
+            F("task_list__position").asc(nulls_first=True), "task_list__name", "position", "name"
+        )
+
+    def clean(self):
+        data = super().clean()
+        category = data.get("category")
+        # De categorie bepaalt de lijst: zo kan een taak nooit in lijst A staan
+        # met een categorie van lijst B.
+        if category is not None and category.task_list_id:
+            data["task_list"] = category.task_list
+        return data
 
 
 class SubtaskForm(forms.ModelForm):
@@ -123,6 +165,53 @@ class CategoryForm(forms.ModelForm):
         model = Category
         fields = ["name", "active"]
 
+    def clean_name(self):
+        return unique_category_name(self.cleaned_data["name"], self.instance)
+
+
+def unique_category_name(name, instance):
+    """Een categorienaam die binnen zijn lijst (of binnen de algemene) nog
+    niet bestaat; hoofdletters maken niet uit."""
+    name = " ".join(name.split())
+    clash = Category.objects.filter(
+        task_list_id=instance.task_list_id, name__iexact=name
+    ).exclude(pk=instance.pk)
+    if clash.exists():
+        raise forms.ValidationError("Deze categorie bestaat hier al.")
+    return name
+
+
+class TaskListForm(forms.ModelForm):
+    class Meta:
+        model = TaskList
+        fields = ["name", "description"]
+        widgets = {
+            "name": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld Sponsoring"}),
+            "description": forms.TextInput(attrs={"placeholder": "Kort, voor wie de lijst niet kent"}),
+        }
+
+    def clean_name(self):
+        name = " ".join(self.cleaned_data["name"].split())
+        if TaskList.objects.filter(name__iexact=name).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("Er is al een lijst met deze naam.")
+        return name
+
+
+class ListCategoryForm(forms.ModelForm):
+    """Een categorie binnen één takenlijst."""
+
+    class Meta:
+        model = Category
+        fields = ["name"]
+        widgets = {"name": forms.TextInput(attrs={"placeholder": "Categorie toevoegen"})}
+
+    def __init__(self, *args, task_list, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.instance.task_list = task_list
+
+    def clean_name(self):
+        return unique_category_name(self.cleaned_data["name"], self.instance)
+
 
 class BuildListForm(forms.ModelForm):
     class Meta:
@@ -139,8 +228,7 @@ class BuildListForm(forms.ModelForm):
         self.fields["event_day"].empty_label = "Geen bepaalde dag"
         current = self.instance.lead_id if self.instance.pk else None
         users = build_users()
-        if current:
-            users = (users | get_user_model().objects.filter(pk=current)).distinct()
+        users = keeping(users, current)
         self.fields["lead"].queryset = users
         self.fields["lead"].empty_label = "Niemand"
         self.fields["description"].validators.append(MaxLengthValidator(MAX_TEXT))
@@ -188,11 +276,11 @@ class ActForm(forms.ModelForm):
         self.fields["event_day"].empty_label = "Nog geen dag"
         current = self.instance.host_id if self.instance.pk else None
         users = band_users()
-        if current:
-            users = (users | get_user_model().objects.filter(pk=current)).distinct()
+        users = keeping(users, current)
         self.fields["host"].queryset = users
         self.fields["host"].empty_label = "Niemand"
         self.fields["description"].validators.append(MaxLengthValidator(MAX_TEXT))
+        self.fields["contact_phone"].validators.append(PHONE)
 
     def clean_name(self):
         return self.cleaned_data["name"].strip()
@@ -216,8 +304,7 @@ class RunItemForm(forms.ModelForm):
         self.fields["event_day"].empty_label = None
         current = self.instance.owner_id if self.instance.pk else None
         users = org_users()
-        if current:
-            users = (users | get_user_model().objects.filter(pk=current)).distinct()
+        users = keeping(users, current)
         self.fields["owner"].queryset = users
         self.fields["owner"].empty_label = "Niemand in het bijzonder"
         self.fields["note"].validators.append(MaxLengthValidator(MAX_TEXT))
@@ -238,3 +325,52 @@ class RiderItemForm(forms.ModelForm):
 
     def clean_text(self):
         return self.cleaned_data["text"].strip()
+
+
+PHONE = RegexValidator(
+    r"^\+?[0-9 ()./-]{3,39}$",
+    "Vul een telefoonnummer in met alleen cijfers, spaties en eventueel een plus.",
+)
+
+
+def _contact_field(db_field, **kwargs):
+    # Wie "voorbeeld.nl" typt, bedoelt https.
+    if db_field.name == "website":
+        kwargs["assume_scheme"] = "https"
+    return db_field.formfield(**kwargs)
+
+
+class ContactForm(forms.ModelForm):
+    class Meta:
+        model = Contact
+        formfield_callback = _contact_field
+        fields = [
+            "name", "kind", "role", "person", "phone", "email", "website",
+            "on_day", "owner", "note",
+        ]
+        widgets = {
+            "name": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld de tentenbouwer"}),
+            "role": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld tent en vloer"}),
+            "phone": forms.TextInput(attrs={"type": "tel", "autocomplete": "off"}),
+            "email": forms.EmailInput(attrs={"autocomplete": "off"}),
+            "website": forms.URLInput(attrs={"placeholder": "https://"}),
+            "note": forms.Textarea(attrs={"rows": 3, "maxlength": MAX_TEXT}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        current = self.instance.owner_id if self.instance.pk else None
+        users = org_users()
+        users = keeping(users, current)
+        self.fields["owner"].queryset = users
+        self.fields["owner"].empty_label = "Niemand in het bijzonder"
+        self.fields["phone"].validators.append(PHONE)
+        # Een website is een link waar iemand op tikt: alleen gewone webadressen.
+        self.fields["website"].validators.append(URLValidator(schemes=["http", "https"]))
+        self.fields["note"].validators.append(MaxLengthValidator(MAX_TEXT))
+
+    def clean_name(self):
+        return self.cleaned_data["name"].strip()
+
+    def clean_phone(self):
+        return " ".join(self.cleaned_data["phone"].split())

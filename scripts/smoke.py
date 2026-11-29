@@ -42,14 +42,20 @@ PROTECTED = [
     "/organisatie/inrichting/vergoedingen/",
     "/organisatie/draaiboek/",
     "/organisatie/draaiboek/1/aanpassen/",
+    "/organisatie/contacten/",
+    "/organisatie/contacten/1/",
+    "/organisatie/contacten/importeren/",
+    "/organisatie/taken/lijsten/",
 ]
 PAGES_AFTER_LOGIN = [
     "/",
     "/organisatie/",
     "/organisatie/taken/",
+    "/organisatie/taken/lijsten/",
     "/organisatie/opbouw/",
     "/organisatie/bands/",
     "/organisatie/draaiboek/",
+    "/organisatie/contacten/",
     "/organisatie/besluiten/",
 ]
 

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Lijsten · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
+{% block back %}{% terug 'festival_tasks' 'Taken' %}{% endblock %}
+{% block page_title %}Lijsten{% endblock %}
+{% block page_actions %}
+{% hulp "Deel de taken in zoals jullie werken: een lijst per onderwerp, bijvoorbeeld Sponsoring of Productie, en binnen een lijst categorieën. Lijsten blijven elk jaar staan. Verwijder je een lijst, dan blijven de taken bestaan." %}
+<details class="sheet"{% if form.errors %} open{% endif %}>
+  <summary class="fab">{% icoon "plus" %}Lijst</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Lijst toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body">
+      {% csrf_token %}
+      {% include "uren/partials/form_fields.html" %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+    </form>
+  </div>
+</details>
+{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+{% for item in lists %}
+<section class="section" id="lijst-{{ item.pk }}">
+  <div class="section-head">
+    <h2><a href="{% url 'festival_tasks' %}?lijst={{ item.pk }}">{{ item.name }}</a>{% if item.open_total %} <span class="count">{{ item.open_total }}</span>{% endif %}</h2>
+    <div class="list-tools">
+      {% if not forloop.first %}<form method="post" action="{% url 'festival_task_list_move' item.pk %}">{% csrf_token %}<input type="hidden" name="richting" value="omhoog"><button class="icon-button" type="submit" aria-label="{{ item.name }} omhoog">{% icoon "omlaag" "flip" %}</button></form>{% endif %}
+      {% if not forloop.last %}<form method="post" action="{% url 'festival_task_list_move' item.pk %}">{% csrf_token %}<input type="hidden" name="richting" value="omlaag"><button class="icon-button" type="submit" aria-label="{{ item.name }} omlaag">{% icoon "omlaag" %}</button></form>{% endif %}
+      <a class="icon-button" href="{% url 'festival_task_list_edit' item.pk %}" data-dialog aria-label="{{ item.name }} aanpassen">{% icoon "potlood" %}</a>
+    </div>
+  </div>
+  {% if item.description %}<p class="intro">{{ item.description }}</p>{% endif %}
+  {% with categories=item.categories.all %}
+  {% if categories %}
+  <ul class="list dense">
+    {% for category in categories %}
+    <li>
+      <div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_list_category_edit' category.pk %}" data-dialog>{{ category.name }}</a></span></div>
+      <div class="item-trail">
+        {% if not forloop.first %}<form method="post" action="{% url 'festival_list_category_move' category.pk %}">{% csrf_token %}<input type="hidden" name="richting" value="omhoog"><button class="icon-button" type="submit" aria-label="{{ category.name }} omhoog">{% icoon "omlaag" "flip" %}</button></form>{% endif %}
+        {% if not forloop.last %}<form method="post" action="{% url 'festival_list_category_move' category.pk %}">{% csrf_token %}<input type="hidden" name="richting" value="omlaag"><button class="icon-button" type="submit" aria-label="{{ category.name }} omlaag">{% icoon "omlaag" %}</button></form>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <form class="inline-add{% if not categories %} alone{% endif %}" method="post" action="{% url 'festival_list_category_add' item.pk %}">
+    {% csrf_token %}
+    <div class="field"><label class="visually-hidden" for="categorie-{{ item.pk }}">Nieuwe categorie in {{ item.name }}</label><input id="categorie-{{ item.pk }}" type="text" name="name" maxlength="60" placeholder="Categorie toevoegen" required></div>
+    <button class="button tonal" type="submit">{% icoon "plus" %}Categorie</button>
+  </form>
+  {% endwith %}
+</section>
+{% empty %}
+<div class="empty">{% icoon "check" %}<strong>Nog geen lijsten</strong><p>Maak een lijst per onderwerp met de knop Lijst, bijvoorbeeld Sponsoring, Productie of Vergunning. Daarna voeg je per lijst categorieën toe.</p></div>
+{% endfor %}
+{% endblock %}

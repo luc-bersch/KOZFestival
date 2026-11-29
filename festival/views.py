@@ -10,11 +10,12 @@ from django.views.decorators.http import require_POST
 from uren.audit import record_event
 from uren.decorators import admin_required
 
+from . import limits, security_status
 from .access import org_required, org_users
 from .forms import CategoryForm, DecisionForm, EditionForm, EventDayForm
 from .models import Category, Decision, Edition, EventDay
-from .rollover import copy_yearly, day_added, pending_yearly_count
-from .shortcuts import back, no_edition
+from .rollover import copy_yearly, day_added, pending_yearly_count, refresh_deadlines
+from .shortcuts import NEW_IDS, back, no_edition, search_term
 
 
 # --- Besluiten ---------------------------------------------------------------
@@ -26,8 +27,17 @@ def decisions(request):
     if edition is None:
         return no_edition(request)
 
-    form = DecisionForm(request.POST or None, edition=edition)
-    if request.method == "POST" and form.is_valid():
+    form = DecisionForm(request.POST or None, edition=edition, auto_id=NEW_IDS)
+    if (
+        request.method == "POST"
+        and form.is_valid()
+        and limits.room_left(
+            request,
+            Decision.objects.filter(edition=edition).count(),
+            limits.MAX_DECISIONS_PER_EDITION,
+            "besluiten",
+        )
+    ):
         decision = form.save(commit=False)
         decision.edition = edition
         decision.created_by = request.user
@@ -35,7 +45,7 @@ def decisions(request):
         messages.success(request, "Het besluit is vastgelegd.")
         return back(request, "festival_decisions")
 
-    query = request.GET.get("q", "").strip()
+    query = search_term(request)
     grouping = request.GET.get("per", "dag")
     if grouping not in {"dag", "datum"}:
         grouping = "dag"
@@ -169,6 +179,7 @@ def setup(request):
             "categories": Category.objects.all(),
             "members": org_users(),
             "yearly_pending": pending_yearly_count(edition) if edition else 0,
+            "security": security_status.checks(request),
             "forms": forms,
             "open_form": action if request.method == "POST" else "",
         },
@@ -200,7 +211,9 @@ def day_edit(request, day_id):
     day = get_object_or_404(EventDay, pk=day_id)
     form = EventDayForm(request.POST or None, instance=day, edition=day.edition)
     if request.method == "POST" and form.is_valid():
-        form.save()
+        # Naam, datum of soort kan zijn veranderd: koppelingen en deadlines
+        # van overgenomen taken gaan mee.
+        day_added(form.save())
         messages.success(request, "De eventdag is bijgewerkt.")
         return redirect("festival_setup")
     return render(
@@ -230,7 +243,9 @@ def day_delete(request, day_id):
             "run_items": day.run_items.count(),
         },
     )
+    edition = day.edition
     day.delete()
+    refresh_deadlines(edition)
     messages.success(request, f"Eventdag {name} is verwijderd.")
     return redirect("festival_setup")
 

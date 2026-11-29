@@ -21,6 +21,7 @@ from django.db.models import Q
 
 from uren.decorators import _pending_response
 
+from . import limits
 from .models import ModuleAccess
 
 Module = ModuleAccess.Module
@@ -173,6 +174,13 @@ def _module_required(module):
                 return _pending_response(request)
             if not has_module(request.user, module):
                 raise PermissionDenied
+            # Elke schrijfactie telt mee voor de limiet per account. Hier, en
+            # niet per view, zodat een nieuwe view hem niet kan vergeten. Een
+            # upload heeft zijn eigen, strengere limiet in de view.
+            if request.method == "POST" and not request.FILES:
+                blocked = limits.limited(request, limits.WRITE)
+                if blocked:
+                    return blocked
             return view(request, *args, **kwargs)
 
         return wrapped

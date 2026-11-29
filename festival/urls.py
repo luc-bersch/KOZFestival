@@ -1,11 +1,29 @@
 from django.urls import path
 
-from . import views, views_allowance, views_bands, views_build, views_runsheet, views_tasks
+from . import (
+    views,
+    views_allowance,
+    views_bands,
+    views_build,
+    views_contacts,
+    views_lists,
+    views_runsheet,
+    views_tasks,
+)
 
 urlpatterns = [
     path("", views_tasks.home, name="festival_home"),
     # Taken
     path("taken/", views_tasks.tasks, name="festival_tasks"),
+    path("taken/snel/", views_tasks.task_quick_add, name="festival_task_quick_add"),
+    path("taken/lijsten/", views_lists.task_lists, name="festival_task_lists"),
+    path("taken/lijsten/<int:list_id>/", views_lists.task_list_edit, name="festival_task_list_edit"),
+    path("taken/lijsten/<int:list_id>/verwijderen/", views_lists.task_list_delete, name="festival_task_list_delete"),
+    path("taken/lijsten/<int:list_id>/verplaatsen/", views_lists.task_list_move, name="festival_task_list_move"),
+    path("taken/lijsten/<int:list_id>/categorie/", views_lists.list_category_add, name="festival_list_category_add"),
+    path("taken/categorie/<int:category_id>/", views_lists.list_category_edit, name="festival_list_category_edit"),
+    path("taken/categorie/<int:category_id>/verwijderen/", views_lists.list_category_delete, name="festival_list_category_delete"),
+    path("taken/categorie/<int:category_id>/verplaatsen/", views_lists.list_category_move, name="festival_list_category_move"),
     path("taken/<int:task_id>/", views_tasks.task_detail, name="festival_task"),
     path("taken/<int:task_id>/aanpassen/", views_tasks.task_edit, name="festival_task_edit"),
     path("taken/<int:task_id>/status/", views_tasks.task_status, name="festival_task_status"),
@@ -75,6 +93,12 @@ urlpatterns = [
     path("draaiboek/<int:item_id>/gedaan/", views_runsheet.run_item_toggle, name="festival_run_item_toggle"),
     path("draaiboek/<int:item_id>/verwijderen/", views_runsheet.run_item_delete, name="festival_run_item_delete"),
     path("draaiboek/dag/<int:day_id>/overnemen/", views_runsheet.run_copy, name="festival_run_copy"),
+    # Contacten
+    path("contacten/", views_contacts.contacts, name="festival_contacts"),
+    path("contacten/importeren/", views_contacts.contact_import, name="festival_contact_import"),
+    path("contacten/voorbeeld/", views_contacts.contact_example, name="festival_contact_example"),
+    path("contacten/<int:contact_id>/", views_contacts.contact_edit, name="festival_contact_edit"),
+    path("contacten/<int:contact_id>/verwijderen/", views_contacts.contact_delete, name="festival_contact_delete"),
     # Besluiten
     path("besluiten/", views.decisions, name="festival_decisions"),
     path("besluiten/<int:decision_id>/", views.decision_edit, name="festival_decision_edit"),

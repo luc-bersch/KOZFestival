@@ -41,7 +41,7 @@
   <ul class="build-items">
     {% for item in section.items %}
     <li id="regel-{{ item.pk }}" class="build-item{% if item.done %} is-done{% endif %}">
-      <form method="post" action="{% url 'festival_build_item_toggle' item.pk %}">{% csrf_token %}
+      <form method="post" action="{% url 'festival_build_item_toggle' item.pk %}">{% csrf_token %}<input type="hidden" name="done" value="{{ item.done|yesno:'0,1' }}">
         <button class="build-tick" type="submit" aria-pressed="{{ item.done|yesno:'true,false' }}">
           <span class="build-box" aria-hidden="true">{% if item.done %}{% icoon "vink" %}{% endif %}</span>
           <span class="build-text">

@@ -156,3 +156,52 @@ def test_only_one_current_edition(edition):
     edition.refresh_from_db()
     assert new.is_current and not edition.is_current
     assert Edition.current() == new
+
+
+def test_edit_screens_open_when_someone_is_linked(client, organiser, edition):
+    """Een taak, lijst, band, draaiboekregel of contact waar iemand aan hangt,
+    moet gewoon aan te passen zijn. Ook als die persoon de module kwijt is:
+    die blijft dan kiesbaar en verdwijnt niet bij het opslaan."""
+    from datetime import date, time
+
+    from festival.conftest import make_user
+    from festival.models import Act, BuildList, Contact, EventDay, RunItem, Task
+
+    gone = make_user("vertrokken")  # heeft geen enkele module (meer)
+    day = EventDay.objects.create(edition=edition, name="Testdag", date=date(2027, 5, 8))
+    for person in (organiser, gone):
+        pages = {
+            "festival_task_edit": Task.objects.create(edition=edition, title="Taak", assignee=person),
+            "festival_build_list_edit": BuildList.objects.create(edition=edition, title="Lijst", lead=person),
+            "festival_act_edit": Act.objects.create(edition=edition, name="Band", host=person),
+            "festival_run_item_edit": RunItem.objects.create(
+                edition=edition, event_day=day, start_time=time(12, 0), title="Regel", owner=person
+            ),
+            "festival_contact_edit": Contact.objects.create(name="Contact", owner=person),
+        }
+        for name, item in pages.items():
+            response = client.get(reverse(name, args=[item.pk]))
+            assert response.status_code == 200, name
+            assert f'<option value="{person.pk}" selected>' in response.content.decode(), name
+
+
+def test_add_and_edit_forms_on_one_page_have_their_own_field_ids(client, organiser, edition):
+    """Het toevoegformulier en het aanpasvenster staan samen op één pagina.
+    Delen ze id's, dan zet een tik op een label het verkeerde veld om."""
+    from festival.models import Contact, Task
+
+    task = Task.objects.create(edition=edition, title="Taak")
+    Contact.objects.create(name="Contact")
+    for name in ("festival_tasks", "festival_decisions", "festival_contacts", "festival_runsheet"):
+        html = client.get(reverse(name)).content.decode()
+        assert ' id="id_' not in html, name
+    html = client.get(reverse("festival_task", args=[task.pk])).content.decode()
+    assert 'id="stap-title"' in html and 'id="id_title"' not in html
+    edit = client.get(reverse("festival_contact_edit", args=[Contact.objects.get().pk])).content.decode()
+    assert 'id="id_on_day"' in edit
+
+
+def test_search_survives_odd_input(client, organiser, edition):
+    for name in ("festival_tasks", "festival_decisions", "festival_contacts"):
+        for query in ("%00", "a" * 5000, "%FF%FE", "'; DROP TABLE x; --"):
+            assert client.get(reverse(name) + "?q=" + query).status_code == 200, (name, query)

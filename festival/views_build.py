@@ -16,10 +16,10 @@ from uren.audit import record_event
 
 from . import limits
 from .access import build_required, is_org_member
-from .files import MAX_FILES_PER_UPLOAD, serve, store_uploads
+from .files import MAX_FILES_PER_UPLOAD, fetch, serve, store_uploads
 from .forms import BuildItemForm, BuildListForm
 from .models import BuildAttachment, BuildItem, BuildList, Edition
-from .shortcuts import no_edition, to_anchor
+from .shortcuts import no_edition, to_anchor, wanted
 
 
 def _manager_only(request):
@@ -49,7 +49,12 @@ def build_lists(request):
     form = BuildListForm(request.POST or None, edition=edition) if can_manage else None
     if request.method == "POST":
         _manager_only(request)
-        if form.is_valid():
+        if form.is_valid() and limits.room_left(
+            request,
+            BuildList.objects.filter(edition=edition).count(),
+            limits.MAX_BUILD_LISTS_PER_EDITION,
+            "opbouwlijsten",
+        ):
             build_list = form.save(commit=False)
             build_list.edition = edition
             build_list.created_by = request.user
@@ -180,9 +185,6 @@ def build_list_reset(request, list_id):
 def build_item_add(request, list_id):
     _manager_only(request)
     build_list = get_object_or_404(BuildList, pk=list_id)
-    blocked = limits.limited(request, limits.WRITE)
-    if blocked:
-        return blocked
     form = BuildItemForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Vul in wat er nodig is of moet gebeuren.")
@@ -194,7 +196,8 @@ def build_item_add(request, list_id):
         last = build_list.items.filter(kind=item.kind).aggregate(last=Max("position"))["last"]
         item.position = (last or 0) + 1
         item.save()
-    return _to_list(build_list, f"soort-{form.data.get('kind', '')}"[:20])
+    kind = form.cleaned_data.get("kind") if form.is_valid() else ""
+    return _to_list(build_list, f"soort-{kind}" if kind else "toevoegen")
 
 
 @require_POST
@@ -203,10 +206,10 @@ def build_item_toggle(request, item_id):
     """Afvinken of het vinkje weghalen: de kern van de module, voor iedereen
     die de lijst mag zien."""
     item = get_object_or_404(BuildItem.objects.select_related("build_list"), pk=item_id)
-    blocked = limits.limited(request, limits.WRITE)
-    if blocked:
-        return blocked
-    item.done = not item.done
+    want = wanted(request, item.done)
+    if want == item.done:
+        return _to_list(item.build_list, f"regel-{item.pk}")
+    item.done = want
     item.done_by = request.user if item.done else None
     item.done_at = timezone.now() if item.done else None
     item.save(update_fields=["done", "done_by", "done_at"])
@@ -251,7 +254,7 @@ def build_attachment_add(request, list_id):
 @require_GET
 @build_required
 def build_attachment_file(request, attachment_id, thumbnail=False):
-    return serve(get_object_or_404(BuildAttachment, pk=attachment_id), thumbnail)
+    return serve(fetch(BuildAttachment, attachment_id, thumbnail), thumbnail)
 
 
 @require_POST

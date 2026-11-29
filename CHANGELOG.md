@@ -15,8 +15,11 @@ installatie (`docs/BEZOEKERS.md`).
   plattegrond, punten importeren, en een knop voor het programma van 2027.
   Niets is zichtbaar voor het publiek tot iemand het zichtbaar maakt; dat komt
   in het auditlog (`bezoekers.*`).
-- Uploads: de ontvangst stopt boven `UPLOAD_MAX_TOTAL_BYTES` (130 MB), ook voor
-  de crew-app. Foto's verliezen ook hun commentaarveld.
+- Uploads: de plattegrond en de actfoto vallen onder de verzoekgrens van
+  `festival/middleware.py` (één foto, 13 MB). Foto's verliezen ook hun
+  commentaarveld, ook die van taken, opbouwlijsten en bands.
+- De plattegrond van 2027 is getekend uit de terreintekening; de scripts staan
+  in `Bezoekers app/plattegrond/` naast de repo.
 
 ## [2.1.0] — 2026-11-07
 

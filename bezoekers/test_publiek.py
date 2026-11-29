@@ -428,13 +428,22 @@ def test_a_broken_file_is_a_form_error_not_a_crash():
             read_image(SimpleUploadedFile("kapot.png", junk), 900)
 
 
-def test_an_oversized_upload_is_cut_off_while_it_arrives(client, organiser, settings):
-    """De ontvangst zelf stopt bij de grens; zonder dat schrijft Django alles
-    eerst naar schijf en kan een view pas daarna weigeren."""
-    from django.core.files.uploadedfile import SimpleUploadedFile
+def test_upload_routes_take_one_photo_and_no_more(client, organiser):
+    """De plattegrond en de actfoto mogen één foto groot zijn (de 2 MB van een
+    gewoon formulier is te weinig voor een kaart), maar geen tien: de
+    verzoekgrens van festival/middleware.py weigert vóór het inlezen."""
+    from festival.files import MAX_IMAGE_BYTES
+    from festival.middleware import DEFAULT_LIMIT, UPLOAD_LIMIT, limit_for
 
-    settings.UPLOAD_MAX_TOTAL_BYTES = 200_000
-    big = SimpleUploadedFile("kaart.png", b"\x00" * 600_000)
-    response = client.post(reverse("bezoekers_map"), {"action": "map", "kaart-image": big})
-    assert response.status_code in (200, 400, 403)
+    for name, args in (("bezoekers_map", []), ("bezoekers_listing_edit", [1])):
+        limit = limit_for(reverse(name, args=args))
+        assert MAX_IMAGE_BYTES < limit < UPLOAD_LIMIT, name
+    assert limit_for(reverse("bezoekers_poi_import")) == DEFAULT_LIMIT
+    response = client.post(
+        reverse("bezoekers_map"),
+        data=b"x",
+        content_type="multipart/form-data; boundary=x",
+        CONTENT_LENGTH=str(MAX_IMAGE_BYTES + 3 * 1024 * 1024),
+    )
+    assert response.status_code == 413
     assert not SiteMap.objects.exists()

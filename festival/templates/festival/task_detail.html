@@ -24,6 +24,7 @@
   <dl class="meta-list">
     <dt>Wie</dt><dd>{{ task.assignee|default:"Nog niemand" }}</dd>
     <dt>Klaar vóór</dt><dd>{% if task.due_date %}{{ task.due_date|datum }}{% else %}Geen datum{% endif %}</dd>
+    {% if task.task_list %}<dt>Lijst</dt><dd><a href="{% url 'festival_tasks' %}?lijst={{ task.task_list.pk }}">{{ task.task_list }}</a></dd>{% endif %}
     {% if task.category %}<dt>Categorie</dt><dd>{{ task.category }}</dd>{% endif %}
     {% if task.event_day %}<dt>Eventdag</dt><dd>{{ task.event_day }} · {{ task.event_day.date|datum }}</dd>{% endif %}
     {% if task.is_done and task.completed_at %}<dt>Afgerond</dt><dd>{{ task.completed_at|moment }}{% if task.completed_by %} door {{ task.completed_by }}{% endif %}</dd>{% endif %}
@@ -47,7 +48,7 @@
   <ul class="list dense">
     {% for step in subtasks %}
     <li{% if step.done %} class="step-done"{% endif %}>
-      <form class="step-toggle" method="post" action="{% url 'festival_subtask_toggle' step.pk %}">{% csrf_token %}<button class="icon-button" type="submit" aria-label="{% if step.done %}Vinkje weghalen bij{% else %}Afvinken:{% endif %} {{ step.title }}" aria-pressed="{{ step.done|yesno:'true,false' }}">{% if step.done %}{% icoon "vink" %}{% else %}{% icoon "vakje" %}{% endif %}</button></form>
+      <form class="step-toggle" method="post" action="{% url 'festival_subtask_toggle' step.pk %}">{% csrf_token %}<input type="hidden" name="done" value="{{ step.done|yesno:'0,1' }}"><button class="icon-button" type="submit" aria-label="{% if step.done %}Vinkje weghalen bij{% else %}Afvinken:{% endif %} {{ step.title }}" aria-pressed="{{ step.done|yesno:'true,false' }}">{% if step.done %}{% icoon "vink" %}{% else %}{% icoon "vakje" %}{% endif %}</button></form>
       <div class="item-main">
         <span class="item-title">{{ step.title }}</span>
         {% if step.done and step.done_by %}<span class="item-sub">{{ step.done_by }} · {{ step.done_at|moment }}</span>{% endif %}

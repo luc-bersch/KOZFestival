@@ -110,13 +110,62 @@ class EventDay(models.Model):
         return self.name
 
 
-class Category(models.Model):
+class TaskList(models.Model):
+    """Een takenlijst die de organisatie zelf aanmaakt, zoals Sponsoring of
+    Productie. Een lijst hoort niet bij één editie: hij blijft elk jaar staan
+    en toont de taken van de huidige editie. Elke lijst heeft zijn eigen
+    categorieën (``Category.task_list``)."""
+
     name = models.CharField("naam", max_length=60, unique=True)
-    active = models.BooleanField("in gebruik", default=True)
+    description = models.CharField("waarvoor", max_length=200, blank=True)
+    position = models.PositiveIntegerField(default=0, editable=False)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        editable=False,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["name"]
+        ordering = ["position", "name"]
+
+    def __str__(self):
+        return self.name
+
+
+class Category(models.Model):
+    """Een categorie. Zonder lijst is hij algemeen: te gebruiken in elke
+    takenlijst en bij besluiten (beheerders zetten die klaar onder Inrichting).
+    Met een lijst hoort hij alleen daarbij."""
+
+    name = models.CharField("naam", max_length=60)
+    active = models.BooleanField("in gebruik", default=True)
+    task_list = models.ForeignKey(
+        TaskList,
+        verbose_name="lijst",
+        null=True,
+        blank=True,
+        editable=False,
+        on_delete=models.CASCADE,
+        related_name="categories",
+    )
+    position = models.PositiveIntegerField(default=0, editable=False)
+
+    class Meta:
+        ordering = ["position", "name"]
         verbose_name_plural = "categories"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["task_list", "name"], name="festival_category_per_list"
+            ),
+            models.UniqueConstraint(
+                fields=["name"],
+                condition=models.Q(task_list__isnull=True),
+                name="festival_category_general",
+            ),
+        ]
 
     def __str__(self):
         return self.name
@@ -135,6 +184,14 @@ class Task(models.Model):
 
     edition = models.ForeignKey(
         Edition, on_delete=models.CASCADE, related_name="tasks"
+    )
+    task_list = models.ForeignKey(
+        TaskList,
+        verbose_name="lijst",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="tasks",
     )
     title = models.CharField("taak", max_length=160)
     description = models.TextField("toelichting", blank=True)
@@ -187,6 +244,13 @@ class Task(models.Model):
         related_name="copies",
     )
     due_shift_pending = models.BooleanField(default=False, editable=False)
+    # De deadline die de app zelf het laatst heeft uitgerekend. Staat de
+    # deadline daar nog op, dan heeft niemand hem aangepast en mag hij mee
+    # blijven schuiven als de showdagen veranderen.
+    due_auto = models.DateField(null=True, blank=True, editable=False)
+    # Al eens overgenomen naar een volgende editie. Wordt de kopie daar
+    # verwijderd, dan komt deze taak niet opnieuw terug.
+    carried_over = models.BooleanField(default=False, editable=False)
     # Voor welke deadline al een herinnering is verstuurd; verschuift de
     # deadline, dan volgt er vanzelf een nieuwe (festival/notify.py).
     reminded_soon_for = models.DateField(null=True, blank=True, editable=False)
@@ -426,6 +490,8 @@ class BuildList(models.Model):
         on_delete=models.SET_NULL,
         related_name="copies",
     )
+    # Al eens overgenomen; een verwijderde kopie komt niet opnieuw terug.
+    carried_over = models.BooleanField(default=False, editable=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -532,6 +598,15 @@ class Act(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def contact_phone_link(self):
+        return dialable(self.contact_phone)
+
+
+def dialable(phone):
+    """Een telefoonnummer zoals een toestel het kiest: cijfers en een plus."""
+    return "".join(ch for ch in phone if ch.isdigit() or ch == "+")
 
 
 class RiderItem(models.Model):
@@ -660,6 +735,72 @@ class RunItem(models.Model):
         self.done = done
         self.done_by = actor if done else None
         self.done_at = timezone.now() if done else None
+
+
+class Contact(models.Model):
+    """Een leverancier, sponsor, instantie of ander contact van buiten.
+
+    Contacten horen niet bij één editie: de tentenbouwer van dit jaar is die
+    van volgend jaar. Er staan gegevens van personen in, dus alleen de
+    organisatie ziet ze."""
+
+    class Kind(models.TextChoices):
+        SUPPLIER = "leverancier", "Leverancier"
+        SPONSOR = "sponsor", "Sponsor"
+        AUTHORITY = "overheid", "Gemeente en hulpdiensten"
+        ARTIST = "artiest", "Artiesten en boekers"
+        PRESS = "pers", "Pers en media"
+        OTHER = "overig", "Overig"
+
+    name = models.CharField("naam of bedrijf", max_length=160)
+    kind = models.CharField(
+        "soort", max_length=20, choices=Kind.choices, default=Kind.SUPPLIER
+    )
+    role = models.CharField("waarvoor", max_length=120, blank=True)
+    person = models.CharField("contactpersoon", max_length=120, blank=True)
+    phone = models.CharField("telefoon", max_length=40, blank=True)
+    email = models.EmailField("e-mail", blank=True)
+    website = models.URLField("website", blank=True)
+    on_day = models.BooleanField(
+        "nodig op de festivaldag",
+        default=False,
+        help_text="Staat dan onder Op de dag, voor wie je tijdens het festival snel moet kunnen bellen.",
+    )
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="ons aanspreekpunt",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    note = models.TextField("notitie", blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    updated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["name", "pk"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def phone_link(self):
+        """Het nummer zoals een telefoon het kiest: alleen cijfers en een plus."""
+        return dialable(self.phone)
 
 
 class AllowanceLimits(models.Model):

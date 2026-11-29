@@ -1,8 +1,21 @@
 from datetime import timedelta
 
 from django.contrib import messages
-from django.db.models import Case, Count, F, IntegerField, Max, Q, Value, When
+from django.db.models import (
+    Case,
+    Count,
+    F,
+    IntegerField,
+    Max,
+    OuterRef,
+    Q,
+    Subquery,
+    Value,
+    When,
+)
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.http import urlencode
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
@@ -10,10 +23,34 @@ from uren.audit import record_event
 
 from . import limits, notify
 from .access import org_required
-from .files import MAX_FILES_PER_UPLOAD, serve, store_uploads
+from .files import MAX_FILES_PER_UPLOAD, fetch, serve, store_uploads
 from .forms import CommentForm, SubtaskForm, TaskForm
-from .models import Decision, Edition, EventDay, Subtask, Task, TaskAttachment, TaskEvent
-from .shortcuts import back, no_edition, to_anchor
+from .models import (
+    Category,
+    Decision,
+    Edition,
+    EventDay,
+    Subtask,
+    Task,
+    TaskAttachment,
+    TaskEvent,
+    TaskList,
+)
+from .shortcuts import NEW_IDS, as_id, back, no_edition, search_term, to_anchor, wanted
+
+def _count(model, **filters):
+    """Telt per taak de gerelateerde rijen in een eigen subquery. Meerdere
+    tellingen via joins vermenigvuldigen de rijen met elkaar (stappen x
+    bijlagen x logregels), wat bij veel taken de lijst traag maakt."""
+    rows = (
+        model.objects.filter(task=OuterRef("pk"), **filters)
+        .order_by()
+        .values("task")
+        .annotate(total=Count("pk"))
+        .values("total")
+    )
+    return Coalesce(Subquery(rows), 0)
+
 
 GROUPINGS = {
     "datum": "Datum",
@@ -41,19 +78,29 @@ def _to_task(task, anchor=""):
     return to_anchor("festival_task", task.pk, anchor)
 
 
+NO_CATEGORY_KEY = (1, 0, "")
+
+
+def _category_key(category):
+    """Categorieën in de volgorde die de lijst ze geeft, dan op naam."""
+    return (0, category.position, category.name.casefold())
+
+
 def _group_tasks(tasks, grouping, today):
     """Verdeelt taken over koppen. Groepen zonder waarde komen onderaan."""
     groups = {}
 
-    def add(key, heading, task):
-        groups.setdefault(key, {"heading": heading, "tasks": []})["tasks"].append(task)
+    def add(key, heading, task, category=None):
+        groups.setdefault(
+            key, {"heading": heading, "tasks": [], "category": category, "key": key}
+        )["tasks"].append(task)
 
     for task in tasks:
         if grouping == "categorie":
             if task.category:
-                add((0, task.category.name), task.category.name, task)
+                add(_category_key(task.category), task.category.name, task, task.category)
             else:
-                add((1, ""), "Zonder categorie", task)
+                add(NO_CATEGORY_KEY, "Zonder categorie", task)
         elif grouping == "dag":
             if task.event_day:
                 add((0, task.event_day.date, task.event_day.name), task.event_day, task)
@@ -92,10 +139,7 @@ def home(request):
         Task.objects.filter(edition=edition, assignee=request.user)
         .exclude(status=Task.Status.DONE)
         .select_related("category", "event_day")
-        .annotate(
-            subtask_total=Count("subtasks", distinct=True),
-            subtask_done=Count("subtasks", filter=Q(subtasks__done=True), distinct=True),
-        )
+        .annotate(subtask_total=_count(Subtask), subtask_done=_count(Subtask, done=True))
         .order_by(F("due_date").asc(nulls_last=True), PRIORITY_RANK, "title")
     )
     week_end = today + timedelta(days=7)
@@ -135,18 +179,46 @@ def home(request):
     )
 
 
+def _link(params, **changes):
+    """Het adres van dit scherm met één of meer keuzes anders. Lege keuzes
+    vallen weg, zodat een adres kort en deelbaar blijft."""
+    merged = {**params, **changes}
+    query = urlencode({key: value for key, value in merged.items() if value not in ("", None)})
+    return f"?{query}" if query else "?"
+
+
+def _chosen_list(request, lists):
+    """(lijst of None, alleen taken zonder lijst?) volgens ``?lijst=``."""
+    chosen = request.GET.get("lijst", "")
+    if chosen == "geen":
+        return None, True
+    return next((item for item in lists if str(item.pk) == chosen), None), False
+
+
 @org_required
 def tasks(request):
     edition = Edition.current()
     if edition is None:
         return no_edition(request)
+    lists = list(TaskList.objects.all())
+    current, loose = _chosen_list(request, lists)
 
     form = TaskForm(
         request.POST or None,
         edition=edition,
-        initial={"assignee": request.user.pk},
+        initial={"assignee": request.user.pk, "task_list": current.pk if current else None},
+        auto_id=NEW_IDS,
     )
-    if request.method == "POST" and form.is_valid():
+    if (
+        request.method == "POST"
+        and form.is_valid()
+        and limits.room_left(
+            request,
+            Task.objects.filter(edition=edition).count(),
+            limits.MAX_TASKS_PER_EDITION,
+            "taken",
+        )
+    ):
         task = form.save(commit=False)
         task.edition = edition
         task.created_by = request.user
@@ -156,27 +228,56 @@ def tasks(request):
         messages.success(request, "De taak is toegevoegd.")
         return back(request, "festival_tasks")
 
-    scope = request.GET.get("toon", "mij")
+    # In een lijst kijk je standaard naar alles, per categorie: het bord van
+    # die lijst. Zonder lijst blijft het wat het was: mijn taken op datum.
+    in_list = current is not None or loose
+    scope = request.GET.get("toon", "")
     if scope not in {"mij", "alle", "klaar"}:
-        scope = "mij"
-    grouping = request.GET.get("per", "datum")
+        scope = "alle" if in_list else "mij"
+    grouping = request.GET.get("per", "")
     if grouping not in GROUPINGS:
-        grouping = "datum"
-    query = request.GET.get("q", "").strip()
+        grouping = "categorie" if current else "datum"
+    query = search_term(request)
+
+    in_edition = Task.objects.filter(edition=edition)
+    scoped = in_edition
+    if current:
+        scoped = scoped.filter(task_list=current)
+    elif loose:
+        scoped = scoped.filter(task_list__isnull=True)
+
+    # De categorieën om op te filteren: die van de lijst, plus wat de taken
+    # hier verder gebruiken.
+    used = set(scoped.exclude(category__isnull=True).values_list("category_id", flat=True))
+    wanted_categories = Q(pk__in=used)
+    if current:
+        wanted_categories |= Q(task_list=current, active=True)
+    categories = list(
+        Category.objects.filter(wanted_categories)
+        .select_related("task_list")
+        .order_by(
+            F("task_list__position").asc(nulls_first=True), "task_list__name", "position", "name"
+        )
+    )
+    cat = request.GET.get("cat", "")
+    category = next((item for item in categories if str(item.pk) == cat), None)
+    if category is None and cat != "geen":
+        cat = ""
 
     items = (
-        Task.objects.filter(edition=edition)
-        .select_related("category", "assignee", "event_day")
+        scoped.select_related("category", "assignee", "event_day", "task_list")
         .annotate(
-            subtask_total=Count("subtasks", distinct=True),
-            subtask_done=Count("subtasks", filter=Q(subtasks__done=True), distinct=True),
-            attachment_total=Count("attachments", distinct=True),
-            comment_total=Count(
-                "events", filter=Q(events__kind=TaskEvent.Kind.COMMENT), distinct=True
-            ),
+            subtask_total=_count(Subtask),
+            subtask_done=_count(Subtask, done=True),
+            attachment_total=_count(TaskAttachment),
+            comment_total=_count(TaskEvent, kind=TaskEvent.Kind.COMMENT),
         )
         .order_by(F("due_date").asc(nulls_last=True), PRIORITY_RANK, "title")
     )
+    if category:
+        items = items.filter(category=category)
+    elif cat == "geen":
+        items = items.filter(category__isnull=True)
     if query:
         items = items.filter(
             Q(title__icontains=query)
@@ -196,6 +297,76 @@ def tasks(request):
     else:
         items = items.filter(status=Task.Status.DONE).order_by("-completed_at")
 
+    groups = _group_tasks(list(items), grouping, timezone.localdate())
+    board = bool(current) and grouping == "categorie" and scope != "klaar" and not query and not cat
+    if board:
+        # Het bord toont elke categorie van de lijst, ook als hij leeg is: zo
+        # zie je de indeling en kun je er meteen een taak onder typen.
+        shown = {group["category"].pk for group in groups if group["category"]}
+        for item in categories:
+            if item.task_list_id == current.pk and item.active and item.pk not in shown:
+                groups.append(
+                    {"heading": item.name, "tasks": [], "category": item, "key": _category_key(item)}
+                )
+        if all(group["category"] for group in groups):
+            groups.append(
+                {"heading": "Zonder categorie", "tasks": [], "category": None, "key": NO_CATEGORY_KEY}
+            )
+        groups.sort(key=lambda group: group["key"])
+
+    open_per_list = dict(
+        in_edition.exclude(status=Task.Status.DONE)
+        .values_list("task_list")
+        .annotate(total=Count("pk"))
+        .order_by()
+    )
+    chosen = str(current.pk) if current else ("geen" if loose else "")
+    params = {"lijst": chosen, "cat": cat, "toon": scope, "per": grouping, "q": query}
+    list_chips = [
+        {
+            "label": "Alle taken",
+            "url": "?",
+            "current": not in_list,
+            "count": sum(open_per_list.values()),
+        }
+    ]
+    list_chips += [
+        {
+            "label": item.name,
+            "url": _link({}, lijst=item.pk),
+            "current": item == current,
+            "count": open_per_list.get(item.pk, 0),
+        }
+        for item in lists
+    ]
+    if lists and (open_per_list.get(None) or loose):
+        list_chips.append(
+            {
+                "label": "Zonder lijst",
+                "url": _link({}, lijst="geen"),
+                "current": loose,
+                "count": open_per_list.get(None, 0),
+            }
+        )
+    category_chips = []
+    if categories:
+        category_chips = [
+            {"label": "Alle categorieën", "url": _link(params, cat=""), "current": not cat}
+        ]
+        category_chips += [
+            {
+                "label": item.name
+                if current or not item.task_list_id
+                else f"{item.task_list} · {item.name}",
+                "url": _link(params, cat=item.pk),
+                "current": item == category,
+            }
+            for item in categories
+        ]
+        category_chips.append(
+            {"label": "Zonder categorie", "url": _link(params, cat="geen"), "current": cat == "geen"}
+        )
+
     return render(
         request,
         "festival/tasks.html",
@@ -204,23 +375,81 @@ def tasks(request):
             "form": form,
             "scope": scope,
             "grouping": grouping,
-            "groupings": GROUPINGS,
             "query": query,
             "counts": counts,
-            "groups": _group_tasks(list(items), grouping, timezone.localdate()),
+            "groups": groups,
+            "lists": lists,
+            "current_list": current,
+            "loose": loose,
+            "board": board,
+            "list_chips": list_chips,
+            "category_chips": category_chips,
+            "scope_chips": [
+                {
+                    "label": label,
+                    "url": _link(params, toon=key),
+                    "current": scope == key,
+                    "count": counts[key],
+                }
+                for key, label in (("mij", "Van mij"), ("alle", "Iedereen"), ("klaar", "Klaar"))
+            ],
+            "grouping_label": GROUPINGS[grouping],
+            "grouping_links": [
+                {"label": f"Per {label.lower()}", "url": _link(params, per=key), "current": grouping == key}
+                for key, label in GROUPINGS.items()
+            ],
+            "hidden": {key: value for key, value in params.items() if value and key != "q"},
+            "quick": {
+                "list": chosen if current else "",
+                "cat": category.pk if category else "",
+                "scope": scope,
+            },
         },
     )
+
+
+@require_POST
+@org_required
+def task_quick_add(request):
+    """Een taak toevoegen door alleen de titel te typen, onder een categorie
+    of bovenaan een lijst. De rest vul je later in, als het nodig is."""
+    edition = Edition.current()
+    if edition is None:
+        return no_edition(request)
+    title = " ".join(request.POST.get("title", "").replace("\x00", "").split())[:160]
+    if not title:
+        messages.error(request, "Typ eerst wat er moet gebeuren.")
+        return back(request, "festival_tasks")
+    task_list = TaskList.objects.filter(pk=as_id(request.POST.get("lijst"))).first()
+    category = Category.objects.filter(pk=as_id(request.POST.get("cat")), active=True).first()
+    if category is not None and category.task_list_id:
+        task_list = category.task_list  # de categorie bepaalt de lijst
+    if limits.room_left(
+        request, Task.objects.filter(edition=edition).count(), limits.MAX_TASKS_PER_EDITION, "taken"
+    ):
+        task = Task.objects.create(
+            edition=edition,
+            title=title,
+            task_list=task_list,
+            category=category,
+            # Wie in "Van mij" typt, bedoelt een taak voor zichzelf; anders
+            # zou hij meteen uit beeld verdwijnen.
+            assignee=request.user if request.POST.get("toon") == "mij" else None,
+            created_by=request.user,
+        )
+        log(task, request.user, "Taak aangemaakt")
+    return back(request, "festival_tasks")
 
 
 @org_required
 def task_detail(request, task_id):
     task = get_object_or_404(
         Task.objects.select_related(
-            "category", "assignee", "event_day", "created_by", "completed_by"
+            "category", "task_list", "assignee", "event_day", "created_by", "completed_by"
         ),
         pk=task_id,
     )
-    subtasks = list(task.subtasks.all())
+    subtasks = list(task.subtasks.select_related("done_by"))
     return render(
         request,
         "festival/task_detail.html",
@@ -228,9 +457,9 @@ def task_detail(request, task_id):
             "task": task,
             "subtasks": subtasks,
             "subtasks_done": sum(1 for item in subtasks if item.done),
-            "attachments": task.attachments.defer("data", "thumbnail"),
+            "attachments": task.attachments.defer("data", "thumbnail").select_related("uploaded_by"),
             "events": task.events.select_related("actor"),
-            "subtask_form": SubtaskForm(),
+            "subtask_form": SubtaskForm(auto_id="stap-%s"),
             "comment_form": CommentForm(),
             "max_files": MAX_FILES_PER_UPLOAD,
         },
@@ -248,6 +477,8 @@ def _describe_changes(old, task):
         lines.append(f"Klaar vóór {task.due_date:%d-%m-%Y}" if task.due_date else "Deadline weggehaald")
     if old["priority"] != task.priority:
         lines.append(f"Prioriteit: {task.get_priority_display().lower()}")
+    if old["task_list_id"] != task.task_list_id:
+        lines.append(f"Lijst: {task.task_list}" if task.task_list else "Uit de lijst gehaald")
     if old["category_id"] != task.category_id:
         lines.append(f"Categorie: {task.category}" if task.category else "Categorie weggehaald")
     if old["event_day_id"] != task.event_day_id:
@@ -266,7 +497,7 @@ def task_edit(request, task_id):
         name: getattr(task, name)
         for name in (
             "title", "assignee_id", "due_date", "priority",
-            "category_id", "event_day_id", "description", "yearly",
+            "category_id", "event_day_id", "description", "yearly", "task_list_id",
         )
     }
     form = TaskForm(request.POST or None, instance=task, edition=task.edition)
@@ -328,7 +559,7 @@ def task_delete(request, task_id):
     )
     task.delete()
     messages.success(request, f"Verwijderd: {title}")
-    return redirect("festival_tasks")
+    return back(request, "festival_tasks")
 
 
 # --- Subtaken ----------------------------------------------------------------
@@ -338,9 +569,6 @@ def task_delete(request, task_id):
 @org_required
 def subtask_add(request, task_id):
     task = get_object_or_404(Task, pk=task_id)
-    blocked = limits.limited(request, limits.WRITE)
-    if blocked:
-        return blocked
     form = SubtaskForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Vul in wat er moet gebeuren.")
@@ -359,7 +587,10 @@ def subtask_add(request, task_id):
 @org_required
 def subtask_toggle(request, subtask_id):
     subtask = get_object_or_404(Subtask.objects.select_related("task"), pk=subtask_id)
-    subtask.done = not subtask.done
+    want = wanted(request, subtask.done)
+    if want == subtask.done:
+        return _to_task(subtask.task, "stappen")
+    subtask.done = want
     subtask.done_by = request.user if subtask.done else None
     subtask.done_at = timezone.now() if subtask.done else None
     subtask.save(update_fields=["done", "done_by", "done_at"])
@@ -406,7 +637,7 @@ def attachment_add(request, task_id):
 @require_GET
 @org_required
 def attachment_file(request, attachment_id, thumbnail=False):
-    return serve(get_object_or_404(TaskAttachment, pk=attachment_id), thumbnail)
+    return serve(fetch(TaskAttachment, attachment_id, thumbnail), thumbnail)
 
 
 @require_POST
@@ -430,9 +661,6 @@ def attachment_delete(request, attachment_id):
 @org_required
 def comment_add(request, task_id):
     task = get_object_or_404(Task.objects.select_related("assignee", "created_by"), pk=task_id)
-    blocked = limits.limited(request, limits.WRITE)
-    if blocked:
-        return blocked
     form = CommentForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Schrijf eerst een reactie.")

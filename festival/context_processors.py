@@ -10,6 +10,9 @@ SECTIONS = {
     "festival_tasks": "taken",
     "festival_task": "taken",
     "festival_task_edit": "taken",
+    "festival_task_lists": "taken",
+    "festival_task_list_edit": "taken",
+    "festival_list_category_edit": "taken",
     "festival_build_lists": "opbouw",
     "festival_build_list": "opbouw",
     "festival_build_list_edit": "opbouw",
@@ -18,6 +21,9 @@ SECTIONS = {
     "festival_act_edit": "bands",
     "festival_runsheet": "draaiboek",
     "festival_run_item_edit": "draaiboek",
+    "festival_contacts": "contacten",
+    "festival_contact_edit": "contacten",
+    "festival_contact_import": "contacten",
     "festival_decisions": "besluiten",
     "festival_decision_edit": "besluiten",
     "festival_setup": "inrichting",
@@ -33,7 +39,7 @@ SECTIONS = {
     "bezoekers_poi_edit": "bezoekers",
 }
 ORGANISATION_SECTIONS = {
-    "week", "taken", "draaiboek", "besluiten", "inrichting", "bezoekers",
+    "week", "taken", "draaiboek", "contacten", "besluiten", "inrichting", "bezoekers",
 }
 
 

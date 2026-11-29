@@ -28,7 +28,7 @@
     {% if act.start_time %}<dt>Optreden</dt><dd>{{ act.start_time|time:"H:i" }}{% if act.end_time %}–{{ act.end_time|time:"H:i" }}{% endif %}{% if act.stage %} · {{ act.stage }}{% endif %}</dd>{% elif act.stage %}<dt>Podium</dt><dd>{{ act.stage }}</dd>{% endif %}
     {% if act.arrival_time %}<dt>Aankomst</dt><dd>{{ act.arrival_time|time:"H:i" }}</dd>{% endif %}
     {% if act.people %}<dt>Personen</dt><dd>{{ act.people }}</dd>{% endif %}
-    {% if act.contact_name or act.contact_phone %}<dt>Contact</dt><dd>{{ act.contact_name }}{% if act.contact_phone %}{% if act.contact_name %} · {% endif %}<a href="tel:{{ act.contact_phone|cut:' ' }}">{{ act.contact_phone }}</a>{% endif %}</dd>{% endif %}
+    {% if act.contact_name or act.contact_phone %}<dt>Contact</dt><dd>{{ act.contact_name }}{% if act.contact_phone %}{% if act.contact_name %} · {% endif %}{% if act.contact_phone_link %}<a href="tel:{{ act.contact_phone_link }}">{{ act.contact_phone }}</a>{% else %}{{ act.contact_phone }}{% endif %}{% endif %}</dd>{% endif %}
     {% if act.host %}<dt>Begeleider</dt><dd>{{ act.host }}</dd>{% endif %}
   </dl>
   {% if total %}
@@ -55,12 +55,12 @@
         {% if item.note %}<span class="build-note">{{ item.note }}</span>{% endif %}
         {% if item.ready and item.ready_by %}<span class="build-note">Klaar: {{ item.ready_by }}{% if item.ready_at %} · {{ item.ready_at|moment }}{% endif %}</span>{% elif item.arranged and item.arranged_by %}<span class="build-note">Geregeld: {{ item.arranged_by }}{% if item.arranged_at %} · {{ item.arranged_at|moment }}{% endif %}</span>{% endif %}
       </div>
-      <form method="post" action="{% url 'festival_rider_item_arranged' item.pk %}">{% csrf_token %}
+      <form method="post" action="{% url 'festival_rider_item_arranged' item.pk %}">{% csrf_token %}<input type="hidden" name="done" value="{{ item.arranged|yesno:'0,1' }}">
         <button class="rider-tick{% if item.arranged %} is-on{% endif %}" type="submit" aria-pressed="{{ item.arranged|yesno:'true,false' }}" aria-label="Geregeld: {{ item.text }}">
           <span class="build-box" aria-hidden="true">{% if item.arranged %}{% icoon "vink" %}{% endif %}</span><span class="rider-step" aria-hidden="true">Geregeld</span>
         </button>
       </form>
-      <form method="post" action="{% url 'festival_rider_item_ready' item.pk %}">{% csrf_token %}
+      <form method="post" action="{% url 'festival_rider_item_ready' item.pk %}">{% csrf_token %}<input type="hidden" name="done" value="{{ item.ready|yesno:'0,1' }}">
         <button class="rider-tick{% if item.ready %} is-on{% endif %}" type="submit" aria-pressed="{{ item.ready|yesno:'true,false' }}" aria-label="Klaar: {{ item.text }}">
           <span class="build-box" aria-hidden="true">{% if item.ready %}{% icoon "vink" %}{% endif %}</span><span class="rider-step" aria-hidden="true">Klaar</span>
         </button>
