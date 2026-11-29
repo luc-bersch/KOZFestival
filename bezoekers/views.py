@@ -6,8 +6,11 @@ Voor de organisatie. Wat hier wordt klaargezet gaat via het inhoudspakket
 weer weghaalt, komt in het auditlog.
 """
 
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.http import HttpResponse, JsonResponse
+from django.template import loader
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -20,10 +23,11 @@ from festival.shortcuts import no_edition
 from festival.views_runsheet import clock_key, pick_day
 from uren.audit import record_event
 
-from . import content, programme
+from . import content, counts, programme
 from .forms import (
     ActAddForm,
     DayInfoForm,
+    InfoBlockForm,
     ListingForm,
     MapForm,
     PoiForm,
@@ -32,9 +36,11 @@ from .forms import (
     show_days,
 )
 from .images import ACT_SIDE, MAP_SIDE, jpeg_response, read_image
-from .models import ActListing, DayInfo, Poi, SiteMap, Stage
+from .models import ActListing, DayInfo, InfoBlock, Poi, PublicApp, SiteMap, Stage
+from .views_public import app_context
 
 MAX_STAGES = 30
+MAX_INFO_BLOCKS = 40
 MAX_POIS = 300
 # Een act hier is ook een act bij Bands; dus hetzelfde plafond.
 MAX_ACTS = limits.MAX_ACTS_PER_EDITION
@@ -510,3 +516,272 @@ def poi_delete(request, poi_id):
     content.changed()
     messages.success(request, f"Verwijderd: {name}")
     return redirect("bezoekers_map")
+
+
+# --- De app: schakelaar, voorbeeld en tellingen ---------------------------------
+
+
+@org_required
+def app_status(request):
+    """Of de app open is voor het publiek, wat erin staat, en de tellingen."""
+    edition = Edition.current()
+    if edition is None:
+        return no_edition(request)
+    public_app = PublicApp.objects.filter(edition=edition).first()
+    site = SiteMap.objects.filter(edition=edition).defer("image").first()
+    if site and site.published:
+        map_label = "Plattegrond zichtbaar, punten"
+        map_count = Poi.objects.filter(edition=edition, active=True).count()
+    else:
+        map_label = "Plattegrond verborgen" if site else "Nog geen plattegrond"
+        map_count = 0
+    checklist = [
+        {"label": "Showdagen zichtbaar", "count": content.visible_days(edition).count(), "url": reverse("bezoekers_timetable")},
+        {"label": "Acts zichtbaar", "count": content.visible_listings(edition).count(), "url": reverse("bezoekers_timetable")},
+        {"label": map_label, "count": map_count, "url": reverse("bezoekers_map")},
+        {
+            "label": "Teksten zichtbaar",
+            "count": InfoBlock.objects.filter(edition=edition, published=True).count(),
+            "url": reverse("bezoekers_info"),
+        },
+    ]
+    return render(
+        request,
+        "bezoekers/app_status.html",
+        {
+            "edition": edition,
+            "is_open": bool(public_app and public_app.is_open),
+            "public_app": public_app,
+            "checklist": checklist,
+            "counts": counts.summary(edition),
+            "visitor_host": settings.VISITOR_HOST,
+        },
+    )
+
+
+@require_POST
+@org_required
+def app_open(request):
+    """Zet de app open voor het publiek, of weer dicht."""
+    edition = Edition.current()
+    if edition is None:
+        return no_edition(request)
+    public_app, _ = PublicApp.objects.get_or_create(edition=edition)
+    wanted = request.POST.get("open") == "1"
+    if public_app.is_open != wanted:
+        public_app.is_open = wanted
+        public_app.changed_by = request.user
+        public_app.save()
+        record_event(
+            "bezoekers.app_opened" if wanted else "bezoekers.app_closed",
+            target=public_app,
+            details={"edition": edition.name},
+        )
+        content.changed()
+    messages.success(
+        request,
+        "De app is open voor het publiek."
+        if wanted
+        else "De app is dicht: het publiek ziet weer de pagina 'komt eraan'.",
+    )
+    return redirect("bezoekers_app")
+
+
+def _preview_act_image(act_id, image_hash):
+    return reverse("bezoekers_listing_image", args=[act_id, image_hash])
+
+
+def _preview_map_image(image_hash):
+    return reverse("bezoekers_map_image", args=[image_hash])
+
+
+@require_GET
+@org_required
+def preview(request):
+    """De bezoekersapp zoals het publiek haar ziet, ook als zij nog dicht is.
+    Op het crew-adres en alleen voor de organisatie; zonder service worker en
+    zonder tellingen."""
+    edition = Edition.current()
+    if edition is None:
+        return no_edition(request)
+    body = loader.render_to_string(
+        "bezoekers/publiek/app.html",
+        app_context(
+            content_url=reverse("bezoekers_preview_content"),
+            count_url="",
+            service_worker="",
+            preview=True,
+            is_open=PublicApp.is_open_for(edition),
+            back_url=reverse("bezoekers_app"),
+        ),
+    )
+    return HttpResponse(body)
+
+
+@require_GET
+@org_required
+def preview_content(request):
+    edition = Edition.current()
+    if edition is None:
+        return no_edition(request)
+    data = content.build(edition, act_image=_preview_act_image, map_image=_preview_map_image)
+    data["version"] = "voorbeeld"
+    response = JsonResponse(data)
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+# --- Teksten: praktische info en hulp ---------------------------------------------
+
+
+@org_required
+def info_list(request):
+    edition = Edition.current()
+    if edition is None:
+        return no_edition(request)
+    form = InfoBlockForm(request.POST or None, prefix="tekst")
+    if (
+        request.method == "POST"
+        and form.is_valid()
+        and limits.room_left(
+            request, InfoBlock.objects.filter(edition=edition).count(), MAX_INFO_BLOCKS, "teksten"
+        )
+    ):
+        block = form.save(commit=False)
+        block.edition = edition
+        block.updated_by = request.user
+        block.save()
+        if block.published:
+            record_event(
+                "bezoekers.info_visibility",
+                target=block,
+                details={"title": block.title, "visible": True},
+            )
+        content.changed()
+        messages.success(
+            request,
+            "De tekst is toegevoegd." + ("" if block.published else " Nog niet zichtbaar in de app."),
+        )
+        return redirect(reverse("bezoekers_info") + f"#tekst-{block.pk}")
+    blocks = list(InfoBlock.objects.filter(edition=edition))
+    groups = [
+        {"label": label, "kind": value, "blocks": [block for block in blocks if block.kind == value]}
+        for value, label in InfoBlock.Kind.choices
+    ]
+    return render(
+        request,
+        "bezoekers/info.html",
+        {
+            "edition": edition,
+            "groups": groups,
+            "form": form,
+            "open_form": request.method == "POST",
+            "can_seed": not blocks,
+        },
+    )
+
+
+@org_required
+def info_edit(request, block_id):
+    block = get_object_or_404(InfoBlock, pk=block_id)
+    was_visible = block.published
+    form = InfoBlockForm(request.POST or None, instance=block)
+    if request.method == "POST" and form.is_valid():
+        block = form.save(commit=False)
+        block.updated_by = request.user
+        block.save()
+        if block.published != was_visible:
+            record_event(
+                "bezoekers.info_visibility",
+                target=block,
+                details={"title": block.title, "visible": block.published},
+            )
+        elif was_visible:
+            _public_change("tekst", block, block.title, set(form.changed_data) - {"published"})
+        content.changed()
+        messages.success(request, "Opgeslagen.")
+        return redirect(reverse("bezoekers_info") + f"#tekst-{block.pk}")
+    return render(request, "bezoekers/info_edit.html", {"form": form, "block": block})
+
+
+@require_POST
+@org_required
+def info_delete(request, block_id):
+    block = get_object_or_404(InfoBlock, pk=block_id)
+    title = block.title
+    record_event(
+        "bezoekers.info_deleted",
+        target=block,
+        details={"title": title, "visible": block.published},
+    )
+    block.delete()
+    content.changed()
+    messages.success(request, f"Verwijderd: {title}")
+    return redirect("bezoekers_info")
+
+
+@require_POST
+@org_required
+def info_seed(request):
+    """Zet een begin van de teksten klaar, verborgen. Alleen zolang er nog geen
+    teksten zijn; wat tussen [haken] staat moet iemand nog invullen."""
+    edition = Edition.current()
+    if edition is None:
+        return no_edition(request)
+    if InfoBlock.objects.filter(edition=edition).exists():
+        messages.error(request, "Er zijn al teksten; er is niets toegevoegd.")
+        return redirect("bezoekers_info")
+    for position, (kind, title, body) in enumerate(STARTER_TEXTS):
+        InfoBlock.objects.create(
+            edition=edition,
+            kind=kind,
+            title=title,
+            body=body,
+            position=position,
+            updated_by=request.user,
+        )
+    record_event("bezoekers.info_seeded", target=edition, details={"blocks": len(STARTER_TEXTS)})
+    messages.success(
+        request,
+        "De teksten staan klaar, nog verborgen. Vul aan wat tussen [haken] staat en maak ze zichtbaar.",
+    )
+    return redirect("bezoekers_info")
+
+
+STARTER_TEXTS = [
+    (
+        InfoBlock.Kind.INFO,
+        "Munten en betalen",
+        "Op het terrein betaal je met munten. Een munt kost €1,99.\n\n"
+        "[Waar koop je munten, en hoe betaal je ze: pin, contactloos, contant?]",
+    ),
+    (
+        InfoBlock.Kind.INFO,
+        "KOZ Kids",
+        "Donderdag 6 mei van 14:00 tot 18:00, met de robot-speurtocht.\n\nBegeleiders betalen €2,50.",
+    ),
+    (InfoBlock.Kind.INFO, "Bereikbaarheid", "[Adres, parkeren, fietsenstalling en openbaar vervoer.]"),
+    (
+        InfoBlock.Kind.INFO,
+        "Huisregels",
+        "[Leeftijdsgrens, wat mag wel en niet mee, en wat er gebeurt als je je er niet aan houdt.]",
+    ),
+    (
+        InfoBlock.Kind.HELP,
+        "EHBO",
+        "De EHBO-post staat op de plattegrond.\n\n[Waar precies, en wanneer is hij bemand?]",
+    ),
+    (
+        InfoBlock.Kind.HELP,
+        "Hulp nodig?",
+        "Spreek een medewerker of beveiliger aan, of kom naar de infostand.\n\n[Waar is de infostand?]",
+    ),
+    (
+        InfoBlock.Kind.HELP,
+        "Kind kwijt?",
+        "Blijf rustig en ga naar het meldpunt bij de infostand. Medewerkers helpen meteen zoeken.\n\n"
+        "- Spreek vooraf met je kind een vaste plek af.\n"
+        "- Zet je telefoonnummer op een polsbandje of briefje.\n\n"
+        "[Controleer: is het meldpunt bij de infostand?]",
+    ),
+]

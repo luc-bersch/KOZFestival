@@ -1,0 +1,111 @@
+"""Passkeys optioneel (29 november 2026).
+
+Vrijwilligers worden uitgenodigd en klokken zonder passkey; een beheerder
+nodigt uit zonder passkey. Wie wel een passkey heeft, bevestigt er nog steeds
+het beleid en zijn toestellen mee.
+"""
+
+import pytest
+from django.core.management import call_command
+from django.urls import reverse
+from django.utils import timezone
+
+from festival.conftest import make_user
+from uren.models import AuditEvent, Invitation, PlatformSettings
+from uren.security import passkey_required
+from uren.tests.factories import passkey
+
+pytestmark = pytest.mark.django_db
+OPTIONAL = PlatformSettings.PasskeyPolicy.OPTIONAL
+
+
+def set_policy(value):
+    platform, _ = PlatformSettings.objects.get_or_create(pk=1)
+    platform.passkey_policy = value
+    platform.save(update_fields=("passkey_policy",))
+    return platform
+
+
+def test_optional_asks_nobody_for_a_passkey_for_normal_work():
+    set_policy(OPTIONAL)
+    volunteer = make_user("vrijwilliger")
+    boss = make_user("baas", is_admin=True, is_controller=True)
+    for account in (volunteer, boss):
+        for purpose in ("clock:abc", "manual_clock:in", "manual:new", "privileged", "account_email", None):
+            assert not passkey_required(account, purpose=purpose), (account, purpose)
+
+
+def test_optional_still_protects_the_policy_for_whoever_has_a_passkey():
+    set_policy(OPTIONAL)
+    without = make_user("zonder", is_admin=True)
+    with_key = make_user("met", is_admin=True)
+    passkey(with_key)
+    for purpose in ("security_policy", "passkey_management"):
+        assert not passkey_required(without, purpose=purpose)
+        assert passkey_required(with_key, purpose=purpose)
+
+
+def test_required_stays_required():
+    set_policy(PlatformSettings.PasskeyPolicy.REQUIRED)
+    assert passkey_required(make_user("vrijwilliger"), purpose="clock:abc")
+
+
+def test_an_admin_invites_crew_without_a_passkey(client):
+    set_policy(OPTIONAL)
+    boss = make_user("baas", is_admin=True)
+    client.force_login(boss)
+    response = client.post(reverse("invitation_create"), {"invite_type": "single", "volunteer": "on"})
+    assert response.status_code == 200
+    invitation = Invitation.objects.get()
+    assert invitation.roles == ["volunteer"] and invitation.created_by == boss
+
+
+def test_the_passkey_endpoint_tells_the_browser_it_is_not_needed(client):
+    set_policy(OPTIONAL)
+    client.force_login(make_user("vrijwilliger"))
+    response = client.post(
+        reverse("passkey_authentication_options"),
+        data='{"purpose": "clock:abc"}',
+        content_type="application/json",
+    )
+    assert response.json() == {"ok": True, "passkey_required": False}
+
+
+def test_welcome_skips_linking_a_phone_when_passkeys_are_optional(client):
+    set_policy(OPTIONAL)
+    client.force_login(make_user("nieuw"))
+    body = client.get(reverse("welcome") + "?stap=passkey").content.decode()
+    assert "Koppel je telefoon" not in body
+    set_policy(PlatformSettings.PasskeyPolicy.REQUIRED)
+    assert "Koppel je telefoon" in client.get(reverse("welcome") + "?stap=passkey").content.decode()
+
+
+def test_the_start_command_switches_once_and_leaves_a_choice_alone():
+    PlatformSettings.objects.filter(pk=1).delete()
+    call_command("koz_passkeybeleid")
+    platform = PlatformSettings.objects.get(pk=1)
+    assert platform.passkey_policy == OPTIONAL and platform.passkey_policy_reason
+    event = AuditEvent.objects.filter(action="security.passkey_policy_updated").latest("sequence")
+    assert event.details["new_policy"] == OPTIONAL and event.actor is None
+
+    # Iemand zet het in het beheer terug op verplicht: dat blijft staan.
+    platform.passkey_policy = PlatformSettings.PasskeyPolicy.REQUIRED
+    platform.passkey_policy_updated_at = timezone.now()
+    platform.save()
+    count = AuditEvent.objects.count()
+    call_command("koz_passkeybeleid")
+    platform.refresh_from_db()
+    assert platform.passkey_policy == PlatformSettings.PasskeyPolicy.REQUIRED
+    assert AuditEvent.objects.count() == count
+
+
+def test_the_admin_can_choose_optional_in_the_settings(client):
+    boss = make_user("baas", is_admin=True)
+    client.force_login(boss)
+    set_policy(PlatformSettings.PasskeyPolicy.OPTIONAL)
+    response = client.post(
+        reverse("passkey_policy_settings"),
+        {"passkey_policy": "optional", "passkey_policy_reason": "Wachtwoord is genoeg voor KOZ"},
+    )
+    assert response.status_code == 302
+    assert PlatformSettings.objects.get(pk=1).passkey_policy == OPTIONAL

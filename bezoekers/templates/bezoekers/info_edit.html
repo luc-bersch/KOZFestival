@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Tekst aanpassen · {{ platform_name }}{% endblock %}
+{% block back %}{% terug 'bezoekers_info' 'Teksten' %}{% endblock %}
+{% block page_title %}Tekst aanpassen{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block content %}
+<form method="post" class="form-card">
+  {% csrf_token %}
+  {% include "uren/partials/form_fields.html" %}
+  <div class="form-actions">
+    <span class="inline-feedback" aria-live="polite"></span>
+    <a class="button text" href="{% url 'bezoekers_info' %}#tekst-{{ block.pk }}" data-dialog-close>Annuleren</a>
+    <button class="button filled" type="submit">Opslaan</button>
+  </div>
+</form>
+<form method="post" action="{% url 'bezoekers_info_delete' block.pk %}" class="form-card" data-confirm="Tekst verwijderen?&#10;{{ block.title }}" data-confirm-label="Verwijderen">
+  {% csrf_token %}
+  <div class="form-actions"><button class="button danger" type="submit">Verwijderen</button></div>
+</form>
+{% endblock %}

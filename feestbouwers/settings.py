@@ -64,7 +64,7 @@ CSRF_TRUSTED_ORIGINS = [
 # De hostnaam van de bezoekersapp, bijvoorbeeld app.koz-festival.nl. Op dat
 # adres bestaan alleen de publieke routes (bezoekers/urls_public.py); leeg =
 # de bezoekersapp is niet bereikbaar.
-def _bare_host(value):
+def _bare_host(value, name="VISITOR_HOST"):
     """Maakt van wat iemand als adres invult een kale hostnaam: zonder
     "https://", pad, poort of punt aan het eind. Met zo'n toevoeging zou de
     naam nooit overeenkomen met de Host-kop, en stond op het bezoekersdomein
@@ -76,16 +76,36 @@ def _bare_host(value):
     host = value.strip().lower()
     host = re.sub(r"^[a-z]+://", "", host).split("/", 1)[0].rsplit(":", 1)[0].rstrip(".")
     if host and not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+", host):
-        print(f"VISITOR_HOST is geen geldige hostnaam en wordt genegeerd: {value!r}", file=sys.stderr)
+        print(f"{name} is geen geldige hostnaam en wordt genegeerd: {value!r}", file=sys.stderr)
         return ""
     if host != value.strip():
-        print(f"VISITOR_HOST gelezen als {host!r}; zet de kale hostnaam.", file=sys.stderr)
+        print(f"{name} gelezen als {host!r}; zet de kale hostnaam.", file=sys.stderr)
     return host
 
 
 VISITOR_HOST = _bare_host(os.environ.get("VISITOR_HOST", ""))
 if VISITOR_HOST and VISITOR_HOST not in ALLOWED_HOSTS:
     ALLOWED_HOSTS.append(VISITOR_HOST)
+
+# Het eigen adres van de crew-app, bijvoorbeeld crew.koz-festival.nl, en de
+# oude adressen die daarheen doorverwijzen (festival/hosts.py). Een NFC-sticker
+# of kiosk-QR met het oude adres blijft zo werken. Leeg = geen doorverwijzing.
+CREW_HOST = _bare_host(os.environ.get("CREW_HOST", ""), "CREW_HOST")
+CREW_OLD_HOSTS = [
+    host
+    for host in (
+        _bare_host(value, "CREW_OLD_HOSTS")
+        for value in os.environ.get("CREW_OLD_HOSTS", "").split(",")
+        if value.strip()
+    )
+    if host and host not in (CREW_HOST, VISITOR_HOST)
+]
+if CREW_HOST == VISITOR_HOST:
+    CREW_HOST = ""
+if not CREW_HOST:
+    CREW_OLD_HOSTS = []
+if CREW_HOST and CREW_HOST not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(CREW_HOST)
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -103,6 +123,9 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "uren.middleware.TrustedProxyHeadersMiddleware",
     "uren.middleware.SecurityHeadersMiddleware",
+    # Oude adressen van de crew-app sturen door naar CREW_HOST, vóór de
+    # controle op ALLOWED_HOSTS en vóór er een sessie wordt gelezen.
+    "festival.hosts.CrewHostRedirectMiddleware",
     "django.middleware.security.SecurityMiddleware",
     # Kiest op hostnaam tussen de crew-app en de bezoekersapp. Na de
     # beveiligingskoppen, zodat ook haar eigen antwoorden (de 405) ze krijgen;
@@ -396,6 +419,9 @@ RATE_LIMIT_LOGIN_ACCOUNT_TOTAL = int(
     os.environ.get("RATE_LIMIT_LOGIN_ACCOUNT_TOTAL", "50")
 )
 RATE_LIMIT_PUBLIC_FORM = int(os.environ.get("RATE_LIMIT_PUBLIC_FORM", "150"))
+# Tellingen uit de bezoekersapp, per IP-adres per uur. Ruim: op 4G/5G delen veel
+# telefoons één adres. Een telling is één keer per toestel.
+RATE_LIMIT_VISITOR_COUNT = int(os.environ.get("RATE_LIMIT_VISITOR_COUNT", "300"))
 RATE_LIMIT_PROOF_SCAN = int(os.environ.get("RATE_LIMIT_PROOF_SCAN", "600"))
 RATE_LIMIT_PROOF_SCAN_ACCOUNT = int(
     os.environ.get("RATE_LIMIT_PROOF_SCAN_ACCOUNT", "30")

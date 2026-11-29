@@ -1577,6 +1577,10 @@ class PlatformSettings(models.Model):
         REQUIRED = "required", "Verplicht voor iedereen"
         FLEXIBLE = "flexible", "Uitzonderingen voor vrijwilligers toestaan"
         DISABLED = "disabled", "Noodstand: passkeyvereiste uit"
+        # Voor KOZ (november 2026): inloggen met een wachtwoord is genoeg,
+        # een passkey is een extra die iedereen zelf mag kiezen. Anders dan
+        # de noodstand is dit een gewone, blijvende stand zonder waarschuwing.
+        OPTIONAL = "optional", "Optioneel: niemand hoeft een passkey"
 
     name = models.CharField(max_length=80, default="FeestBouwers")
     slogan = models.CharField(
@@ -2967,6 +2971,11 @@ class AuditEvent(models.Model):
         "bezoekers.public_changed": "Iets aangepast wat het publiek in de bezoekersapp ziet",
         "bezoekers.stage_deleted": "Podium verwijderd",
         "bezoekers.poi_deleted": "Punt op de plattegrond verwijderd",
+        "bezoekers.app_opened": "Bezoekersapp opengezet voor het publiek",
+        "bezoekers.app_closed": "Bezoekersapp dichtgezet voor het publiek",
+        "bezoekers.info_visibility": "Tekst in de bezoekersapp zichtbaar gemaakt of verborgen",
+        "bezoekers.info_deleted": "Tekst in de bezoekersapp verwijderd",
+        "bezoekers.info_seeded": "Teksten voor de bezoekersapp klaargezet",
 
         "shift.imported": "Rooster geïmporteerd",
     }

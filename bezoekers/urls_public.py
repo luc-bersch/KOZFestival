@@ -18,6 +18,11 @@ handler500 = "bezoekers.views_public.server_error"
 urlpatterns = [
     path("", views_public.index, name="pub_index"),
     path("api/inhoud.json", views_public.content_json, name="pub_content"),
+    # De enige route die iets opslaat: tellingen van de eerste start. De
+    # middleware laat hier, en alleen hier, een POST door.
+    path("api/telling", views_public.count, name="pub_count"),
+    path("sw.js", views_public.service_worker, name="pub_sw"),
+    path("manifest.webmanifest", views_public.manifest, name="pub_manifest"),
     path("media/kaart-<str:image_hash>.jpg", views_public.map_image, name="pub_map_image"),
     path(
         "media/act/<int:act_id>-<str:image_hash>.jpg",

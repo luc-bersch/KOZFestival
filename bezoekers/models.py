@@ -167,3 +167,96 @@ class SiteMap(models.Model):
 
     def __str__(self):
         return f"Plattegrond {self.edition}"
+
+
+class PublicApp(models.Model):
+    """De schakelaar van de bezoekersapp voor één editie.
+
+    Dicht: het publiek ziet "komt eraan", het inhoudspakket is leeg en de
+    afbeeldingen bestaan niet. De organisatie bekijkt de app intussen als
+    voorbeeld in het beheer. Wie haar opent of sluit staat in het auditlog.
+    """
+
+    edition = models.OneToOneField(
+        Edition, on_delete=models.CASCADE, related_name="public_app"
+    )
+    is_open = models.BooleanField("open voor het publiek", default=False)
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    changed_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Bezoekersapp {self.edition}"
+
+    @classmethod
+    def is_open_for(cls, edition):
+        return bool(edition) and cls.objects.filter(edition=edition, is_open=True).exists()
+
+
+class InfoBlock(models.Model):
+    """Een tekst voor het publiek: praktische info of hulp en nood.
+
+    Platte tekst; een witregel begint een nieuwe alinea en een regel die met
+    "- " begint wordt een opsomming. Geen HTML, dus niets om te ontsnappen of
+    te misbruiken.
+    """
+
+    class Kind(models.TextChoices):
+        INFO = "info", "Praktische info"
+        HELP = "nood", "Hulp en nood"
+
+    edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="info_blocks")
+    kind = models.CharField("soort", max_length=8, choices=Kind.choices, default=Kind.INFO)
+    title = models.CharField("kop", max_length=80)
+    body = models.TextField("tekst", max_length=3000)
+    position = models.PositiveIntegerField("volgorde", default=0)
+    published = models.BooleanField("zichtbaar in de app", default=False)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["kind", "position", "pk"]
+
+    def __str__(self):
+        return self.title
+
+
+class VisitorCount(models.Model):
+    """Tellingen uit de vragen bij de eerste start.
+
+    Per vraag en antwoord alleen een aantal: geen toestel, geen tijdstip en
+    geen combinatie van antwoorden, zodat geen regel naar een persoon leidt.
+    """
+
+    class Question(models.TextChoices):
+        POSTCODE = "postcode", "Postcode"
+        GROUP = "groep", "Groepsgrootte"
+        DAY = "dag", "Dagen"
+        AGE = "leeftijd", "Leeftijd"
+
+    edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="visitor_counts")
+    question = models.CharField(max_length=10, choices=Question.choices)
+    answer = models.CharField(max_length=20)
+    count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["question", "answer"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["edition", "question", "answer"], name="bezoekers_count_per_answer"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.question}={self.answer}: {self.count}"

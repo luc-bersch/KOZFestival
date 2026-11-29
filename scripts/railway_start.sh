@@ -20,6 +20,8 @@ else
   echo "Geen INITIAL_ADMIN_PASSWORD gezet: eerste beheerder overgeslagen."
 fi
 python manage.py koz_huisstijl
+# Passkeys optioneel, één keer en alleen als niemand het beleid ooit koos.
+python manage.py koz_passkeybeleid
 
 # Het ankerpunt van de auditketen; /tmp is hier de enige schrijfbare plek en
 # overleeft een herstart niet. Een vaste plek vraagt een Railway-volume.

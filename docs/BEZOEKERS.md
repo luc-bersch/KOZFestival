@@ -18,11 +18,12 @@ bestaan de publieke routes niet. Zonder `VISITOR_HOST` is de bezoekersapp niet
 bereikbaar. De crew-app blijft op haar eigen adres: passkeys, pushabonnementen
 en NFC-stickers hangen daaraan.
 
-Alles op het bezoekersadres is openbaar en alleen-lezen. De middleware dwingt
-dat af vóór de rest van de app een verzoek ziet:
+Alles op het bezoekersadres is openbaar en, op één route na, alleen-lezen.
+De middleware dwingt dat af vóór de rest van de app een verzoek ziet:
 
 - alleen GET en HEAD; al het andere krijgt een kale 405 en komt dus niet bij
-  de CSRF-controle, de domeinlock of het inlezen van een upload;
+  de CSRF-controle, de domeinlock of het inlezen van een upload. De enige
+  uitzondering is `POST /api/telling` (zie Tellingen hieronder);
 - cookies worden genegeerd, dus er is nooit een ingelogde gebruiker en er
   wordt geen sessie opgezocht of gezet;
 - een antwoord mag alleen gedeeld worden (`Cache-Control: public`) als het
@@ -32,6 +33,36 @@ Een route toevoegen betekent ook een regel in `bezoekers/test_publiek.py`
 (`PUBLIC_ROUTES`). `VISITOR_HOST` is een kale hostnaam; een `https://`, poort
 of pad eromheen wordt weggehaald (met een regel in de log). Zet hem nooit
 gelijk aan het crew-adres: dan is de crew-app onbereikbaar.
+
+## De app
+
+`/` is de app zelf (`bezoekers/static/bezoekers/app.js` en `app.css`): Nu,
+Timetable met favorieten, Plattegrond, Info en Hulp. Gewone JavaScript zonder
+bouwstap en zonder inline stijl of script (strikte CSP). De service worker
+(`/sw.js`) bewaart de app, het pakket en de afbeeldingen, zodat zij na de
+eerste keer zonder netwerk werkt; `/manifest.webmanifest` maakt haar
+installeerbaar. `?nu=2027-05-08T21:00` achter het adres laat de app doen alsof
+het dan is, om het festival vooraf te bekijken.
+
+Favorieten, naam en leeftijd staan alleen op het toestel (localStorage).
+
+**De schakelaar.** Zolang de app dicht is (Organisatie, Bezoekersapp, App en
+tellingen), ziet het publiek "komt eraan", geeft het pakket alleen
+`{"open": false}` en bestaan de afbeeldingen niet. Openen en sluiten komt in
+het auditlog (`bezoekers.app_opened`, `bezoekers.app_closed`). Op hetzelfde
+scherm staat **Voorbeeld bekijken**: de app zoals het publiek haar ziet, op het
+crew-adres, alleen voor de organisatie, zonder service worker en zonder
+tellingen.
+
+**Tellingen.** Bij de eerste start drie vragen die je mag overslaan: de cijfers
+van de postcode (of "buitenland"), groepsgrootte en dagen; de leeftijd gaat
+alleen als groep mee. De telefoon stuurt ze één keer naar `POST /api/telling`.
+Die route: alleen JSON, hoogstens 1 KB, alleen waarden uit vaste lijsten
+(`bezoekers/counts.py`), geen cookie, buiten de domeinlock, en een limiet per
+IP-adres (`RATE_LIMIT_VISITOR_COUNT`, standaard 300 per uur: op 4G/5G delen
+veel telefoons één adres). Per vraag wordt alleen opgeteld (`VisitorCount`);
+welke antwoorden bij elkaar horen wordt niet bewaard. Wie wil, kan de tellers
+opblazen; het zijn ruwe aantallen, geen administratie.
 
 ## Wat naar buiten gaat
 
@@ -47,6 +78,8 @@ plek waar gegevens naar het publiek gaan; elk veld staat daar bij naam.
 | act | `ActListing` met het vinkje aan, op een zichtbare showdag, met een begintijd |
 | podium | er een zichtbare act op staat |
 | plattegrond en punten | de kaart zichtbaar is gemaakt; een nieuwe upload begint weer verborgen |
+| tekst (info, hulp) | `InfoBlock` met het vinkje aan |
+| alles hierboven | bovendien alleen als de app open is |
 | foto van een act, kaartbeeld | hetzelfde als hierboven (`visible_listings`, `visible_map`) |
 
 - Een act staat ook bij Bands (`festival.Act`), met rider, contactpersoon en
@@ -81,6 +114,8 @@ iedereen met de module Organisatie.
 |---|---|
 | Timetable | per showdag de acts, podia met kleur, openingstijden per dag, alles in één keer zichtbaar maken |
 | Plattegrond | kaart uploaden, punten erop zetten door op de kaart te tikken, of een lijst punten importeren |
+| Teksten | praktische info en hulp en nood; een opzet klaarzetten (verborgen, met [haken] waar nog iets moet) |
+| App en tellingen | de schakelaar, wat er zichtbaar staat, het voorbeeld en de tellingen |
 
 **De kaart van 2027** is getekend uit de terreintekening (DWG). De bestanden
 staan in `Bezoekers app/plattegrond/` naast deze repo: `parse.js` leest de
@@ -151,8 +186,8 @@ Uit de beveiligingsreview van 28 november 2026; bewust nog niet opgelost.
 
 ## Nog te bouwen
 
-1. De app zelf (Nu, Timetable, Plattegrond), offline met een service worker,
-   praktische info en noodinfo.
+1. De lettertypen uit het ontwerp (Bricolage Grotesque, Inter) als eigen
+   bestanden; nu Rubik en het systeemlettertype.
 2. De speurtocht "Bouw de robot" met beheer, QR-borden en stempelkaart.
 3. Pushberichten voor bezoekers: eigen abonnementen en een verzender die
    duizenden toestellen aankan (de worker doet er nu tien per minuut).

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Bezoekersapp · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'bezoekers/beheer.css' %}">{% endblock %}
+{% block page_title %}Bezoekersapp{% endblock %}
+{% block page_actions %}{% hulp "Zolang de app dicht is, ziet het publiek op het bezoekersadres alleen 'komt eraan'. Bekijk intussen het voorbeeld: dat is precies wat het publiek straks ziet, met alles wat zichtbaar staat." %}{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+{% include "bezoekers/_chips.html" with part="app" %}
+
+<form method="post" action="{% url 'bezoekers_app_open' %}" class="banner info run-copy"{% if not is_open %} data-confirm="De app openzetten voor het publiek?&#10;Iedereen op {{ visitor_host|default:'het bezoekersadres' }} ziet dan de timetable, de kaart en de teksten die zichtbaar staan." data-confirm-label="Openzetten" data-confirm-danger="false"{% else %} data-confirm="De app dichtzetten?&#10;Het publiek ziet dan weer 'komt eraan'." data-confirm-label="Dichtzetten"{% endif %}>
+  {% csrf_token %}
+  {% if is_open %}
+  <input type="hidden" name="open" value="0">
+  <span>De app is <strong>open</strong> voor het publiek{% if visitor_host %} op {{ visitor_host }}{% endif %}.</span>
+  <button class="button tonal" type="submit">Dichtzetten</button>
+  {% else %}
+  <input type="hidden" name="open" value="1">
+  <span>De app is nog <strong>dicht</strong>: het publiek ziet 'komt eraan'.</span>
+  <button class="button tonal" type="submit">{% icoon "oog" %}Openzetten</button>
+  {% endif %}
+</form>
+{% if not visitor_host %}<p class="banner warning">Er is geen bezoekersadres ingesteld (VISITOR_HOST). Ook open is de app dan niet bereikbaar.</p>{% endif %}
+
+<section class="section">
+  <div class="section-head"><h2>Wat staat erin</h2><a class="button tonal" href="{% url 'bezoekers_preview' %}" target="_blank" rel="noopener">{% icoon "oog" %}Voorbeeld bekijken</a></div>
+  <ul class="list">
+    {% for item in checklist %}
+    <li>
+      <span class="item-lead icon-tile">{% if item.count %}{% icoon "vink" %}{% else %}{% icoon "kruis" %}{% endif %}</span>
+      <div class="item-main"><span class="item-title"><a class="item-link" href="{{ item.url }}">{{ item.label }}</a></span></div>
+      <span class="count">{{ item.count }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="section">
+  <div class="section-head"><h2>Tellingen {% hulp "De vragen bij de eerste start: alle vier mogen leeg blijven. Per vraag wordt alleen opgeteld; welke antwoorden bij elkaar horen weten we niet, en dat is zo bedoeld." %}</h2></div>
+  {% for section in counts %}
+  <div class="form-card count-card">
+    <h3>{{ section.label }} <span class="count">{{ section.total }}</span></h3>
+    {% if section.total %}
+    <ul class="count-list">
+      {% for item in section.items|slice:":25" %}
+      <li><span>{{ item.answer }}</span><meter min="0" max="100" value="{{ item.share }}">{{ item.count }}</meter><span class="count">{{ item.count }}</span></li>
+      {% endfor %}
+    </ul>
+    {% if section.items|length > 25 %}<p class="intro">En nog {{ section.items|length|add:"-25" }} andere.</p>{% endif %}
+    {% else %}
+    <p class="intro">Nog geen antwoorden.</p>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endblock %}

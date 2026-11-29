@@ -24,4 +24,12 @@ urlpatterns = [
     path("kaart/beeld-<str:image_hash>.jpg", views.site_map_image, name="bezoekers_map_image"),
     path("kaart/punt/<int:poi_id>/", views.poi_edit, name="bezoekers_poi_edit"),
     path("kaart/punt/<int:poi_id>/verwijderen/", views.poi_delete, name="bezoekers_poi_delete"),
+    path("app/", views.app_status, name="bezoekers_app"),
+    path("app/open/", views.app_open, name="bezoekers_app_open"),
+    path("voorbeeld/", views.preview, name="bezoekers_preview"),
+    path("voorbeeld/inhoud.json", views.preview_content, name="bezoekers_preview_content"),
+    path("teksten/", views.info_list, name="bezoekers_info"),
+    path("teksten/klaarzetten/", views.info_seed, name="bezoekers_info_seed"),
+    path("teksten/<int:block_id>/", views.info_edit, name="bezoekers_info_edit"),
+    path("teksten/<int:block_id>/verwijderen/", views.info_delete, name="bezoekers_info_delete"),
 ]

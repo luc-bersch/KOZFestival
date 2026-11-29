@@ -37,6 +37,8 @@ De deploy-log meldt bij elke start of de sleutels nog uit de database komen.
 | `SECURE_SSL_REDIRECT` | `1` |
 | `SECURE_HSTS_SECONDS` | `31536000` |
 | `VISITOR_HOST` | het adres van de bezoekersapp, bijvoorbeeld `app.koz-festival.nl` (zie `docs/BEZOEKERS.md`); leeg = uit |
+| `CREW_HOST` | het eigen adres van de crew-app, `crew.koz-festival.nl`; leeg = geen doorverwijzing |
+| `CREW_OLD_HOSTS` | oude adressen die naar `CREW_HOST` doorverwijzen, met komma's: `kozfestival-production.up.railway.app` |
 | `INITIAL_ADMIN_USERNAME` | `beheer` |
 | `INITIAL_ADMIN_FULL_NAME` | naam van de eerste beheerder |
 | `INITIAL_ADMIN_PASSWORD` | zelf kiezen, minstens 12 tekens; na de eerste start weer weghalen |
@@ -46,6 +48,37 @@ beheerder is, en alleen als `INITIAL_ADMIN_PASSWORD` is gezet.
 
 De tabel `koz_installatie_geheim` hoort bij de installatie: gooi hem niet weg,
 want stickers, pasjes en sessies hangen aan die sleutels.
+
+## Het crew-adres verhuizen (crew.koz-festival.nl)
+
+De crew-app staat op `crew.koz-festival.nl`; het Railway-adres stuurt door
+(`festival/hosts.py`): GET met een 301, de rest met een 308, pad en
+zoekparameters blijven staan. NFC-stickers, kiosk-QR's en bladwijzers met het
+oude adres werken dus gewoon. Volgorde:
+
+1. Railway, Settings, Networking: domein `crew.koz-festival.nl` toevoegen
+   (poort 3000). Bij de DNS-beheerder de CNAME zetten die Railway opgeeft.
+2. Wacht tot `https://crew.koz-festival.nl` het inlogscherm geeft.
+3. Variabelen: `ALLOWED_HOSTS` = beide adressen,
+   `CSRF_TRUSTED_ORIGINS` = `https://crew.koz-festival.nl`,
+   `PASSKEY_RP_ID` = `crew.koz-festival.nl`,
+   `PASSKEY_ORIGIN` = `https://crew.koz-festival.nl`,
+   `CREW_HOST` = `crew.koz-festival.nl`,
+   `CREW_OLD_HOSTS` = `kozfestival-production.up.railway.app`.
+4. Inrichting, Beveiliging meldt of het klopt.
+
+Passkeys en pushabonnementen horen bij een adres. Wie er een had, koppelt op
+het nieuwe adres opnieuw een toestel (via een herstellink van een beheerder,
+als de oude passkey nog actief staat), en zet meldingen opnieuw aan. De app
+zelf (op het beginscherm) moet opnieuw worden toegevoegd.
+
+## Passkeys optioneel
+
+Bij de start zet `koz_passkeybeleid` het passkeybeleid één keer op
+"Optioneel", maar alleen als nog nooit iemand het beleid koos. Inloggen met een
+wachtwoord is dan genoeg: crew uitnodigen, klokken en beheren kan zonder
+passkey. Wie wel een passkey heeft, bevestigt er nog steeds het beleid en zijn
+eigen toestellen mee. Terugzetten kan onder Instellingen, Beveiliging.
 
 ## Verschillen met een eigen server
 

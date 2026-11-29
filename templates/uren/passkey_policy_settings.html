@@ -17,7 +17,7 @@
             {{ option.tag }}
             <span>
               <strong>{{ option.choice_label }}</strong>
-              <small>{% if option.data.value == "required" %}Voor iedereen, bij elke klok- en beheeractie.{% elif option.data.value == "flexible" %}Gekozen vrijwilligers mogen hun eigen uren zonder toestel vastleggen.{% else %}Alleen bij een storing: tijdelijk minder streng voor iedereen.{% endif %}</small>
+              <small>{% if option.data.value == "required" %}Voor iedereen, bij elke klok- en beheeractie.{% elif option.data.value == "flexible" %}Gekozen vrijwilligers mogen hun eigen uren zonder toestel vastleggen.{% elif option.data.value == "optional" %}Inloggen met een wachtwoord is genoeg. Wie een toestel koppelt, bevestigt er alleen dit beleid en zijn toestellen mee.{% else %}Alleen bij een storing: tijdelijk minder streng voor iedereen.{% endif %}</small>
             </span>
           </label>
         {% endfor %}
@@ -26,7 +26,7 @@
     </fieldset>
     <div class="field">
       {{ form.passkey_policy_reason.label_tag }}{{ form.passkey_policy_reason }}{{ form.passkey_policy_reason.errors }}
-      <span class="helptext">Nodig bij ‘Uitzonderingen’ en ‘Noodstand’. Komt in het activiteitenlog.</span>
+      <span class="helptext">Nodig bij ‘Uitzonderingen’, ‘Noodstand’ en ‘Optioneel’. Komt in het activiteitenlog.</span>
     </div>
     <div class="card error" data-emergency-fields>
       <strong>Noodstand verlaagt de beveiliging voor iedereen</strong>

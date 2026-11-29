@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#160F2E">
+<meta name="color-scheme" content="dark">
+<title>KOZ Festival{% if preview %} · voorbeeld{% endif %}</title>
+{% if not preview %}<link rel="manifest" href="/manifest.webmanifest">{% endif %}
+<link rel="icon" href="{{ icon }}">
+<link rel="apple-touch-icon" href="{{ icon }}">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="{{ app_css }}">
+<script src="{{ app_js }}" defer></script>
+</head>
+<body data-content="{{ content_url }}"{% if count_url %} data-count="{{ count_url }}"{% endif %}{% if service_worker %} data-sw="{{ service_worker }}"{% endif %}{% if preview %} data-preview="1"{% endif %}>
+{% if preview %}<div class="preview-bar" role="note">Voorbeeld voor de organisatie{% if not is_open %} · de app is nog dicht voor het publiek{% endif %}. <a href="{{ back_url }}">Terug naar het beheer</a></div>{% endif %}
+<div id="app">
+  <main class="boot">
+    <p class="logo">KOZ<span>.</span></p>
+    <p class="muted">Even laden…</p>
+    <noscript><p>Zet JavaScript aan om de app te gebruiken.</p></noscript>
+  </main>
+</div>
+</body>
+</html>

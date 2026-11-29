@@ -1,6 +1,7 @@
 """Gedeelde bouwstenen voor de tests van de bezoekersapp."""
 
 import io
+import json
 from datetime import date, time
 
 import pytest
@@ -25,8 +26,15 @@ def _fresh_content():
 
 
 @pytest.fixture
-def visitor(client, settings):
-    """Een bezoeker op het bezoekersadres: geen account, eigen hostnaam."""
+def visitor(client, settings, db):
+    """Een bezoeker op het bezoekersadres: geen account, eigen hostnaam. De app
+    staat open; test_app.py test de dichte app apart."""
+    from bezoekers.models import PublicApp
+    from festival.models import Edition
+
+    current = Edition.current()
+    if current:
+        PublicApp.objects.update_or_create(edition=current, defaults={"is_open": True})
     settings.VISITOR_HOST = VISITOR_HOST
     settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, VISITOR_HOST]
 
@@ -36,6 +44,11 @@ def visitor(client, settings):
 
         def post(self, path, data=None, **extra):
             return client.post(path, data or {}, HTTP_HOST=VISITOR_HOST, **extra)
+
+        def count(self, payload, **extra):
+            body = payload if isinstance(payload, (str, bytes)) else json.dumps(payload)
+            extra.setdefault("content_type", "application/json")
+            return client.post("/api/telling", body, HTTP_HOST=VISITOR_HOST, **extra)
 
     return Visitor()
 

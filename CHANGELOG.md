@@ -1,5 +1,41 @@
 # Changelog
 
+## Bezoekersapp, stap 2 — 2026-11-29
+
+De app voor het publiek zelf, het crew-adres op een eigen domein, en passkeys
+optioneel.
+
+**Bezoekersapp** (`docs/BEZOEKERS.md`)
+
+- De schermen Nu, Timetable (met favorieten en een waarschuwing bij overlap),
+  Plattegrond (zoomen, slepen, filteren, punten aantikken), Info en Hulp.
+  Offline met een service worker, installeerbaar met een manifest.
+- Een schakelaar: zolang de app dicht is, ziet het publiek "komt eraan" en is
+  het pakket leeg. De organisatie bekijkt intussen een voorbeeld in het beheer.
+- Teksten voor Info en Hulp, te beheren onder Teksten, met een opzet om mee te
+  beginnen (verborgen tot iemand ze zichtbaar maakt).
+- Bij de eerste start drie vragen die je mag overslaan (postcode, groep,
+  dagen) plus de leeftijdsgroep, als losse tellingen; naam en leeftijd blijven
+  op het toestel. `POST /api/telling` is de enige route op het bezoekersadres
+  die iets opslaat: JSON, hoogstens 1 KB, vaste waarden, limiet per adres.
+- Migratie `bezoekers.0002`; nieuwe audit-acties `bezoekers.app_*` en
+  `bezoekers.info_*`.
+
+**Crew-adres** (`docs/RAILWAY.md`)
+
+- `CREW_HOST` en `CREW_OLD_HOSTS`: het oude Railway-adres stuurt door naar
+  crew.koz-festival.nl, met pad en zoekparameters (stickers en QR's blijven
+  werken). Inrichting, Beveiliging controleert de passkey-instellingen.
+
+**Passkeys optioneel**
+
+- Nieuwe stand van het passkeybeleid, "Optioneel" (migratie `uren.0061`).
+  Crew uitnodigen, klokken en beheren kan met alleen een wachtwoord; wie een
+  passkey heeft, bevestigt er het beleid en zijn toestellen nog mee.
+- `koz_passkeybeleid` zet productie bij de start één keer op optioneel, alleen
+  als het beleid nooit is aangepast, met een regel in het auditlog.
+- De welkomststap "Koppel je telefoon" vervalt als passkeys optioneel zijn.
+
 ## Bezoekersapp, stap 1 — 2026-11-29
 
 De basis voor de app voor het publiek, op een eigen adres in dezelfde

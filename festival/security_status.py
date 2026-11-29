@@ -33,6 +33,7 @@ def checks(request):
             }
         )
     items.extend(_visitor_host(request))
+    items.extend(_crew_host(request))
     seen = request_ip(request) or "onbekend"
     reported = request.META.get("HTTP_X_REAL_IP", "").strip()
     text = f"De app ziet jou nu als {seen}."
@@ -74,3 +75,24 @@ def _visitor_host(request):
             }
         ]
     return [{"level": "info", "text": f"De bezoekersapp staat aan op {host}."}]
+
+
+def _crew_host(request):
+    """Het eigen adres van de crew-app en de oude adressen die doorverwijzen
+    (festival/hosts.py)."""
+    from django.conf import settings
+    from django.http.request import split_domain_port
+
+    if not settings.CREW_HOST:
+        if os.environ.get("CREW_HOST", "").strip():
+            return [{"level": "warning", "text": "De variabele CREW_HOST is geen geldige hostnaam of gelijk aan VISITOR_HOST; er wordt niet doorverwezen."}]
+        return []
+    items = []
+    here, _ = split_domain_port(request.get_host())
+    if here != settings.CREW_HOST:
+        items.append({"level": "warning", "text": f"Je gebruikt de app op {here}, maar het crew-adres is {settings.CREW_HOST}."})
+    if settings.PASSKEY_RP_ID != settings.CREW_HOST:
+        items.append({"level": "warning", "text": f"PASSKEY_RP_ID is {settings.PASSKEY_RP_ID}; zet daar {settings.CREW_HOST}, anders werken nieuwe passkeys niet."})
+    old = ", ".join(settings.CREW_OLD_HOSTS) or "geen"
+    items.append({"level": "info", "text": f"De crew-app staat op {settings.CREW_HOST}. Doorverwijzing vanaf: {old}."})
+    return items

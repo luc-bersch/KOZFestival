@@ -267,10 +267,18 @@ def passkey_required(user, *, purpose=None):
     """
     from .models import PlatformSettings, User
 
+    platform_policy = PlatformSettings.current().passkey_policy
+    if platform_policy == PlatformSettings.PasskeyPolicy.OPTIONAL:
+        # Niemand hoeft een passkey. Wie er wel een heeft, bevestigt er nog
+        # steeds het beleid en het beheer van zijn toestellen mee: een gestolen
+        # wachtwoord mag die niet weghalen. Zonder passkey kan dat niet, en
+        # zou een beheerder het beleid nooit meer kunnen aanpassen.
+        if purpose in ALWAYS_PASSKEY_PURPOSES:
+            return user.passkeys.filter(revoked_at__isnull=True).exists()
+        return False
+
     if purpose in ALWAYS_PASSKEY_PURPOSES:
         return True
-
-    platform_policy = PlatformSettings.current().passkey_policy
     if platform_policy == PlatformSettings.PasskeyPolicy.DISABLED:
         return False
     if platform_policy == PlatformSettings.PasskeyPolicy.REQUIRED:
@@ -299,7 +307,12 @@ def require_recent_passkey(
     consume=False,
     always=False,
 ):
-    if not always and not passkey_required(request.user, purpose=purpose):
+    if always:
+        # Beleid en toestellen: altijd een passkey, behalve in de stand
+        # "optioneel" voor wie er geen heeft (zie passkey_required).
+        if not passkey_required(request.user, purpose="security_policy"):
+            return None
+    elif not passkey_required(request.user, purpose=purpose):
         return None
     passkey = recent_passkey(request, purpose=purpose)
     if not passkey:

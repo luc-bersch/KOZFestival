@@ -49,7 +49,7 @@ class DomainTransactionMiddleware:
         from django.utils import timezone
         request.arrived_at = timezone.now()
         if (request.method not in {"GET", "HEAD", "OPTIONS"} and
-            request.resolver_match.url_name not in {"login", "logout", "password_reset", "password_reset_confirm"}) or (
+            request.resolver_match.url_name not in {"login", "logout", "password_reset", "password_reset_confirm", "pub_count"}) or (
             request.resolver_match.url_name in {"nfc_tap", "qr_scan"}
         ):
             try:

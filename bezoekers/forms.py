@@ -6,7 +6,7 @@ from festival.forms import TIME
 from festival.limits import MAX_TEXT
 from festival.models import EventDay
 
-from .models import ActListing, DayInfo, Poi, Stage
+from .models import ActListing, DayInfo, InfoBlock, Poi, Stage
 
 IMAGE_ACCEPT = "image/jpeg,image/png,image/webp"
 
@@ -225,3 +225,23 @@ class PoiForm(forms.ModelForm):
     def clean_name(self):
         return self.cleaned_data["name"].strip()
 
+
+
+class InfoBlockForm(forms.ModelForm):
+    class Meta:
+        model = InfoBlock
+        fields = ["kind", "title", "body", "position", "published"]
+        widgets = {
+            "title": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld Munten en betalen"}),
+            "body": forms.Textarea(attrs={"rows": 8, "maxlength": 3000}),
+            "position": forms.NumberInput(attrs={"min": 0, "max": 99, "inputmode": "numeric"}),
+        }
+        help_texts = {
+            "body": "Platte tekst. Een witregel begint een nieuwe alinea; een regel die met '- ' begint wordt een opsomming.",
+        }
+
+    def clean_body(self):
+        body = self.cleaned_data["body"].replace("\r\n", "\n").strip()
+        if len(body) > 3000:
+            raise forms.ValidationError("Hoogstens 3000 tekens.")
+        return body

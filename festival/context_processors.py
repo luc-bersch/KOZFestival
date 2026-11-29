@@ -37,6 +37,9 @@ SECTIONS = {
     "bezoekers_stage_edit": "bezoekers",
     "bezoekers_map": "bezoekers",
     "bezoekers_poi_edit": "bezoekers",
+    "bezoekers_app": "bezoekers",
+    "bezoekers_info": "bezoekers",
+    "bezoekers_info_edit": "bezoekers",
 }
 ORGANISATION_SECTIONS = {
     "week", "taken", "draaiboek", "contacten", "besluiten", "inrichting", "bezoekers",

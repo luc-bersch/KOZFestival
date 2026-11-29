@@ -20,7 +20,12 @@ pytestmark = pytest.mark.django_db
 
 # Elke publieke route staat hier bij naam. Een nieuwe route laat deze test
 # falen tot iemand hem bewust heeft toegevoegd.
-PUBLIC_ROUTES = {"pub_index", "pub_content", "pub_map_image", "pub_act_image"}
+PUBLIC_ROUTES = {
+    "pub_index", "pub_content", "pub_map_image", "pub_act_image",
+    # Stap 2 (29 november 2026): de service worker, het manifest en de enige
+    # route die iets opslaat, de tellingen van de eerste start (test_app.py).
+    "pub_sw", "pub_manifest", "pub_count",
+}
 ACT_FIELDS = {
     "id", "name", "day", "stage", "start", "end", "start_label", "end_label",
     "description", "image",
@@ -46,6 +51,12 @@ def test_the_visitor_address_has_no_crew_routes(visitor):
         if name == "start":
             # "/" bestaat op beide adressen, maar is hier de bezoekersapp.
             assert response.status_code == 200 and b"inloggen" not in response.content.lower()
+        elif name == "manifest":
+            # Zelfde pad, maar het manifest van de bezoekersapp (stap 2), niet
+            # dat van de crew-app met haar pictogrammen en kleuren.
+            data = json.loads(response.content)
+            assert data["background_color"] == "#160F2E", data
+            assert all(icon["src"].startswith("/static/bezoekers/") for icon in data["icons"])
         else:
             assert response.status_code == 404, name
 
@@ -210,7 +221,7 @@ def test_only_named_fields_of_an_act_leave_the_building(visitor, saturday, mains
 
 def test_the_bundle_has_exactly_the_known_sections(visitor, saturday):
     assert set(bundle(visitor)) == {
-        "edition", "days", "stages", "acts", "map", "pois", "categories", "version",
+        "open", "edition", "days", "stages", "acts", "map", "pois", "categories", "info", "version",
     }
 
 

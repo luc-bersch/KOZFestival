@@ -1578,6 +1578,8 @@ def _passkey_policy_rows(platform):
     ):
         if platform.passkey_policy == PlatformSettings.PasskeyPolicy.DISABLED:
             effective = "Noodstand: niet verplicht"
+        elif platform.passkey_policy == PlatformSettings.PasskeyPolicy.OPTIONAL:
+            effective = "Optioneel"
         elif platform.passkey_policy == PlatformSettings.PasskeyPolicy.REQUIRED:
             effective = "Verplicht door platform"
         elif account.is_admin or account.is_controller:
@@ -7080,7 +7082,17 @@ def welcome(request):
         and CreditType.objects.filter(active=True, payable=True).exists()
         and not PayoutAccount.objects.filter(user=request.user).exists()
     )
-    steps = [step for step in WELCOME_STEPS if step != "rekening" or needs_payout]
+    # Zijn passkeys optioneel, dan hoort koppelen niet bij de eerste stappen;
+    # het kan altijd later via Mijn account.
+    passkeys_optional = PlatformSettings.current().passkey_policy in (
+        PlatformSettings.PasskeyPolicy.OPTIONAL,
+        PlatformSettings.PasskeyPolicy.DISABLED,
+    ) and not has_active_passkey
+    steps = [
+        step
+        for step in WELCOME_STEPS
+        if (step != "rekening" or needs_payout) and (step != "passkey" or not passkeys_optional)
+    ]
     step = request.GET.get("stap", steps[0])
     if step not in steps:
         step = steps[0]

@@ -12,7 +12,9 @@ app het ziet:
 
 - alleen GET en HEAD. Al het andere krijgt hier een kale 405, zodat een
   anonieme POST nooit bij de CSRF-controle, de domeinlock of het inlezen van
-  een upload komt;
+  een upload komt. De enige uitzondering is een POST op ``COUNT_PATH``, de
+  tellingen van de eerste start (bezoekers/counts.py): klein, zonder cookie,
+  buiten de domeinlock en met een eigen limiet;
 - geen cookies. Een meegestuurde sessiecookie van de crew-app wordt genegeerd,
   dus er is hier nooit een ingelogde gebruiker en er wordt nooit een sessie
   opgezocht.
@@ -25,6 +27,7 @@ from django.utils.cache import cc_delim_re
 
 PUBLIC_URLCONF = "bezoekers.urls_public"
 SAFE_METHODS = ("GET", "HEAD")
+COUNT_PATH = "/api/telling"
 
 
 def is_visitor_host(request):
@@ -53,7 +56,9 @@ class VisitorHostMiddleware:
     def __call__(self, request):
         request.is_visitor_host = is_visitor_host(request)
         if request.is_visitor_host:
-            if request.method not in SAFE_METHODS:
+            if request.method not in SAFE_METHODS and not (
+                request.method == "POST" and request.path_info == COUNT_PATH
+            ):
                 return _private(HttpResponseNotAllowed(SAFE_METHODS))
             request.META.pop("HTTP_COOKIE", None)
             request.urlconf = PUBLIC_URLCONF

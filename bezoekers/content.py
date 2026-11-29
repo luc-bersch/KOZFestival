@@ -26,7 +26,7 @@ from django.utils import timezone
 from festival.models import Edition, EventDay
 from festival.views_runsheet import DAY_STARTS
 
-from .models import ActListing, Poi, SiteMap, Stage
+from .models import ActListing, InfoBlock, Poi, PublicApp, SiteMap, Stage
 
 CACHE_KEY = "bezoekers:inhoud"
 # Hoe lang een webproces het pakket onthoudt. Een wijziging in het beheer is
@@ -86,8 +86,20 @@ def visible_map(edition):
 # --- Het pakket ----------------------------------------------------------------
 
 
-def build(edition):
-    """Het pakket voor één editie, als gewone dict."""
+def public_act_image(act_id, image_hash):
+    return f"/media/act/{act_id}-{image_hash}.jpg"
+
+
+def public_map_image(image_hash):
+    return f"/media/kaart-{image_hash}.jpg"
+
+
+def build(edition, act_image=public_act_image, map_image=public_map_image):
+    """Het pakket voor één editie, als gewone dict.
+
+    De adressen van de afbeeldingen zijn die van het bezoekersadres; het
+    voorbeeld in het beheer geeft zijn eigen adressen mee (views.preview).
+    """
     days = {day.pk: day for day in visible_days(edition)}
 
     acts = []
@@ -109,11 +121,7 @@ def build(edition):
                 "start_label": _clock(act.start_time),
                 "end_label": _clock(act.end_time),
                 "description": listing.description,
-                "image": (
-                    f"/media/act/{act.pk}-{listing.image_hash}.jpg"
-                    if listing.image_hash
-                    else None
-                ),
+                "image": act_image(act.pk, listing.image_hash) if listing.image_hash else None,
             }
         )
     acts.sort(key=lambda item: (item["start"], item["name"].casefold()))
@@ -125,6 +133,7 @@ def build(edition):
     poi_ids = {poi.pk for poi in pois}
 
     return {
+        "open": True,
         "edition": edition.name,
         "days": [
             {
@@ -150,7 +159,7 @@ def build(edition):
         "acts": acts,
         "map": (
             {
-                "image": f"/media/kaart-{site_map.image_hash}.jpg",
+                "image": map_image(site_map.image_hash),
                 "width": site_map.width,
                 "height": site_map.height,
             }
@@ -171,7 +180,16 @@ def build(edition):
         "categories": [
             {"id": value, "name": label} for value, label in Poi.Category.choices
         ],
+        "info": [
+            {"id": block.pk, "kind": block.kind, "title": block.title, "body": block.body}
+            for block in InfoBlock.objects.filter(edition=edition, published=True)
+        ],
     }
+
+
+def closed(edition):
+    """Wat het publiek krijgt zolang de app dicht is: alleen dat zij dicht is."""
+    return {"open": False, "edition": edition.name if edition else None}
 
 
 def _dump(data):
@@ -186,7 +204,7 @@ def current():
     if cached is not None:
         return cached
     edition = Edition.current()
-    data = build(edition) if edition else {"edition": None}
+    data = build(edition) if PublicApp.is_open_for(edition) else closed(edition)
     # De versie is de hash van de inhoud en zit ook in het pakket zelf, zodat
     # de app kan zien of zij al de nieuwste inhoud heeft.
     version = hashlib.sha256(_dump(data)).hexdigest()[:16]

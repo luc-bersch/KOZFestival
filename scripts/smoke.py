@@ -49,6 +49,9 @@ PROTECTED = [
     "/organisatie/bezoekers/",
     "/organisatie/bezoekers/kaart/",
     "/organisatie/bezoekers/act/1/",
+    "/organisatie/bezoekers/app/",
+    "/organisatie/bezoekers/teksten/",
+    "/organisatie/bezoekers/voorbeeld/",
 ]
 PAGES_AFTER_LOGIN = [
     "/",
@@ -62,6 +65,9 @@ PAGES_AFTER_LOGIN = [
     "/organisatie/besluiten/",
     "/organisatie/bezoekers/",
     "/organisatie/bezoekers/kaart/",
+    "/organisatie/bezoekers/app/",
+    "/organisatie/bezoekers/teksten/",
+    "/organisatie/bezoekers/voorbeeld/",
 ]
 
 
@@ -192,6 +198,11 @@ class Check:
             self.ok(status == 404, f"{path} bestaat hier niet", str(status))
         status, _, _ = self.request("/", data={"x": "1"}, base=base)
         self.ok(status == 405, "schrijven kan niet", str(status))
+        for path in ("/sw.js", "/manifest.webmanifest"):
+            status, _, _ = self.request(path, base=base)
+            self.ok(status == 200, f"{path} laadt", str(status))
+        status, _, _ = self.request("/api/telling", base=base)
+        self.ok(status == 405, "de tellingen zijn niet te lezen", str(status))
 
     def signed_in(self, login_html, user, password):
         print("Ingelogd")
