@@ -67,9 +67,10 @@ oude adres werken dus gewoon. Volgorde:
    `CREW_OLD_HOSTS` = `kozfestival-production.up.railway.app`.
 4. Inrichting, Beveiliging meldt of het klopt.
 
-Passkeys en pushabonnementen horen bij een adres. Wie er een had, koppelt op
-het nieuwe adres opnieuw een toestel (via een herstellink van een beheerder,
-als de oude passkey nog actief staat), en zet meldingen opnieuw aan. De app
+Passkeys en pushabonnementen horen bij een adres. Na de herstart met de
+nieuwe `PASSKEY_RP_ID` trekt `koz_passkeybeleid` de oude passkeys in (ze werken
+daar niet meer); iedereen kan daarna gewoon opnieuw een toestel koppelen en
+meldingen opnieuw aanzetten. De app
 zelf (op het beginscherm) moet opnieuw worden toegevoegd.
 
 ## Passkeys optioneel
@@ -77,8 +78,10 @@ zelf (op het beginscherm) moet opnieuw worden toegevoegd.
 Bij de start zet `koz_passkeybeleid` het passkeybeleid één keer op
 "Optioneel", maar alleen als nog nooit iemand het beleid koos. Inloggen met een
 wachtwoord is dan genoeg: crew uitnodigen, klokken en beheren kan zonder
-passkey. Wie wel een passkey heeft, bevestigt er nog steeds het beleid en zijn
-eigen toestellen mee. Terugzetten kan onder Instellingen, Beveiliging.
+passkey. Wie wel een passkey heeft, bevestigt er het beleid, zijn eigen
+toestellen, rekeningnummer en e-mailadres mee, en als beheerder of controleur
+zijn beheeracties. Een nieuw wachtwoord laat alle passkeys van dat account
+vervallen. Terugzetten kan onder Instellingen, Beveiliging.
 
 Wie een telefoon koppelt, kan op het inlogscherm **Inloggen met je telefoon**
 kiezen: zonder gebruikersnaam en wachtwoord. Een passkey hoort bij het adres

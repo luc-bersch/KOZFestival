@@ -55,6 +55,8 @@
   let mapState = { category: "", selected: null };
   let ttState = { day: null, onlyFavourites: false };
   let installPrompt = null;
+  let closed = false;
+  let sending = false;
 
   // --- DOM-hulpjes ----------------------------------------------------------
 
@@ -135,13 +137,26 @@
 
   // --- Tijd ------------------------------------------------------------------
 
+  /** "2027-05-08T21:00" als Nederlandse tijd, ook op een telefoon in een andere tijdzone. */
+  function amsterdam(local) {
+    const guess = new Date(`${local}:00Z`);
+    if (Number.isNaN(guess.getTime())) return null;
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Amsterdam", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+        .formatToParts(guess)
+        .map(part => [part.type, part.value]),
+    );
+    const shown = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
+    return new Date(guess.getTime() - (shown - guess.getTime()));
+  }
+
   // ?nu=2027-05-08T21:00 laat de app doen alsof het dan is: handig om het
   // festival vooraf te bekijken. Alleen voor de weergave; verder verandert er niets.
   const fakeNow = (() => {
     const value = new URLSearchParams(location.search).get("nu");
     if (!value || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
-    const moment = new Date(`${value}:00`);
-    return Number.isNaN(moment.getTime()) ? null : moment.getTime() - Date.now();
+    const moment = amsterdam(value);
+    return moment ? moment.getTime() - Date.now() : null;
   })();
   const now = () => new Date(Date.now() + (fakeNow || 0));
   const at = iso => (iso ? new Date(iso) : null);
@@ -169,16 +184,28 @@
   const info = kind => ((data && data.info) || []).filter(block => block.kind === kind);
 
   /** De showdag die nu loopt, of null. */
+  // Zonder ingevulde tijden: van het eerste tot het laatste optreden, en
+  // anders de hele dag tot 05:00 's nachts (dezelfde regel als de server).
+  function opensOf(day) {
+    const first = actsOf(day.id).map(act => at(act.start)).sort((a, b) => a - b)[0];
+    return at(day.opens) || first || amsterdam(`${day.date}T00:00`);
+  }
+
+  function closesOf(day) {
+    if (day.closes) return at(day.closes);
+    const last = actsOf(day.id).map(endOf).sort((a, b) => b - a)[0];
+    if (last) return last;
+    const next = new Date(`${day.date}T12:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    return amsterdam(`${next.toISOString().slice(0, 10)}T05:00`);
+  }
+
   function liveDay(moment = now()) {
-    return days().find(day => {
-      const opens = at(day.opens) || new Date(`${day.date}T00:00:00`);
-      const closes = at(day.closes) || new Date(`${day.date}T23:59:00`);
-      return opens <= moment && moment <= closes;
-    }) || null;
+    return days().find(day => opensOf(day) <= moment && moment <= closesOf(day)) || null;
   }
 
   function nextDay(moment = now()) {
-    return days().find(day => (at(day.opens) || dayDate(day)) > moment) || null;
+    return days().find(day => opensOf(day) > moment) || null;
   }
 
   /** De dag die de timetable standaard toont: vandaag, anders de eerstvolgende. */
@@ -200,12 +227,17 @@
       if (!response.ok) return;
       const fresh = await response.json();
       if (fresh.open === false) {
+        // De app is (weer) dicht. Niet herladen: een cache die nog even een
+        // oud antwoord geeft, zou dan een lus maken. Hier een eigen scherm.
         if (!PREVIEW) {
+          data = null;
+          closed = true;
           store.remove("inhoud");
-          location.reload();
+          render();
         }
         return;
       }
+      closed = false;
       if (!data || fresh.version !== data.version) {
         data = fresh;
         store.set("inhoud", data);
@@ -292,7 +324,8 @@
     const { name, arg } = route();
     const active = { punt: "kaart", act: "timetable", hulp: "", mijn: "info" }[name] ?? name;
     let screen;
-    if (!data) screen = h("main", { class: "screen" }, empty("Even geduld", "De app haalt de inhoud op. Zonder netwerk lukt dat de eerste keer niet."));
+    if (closed) screen = h("main", { class: "screen" }, empty("KOZ Festival", "De app is even niet beschikbaar. Kijk later nog eens."));
+    else if (!data) screen = h("main", { class: "screen" }, empty("Even geduld", "De app haalt de inhoud op. Zonder netwerk lukt dat de eerste keer niet."));
     else if (name === "timetable") screen = timetableScreen(arg);
     else if (name === "kaart") screen = mapScreen(arg);
     else if (name === "punt") screen = mapScreen("", Number(arg));
@@ -386,7 +419,7 @@
     } else {
       const next = nextDay(moment);
       if (next) {
-        const opens = at(next.opens) || dayDate(next);
+        const opens = opensOf(next);
         const daysLeft = Math.round((dayDate(next) - new Date(`${isoDate(moment)}T12:00:00Z`)) / 86400000);
         const when = sameCalendarDay(opens, moment)
           ? `Vandaag vanaf ${clock(opens)}`
@@ -895,7 +928,8 @@
 
   async function sendCount() {
     const payload = store.get("telling", null);
-    if (!payload || !COUNT_URL || PREVIEW) return;
+    if (!payload || !COUNT_URL || PREVIEW || sending) return;
+    sending = true;
     try {
       const response = await fetch(COUNT_URL, {
         method: "POST",
@@ -908,6 +942,8 @@
       if (response.status < 500 && response.status !== 429) store.remove("telling");
     } catch (error) {
       /* geen netwerk: volgende keer */
+    } finally {
+      sending = false;
     }
   }
 

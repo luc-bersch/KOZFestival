@@ -20,6 +20,11 @@ optioneel.
   die iets opslaat: JSON, hoogstens 1 KB, vaste waarden, limiet per adres.
 - Migratie `bezoekers.0002`; nieuwe audit-acties `bezoekers.app_*` en
   `bezoekers.info_*`.
+- Na de review: de voorpagina en het pakket gebruiken dezelfde onthouden
+  stand (geen herlaadlus net na het openen); de service worker bewaart alleen
+  de app als startpagina, wacht hoogstens 3,5 s op het netwerk, ruimt foto's
+  op die niet meer in het pakket staan en wist alles als de app dicht gaat.
+  Tijden zonder openingstijd en `?nu=` gaan in Nederlandse tijd.
 
 **Crew-adres** (`docs/RAILWAY.md`)
 
@@ -28,6 +33,17 @@ optioneel.
   werken). Inrichting, Beveiliging controleert de passkey-instellingen.
 
 **Passkeys optioneel**
+
+- Wie een passkey heeft, gebruikt hem nog voor het beleid en zijn toestellen,
+  rekeningnummer en e-mailadres, en als beheerder of controleur voor
+  beheeracties. Klokken blijft zonder. Wie geen passkey heeft, doet alles met
+  zijn wachtwoord.
+- Een nieuw wachtwoord (ook via een herstellink) of pasjeshouder worden laat
+  alle passkeys van dat account vervallen: een passkey is ook een manier om in
+  te loggen. Bij een nieuwe gekoppelde telefoon krijgt de eigenaar een melding.
+- Verandert het adres van de app (`PASSKEY_RP_ID`), dan trekt
+  `koz_passkeybeleid` de oude passkeys in (migratie `uren.0062`): ze werken
+  daar toch niet meer, en anders kon niemand opnieuw koppelen.
 
 - Nieuwe stand van het passkeybeleid, "Optioneel" (migratie `uren.0061`).
   Crew uitnodigen, klokken en beheren kan met alleen een wachtwoord; wie een

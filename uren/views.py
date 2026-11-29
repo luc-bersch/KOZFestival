@@ -2811,6 +2811,10 @@ def passkey_pairing_create(request):
         purpose="passkey_management",
         always=True,
     )
+    if source_passkey is None:
+        # Een tweede toestel koppelen gaat via een gekoppeld toestel. Zonder
+        # passkey (kan in de stand "optioneel") koppel je gewoon dit toestel.
+        raise PermissionDenied("Koppel eerst dit toestel; daarna kun je er een tweede mee koppelen.")
     now = timezone.now()
     PasskeyPairing.objects.filter(
         user=request.user,

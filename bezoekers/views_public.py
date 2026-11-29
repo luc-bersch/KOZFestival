@@ -65,7 +65,7 @@ def app_context(**extra):
 @require_safe
 def index(request):
     edition = Edition.current()
-    if not PublicApp.is_open_for(edition):
+    if not content.is_open():
         return _shared(_page("bezoekers/publiek/index.html", {"edition": edition}))
     body = loader.render_to_string(
         "bezoekers/publiek/app.html",
@@ -166,7 +166,7 @@ def count(request):
 
 @require_safe
 def content_json(request):
-    body, etag = content.current()
+    body, etag, _open = content.current()
     # Een CDN of browser mag meerdere of zwakke validators sturen (W/"..",
     # een lijst, *); Django's eigen vergelijking kent ze allemaal. Alleen een
     # 304 telt: op If-Match of If-Unmodified-Since zou Django een 412 geven,

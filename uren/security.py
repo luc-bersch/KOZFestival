@@ -245,6 +245,8 @@ def recent_passkey(request, *, purpose=None):
 
 
 ALWAYS_PASSKEY_PURPOSES = {"passkey_management", "security_policy"}
+# In de stand "optioneel": ook beschermd voor wie een passkey heeft.
+OPTIONAL_STILL_PROTECTED = {"payout_account", "account_email"}
 
 
 def _is_personal_hours_purpose(purpose):
@@ -269,11 +271,15 @@ def passkey_required(user, *, purpose=None):
 
     platform_policy = PlatformSettings.current().passkey_policy
     if platform_policy == PlatformSettings.PasskeyPolicy.OPTIONAL:
-        # Niemand hoeft een passkey. Wie er wel een heeft, bevestigt er nog
-        # steeds het beleid en het beheer van zijn toestellen mee: een gestolen
-        # wachtwoord mag die niet weghalen. Zonder passkey kan dat niet, en
-        # zou een beheerder het beleid nooit meer kunnen aanpassen.
-        if purpose in ALWAYS_PASSKEY_PURPOSES:
+        # Niemand hoeft een passkey. Wie er wel een heeft, gebruikt hem voor
+        # wat een gestolen wachtwoord niet mag kunnen: het beleid en de eigen
+        # toestellen, rekeningnummer en e-mailadres, en voor beheerders en
+        # controleurs hun beheeracties (geld, uren, accounts). Klokken blijft
+        # zonder. Zonder passkey gaat alles met het wachtwoord, anders kon een
+        # beheerder zonder toestel het beleid nooit meer aanpassen.
+        if purpose in ALWAYS_PASSKEY_PURPOSES or purpose in OPTIONAL_STILL_PROTECTED or (
+            (user.is_admin or user.is_controller) and not _is_personal_hours_purpose(purpose)
+        ):
             return user.passkeys.filter(revoked_at__isnull=True).exists()
         return False
 

@@ -158,6 +158,7 @@ def complete_registration(request, credential, name):
     request.session.pop("passkey_recovery_id", None)
     request.session.pop("passkey_recovery_until", None)
     record_event("passkey.registered", target=passkey)
+    _tell_owner(passkey)
     return passkey
 
 
@@ -220,8 +221,9 @@ def _b64url_decode(value):
 
 # --- Inloggen met een passkey ------------------------------------------------------
 #
-# Zonder gebruikersnaam: de telefoon kiest zelf de passkey voor dit adres
-# (passkeys worden "vindbaar" geregistreerd, zie registration_options). De
+# Zonder gebruikersnaam: de telefoon kiest zelf de passkey voor dit adres.
+# Registratie vraagt om een "vindbare" passkey (resident_key PREFERRED); bijna
+# elke telefoon doet dat. Een toestel dat het niet kan, logt in met wachtwoord. De
 # uitdaging staat in de sessie van de bezoeker en geldt één keer.
 
 LOGIN_CHALLENGE = "webauthn_login_challenge"
@@ -263,11 +265,16 @@ def complete_login(request, credential):
     if passkey is None:
         raise refused
     user = passkey.user
-    if not user.is_active or user.status != User.Status.ACTIVE:
+    # Dezelfde regels als inloggen met een wachtwoord (uren/backends.py):
+    # een pasjeshouder logt nooit in, ook niet met een oude passkey.
+    if not user.is_active or user.status != User.Status.ACTIVE or user.badge_only:
         raise refused
     # De telefoon zegt bij een vindbare passkey ook voor welk account hij is;
     # dat moet hetzelfde account zijn als dat van de passkey.
-    handle = (credential.get("response") or {}).get("userHandle")
+    response = credential.get("response")
+    if not isinstance(response, dict):
+        raise refused
+    handle = response.get("userHandle")
     if handle:
         try:
             if _b64url_decode(handle) != str(user.pk).encode():
@@ -290,3 +297,25 @@ def complete_login(request, credential):
     passkey.last_used_at = timezone.now()
     passkey.save(update_fields=("sign_count", "last_used_at"))
     return passkey
+
+
+def _tell_owner(passkey):
+    """Een nieuwe telefoon is ook een nieuwe manier om in te loggen: de eigenaar
+    hoort het altijd, in de app en (als er mail is) per e-mail. Zo valt een
+    passkey op die iemand met een gestolen wachtwoord koppelde."""
+    from django.core.mail import send_mail
+
+    from .models import Notification
+    from .push import notify
+
+    user = passkey.user
+    body = f"'{passkey.name}' is gekoppeld aan je account. Was jij dit niet? Wijzig je wachtwoord; dan vervallen alle gekoppelde telefoons."
+    notify(user, kind=Notification.Kind.PASSKEY_ADDED, title="Telefoon gekoppeld", body=body[:300])
+    if settings.EMAIL_HOST and user.email:
+        send_mail(
+            f"{PlatformSettings.current().name}: telefoon gekoppeld",
+            body,
+            None,
+            [user.email],
+            fail_silently=True,
+        )

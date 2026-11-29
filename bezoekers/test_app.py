@@ -245,3 +245,23 @@ def test_the_organisation_sees_the_totals(client, organiser, visitor, edition, s
     visitor.count({"postcode": "5751"})
     body = client.get(reverse("bezoekers_app")).content.decode()
     assert "5751" in body and "KOZ-Festival" in body
+
+
+def test_the_page_and_the_bundle_always_agree(visitor, edition):
+    """Een ander webproces opende de app, maar dit proces onthoudt nog het dichte
+    pakket: dan zegt de voorpagina ook nog "komt eraan". Anders kreeg een
+    telefoon de app met een dicht pakket en herlaadde hij steeds opnieuw."""
+    close(edition)
+    assert bundle(visitor)["open"] is False
+    PublicApp.objects.filter(edition=edition).update(is_open=True)  # zonder content.changed()
+    assert "komt eraan" in visitor.get("/").content.decode()
+    assert bundle(visitor)["open"] is False
+    content.changed()
+    assert "app.js" in visitor.get("/").content.decode()
+    assert bundle(visitor)["open"] is True
+
+
+def test_the_service_worker_keeps_only_the_app_as_the_start_page(visitor, edition):
+    worker = visitor.get("/sw.js").content.decode()
+    assert 'url.pathname === "/"' in worker and "isHtml" in worker
+    assert "PATIENCE" in worker and "tidy" in worker

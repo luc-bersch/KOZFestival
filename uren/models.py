@@ -167,6 +167,9 @@ class User(AbstractUser):
             and "status" in kwargs["update_fields"]
         ):
             kwargs["update_fields"] = set(kwargs["update_fields"]) | {"is_active"}
+        # Een bewust gezet wachtwoord (set_password), niet het stille herberekenen
+        # van de hash bij het inloggen: Django zet _password daarna weer op None.
+        password_set = getattr(self, "_password", None) is not None
         result = super().save(*args, **kwargs)
         if previous is not None:
             # Gebruik de opgeslagen waarden: update_fields kan bewust maar een
@@ -182,6 +185,22 @@ class User(AbstractUser):
                 not previous.is_active_operator or not current.is_active_operator or
                 previous.badge_only or current.badge_only):
                 PasswordResetGrant.objects.filter(user=self, used_at__isnull=True).update(used_at=now)
+            # Een passkey is ook een manier om in te loggen. Wie zijn wachtwoord
+            # (laat) herstellen, of alleen nog een pasje heeft, houdt dus geen
+            # passkey over die iemand anders met het oude wachtwoord kan hebben
+            # gekoppeld.
+            if (password_set and previous.password != current.password) or (
+                current.badge_only and not previous.badge_only
+            ):
+                revoked = self.passkeys.filter(revoked_at__isnull=True).update(revoked_at=now)
+                if revoked:
+                    from .audit import record_event
+
+                    record_event(
+                        "passkey.revoked_with_password",
+                        target=self,
+                        details={"passkeys": revoked, "reason": "badge_only" if current.badge_only else "password"},
+                    )
         return result
 
     class Meta:
@@ -1632,6 +1651,9 @@ class PlatformSettings(models.Model):
         related_name="+",
     )
     passkey_policy_updated_at = models.DateTimeField(null=True, blank=True)
+    # Het adres (PASSKEY_RP_ID) waarvoor de gekoppelde passkeys gelden. Verandert
+    # het adres, dan werken ze niet meer en trekt koz_passkeybeleid ze in.
+    passkey_rp_id = models.CharField(max_length=253, blank=True)
     # De rekening waarvandaan wordt betaald. Staat in beheer en niet in de
     # omgevingsvariabelen: een penningmeester hoort hier zelf bij te kunnen.
     payout_debtor_name = models.CharField(
@@ -2377,6 +2399,7 @@ class Notification(models.Model):
         SHIFT_REMINDER = "shift_reminder", "Dienst begint binnenkort"
         SHIFT_PLANNED = "shift_planned", "Ingepland"
         CREDIT_AWARDED = "credit_awarded", "Tegoed behaald"
+        PASSKEY_ADDED = "passkey_added", "Telefoon gekoppeld"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -2838,6 +2861,8 @@ class AuditEvent(models.Model):
         "passkey.recovery_completed": "Herstel van toestel afgerond",
         "security.passkey_policy_updated": "Passkeybeleid aangepast",
         "account.passkey_login": "Ingelogd met een passkey",
+        "passkey.revoked_with_password": "Passkeys ingetrokken na nieuw wachtwoord of pasjeshouder",
+        "passkey.revoked_new_address": "Passkeys ingetrokken na een nieuw adres van de app",
         "security.passkey_exception_updated": "Passkeybeleid voor account aangepast",
         "clock.in": "Ingeklokt",
         "clock.out": "Uitgeklokt",

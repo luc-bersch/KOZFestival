@@ -199,7 +199,7 @@ def _dump(data):
 
 
 def current():
-    """(json-bytes, etag) van de huidige editie; kort onthouden per proces."""
+    """(json-bytes, etag, open) van de huidige editie; kort onthouden per proces."""
     cached = cache.get(CACHE_KEY)
     if cached is not None:
         return cached
@@ -208,9 +208,16 @@ def current():
     # De versie is de hash van de inhoud en zit ook in het pakket zelf, zodat
     # de app kan zien of zij al de nieuwste inhoud heeft.
     version = hashlib.sha256(_dump(data)).hexdigest()[:16]
-    result = (_dump({**data, "version": version}), f'"{version}"')
+    result = (_dump({**data, "version": version}), f'"{version}"', bool(data.get("open")))
     cache.set(CACHE_KEY, result, CACHE_SECONDS)
     return result
+
+
+def is_open():
+    """Of de app open is, volgens hetzelfde onthouden pakket. De voorpagina en
+    het pakket zijn het zo altijd eens; anders kreeg een telefoon net na het
+    openen de app maar een dicht pakket."""
+    return current()[2]
 
 
 def changed():
