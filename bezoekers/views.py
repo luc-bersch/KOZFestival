@@ -39,15 +39,20 @@ MAX_POIS = 300
 # Een act hier is ook een act bij Bands; dus hetzelfde plafond.
 MAX_ACTS = limits.MAX_ACTS_PER_EDITION
 
-# Voor de organisatie. Elke schrijfactie zonder bestand telt mee voor de
-# limiet per account; dat doet de toegangscontrole zelf (festival/access.py).
-# Met een bestand telt de strengere uploadlimiet, hieronder per view.
-manages = org_required
+# Elke schrijfactie telt mee voor een limiet per account, en een verzoek met
+# een bestand voor de strengere uploadlimiet. Dat doet de toegangscontrole
+# zelf (festival/access.py), voor elke view hieronder.
 
 
-def _upload_allowed(request):
-    """De uploadlimiet per account; ``None`` als het mag, anders een 429."""
-    return limits.limited(request, limits.UPLOAD)
+def _public_change(what, target, name, fields):
+    """Iets wat het publiek al ziet is aangepast. In het auditlog staan de
+    namen van de gewijzigde velden, niet de tekst zelf."""
+    if fields:
+        record_event(
+            "bezoekers.public_changed",
+            target=target,
+            details={"what": what, "name": name, "fields": sorted(fields)},
+        )
 
 
 def _to_day(day, anchor=""):
@@ -64,13 +69,21 @@ def _listing(act):
         return ActListing(act=act)
 
 
-def _rows(acts):
+def _rows(acts, visible_ids):
     """Acts met hun plek in de timetable, in volgorde van optreden (wat na
-    middernacht begint staat achteraan)."""
+    middernacht begint staat achteraan). ``visible`` volgt dezelfde regels als
+    het pakket voor het publiek; ``published`` is alleen het vinkje."""
     rows = []
     for act in acts:
         listing = _listing(act)
-        rows.append({"act": act, "listing": listing, "visible": bool(listing.pk and listing.published)})
+        rows.append(
+            {
+                "act": act,
+                "listing": listing,
+                "published": bool(listing.pk and listing.published),
+                "visible": act.pk in visible_ids,
+            }
+        )
     rows.sort(
         key=lambda row: (
             clock_key(row["act"].start_time) if row["act"].start_time else 10_000,
@@ -83,7 +96,7 @@ def _rows(acts):
 # --- Timetable ---------------------------------------------------------------
 
 
-@manages
+@org_required
 def timetable(request):
     edition = Edition.current()
     if edition is None:
@@ -127,8 +140,9 @@ def timetable(request):
             return _to_day(day, "podia")
 
     acts = Act.objects.filter(edition=edition).select_related("listing__stage", "event_day")
-    rows = _rows(acts.filter(event_day=day)) if day else []
-    loose = _rows(acts.exclude(event_day__in=days))
+    visible_ids = set(content.visible_listings(edition).values_list("act_id", flat=True))
+    rows = _rows(acts.filter(event_day=day), visible_ids) if day else []
+    loose = _rows(acts.exclude(event_day__in=days), visible_ids)
     info = DayInfo.objects.filter(event_day=day).first() if day else None
     return render(
         request,
@@ -140,7 +154,8 @@ def timetable(request):
             "info": info,
             "day_visible": bool(info and info.published),
             "rows": rows,
-            "hidden_total": sum(1 for row in rows if not row["visible"]),
+            # Wat de knop "Alles zichtbaar" zou aanzetten.
+            "hidden_total": sum(1 for row in rows if not row["published"] and row["act"].start_time),
             "loose": loose,
             "stages": Stage.objects.filter(edition=edition).select_related("poi"),
             "forms": forms,
@@ -151,7 +166,7 @@ def timetable(request):
 
 
 @require_POST
-@manages
+@org_required
 def programme_seed(request):
     """Zet de onderdelen van de editie klaar als showdagen. Eventdagen
     aanmaken is aan beheerders, net als onder Inrichting."""
@@ -174,17 +189,13 @@ def programme_seed(request):
     return redirect("bezoekers_timetable")
 
 
-@manages
+@org_required
 def listing_edit(request, act_id):
     act = get_object_or_404(Act.objects.select_related("event_day"), pk=act_id)
     listing = _listing(act)
     was_visible = bool(listing.pk and listing.published)
     form = ListingForm(request.POST or None, request.FILES or None, instance=listing, act=act)
     if request.method == "POST":
-        if request.FILES:
-            blocked = _upload_allowed(request)
-            if blocked:
-                return blocked
         photo = None
         if form.is_valid() and form.cleaned_data.get("photo"):
             try:
@@ -206,6 +217,11 @@ def listing_edit(request, act_id):
                     target=act,
                     details={"name": act.name, "visible": listing.published},
                 )
+            elif was_visible:
+                changed = set(form.changed_data) - {"published", "remove_photo"}
+                if photo or form.cleaned_data.get("remove_photo"):
+                    changed.add("photo")
+                _public_change("act", act, act.name, changed)
             content.changed()
             messages.success(request, "Opgeslagen.")
             return _to_day(act.event_day, f"act-{act.pk}")
@@ -224,7 +240,7 @@ def listing_image(request, act_id, image_hash):
 
 
 @require_POST
-@manages
+@org_required
 def day_publish(request, day_id):
     """Zet in één keer alle acts van een dag zichtbaar. Acts zonder begintijd
     blijven verborgen: die vallen niet in te delen."""
@@ -252,7 +268,7 @@ def day_publish(request, day_id):
     return _to_day(day)
 
 
-@manages
+@org_required
 def day_edit(request, day_id):
     day = get_object_or_404(EventDay, pk=day_id, kind=EventDay.Kind.SHOW)
     info = DayInfo.objects.filter(event_day=day).first() or DayInfo(event_day=day)
@@ -266,13 +282,15 @@ def day_edit(request, day_id):
                 target=day,
                 details={"day": day.name, "visible": info.published},
             )
+        elif was_visible:
+            _public_change("dag", day, day.name, set(form.changed_data) - {"published"})
         content.changed()
         messages.success(request, "De dag is bijgewerkt.")
         return _to_day(day)
     return render(request, "bezoekers/day_edit.html", {"form": form, "day": day})
 
 
-@manages
+@org_required
 def stage_edit(request, stage_id):
     stage = get_object_or_404(Stage, pk=stage_id)
     form = StageForm(request.POST or None, instance=stage, edition=stage.edition)
@@ -282,6 +300,8 @@ def stage_edit(request, stage_id):
         if stage.name != old:
             # Bij Bands staat het podium als tekst; die volgt de nieuwe naam.
             Act.objects.filter(listing__stage=stage).update(stage=stage.name)
+        if content.visible_listings(stage.edition).filter(stage=stage).exists():
+            _public_change("podium", stage, stage.name, set(form.changed_data))
         content.changed()
         messages.success(request, "Het podium is bijgewerkt.")
         return _to_day(None, "podia")
@@ -289,7 +309,7 @@ def stage_edit(request, stage_id):
 
 
 @require_POST
-@manages
+@org_required
 def stage_delete(request, stage_id):
     stage = get_object_or_404(Stage, pk=stage_id)
     name = stage.name
@@ -307,7 +327,7 @@ def stage_delete(request, stage_id):
 # --- Plattegrond -------------------------------------------------------------
 
 
-@manages
+@org_required
 def site_map(request):
     edition = Edition.current()
     if edition is None:
@@ -319,10 +339,6 @@ def site_map(request):
         "import": PoiImportForm(prefix="punten"),
     }
     action = request.POST.get("action", "")
-    if request.method == "POST" and request.FILES:
-        blocked = _upload_allowed(request)
-        if blocked:
-            return blocked
     if request.method == "POST" and action == "map":
         forms["map"] = form = MapForm(request.POST, request.FILES, prefix="kaart")
         if form.is_valid():
@@ -360,6 +376,8 @@ def site_map(request):
             poi = form.save(commit=False)
             poi.edition = edition
             poi.save()
+            if poi.active and current and current.published:
+                _public_change("punt", poi, poi.name, {"nieuw"})
             content.changed()
             messages.success(request, f"Toegevoegd: {poi.name}")
             return redirect(reverse("bezoekers_map") + f"#punt-{poi.pk}")
@@ -385,7 +403,7 @@ def site_map(request):
 
 
 @require_POST
-@manages
+@org_required
 def site_map_visibility(request):
     """Maakt de plattegrond met haar punten zichtbaar voor het publiek, of
     haalt haar weer weg."""
@@ -406,32 +424,30 @@ def site_map_visibility(request):
 
 
 @require_POST
-@manages
+@org_required
 def poi_import(request):
     """Zet een lijst punten uit een bestand op de kaart. Alles of niets: bij
     een fout in het bestand komt er geen enkel punt bij."""
     edition = Edition.current()
     if edition is None:
         return no_edition(request)
-    if request.FILES:
-        blocked = _upload_allowed(request)
-        if blocked:
-            return blocked
     form = PoiImportForm(request.POST, request.FILES, prefix="punten")
     if not form.is_valid():
         messages.error(request, form.errors["file"][0])
         return redirect("bezoekers_map")
-    existing = {
-        (poi.name.casefold(), poi.category, poi.x, poi.y)
-        for poi in Poi.objects.filter(edition=edition)
-    }
-    new = [
-        Poi(edition=edition, **{key: point[key] for key in ("name", "category", "x", "y", "description", "active")})
-        for point in form.cleaned_data["file"]
-        if (point["name"].casefold(), point["category"], point["x"], point["y"]) not in existing
-    ]
+    present = Poi.objects.filter(edition=edition)
+    seen = {(poi.name.casefold(), poi.category, poi.x, poi.y) for poi in present}
+    new = []
+    for point in form.cleaned_data["file"]:
+        key = (point["name"].casefold(), point["category"], point["x"], point["y"])
+        if key in seen:
+            continue  # staat er al, of twee keer in het bestand
+        seen.add(key)
+        new.append(
+            Poi(edition=edition, **{name: point[name] for name in ("name", "category", "x", "y", "description", "active")})
+        )
     skipped = len(form.cleaned_data["file"]) - len(new)
-    if len(existing) + len(new) > MAX_POIS:
+    if present.count() + len(new) > MAX_POIS:
         messages.error(request, f"Hier passen hoogstens {MAX_POIS} punten.")
         return redirect("bezoekers_map")
     Poi.objects.bulk_create(new)
@@ -459,12 +475,15 @@ def site_map_image(request, image_hash):
     return jpeg_response(site.image)
 
 
-@manages
+@org_required
 def poi_edit(request, poi_id):
     poi = get_object_or_404(Poi, pk=poi_id)
+    was_active = poi.active
     form = PoiForm(request.POST or None, instance=poi)
     if request.method == "POST" and form.is_valid():
-        form.save()
+        poi = form.save()
+        if (was_active or poi.active) and content.visible_map(poi.edition).exists():
+            _public_change("punt", poi, poi.name, set(form.changed_data))
         content.changed()
         messages.success(request, "Het punt is bijgewerkt.")
         return redirect(reverse("bezoekers_map") + f"#punt-{poi.pk}")
@@ -478,7 +497,7 @@ def poi_edit(request, poi_id):
 
 
 @require_POST
-@manages
+@org_required
 def poi_delete(request, poi_id):
     poi = get_object_or_404(Poi, pk=poi_id)
     name = poi.name

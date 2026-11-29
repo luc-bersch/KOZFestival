@@ -137,7 +137,8 @@ def test_anything_but_reading_stops_at_the_door(settings, saturday):
             response = method(path, {"f": upload}, HTTP_HOST="app.koz.test")
             assert response.status_code == 405, (method.__name__, path)
             assert response["Allow"] == "GET, HEAD" and not response.content
-            assert response["Cache-Control"] == "private, no-store"
+            cache_control = response["Cache-Control"]
+            assert "private" in cache_control and "no-store" in cache_control
             upload.seek(0)
 
 
@@ -261,7 +262,12 @@ def test_a_show_day_is_hidden_until_someone_shows_it(visitor, edition, saturday)
     body = visitor.get("/api/inhoud.json").content.decode()
     assert "Geheime extra dag" not in body and "Verrassingsact" not in body
 
-    DayInfo.objects.create(event_day=secret)
+    # Openingstijden invullen maakt hem nog niet zichtbaar; het vinkje wel.
+    info = DayInfo.objects.create(event_day=secret, opens=time(14, 0))
+    content.changed()
+    assert "Verrassingsact" not in visitor.get("/api/inhoud.json").content.decode()
+    info.published = True
+    info.save()
     content.changed()
     assert "Verrassingsact" in visitor.get("/api/inhoud.json").content.decode()
 
@@ -447,3 +453,61 @@ def test_upload_routes_take_one_photo_and_no_more(client, organiser):
     )
     assert response.status_code == 413
     assert not SiteMap.objects.exists()
+
+
+# --- Na de review van 29 november (samenvoegen met koz) ------------------------
+
+
+def test_the_door_answer_has_the_security_headers(settings):
+    """Ook de kale 405 van het bezoekersadres krijgt CSP en de andere koppen."""
+    from django.test import Client
+
+    settings.VISITOR_HOST = "app.koz.test"
+    settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, "app.koz.test"]
+    response = Client().post("/", {}, HTTP_HOST="app.koz.test")
+    assert response.status_code == 405
+    assert "default-src 'self'" in response["Content-Security-Policy"]
+    assert response["X-Content-Type-Options"] == "nosniff"
+    assert "no-store" in response["Cache-Control"]
+
+
+def test_one_crooked_act_does_not_break_the_app_for_everyone(visitor, saturday):
+    """Een act die naar een dag van een andere editie wijst (een fout, een
+    import) blijft weg; het pakket en de andere acts werken gewoon."""
+    from festival.models import Edition, EventDay
+
+    other = Edition.objects.create(name="KOZ 2028")
+    stray_day = EventDay.objects.create(edition=other, name="Elders", date="2028-05-06", kind="show")
+    DayInfo.objects.create(event_day=stray_day, published=True)
+    stray = make_act(saturday, name="Scheef")
+    stray.event_day = stray_day
+    stray.save()
+    publish(stray)
+    publish(make_act(saturday, name="Recht"))
+    assert [act["name"] for act in bundle(visitor)["acts"]] == ["Recht"]
+
+
+def test_a_failing_conversion_is_a_form_error(monkeypatch):
+    from django.core.exceptions import ValidationError
+
+    from bezoekers import images
+
+    def broken(*args, **kwargs):
+        raise OSError("kapot bij het omzetten")
+
+    monkeypatch.setattr(images, "_as_jpeg", broken)
+    with pytest.raises(ValidationError):
+        read_image(image_upload(), 900)
+
+
+def test_strangers_cannot_send_big_requests_anywhere(client):
+    """Zonder sessie geldt overal de gewone grens: wie niet is ingelogd kan
+    niets uploaden en hoeft dus ook niets groots te laten inlezen."""
+    from festival.middleware import DEFAULT_LIMIT
+
+    for path in (reverse("bezoekers_map"), reverse("festival_attachment_add", args=[1])):
+        response = client.post(
+            path, data=b"x", content_type="multipart/form-data; boundary=x",
+            CONTENT_LENGTH=str(DEFAULT_LIMIT + 1),
+        )
+        assert response.status_code == 413, path

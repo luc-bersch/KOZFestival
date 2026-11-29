@@ -32,6 +32,7 @@ def checks(request):
                 "de hosting; zie docs/RAILWAY.md.",
             }
         )
+    items.extend(_visitor_host(request))
     seen = request_ip(request) or "onbekend"
     reported = request.META.get("HTTP_X_REAL_IP", "").strip()
     text = f"De app ziet jou nu als {seen}."
@@ -45,3 +46,31 @@ def checks(request):
         }
     )
     return items
+
+
+def _visitor_host(request):
+    """Het adres van de bezoekersapp (docs/BEZOEKERS.md)."""
+    from django.conf import settings
+    from django.http.request import split_domain_port
+
+    host = settings.VISITOR_HOST
+    if os.environ.get("VISITOR_HOST", "").strip() and not host:
+        return [
+            {
+                "level": "warning",
+                "text": "De variabele VISITOR_HOST is geen geldige hostnaam; de bezoekersapp staat "
+                "daardoor uit. Zet alleen de naam, bijvoorbeeld app.koz-festival.nl.",
+            }
+        ]
+    if not host:
+        return [{"level": "info", "text": "De bezoekersapp staat uit (geen VISITOR_HOST)."}]
+    crew, _ = split_domain_port(request.get_host())
+    if host == crew:
+        return [
+            {
+                "level": "warning",
+                "text": "VISITOR_HOST is hetzelfde adres als de crew-app. Zet daar het adres van de "
+                "bezoekersapp, anders is de crew-app onbereikbaar.",
+            }
+        ]
+    return [{"level": "info", "text": f"De bezoekersapp staat aan op {host}."}]

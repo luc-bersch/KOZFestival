@@ -145,9 +145,7 @@ def contact_import(request):
             else:
                 messages.error(request, "Er is niets toegevoegd: de lijst is vol of alles stond er al.")
             return redirect("festival_contacts")
-        blocked = limits.limited(request, limits.UPLOAD)
-        if blocked:
-            return blocked
+        # De uploadlimiet telt de toegangscontrole al (festival/access.py).
         upload = request.FILES.get("file")
         if upload is None:
             problem = "Kies een Excel- of CSV-bestand."

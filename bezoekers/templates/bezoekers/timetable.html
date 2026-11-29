@@ -40,7 +40,7 @@
 {% if hidden_total %}
 <form method="post" action="{% url 'bezoekers_day_publish' day.pk %}" class="banner info run-copy" data-confirm="Alle acts van {{ day.name }} zichtbaar maken?&#10;Ze staan daarna in de timetable van het publiek." data-confirm-label="Zichtbaar maken" data-confirm-danger="false">
   {% csrf_token %}
-  <span>{{ hidden_total }} van {{ rows|length }} nog niet zichtbaar in de app.</span>
+  <span>{{ hidden_total }} van {{ rows|length }} nog niet zichtbaar gemaakt.</span>
   <button class="button tonal" type="submit">{% icoon "oog" %}Alles zichtbaar</button>
 </form>
 {% endif %}

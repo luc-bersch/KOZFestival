@@ -53,7 +53,11 @@ plek waar gegevens naar het publiek gaan; elk veld staat daar bij naam.
   telefoonnummer. Wat het publiek ziet staat apart in `ActListing`.
 - Wat vóór 05:00 begint hoort bij de nacht van de festivaldag (zelfde regel
   als het draaiboek).
-- Zichtbaar maken en verbergen komt in het auditlog (`bezoekers.*`).
+- Zichtbaar maken en verbergen komt in het auditlog (`bezoekers.*`), net als
+  elke wijziging aan iets wat het publiek al ziet (`bezoekers.public_changed`,
+  met de namen van de gewijzigde velden, niet de tekst).
+- Een dag openen om alleen de openingstijden in te vullen maakt hem niet
+  zichtbaar: het vinkje staat standaard uit.
 
 **Iets terughalen.** Het pakket wordt een minuut bewaard (`max-age=60`, met
 `ETag`), afbeeldingen een uur. Verberg je een act of haal je een foto weg, dan
@@ -129,6 +133,9 @@ Uit de beveiligingsreview van 28 november 2026; bewust nog niet opgelost.
   Railway-service uit dezelfde image draaien (met een databaserol die alleen
   de tabellen van `bezoekers` en de showdagen mag lezen), of een CDN ervoor.
   Beslissen bij de belastingtest.
+- **Afbeeldingen inlezen gebeurt binnen de domeinlock** (`uren/locking.py`),
+  net als de bijlagen van de crew-app: een kaart uploaden houdt het klokken
+  even op. Niet op een festivaldag doen.
 - **Geen snelheidslimiet op de publieke routes.** Ze zijn goedkoop (pakket uit
   het geheugen, een verkeerd afbeeldingsadres raakt de bytes niet), maar een
   CDN is de echte bescherming.

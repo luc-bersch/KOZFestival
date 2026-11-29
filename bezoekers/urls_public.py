@@ -8,6 +8,10 @@ from django.urls import path
 
 from . import views_public
 
+# Eigen foutpagina's: die van de crew-app verwijzen naar routes die hier niet
+# bestaan en zouden zelf een serverfout geven.
+handler400 = "bezoekers.views_public.bad_request"
+handler403 = "bezoekers.views_public.forbidden"
 handler404 = "bezoekers.views_public.not_found"
 handler500 = "bezoekers.views_public.server_error"
 

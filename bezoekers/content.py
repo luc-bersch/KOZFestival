@@ -70,6 +70,9 @@ def visible_listings(edition):
     return ActListing.objects.filter(
         published=True,
         act__edition=edition,
+        # Ook de dag zelf moet bij deze editie horen; één scheve regel mag het
+        # pakket niet voor iedereen laten stuklopen.
+        act__event_day__edition=edition,
         act__start_time__isnull=False,
         act__event_day__kind=EventDay.Kind.SHOW,
         act__event_day__visitor_info__published=True,
@@ -91,7 +94,9 @@ def build(edition):
     used_stages = set()
     for listing in visible_listings(edition).select_related("act").defer("image"):
         act = listing.act
-        day = days[act.event_day_id]
+        day = days.get(act.event_day_id)
+        if day is None:
+            continue
         used_stages.add(listing.stage_id)
         acts.append(
             {

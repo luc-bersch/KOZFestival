@@ -119,9 +119,10 @@ class ListingForm(_ActTimesMixin, forms.ModelForm):
                 Q(pk=act.event_day_id) | Q(edition=act.edition, kind=EventDay.Kind.SHOW)
             )
         self.fields["description"].validators.append(MaxLengthValidator(MAX_TEXT))
-        if not self.is_bound:
-            for name in ("name", "event_day", "start_time", "end_time"):
-                self.fields[name].initial = getattr(act, name)
+        # Ook bij een ingevuld formulier: ``changed_data`` vergelijkt hiermee,
+        # en het auditlog noemt alleen wat echt veranderde.
+        for name in ("name", "event_day", "start_time", "end_time"):
+            self.initial[name] = getattr(act, name)
         if not self.instance.image_hash:
             del self.fields["remove_photo"]
 

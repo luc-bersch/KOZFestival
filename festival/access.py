@@ -174,11 +174,14 @@ def _module_required(module):
                 return _pending_response(request)
             if not has_module(request.user, module):
                 raise PermissionDenied
-            # Elke schrijfactie telt mee voor de limiet per account. Hier, en
-            # niet per view, zodat een nieuwe view hem niet kan vergeten. Een
-            # upload heeft zijn eigen, strengere limiet in de view.
-            if request.method == "POST" and not request.FILES:
-                blocked = limits.limited(request, limits.WRITE)
+            # Elke schrijfactie telt mee voor een limiet per account. Hier, en
+            # niet per view, zodat een nieuwe view hem niet kan vergeten. Met
+            # een bestand erbij telt de strengere uploadlimiet: zo omzeilt een
+            # leeg meegestuurd bestand niets, ook niet op een route die geen
+            # upload verwacht.
+            if request.method == "POST":
+                rule = limits.UPLOAD if request.FILES else limits.WRITE
+                blocked = limits.limited(request, rule)
                 if blocked:
                     return blocked
             return view(request, *args, **kwargs)

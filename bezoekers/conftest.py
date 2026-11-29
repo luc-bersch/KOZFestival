@@ -46,7 +46,7 @@ def saturday(edition):  # noqa: F811
         edition=edition, name="KOZ-Festival", defaults={"date": SATURDAY, "kind": "show"}
     )
     DayInfo.objects.get_or_create(
-        event_day=day, defaults={"opens": time(14, 0), "closes": time(1, 0)}
+        event_day=day, defaults={"opens": time(14, 0), "closes": time(1, 0), "published": True}
     )
     return day
 

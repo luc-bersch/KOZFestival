@@ -32,11 +32,13 @@ class DayInfo(models.Model):
     )
     opens = models.TimeField("open", null=True, blank=True)
     closes = models.TimeField("dicht", null=True, blank=True)
-    # Een showdag zonder deze rij is niet zichtbaar: een dag die onder
-    # Inrichting wordt toegevoegd staat dus niet vanzelf op internet.
+    # Een showdag zonder deze rij, of met het vinkje uit, is niet zichtbaar:
+    # een dag die onder Inrichting wordt toegevoegd staat dus niet vanzelf op
+    # internet, en wie alleen de openingstijden invult maakt hem niet per
+    # ongeluk zichtbaar.
     published = models.BooleanField(
         "zichtbaar in de app",
-        default=True,
+        default=False,
         help_text="Uit: de dag en zijn optredens staan niet in de bezoekersapp.",
     )
 

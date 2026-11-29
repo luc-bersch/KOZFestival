@@ -42,15 +42,23 @@ def read_image(upload, side, quality=80):
         # één volledige kopie in het geheugen.
         image.thumbnail((side, side))
         image = ImageOps.exif_transpose(image)
+        data = _as_jpeg(image, quality)
     except ValidationError:
         raise
     except Exception as exc:  # noqa: BLE001
         # Een kapot of opzettelijk misvormd bestand kan op allerlei manieren
-        # stuklopen in de decoder; dat is altijd "geen bruikbare afbeelding"
-        # en nooit een serverfout.
+        # stuklopen, in de decoder of pas bij het omzetten; dat is altijd
+        # "geen bruikbare afbeelding" en nooit een serverfout.
         raise ValidationError(
             f"{name} kan niet worden gebruikt. Kies een afbeelding (JPG, PNG of WebP)."
         ) from exc
+    width, height = image.size
+    return data, hashlib.sha256(data).hexdigest()[:16], width, height
+
+
+def _as_jpeg(image, quality):
+    from PIL import Image
+
     if image.mode in ("RGBA", "LA", "P"):
         rgba = image.convert("RGBA")
         flat = Image.new("RGB", rgba.size, (255, 255, 255))
@@ -63,8 +71,7 @@ def read_image(upload, side, quality=80):
     image.info.clear()
     out = io.BytesIO()
     image.save(out, format="JPEG", quality=quality, optimize=True, progressive=True)
-    data = out.getvalue()
-    return data, hashlib.sha256(data).hexdigest()[:16], image.width, image.height
+    return out.getvalue()
 
 
 def jpeg_response(data, public=False):

@@ -84,13 +84,21 @@ def act_image(request, act_id, image_hash):
     return jpeg_response(listing.image, public=True)
 
 
+def _plain(text, status):
+    return HttpResponse(text, content_type="text/plain; charset=utf-8", status=status)
+
+
+def bad_request(request, exception=None):
+    return _plain("Dit verzoek klopt niet.", 400)
+
+
+def forbidden(request, exception=None):
+    return _plain("Dit mag niet.", 403)
+
+
 def not_found(request, exception=None):
     return _page("bezoekers/publiek/fout.html", {"title": "Niet gevonden"}, status=404)
 
 
 def server_error(request):
-    return HttpResponse(
-        "Er ging iets mis. Probeer het zo nog eens.",
-        content_type="text/plain; charset=utf-8",
-        status=500,
-    )
+    return _plain("Er ging iets mis. Probeer het zo nog eens.", 500)

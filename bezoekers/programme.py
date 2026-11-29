@@ -11,8 +11,9 @@ from festival.models import EventDay
 
 from .models import DayInfo
 
-# Bezoekers app/README.md. Donderdag heeft twee onderdelen met elk een eigen
-# publiek; daarom zijn het twee showdagen.
+# Het programma uit de map "Bezoekers app" naast de repo (README.md).
+# Donderdag heeft twee onderdelen met elk een eigen publiek; daarom zijn het
+# twee showdagen.
 PROGRAMMES = {
     "KOZ 2027": [
         ("KOZ Kids", date(2027, 5, 6), time(14, 0), time(18, 0)),
@@ -33,16 +34,17 @@ def available_for(edition):
 
 
 def seed(edition):
-    """Maakt de showdagen met hun openingstijden aan. Geeft het aantal terug."""
+    """Maakt de showdagen aan, zichtbaar en met hun openingstijden. Geeft het
+    aantal aangemaakte showdagen terug. Een gelijknamige dag van een andere
+    soort (bijvoorbeeld een opbouwdag) blijft zoals hij is."""
     if not available_for(edition):
         return 0
-    rows = PROGRAMMES[edition.name]
-    for name, day, opens, closes in rows:
-        event_day, _ = EventDay.objects.get_or_create(
+    created = 0
+    for name, day, opens, closes in PROGRAMMES[edition.name]:
+        event_day, new = EventDay.objects.get_or_create(
             edition=edition, name=name, defaults={"date": day, "kind": EventDay.Kind.SHOW}
         )
-        if event_day.kind == EventDay.Kind.SHOW:
-            DayInfo.objects.get_or_create(
-                event_day=event_day, defaults={"opens": opens, "closes": closes}
-            )
-    return len(rows)
+        if new:
+            DayInfo.objects.create(event_day=event_day, opens=opens, closes=closes, published=True)
+            created += 1
+    return created

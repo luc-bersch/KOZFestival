@@ -21,6 +21,21 @@ installatie (`docs/BEZOEKERS.md`).
 - De plattegrond van 2027 is getekend uit de terreintekening; de scripts staan
   in `Bezoekers app/plattegrond/` naast de repo.
 
+Samengevoegd met koz (contacten, takenlijsten), en daarna uit de review:
+
+- **Beveiliging:** een verzoek met een (leeg) bestand omzeilde de limiet per
+  account op elke route van de organisatie die geen upload verwacht. De
+  toegangscontrole telt nu bij een bestand de uploadlimiet en anders de
+  schrijflimiet; de losse uploadtellingen in de views zijn vervallen.
+- **Beveiliging:** zonder sessie geldt overal de verzoekgrens van 2 MB; alleen
+  ingelogde accounts mogen grote uploads sturen.
+- De kale 405 van het bezoekersadres krijgt nu ook de beveiligingskoppen, en
+  de verzoekgrens kent de routes van het juiste adres.
+- Inrichting, Beveiliging meldt of de bezoekersapp aan staat en waarschuwt bij
+  een verkeerde `VISITOR_HOST`.
+- De rooktest (`scripts/smoke.py`) loopt ook het beheer van de bezoekersapp na,
+  en met `--bezoekers <adres>` het bezoekersadres.
+
 ## [2.1.0] — 2026-11-07
 
 Beveiliging en onderhoud: de laatste open punten uit de audit van 2 november

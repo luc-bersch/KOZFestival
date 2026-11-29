@@ -2964,6 +2964,7 @@ class AuditEvent(models.Model):
         "bezoekers.map_uploaded": "Plattegrond geüpload",
         "bezoekers.map_visibility": "Plattegrond zichtbaar gemaakt of verborgen",
         "bezoekers.pois_imported": "Punten op de plattegrond geïmporteerd",
+        "bezoekers.public_changed": "Iets aangepast wat het publiek in de bezoekersapp ziet",
         "bezoekers.stage_deleted": "Podium verwijderd",
         "bezoekers.poi_deleted": "Punt op de plattegrond verwijderd",
 

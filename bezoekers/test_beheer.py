@@ -189,7 +189,8 @@ def test_a_whole_day_is_published_at_once(client, organiser, saturday):
     make_act(saturday, name="Een")
     make_act(saturday, name="Twee")
     make_act(saturday, name="Zonder tijd", start=None, end=None)
-    assert "3 van 3 nog niet zichtbaar" in page(client, "bezoekers_timetable", day=saturday)
+    # De act zonder tijd telt niet mee: die gaat met de knop toch niet aan.
+    assert "2 van 3 nog niet zichtbaar gemaakt" in page(client, "bezoekers_timetable", day=saturday)
     client.post(reverse("bezoekers_day_publish", args=[saturday.pk]))
     assert sorted(ActListing.objects.filter(published=True).values_list("act__name", flat=True)) == ["Een", "Twee"]
 
@@ -417,3 +418,129 @@ def test_every_write_counts_towards_the_limit(client, organiser, saturday, mains
 
 def test_the_tab_is_part_of_the_organisation(client, organiser):
     assert reverse("bezoekers_timetable") in page(client, "festival_tasks")
+
+
+# --- Na de review van 29 november (samenvoegen met koz) ------------------------
+
+
+def test_a_dummy_file_does_not_escape_the_write_limit(client, organiser, saturday, mainstage, edition, settings):
+    """Een leeg meegestuurd bestand omzeilde de limiet per account op elke
+    route die geen upload verwacht, ook bij de rest van de organisatie. Nu
+    telt het voor de strengere uploadlimiet."""
+    from django.core.cache import cache
+
+    poi = Poi.objects.create(edition=edition, name="Bar", x=1, y=1)
+    settings.RATE_LIMIT_FESTIVAL_WRITE = 1000
+    settings.RATE_LIMIT_FESTIVAL_UPLOAD = 0
+    cache.clear()
+    for name, args in (
+        ("bezoekers_day_edit", [saturday.pk]),
+        ("bezoekers_stage_delete", [mainstage.pk]),
+        ("bezoekers_poi_delete", [poi.pk]),
+        ("bezoekers_map_visibility", []),
+        ("festival_tasks", []),
+        ("festival_decisions", []),
+    ):
+        dummy = {"x": SimpleUploadedFile("a.txt", b"")}
+        assert client.post(reverse(name, args=args), dummy).status_code == 429, name
+    assert Stage.objects.exists() and Poi.objects.exists()
+
+
+def test_the_upload_routes_count_the_upload_limit(client, organiser, saturday, settings):
+    from django.core.cache import cache
+
+    settings.RATE_LIMIT_FESTIVAL_UPLOAD = 0
+    cache.clear()
+    act = make_act(saturday)
+    for name, args, data in (
+        ("bezoekers_map", [], {"action": "map", "kaart-image": image_upload()}),
+        ("bezoekers_listing_edit", [act.pk], {"name": act.name, "photo": image_upload()}),
+        ("bezoekers_poi_import", [], {"punten-file": points_file([{"name": "A", "category": "eten", "x": 1, "y": 1}])}),
+    ):
+        assert client.post(reverse(name, args=args), data).status_code == 429, name
+    assert not SiteMap.objects.exists() and not Poi.objects.exists()
+
+
+def test_changes_to_what_the_public_sees_are_logged(client, organiser, saturday, mainstage, edition):
+    act = make_act(saturday)
+    ActListing.objects.create(act=act, stage=mainstage, published=True, description="Oud")
+    url = reverse("bezoekers_listing_edit", args=[act.pk])
+    base = {
+        "name": act.name, "event_day": saturday.pk, "stage": mainstage.pk,
+        "start_time": "21:30", "end_time": "22:45", "published": "on",
+    }
+    client.post(url, {**base, "description": "Nieuw en anders"})
+    event = AuditEvent.objects.get(action="bezoekers.public_changed")
+    assert event.details == {"what": "act", "name": act.name, "fields": ["description"]}
+    assert "Nieuw" not in str(event.details)
+
+    make_map(edition)
+    client.post(
+        reverse("bezoekers_map"),
+        {"action": "poi", "punt-name": "EHBO", "punt-category": "hulp", "punt-x": "1", "punt-y": "1", "punt-active": "on"},
+    )
+    poi = Poi.objects.get()
+    client.post(reverse("bezoekers_poi_edit", args=[poi.pk]), {"name": "EHBO", "category": "hulp", "x": "1", "y": "1"})
+    logged = [
+        event.details for event in AuditEvent.objects.filter(action="bezoekers.public_changed")
+        if event.details["what"] == "punt"
+    ]
+    assert sorted(tuple(details["fields"]) for details in logged) == [("active",), ("nieuw",)]
+
+    client.post(reverse("bezoekers_stage_edit", args=[mainstage.pk]), {"name": "Mainstage", "color": "#2ED3B7", "position": "0"})
+    whats = [event.details["what"] for event in AuditEvent.objects.filter(action="bezoekers.public_changed")]
+    assert "podium" in whats
+
+    client.post(
+        reverse("bezoekers_day_edit", args=[saturday.pk]),
+        {"title": "Zaterdag", "opens": "14:00", "closes": "01:00", "published": "on"},
+    )
+    day_events = [
+        event.details for event in AuditEvent.objects.filter(action="bezoekers.public_changed")
+        if event.details["what"] == "dag"
+    ]
+    assert day_events == [{"what": "dag", "name": saturday.name, "fields": ["title"]}]
+
+
+def test_opening_hours_alone_do_not_publish_a_day(client, organiser, edition, visitor):
+    day = EventDay.objects.create(edition=edition, name="Zondag", date="2027-05-09", kind="show")
+    form_html = client.get(reverse("bezoekers_day_edit", args=[day.pk])).content.decode()
+    checkbox = form_html.split('name="published"')[1].split(">")[0]
+    assert "checked" not in checkbox
+    client.post(reverse("bezoekers_day_edit", args=[day.pk]), {"title": "", "opens": "12:00"})
+    assert not DayInfo.objects.get(event_day=day).published
+    assert "Zondag" not in visitor.get("/api/inhoud.json").content.decode()
+
+
+def test_the_tag_says_whether_the_public_really_sees_it(client, organiser, saturday):
+    act = make_act(saturday, name="Vroeg")
+    ActListing.objects.create(act=act, published=True)
+    DayInfo.objects.filter(event_day=saturday).update(published=False)
+    html = page(client, "bezoekers_timetable", day=saturday)
+    assert "Nog niet in de app" in html and ">Zichtbaar<" not in html
+
+
+def test_a_points_file_with_duplicates_adds_each_point_once(client, organiser, edition):
+    row = {"name": "Bar", "category": "eten", "x": 10, "y": 10}
+    client.post(reverse("bezoekers_poi_import"), {"punten-file": points_file([row, row, {**row, "name": "BAR"}])})
+    assert Poi.objects.count() == 1
+
+
+def test_the_setup_screen_tells_the_admin_about_the_visitor_address(settings, monkeypatch):
+    from festival import security_status
+
+    class Request:
+        META = {}
+
+        def get_host(self):
+            return "crew.koz.test"
+
+    monkeypatch.setattr(security_status, "request_ip", lambda request: "1.2.3.4")
+    texts = lambda: " ".join(item["text"] for item in security_status.checks(Request()))  # noqa: E731
+    settings.VISITOR_HOST = ""
+    monkeypatch.setenv("VISITOR_HOST", "https://")
+    assert "geen geldige hostnaam" in texts()
+    settings.VISITOR_HOST = "crew.koz.test"
+    assert "hetzelfde adres als de crew-app" in texts()
+    settings.VISITOR_HOST = "app.koz.test"
+    assert "staat aan op app.koz.test" in texts()

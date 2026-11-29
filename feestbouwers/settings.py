@@ -92,10 +92,12 @@ INSTALLED_APPS = [
 ]
 MIDDLEWARE = [
     "uren.middleware.TrustedProxyHeadersMiddleware",
-    # Kiest op hostnaam tussen de crew-app en de bezoekersapp.
-    "bezoekers.middleware.VisitorHostMiddleware",
     "uren.middleware.SecurityHeadersMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    # Kiest op hostnaam tussen de crew-app en de bezoekersapp. Na de
+    # beveiligingskoppen, zodat ook haar eigen antwoorden (de 405) ze krijgen;
+    # vóór de verzoekgrens, zodat die de routes van het juiste adres kent.
+    "bezoekers.middleware.VisitorHostMiddleware",
     "festival.middleware.RequestSizeMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
