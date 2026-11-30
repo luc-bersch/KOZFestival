@@ -27,6 +27,8 @@ from .models import PublicApp
 APP_ASSETS = (
     "bezoekers/app.css",
     "bezoekers/app.js",
+    "bezoekers/kids.css",
+    "bezoekers/kids.js",
     "bezoekers/icon-192.png",
     "bezoekers/icon-512.png",
     "uren/fonts/rubik-latin-variable.woff2",
@@ -57,6 +59,8 @@ def app_context(**extra):
     return {
         "app_css": static("bezoekers/app.css"),
         "app_js": static("bezoekers/app.js"),
+        "kids_css": static("bezoekers/kids.css"),
+        "kids_js": static("bezoekers/kids.js"),
         "icon": static("bezoekers/icon-192.png"),
         **extra,
     }

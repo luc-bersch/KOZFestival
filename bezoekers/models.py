@@ -260,3 +260,7 @@ class VisitorCount(models.Model):
 
     def __str__(self):
         return f"{self.question}={self.answer}: {self.count}"
+
+
+# De speurtocht van KOZ Kids staat in een eigen bestand.
+from .models_hunt import Hunt, HuntPost, HuntReward, HuntTask  # noqa: E402, F401

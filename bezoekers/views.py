@@ -36,7 +36,7 @@ from .forms import (
     show_days,
 )
 from .images import ACT_SIDE, MAP_SIDE, jpeg_response, read_image
-from .models import ActListing, DayInfo, InfoBlock, Poi, PublicApp, SiteMap, Stage
+from .models import ActListing, DayInfo, HuntPost, InfoBlock, Poi, PublicApp, SiteMap, Stage
 from .views_public import app_context
 
 MAX_STAGES = 30
@@ -543,6 +543,11 @@ def app_status(request):
             "label": "Teksten zichtbaar",
             "count": InfoBlock.objects.filter(edition=edition, published=True).count(),
             "url": reverse("bezoekers_info"),
+        },
+        {
+            "label": "Speurtocht: posten (als hij zichtbaar is)",
+            "count": HuntPost.objects.filter(hunt__edition=edition, hunt__published=True, active=True).count(),
+            "url": reverse("bezoekers_hunt"),
         },
     ]
     return render(

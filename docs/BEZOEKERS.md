@@ -64,6 +64,40 @@ veel telefoons één adres). Per vraag wordt alleen opgeteld (`VisitorCount`);
 welke antwoorden bij elkaar horen wordt niet bewaard. Wie wil, kan de tellers
 opblazen; het zijn ruwe aantallen, geen administratie.
 
+## De speurtocht "Bouw de robot"
+
+Het ontwerp staat in `Bezoekers app/02-KOZ-Kids-game.md`. Op het terrein
+hangen borden met een QR-code; elk bord is een onderdeel van de robot. Per bord
+is er een opdracht voor drie niveaus (Robotje, Uitvinder, Meester-uitvinder).
+
+- **Waar:** de tab Kids in de app (`bezoekers/static/bezoekers/kids.js` en
+  `kids.css`), alleen als de speurtocht zichtbaar staat. kids.js laadt vóór
+  app.js en krijgt van app.js zijn hulpjes (`window.KOZRobot`).
+- **Geen server, geen account.** Spelers (bijnaam en niveau), voortgang en
+  diploma staan in localStorage; meerdere kinderen op één telefoon kan. Er is
+  geen publieke route bij gekomen: alles werkt zonder netwerk.
+- **De QR-code** bevat `https://<VISITOR_HOST>/#/robot/bord/<code>`. Het deel
+  achter het hekje komt nooit bij de server, en de app opent er ook offline op.
+  Onder de QR staat de code om in te typen. In de app scant de camera via
+  `BarcodeDetector` (Android Chrome); op een iPhone scan je met de gewone
+  camera of typ je de code.
+- **Wat in het pakket staat** (`bezoekers/hunt.py`, elk veld bij naam): posten,
+  opdrachten en hun antwoorden (de app moet zonder netwerk nakijken en na drie
+  keer fout de oplossing tonen). De codes van de borden, van de verenigingen en
+  het geheime woord staan er alleen als SHA-256-hash in. Dat is geen echte
+  beveiliging (de codes zijn kort), wel genoeg om ze niet zomaar uit het pakket
+  te lezen.
+- **Opdrachten:** scannen, doe-opdracht (de ouder bevestigt), getal,
+  meerkeuze, woord, schuifpuzzel, memory en vereniging-code. Na twee keer fout
+  de hint, na drie keer de oplossing en toch het onderdeel; een
+  verenigingscode moet je echt bij de workshop halen. Elke opdracht heeft een
+  voorleesknop.
+- **Beloning:** een complete robot geeft een diploma met een willekeurige code
+  van zes tekens. De infostand typt die in (Speurtocht, Beloning uitgeven); een
+  code krijgt maar één beloning (`HuntReward`, met audit
+  `bezoekers.hunt_reward`). Er wordt niets over het kind bewaard.
+- **Zonder telefoon:** de stempelkaart om af te drukken, uit dezelfde posten.
+
 ## Wat naar buiten gaat
 
 Eén bestand, het inhoudspakket: `GET /api/inhoud.json`. De telefoon bewaart het
@@ -115,6 +149,7 @@ iedereen met de module Organisatie.
 | Timetable | per showdag de acts, podia met kleur, openingstijden per dag, alles in één keer zichtbaar maken |
 | Plattegrond | kaart uploaden, punten erop zetten door op de kaart te tikken, of een lijst punten importeren |
 | Teksten | praktische info en hulp en nood; een opzet klaarzetten (verborgen, met [haken] waar nog iets moet) |
+| Speurtocht | posten en opdrachten per niveau, het voorbeeld uit het ontwerp klaarzetten, borden en stempelkaart afdrukken, beloning uitgeven |
 | App en tellingen | de schakelaar, wat er zichtbaar staat, het voorbeeld en de tellingen |
 
 **De kaart van 2027** is getekend uit de terreintekening (DWG). De bestanden
@@ -182,13 +217,17 @@ Uit de beveiligingsreview van 28 november 2026; bewust nog niet opgelost.
 - De koppen `Cross-Origin-Resource-Policy: same-origin` en
   `Permissions-Policy: geolocation=()` gelden ook hier: act-foto's zijn niet
   in te sluiten op de website, en "waar ben ik" op de kaart kan pas als die
-  kop voor het bezoekersadres wordt verruimd.
+  kop voor het bezoekersadres wordt verruimd. De camera mag wel, alleen op de
+  app-pagina zelf (`camera=(self)`), voor het scannen van de speurtocht
+  (`uren/middleware.py`).
 
 ## Nog te bouwen
 
 1. De lettertypen uit het ontwerp (Bricolage Grotesque, Inter) als eigen
    bestanden; nu Rubik en het systeemlettertype.
-2. De speurtocht "Bouw de robot" met beheer, QR-borden en stempelkaart.
+2. Speurtocht, later: het live-moment op het kinderpodium (een code op vaste
+   tijden), luisteropdrachten met geluid, plaatjes bij opdrachten, en
+   tellingen van hoeveel kinderen meedoen en klaar zijn.
 3. Pushberichten voor bezoekers: eigen abonnementen en een verzender die
    duizenden toestellen aankan (de worker doet er nu tien per minuut).
    Schrijvende routes van bezoekers moeten buiten de domeinlock van

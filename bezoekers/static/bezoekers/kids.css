@@ -1,0 +1,76 @@
+/* KOZ Kids – de speurtocht "Bouw de robot" (kids.js). Bouwt voort op de
+   kleuren en onderdelen van app.css. Grote knoppen (minstens 48 px), geen
+   tijdsdruk. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.button.wide { display: flex; width: 100%; margin-top: 4px; }
+.button.small { min-height: 44px; padding: 0 14px; font-size: 0.85rem; }
+
+.robot { display: flex; flex-direction: column; gap: 12px; }
+.robot .title h1 { margin-bottom: 0; }
+
+.robot-player { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 14px 6px 6px; border-radius: 999px; background: var(--card); color: var(--text); text-decoration: none; }
+.robot-player > span:nth-child(2) { flex: 1; }
+.robot-avatar { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--yellow); color: var(--ink); font-weight: 800; }
+
+.robot-stage { display: grid; place-items: center; padding: 12px; border-radius: var(--radius); background: radial-gradient(circle at 50% 40%, var(--card-2), var(--bg) 70%); }
+.robot-art { --robot: var(--pink); width: 120px; height: auto; }
+.robot-art.big { width: min(60vw, 200px); }
+.robot-art .part { fill: transparent; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 4 4; }
+.robot-art .part.on { fill: var(--robot); stroke: var(--text); stroke-dasharray: none; }
+.robot-art .eye { fill: var(--ink); }
+
+.robot-posts .robot-post, .robot-post { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 12px; border-radius: var(--radius); background: var(--card); }
+.robot-post.done { background: var(--card-2); }
+.robot-check { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--muted); font-weight: 800; }
+.robot-post.done .robot-check { border-color: var(--mint); background: var(--mint); color: var(--ink); }
+.robot-post .act-main { flex: 1; display: flex; flex-direction: column; }
+
+.robot-intro summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
+
+.robot-code h2, .robot-task h2, .robot-new h2 { margin: 0 0 8px; }
+.robot-letters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.robot-letter { display: inline-grid; place-items: center; width: 40px; height: 48px; border-radius: 10px; background: var(--bg); color: var(--yellow); font-family: var(--head); font-size: 1.5rem; font-weight: 800; }
+.robot-letter.big { width: 56px; height: 64px; font-size: 2.2rem; vertical-align: middle; }
+.robot-ok { font-weight: 700; color: var(--mint); }
+
+.robot-answer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.robot-answer label { flex-basis: 100%; }
+.robot-answer input { flex: 1; min-width: 0; font-size: 1.2rem; }
+.robot-prompt { font-size: 1.25rem; font-weight: 700; line-height: 1.35; margin: 0 0 8px; }
+.robot-read { margin-bottom: 12px; }
+.robot-feedback { font-weight: 700; color: var(--yellow); }
+.robot-hint { padding: 10px 12px; border-radius: 12px; background: var(--bg); }
+.robot-choices { display: flex; flex-direction: column; }
+.robot-choices .button { justify-content: flex-start; text-align: left; min-height: 56px; }
+
+.robot-levels { display: flex; flex-direction: column; gap: 8px; }
+.robot-level { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 60px; padding: 10px 14px; border: 2px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--text); text-align: left; cursor: pointer; }
+.robot-level[aria-checked="true"] { border-color: var(--pink); background: var(--card-2); }
+.robot-new { display: flex; flex-direction: column; gap: 8px; }
+
+.robot-camera { border-radius: var(--radius); overflow: hidden; background: #000000; aspect-ratio: 1; }
+.robot-video { width: 100%; height: 100%; object-fit: cover; }
+
+.robot-earned { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; }
+
+.robot-puzzle { display: grid; gap: 6px; margin: 8px auto; width: min(100%, 320px); aspect-ratio: 1; }
+.robot-puzzle.size-3 { grid-template-columns: repeat(3, 1fr); }
+.robot-puzzle.size-4 { grid-template-columns: repeat(4, 1fr); }
+.robot-puzzle .tile { border: 0; border-radius: 12px; background: var(--pink); color: var(--ink); font-family: var(--head); font-size: 1.6rem; font-weight: 800; cursor: pointer; }
+.robot-puzzle .tile.blank { background: transparent; box-shadow: inset 0 0 0 2px var(--line); }
+
+.robot-memory { display: grid; gap: 8px; margin: 8px auto; width: min(100%, 360px); grid-template-columns: repeat(3, 1fr); }
+.robot-memory.pairs-4, .robot-memory.pairs-6, .robot-memory.pairs-8 { grid-template-columns: repeat(4, 1fr); }
+.robot-memory .card-tile { aspect-ratio: 1; min-height: 56px; border: 0; border-radius: 12px; background: var(--lilac); color: var(--ink); font-size: 1.8rem; font-weight: 800; cursor: pointer; }
+.robot-memory .card-tile.shown { background: var(--text); }
+.robot-memory .card-tile:disabled { opacity: 0.6; cursor: default; }
+
+.robot-diploma { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 20px 16px; border-radius: var(--radius); background: var(--yellow); color: var(--ink); }
+.robot-diploma .eyebrow, .robot-diploma .label, .robot-diploma .muted { color: var(--ink); }
+.robot-diploma h1 { margin: 0; font-size: 2rem; }
+.robot-diploma .robot-art .part { stroke: var(--ink); }
+.robot-diploma-code { margin: 0; padding: 8px 18px; border-radius: 12px; background: var(--ink); color: var(--yellow); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 2.2rem; font-weight: 800; letter-spacing: 0.2em; }
+.robot-diploma .robot-ok { color: var(--ink); }
+.robot-colors { display: flex; flex-wrap: wrap; gap: 10px; }
+.robot-swatch { width: 48px; height: 48px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; }
+.robot-swatch[aria-checked="true"] { border-color: var(--text); }

@@ -26,6 +26,7 @@ from django.utils import timezone
 from festival.models import Edition, EventDay
 from festival.views_runsheet import DAY_STARTS
 
+from . import hunt as hunt_content
 from .models import ActListing, InfoBlock, Poi, PublicApp, SiteMap, Stage
 
 CACHE_KEY = "bezoekers:inhoud"
@@ -131,6 +132,7 @@ def build(edition, act_image=public_act_image, map_image=public_map_image):
     # tonen die niet voor het publiek zijn.
     pois = list(Poi.objects.filter(edition=edition, active=True)) if site_map else []
     poi_ids = {poi.pk for poi in pois}
+    hunt = hunt_content.visible(edition)
 
     return {
         "open": True,
@@ -184,6 +186,8 @@ def build(edition, act_image=public_act_image, map_image=public_map_image):
             {"id": block.pk, "kind": block.kind, "title": block.title, "body": block.body}
             for block in InfoBlock.objects.filter(edition=edition, published=True)
         ],
+        # De speurtocht van KOZ Kids (bezoekers/hunt.py), als hij zichtbaar is.
+        "hunt": hunt_content.bundle(hunt, poi_ids) if hunt else None,
     }
 
 

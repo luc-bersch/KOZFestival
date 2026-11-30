@@ -222,6 +222,8 @@ def test_only_named_fields_of_an_act_leave_the_building(visitor, saturday, mains
 def test_the_bundle_has_exactly_the_known_sections(visitor, saturday):
     assert set(bundle(visitor)) == {
         "open", "edition", "days", "stages", "acts", "map", "pois", "categories", "info", "version",
+        # De speurtocht (29 november 2026); de velden bewaakt test_speurtocht.py.
+        "hunt",
     }
 
 

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Beloning · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'bezoekers/speurtocht.css' %}">{% endblock %}
+{% block back %}{% terug 'bezoekers_hunt' 'Speurtocht' %}{% endblock %}
+{% block page_title %}Beloning uitgeven{% endblock %}
+{% block page_actions %}{% hulp "Kijk op de telefoon: het gele diploma met de robot en de naam van het kind. Typ de code eronder over. Een verzonnen code wordt geweigerd, en een code die al beloond is ook. Staat er Meester-uitvinder op het diploma, vink dat dan aan. Er wordt niets over het kind bewaard, alleen de code." %}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block content %}
+{% if result %}
+  {% if result.ok %}
+  <div class="banner info hunt-result is-ok" role="status">{% icoon "vink" %}<span><strong>Geef de beloning.</strong> Code {{ result.reward.code }} staat nu op beloond.<br>{{ hunt.reward|default:"De beloning" }}{% if result.reward.master %}<br>Plus: {{ hunt.master_reward|default:"de extra" }}{% endif %}</span></div>
+  {% else %}
+  <div class="banner error hunt-result" role="alert">{% icoon "let-op" %}<span><strong>Al beloond.</strong> Code {{ result.reward.code }} kreeg op {{ result.reward.issued_at|date:"j F H:i" }} al een beloning{% if result.reward.issued_by %} van {{ result.reward.issued_by.get_full_name }}{% endif %}.</span></div>
+  {% endif %}
+{% endif %}
+<form method="post" class="form-card">
+  {% csrf_token %}
+  {% include "uren/partials/form_fields.html" %}
+  <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Controleren en uitgeven</button></div>
+</form>
+<section class="section">
+  <div class="section-head"><h2>Uitgegeven</h2><span class="count">{{ total }}</span></div>
+  {% if masters %}<p class="muted small">Waarvan {{ masters }} met de geheime code.</p>{% endif %}
+  {% if recent %}
+  <ul class="list">
+    {% for item in recent %}
+    <li><div class="item-main"><span class="item-title">{{ item.code }}{% if item.master %}<span class="tag success">Meester</span>{% endif %}</span><span class="item-sub">{{ item.issued_at|date:"j F H:i" }}{% if item.issued_by %} · {{ item.issued_by.get_full_name }}{% endif %}</span></div></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">{% icoon "vink" %}<strong>Nog geen beloningen</strong></div>
+  {% endif %}
+</section>
+{% endblock %}

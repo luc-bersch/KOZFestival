@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Post {{ post.number }} · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'bezoekers/speurtocht.css' %}">{% endblock %}
+{% block back %}{% terug 'bezoekers_hunt' 'Speurtocht' %}{% endblock %}
+{% block page_title %}Post {{ post.number }} · {{ post.part }}{% endblock %}
+{% block page_actions %}{% hulp "Per niveau één opdracht. Scannen: het bord scannen is genoeg. Doe-opdracht: de ouder tikt op 'gelukt'. Getal, meerkeuze en woord: na twee keer fout de hint, na drie keer de oplossing. Vereniging-code: de vereniging bij de workshop geeft de code. De letter is voor de geheime code van de Meester-uitvinders." %}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block content %}
+<form method="post" class="hunt-post-form">
+  {% csrf_token %}
+  <section class="form-card">
+    <h2>Het bord</h2>
+    {% include "uren/partials/form_fields.html" %}
+  </section>
+  {% for task_form in task_forms %}
+  <section class="form-card hunt-level">
+    <h2>{{ task_form.title }} <span class="muted small">{{ task_form.advice }}</span></h2>
+    {% include "uren/partials/form_fields.html" with form=task_form %}
+  </section>
+  {% endfor %}
+  <div class="form-actions">
+    <span class="inline-feedback" aria-live="polite"></span>
+    <a class="button text" href="{% url 'bezoekers_hunt' %}#post-{{ post.pk }}">Annuleren</a>
+    <button class="button filled" type="submit">Opslaan</button>
+  </div>
+</form>
+<form method="post" action="{% url 'bezoekers_hunt_post_delete' post.pk %}" class="form-card" data-confirm="Post verwijderen?&#10;{{ post.number }}. {{ post.part }}" data-confirm-label="Verwijderen">
+  {% csrf_token %}
+  <div class="form-actions"><button class="button danger" type="submit">Verwijderen</button></div>
+</form>
+{% endblock %}

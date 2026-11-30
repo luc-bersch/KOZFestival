@@ -1,5 +1,24 @@
 # Changelog
 
+## Bezoekersapp, stap 3: de speurtocht — 2026-11-30
+
+De speurtocht van KOZ Kids, "Bouw de robot" (`docs/BEZOEKERS.md`).
+
+- Beheer onder Organisatie, Bezoekersapp, Speurtocht: posten met per niveau een
+  opdracht (scannen, doen, getal, meerkeuze, woord, schuifpuzzel, memory,
+  vereniging-code), een hint en een letter voor de geheime code. Met één knop
+  het voorbeeld uit het ontwerp klaarzetten (zes posten, ROBOT). Migratie
+  `bezoekers.0003`.
+- Borden met QR-code en een stempelkaart om af te drukken.
+- Beloning uitgeven bij de infostand op de code van het diploma: elke code
+  krijgt er één.
+- In de app een tab Kids: spelers per telefoon, scannen of de code intypen,
+  de opdrachten, de robot die zich vult, de geheime code voor
+  Meester-uitvinders en het diploma. Alles op het toestel en zonder netwerk;
+  geen nieuwe publieke route.
+- Codes van borden en verenigingen en het geheime woord staan alleen als hash
+  in het inhoudspakket.
+
 ## Bezoekersapp, stap 2 — 2026-11-29
 
 De app voor het publiek zelf, het crew-adres op een eigen domein, en passkeys

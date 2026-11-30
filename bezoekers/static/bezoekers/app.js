@@ -286,7 +286,13 @@
 
   function route() {
     const parts = location.hash.replace(/^#\/?/, "").split("/");
-    return { name: parts[0] || "nu", arg: parts[1] ? decodeURIComponent(parts[1]) : "" };
+    let arg = "";
+    try {
+      arg = parts[1] ? decodeURIComponent(parts[1]) : "";
+    } catch (error) {
+      /* kapot adres (%E0): zonder argument verder, niet het hele scherm leeg */
+    }
+    return { name: parts[0] || "nu", arg };
   }
 
   function header() {
@@ -303,10 +309,12 @@
   }
 
   function tabbar(active) {
+    // De Kids-tab alleen als er een speurtocht in het pakket staat (kids.js).
+    const tabs = robot && data && data.hunt ? [...TABS.slice(0, 3), ["robot", "Kids"], TABS[3]] : TABS;
     return h(
       "nav",
       { class: "tabs", "aria-label": "Onderdelen" },
-      TABS.map(([name, label]) =>
+      tabs.map(([name, label]) =>
         h("a", { href: `#/${name}`, class: "tab", "aria-current": active === name ? "page" : null }, icon(name), h("span", { text: label })),
       ),
     );
@@ -333,6 +341,7 @@
     else if (name === "info") screen = infoScreen();
     else if (name === "hulp") screen = helpScreen();
     else if (name === "mijn") screen = mineScreen();
+    else if (name === "robot" && robot) screen = robot.screen();
     else screen = nowScreen();
     root.replaceChildren(header(), screen, tabbar(active));
     paintDots();
@@ -954,6 +963,14 @@
       if (/^#[0-9A-F]{6}$/i.test(dot.dataset.color)) dot.style.background = dot.dataset.color;
     });
   }
+
+  // --- Speurtocht (kids.js) ----------------------------------------------------
+
+  // kids.js laadt vóór dit bestand en geeft een fabriek; die krijgt hier de
+  // hulpjes van de app. Zonder kids.js werkt de rest gewoon.
+  const robot = typeof window.KOZRobot === "function"
+    ? window.KOZRobot({ h, icon, store, title, empty, render, getData: () => data, getProfile: () => profile, preview: PREVIEW })
+    : null;
 
   // --- Start -------------------------------------------------------------------
 

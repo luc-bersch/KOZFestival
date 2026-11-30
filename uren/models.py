@@ -3002,6 +3002,10 @@ class AuditEvent(models.Model):
         "bezoekers.info_visibility": "Tekst in de bezoekersapp zichtbaar gemaakt of verborgen",
         "bezoekers.info_deleted": "Tekst in de bezoekersapp verwijderd",
         "bezoekers.info_seeded": "Teksten voor de bezoekersapp klaargezet",
+        "bezoekers.hunt_visibility": "Speurtocht zichtbaar gemaakt of verborgen in de bezoekersapp",
+        "bezoekers.hunt_seeded": "Posten van de speurtocht klaargezet",
+        "bezoekers.hunt_post_deleted": "Post van de speurtocht verwijderd",
+        "bezoekers.hunt_reward": "Beloning van de speurtocht uitgegeven",
 
         "shift.imported": "Rooster geïmporteerd",
     }
