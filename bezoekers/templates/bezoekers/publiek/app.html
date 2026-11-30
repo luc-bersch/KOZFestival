@@ -13,6 +13,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="{{ app_css }}">
 {% if push_key %}<script src="{{ push_js }}" defer></script>{% endif %}
+<link rel="stylesheet" href="{{ kids_css }}">
+<script src="{{ kids_js }}" defer></script>
 <script src="{{ app_js }}" defer></script>
 </head>
 <body data-content="{{ content_url }}"{% if count_url %} data-count="{{ count_url }}"{% endif %}{% if service_worker %} data-sw="{{ service_worker }}"{% endif %}{% if push_key %} data-push-key="{{ push_key }}"{% endif %}{% if preview %} data-preview="1"{% endif %}>

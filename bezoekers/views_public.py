@@ -28,6 +28,8 @@ from .models import PublicApp
 APP_ASSETS = (
     "bezoekers/app.css",
     "bezoekers/app.js",
+    "bezoekers/kids.css",
+    "bezoekers/kids.js",
     "bezoekers/icon-192.png",
     "bezoekers/icon-512.png",
     "bezoekers/fonts/bricolage-grotesque-latin.woff2",
@@ -60,6 +62,8 @@ def app_context(**extra):
         "app_css": static("bezoekers/app.css"),
         "app_js": static("bezoekers/app.js"),
         "push_js": static("bezoekers/push.js"),
+        "kids_css": static("bezoekers/kids.css"),
+        "kids_js": static("bezoekers/kids.js"),
         "icon": static("bezoekers/icon-192.png"),
         **extra,
     }

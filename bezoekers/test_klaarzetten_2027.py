@@ -29,6 +29,10 @@ def test_it_sets_everything_up_and_opens_once(edition):
     assert PublicApp.is_open_for(edition)
     assert list(InfoBlock.objects.filter(published=True).values_list("title", flat=True)) == ["KOZ Kids"]
     assert AuditEvent.objects.filter(action="bezoekers.auto_setup_2027").count() == 1
+    from bezoekers.models_hunt import Hunt
+
+    hunt = Hunt.objects.get(edition=edition)
+    assert hunt.published and hunt.posts.count() == 6
 
     # Daarna zet de organisatie de app dicht: een herstart opent haar niet weer.
     PublicApp.objects.update(is_open=False)

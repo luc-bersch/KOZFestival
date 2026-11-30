@@ -1,0 +1,45 @@
+{% load static %}<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% if mode == "borden" %}Borden{% else %}Stempelkaart{% endif %} · {{ hunt.title }}</title>
+<link rel="stylesheet" href="{% static 'bezoekers/speurtocht-print.css' %}">
+<script src="{% static 'bezoekers/speurtocht-print.js' %}" defer></script>
+</head>
+<body class="print-{{ mode }}">
+<nav class="print-bar">
+  <a href="{% url 'bezoekers_hunt' %}">Terug naar de speurtocht</a>
+  <button type="button" data-print>Afdrukken</button>
+  <span>{% if mode == "borden" %}Eén bord per A4. Hang het op ooghoogte van een kind.{% else %}Twee kaarten per A4; knip ze los.{% endif %}</span>
+</nav>
+{% if mode == "borden" %}
+  {% for post in posts %}
+  <section class="board">
+    <p class="board-eyebrow">{{ hunt.title }}{% if post.bonus %} · bonus{% endif %}</p>
+    <h1 class="board-part">{{ post.part }}</h1>
+    <p class="board-number">{% if post.bonus %}Gouden tandwiel{% else %}Bord {{ post.number }}{% endif %}</p>
+    <img class="board-qr" src="{{ post.qr }}" alt="QR-code voor {{ post.part }}">
+    <p class="board-how">Scan met de KOZ-app of de camera van je telefoon.</p>
+    <p class="board-code">Code: <strong>{{ post.code }}</strong></p>
+    <p class="board-stamp">Geen telefoon? Zet hier je stempel op je kaart.</p>
+  </section>
+  {% empty %}
+  <p>Er zijn nog geen posten die meedoen.</p>
+  {% endfor %}
+{% else %}
+  {% for copy in copies %}
+  <section class="stamp-card">
+    <h1>{{ hunt.title }}</h1>
+    <p class="stamp-intro">Zoek de robotborden op het terrein. Bij elk bord hangt een stempel. Alles gestempeld? Haal je beloning bij {{ hunt.reward_place|default:"de infostand" }}.</p>
+    <ol class="stamp-grid">
+      {% for post in posts %}
+      <li><span class="stamp-circle" aria-hidden="true"></span><strong>{{ post.number }}. {{ post.part }}</strong>{% if post.place %}<span>{{ post.place }}</span>{% endif %}</li>
+      {% endfor %}
+    </ol>
+    <p class="stamp-name">Naam van je robot: ______________________</p>
+  </section>
+  {% endfor %}
+{% endif %}
+</body>
+</html>

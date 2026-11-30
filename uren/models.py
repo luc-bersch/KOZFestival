@@ -3005,6 +3005,10 @@ class AuditEvent(models.Model):
         "bezoekers.message_created": "Pushbericht voor bezoekers klaargezet",
         "bezoekers.auto_setup_2027": "Bezoekersapp 2027 automatisch klaargezet en geopend",
         "bezoekers.message_cancelled": "Pushbericht voor bezoekers niet verstuurd",
+        "bezoekers.hunt_visibility": "Speurtocht zichtbaar gemaakt of verborgen in de bezoekersapp",
+        "bezoekers.hunt_seeded": "Posten van de speurtocht klaargezet",
+        "bezoekers.hunt_post_deleted": "Post van de speurtocht verwijderd",
+        "bezoekers.hunt_reward": "Beloning van de speurtocht uitgegeven",
 
         "shift.imported": "Rooster geïmporteerd",
     }

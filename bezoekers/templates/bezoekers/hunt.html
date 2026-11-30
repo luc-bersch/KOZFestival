@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Speurtocht · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'bezoekers/beheer.css' %}"><link rel="stylesheet" href="{% static 'bezoekers/speurtocht.css' %}">{% endblock %}
+{% block page_title %}Bezoekersapp{% endblock %}
+{% block page_actions %}
+{% hulp "De speurtocht van KOZ Kids: borden met een QR-code op het terrein, per bord een opdracht voor drie niveaus. Het spel draait op de telefoon, zonder account en zonder netwerk. De server bewaart alleen welke diploma's een beloning kregen." %}
+<details class="sheet"{% if open_form %} open{% endif %}>
+  <summary class="fab">{% icoon "plus" %}Post</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Post toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="post">
+      {% include "uren/partials/form_fields.html" with form=post_form %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+    </form>
+  </div>
+</details>
+{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+{% include "bezoekers/_chips.html" with part="speurtocht" %}
+
+{% if not hunt.published %}
+<div class="banner info">{% icoon "info" %}<span>De speurtocht staat nog niet in de app. Zet hieronder het vinkje aan als de posten klaar zijn.{% if not app_open %} De app zelf is ook nog dicht.{% endif %}</span></div>
+{% elif not app_open %}
+<div class="banner info">{% icoon "info" %}<span>De speurtocht is zichtbaar, maar de app is nog dicht. Bekijk hem via App en tellingen, Voorbeeld bekijken.</span></div>
+{% endif %}
+
+{% if not posts %}
+<form method="post" action="{% url 'bezoekers_hunt_seed' %}" class="banner info run-copy">
+  {% csrf_token %}
+  <span>Begin met het voorbeeld uit het ontwerp: zes posten (antenne tot benen) met opdrachten voor alle drie de niveaus en de geheime code ROBOT.</span>
+  <button class="button tonal" type="submit">{% icoon "plus" %}Klaarzetten</button>
+</form>
+{% endif %}
+
+<section class="section">
+  <div class="section-head"><h2>Posten</h2><span class="count">{{ regular_count }}</span></div>
+  {% if posts %}
+  <ul class="list">
+    {% for post in posts %}
+    <li id="post-{{ post.pk }}">
+      <span class="item-lead icon-tile hunt-number">{{ post.number }}</span>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'bezoekers_hunt_post' post.pk %}">{{ post.part }}</a>{% if post.bonus %}<span class="tag warning">Bonus</span>{% endif %}{% if not post.active %}<span class="tag neutral">Doet niet mee</span>{% endif %}{% if not post.poi %}<span class="tag neutral">Niet op de kaart</span>{% endif %}</span>
+        <span class="item-sub">{{ post.place|default:"Plek nog niet ingevuld" }} · code {{ post.code }}</span><span class="item-sub">Robotje, Uitvinder, Meester: {{ post.summary }}</span>
+      </div>
+      {% icoon "verder" "chevron" %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if hunt.codeword %}
+  <p class="muted small">Letters voor de geheime code, in volgorde van de posten: <strong>{{ letters|default:"nog geen" }}</strong> · geheime code: <strong>{{ hunt.codeword }}</strong>{% if not letters_match %} · <span class="tag warning">De letters vormen dit woord niet</span>{% endif %}</p>
+  {% endif %}
+  <div class="hunt-actions">
+    <a class="button tonal" href="{% url 'bezoekers_hunt_boards' %}">{% icoon "printer" %}Borden afdrukken</a>
+    <a class="button tonal" href="{% url 'bezoekers_hunt_stamps' %}">{% icoon "printer" %}Stempelkaart</a>
+    <a class="button tonal" href="{% url 'bezoekers_hunt_reward' %}">{% icoon "vink" %}Beloning uitgeven{% if rewards %} ({{ rewards }}){% endif %}</a>
+  </div>
+  {% else %}
+  <div class="empty">{% icoon "locatie" %}<strong>Nog geen posten</strong></div>
+  {% endif %}
+</section>
+
+<section class="section">
+  <div class="section-head"><h2>Instellingen</h2></div>
+  <form method="post" class="form-card">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="speurtocht">
+    {% include "uren/partials/form_fields.html" %}
+    <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Opslaan</button></div>
+  </form>
+</section>
+{% endblock %}

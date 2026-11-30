@@ -1,0 +1,42 @@
+/* Borden en stempelkaart om af te drukken. Op het scherm een voorbeeld met een
+   balk bovenin; op papier alleen de borden of kaarten. */
+@page { size: A4; margin: 12mm; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #160F2E; background: #EEE9F7; }
+.print-bar { position: sticky; top: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; background: #160F2E; color: #FFFFFF; }
+.print-bar a { color: #FFC43D; }
+.print-bar button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: #FF4F81; color: #FFFFFF; font: inherit; font-weight: 700; cursor: pointer; }
+
+.board, .stamp-card { background: #FFFFFF; margin: 16px auto; }
+.board { width: 186mm; min-height: 270mm; padding: 14mm; display: flex; flex-direction: column; align-items: center; text-align: center; border: 3mm solid #160F2E; border-radius: 8mm; }
+.board-eyebrow { margin: 0; font-size: 16pt; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #FF4F81; }
+.board-part { margin: 4mm 0 0; font-size: 54pt; line-height: 1; }
+.board-number { margin: 3mm 0 8mm; font-size: 20pt; font-weight: 700; }
+.board-qr { width: 120mm; height: 120mm; }
+.board-how { margin: 6mm 0 2mm; font-size: 16pt; }
+.board-code { margin: 0; font-size: 22pt; }
+.board-code strong { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .15em; }
+.board-stamp { margin-top: auto; font-size: 12pt; color: #5B5670; }
+
+.stamp-card { width: 186mm; min-height: 128mm; padding: 8mm 10mm; border: 1mm dashed #5B5670; border-radius: 4mm; }
+.stamp-card h1 { margin: 0; font-size: 22pt; }
+.stamp-intro { margin: 2mm 0 5mm; font-size: 10.5pt; }
+.stamp-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4mm; }
+.stamp-grid li { display: flex; flex-direction: column; align-items: center; text-align: center; font-size: 9.5pt; gap: 1mm; }
+.stamp-circle { width: 26mm; height: 26mm; border: .7mm solid #160F2E; border-radius: 50%; }
+.stamp-name { margin: 5mm 0 0; font-size: 11pt; }
+
+@media screen and (max-width: 760px) {
+  .board, .stamp-card { width: calc(100% - 16px); min-height: 0; }
+  .board-part { font-size: 2.6rem; }
+  .board-qr { width: 70vw; height: 70vw; }
+  .stamp-grid { grid-template-columns: repeat(3, 1fr); }
+}
+
+@media print {
+  body { background: none; }
+  .print-bar { display: none; }
+  .board { margin: 0 auto; break-after: page; }
+  .board:last-of-type { break-after: auto; }
+  .stamp-card { margin: 0 auto 8mm; break-inside: avoid; }
+}

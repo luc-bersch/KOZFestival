@@ -1,0 +1,9 @@
+/* Beheer van de speurtocht (bezoekers/views_hunt.py). Kleurrollen uit
+   static/uren/app.css. */
+.hunt-number { font-weight: 700; font-size: 1.1rem; }
+.hunt-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.hunt-post-form { display: flex; flex-direction: column; gap: 16px; }
+.hunt-level h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.hunt-result { font-size: 1.05rem; }
+.hunt-result.is-ok { border-left: 6px solid #12B76A; }
+input.short { max-width: 5rem; text-transform: uppercase; }

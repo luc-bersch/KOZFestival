@@ -3,7 +3,7 @@ crew-adres. De publieke routes staan in ``urls_public.py``."""
 
 from django.urls import path
 
-from . import views
+from . import urls_hunt, views
 
 urlpatterns = [
     path("", views.timetable, name="bezoekers_timetable"),
@@ -35,3 +35,6 @@ urlpatterns = [
     path("teksten/<int:block_id>/", views.info_edit, name="bezoekers_info_edit"),
     path("teksten/<int:block_id>/verwijderen/", views.info_delete, name="bezoekers_info_delete"),
 ]
+
+# De speurtocht van KOZ Kids (views_hunt.py), onder speurtocht/.
+urlpatterns += urls_hunt.urlpatterns

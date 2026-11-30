@@ -16,7 +16,9 @@ Wat er gebeurt, in één transactie:
    plek; de rest komt erbij. Er wordt niets verwijderd.
 3. Showdagen klaarzetten als er nog geen zijn; acts met een begintijd zichtbaar.
 4. Teksten zichtbaar, behalve die waar nog iets tussen [haken] staat.
-5. De app open.
+5. De speurtocht: de posten uit het ontwerp klaarzetten als er nog geen zijn,
+   en zichtbaar.
+6. De app open.
 """
 
 import json
@@ -58,6 +60,7 @@ class Command(BaseCommand):
                 "days": programme.seed(edition),
                 "acts": self._acts(edition),
                 "texts": self._texts(edition),
+                "hunt": self._hunt(edition),
                 "opened": self._open(edition),
             }
             record_event(MARKER, target=edition, system=True, details=report)
@@ -127,6 +130,17 @@ class Command(BaseCommand):
             block.save(update_fields=["published"])
             count += 1
         return count
+
+    def _hunt(self, edition):
+        from bezoekers.hunt import seed_example
+        from bezoekers.models_hunt import Hunt
+
+        hunt, _ = Hunt.objects.get_or_create(edition=edition)
+        posts = seed_example(hunt)
+        if not hunt.published and hunt.posts.exists():
+            hunt.published = True
+            hunt.save(update_fields=["published"])
+        return {"posts": posts, "visible": hunt.published}
 
     def _open(self, edition):
         public_app, _ = PublicApp.objects.get_or_create(edition=edition)

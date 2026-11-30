@@ -320,3 +320,5 @@ class ActReminder(models.Model):
     act = models.OneToOneField(Act, on_delete=models.CASCADE, related_name="+")
     sent_at = models.DateTimeField(auto_now_add=True)
     recipients = models.PositiveIntegerField(default=0)
+# De speurtocht van KOZ Kids staat in een eigen bestand.
+from .models_hunt import Hunt, HuntPost, HuntReward, HuntTask  # noqa: E402, F401
