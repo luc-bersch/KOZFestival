@@ -54,6 +54,7 @@ PROTECTED = [
     "/organisatie/bezoekers/voorbeeld/",
     "/organisatie/bezoekers/speurtocht/",
     "/organisatie/bezoekers/speurtocht/beloning/",
+    "/organisatie/bezoekers/drukte/",
 ]
 PAGES_AFTER_LOGIN = [
     "/",
@@ -74,6 +75,7 @@ PAGES_AFTER_LOGIN = [
     "/organisatie/bezoekers/speurtocht/borden/",
     "/organisatie/bezoekers/speurtocht/stempelkaart/",
     "/organisatie/bezoekers/speurtocht/beloning/",
+    "/organisatie/bezoekers/drukte/",
 ]
 
 

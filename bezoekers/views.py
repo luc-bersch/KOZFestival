@@ -23,7 +23,7 @@ from festival.shortcuts import no_edition
 from festival.views_runsheet import clock_key, pick_day
 from uren.audit import record_event
 
-from . import content, counts, programme
+from . import content, counts, programme, texts
 from .forms import (
     ActAddForm,
     DayInfoForm,
@@ -37,6 +37,7 @@ from .forms import (
 )
 from .images import ACT_SIDE, MAP_SIDE, jpeg_response, read_image
 from .models import ActListing, DayInfo, HuntPost, InfoBlock, Poi, PublicApp, SiteMap, Stage
+from .views_live import AlertForm
 from .views_public import app_context
 
 MAX_STAGES = 30
@@ -565,6 +566,8 @@ def app_status(request):
             "checklist": checklist,
             "counts": counts.summary(edition),
             "visitor_host": settings.VISITOR_HOST,
+            # Een nieuw formulier: een melding vervangen begint leeg.
+            "alert_form": AlertForm(),
         },
     )
 
@@ -686,7 +689,7 @@ def info_list(request):
             "groups": groups,
             "form": form,
             "open_form": request.method == "POST",
-            "can_seed": not blocks,
+            "can_seed": bool(texts.missing(edition)),
         },
     )
 
@@ -733,68 +736,21 @@ def info_delete(request, block_id):
 @require_POST
 @org_required
 def info_seed(request):
-    """Zet een begin van de teksten klaar, verborgen. Alleen zolang er nog geen
-    teksten zijn; wat tussen [haken] staat moet iemand nog invullen."""
+    """Zet de teksten uit de opzet klaar die er nog niet zijn (op kop), verborgen.
+    Wat tussen [haken] staat moet iemand nog invullen (bezoekers/texts.py)."""
     edition = Edition.current()
     if edition is None:
         return no_edition(request)
-    if InfoBlock.objects.filter(edition=edition).exists():
-        messages.error(request, "Er zijn al teksten; er is niets toegevoegd.")
+    created = texts.seed_missing(edition, request.user)
+    if not created:
+        messages.info(request, "Alle teksten uit de opzet staan er al; er is niets toegevoegd.")
         return redirect("bezoekers_info")
-    for position, (kind, title, body) in enumerate(STARTER_TEXTS):
-        InfoBlock.objects.create(
-            edition=edition,
-            kind=kind,
-            title=title,
-            body=body,
-            position=position,
-            updated_by=request.user,
-        )
-    record_event("bezoekers.info_seeded", target=edition, details={"blocks": len(STARTER_TEXTS)})
+    record_event("bezoekers.info_seeded", target=edition, details={"blocks": created})
     messages.success(
         request,
-        "De teksten staan klaar, nog verborgen. Vul aan wat tussen [haken] staat en maak ze zichtbaar.",
+        f"{created} tekst{'en' if created != 1 else ''} klaargezet, nog verborgen. Vul aan wat tussen [haken] staat en maak ze zichtbaar.",
     )
     return redirect("bezoekers_info")
-
-
-STARTER_TEXTS = [
-    (
-        InfoBlock.Kind.INFO,
-        "Munten en betalen",
-        "Op het terrein betaal je met munten. Een munt kost €1,99.\n\n"
-        "[Waar koop je munten, en hoe betaal je ze: pin, contactloos, contant?]",
-    ),
-    (
-        InfoBlock.Kind.INFO,
-        "KOZ Kids",
-        "Donderdag 6 mei van 14:00 tot 18:00, met de robot-speurtocht.\n\nBegeleiders betalen €2,50.",
-    ),
-    (InfoBlock.Kind.INFO, "Bereikbaarheid", "[Adres, parkeren, fietsenstalling en openbaar vervoer.]"),
-    (
-        InfoBlock.Kind.INFO,
-        "Huisregels",
-        "[Leeftijdsgrens, wat mag wel en niet mee, en wat er gebeurt als je je er niet aan houdt.]",
-    ),
-    (
-        InfoBlock.Kind.HELP,
-        "EHBO",
-        "De EHBO-post staat op de plattegrond.\n\n[Waar precies, en wanneer is hij bemand?]",
-    ),
-    (
-        InfoBlock.Kind.HELP,
-        "Hulp nodig?",
-        "Spreek een medewerker of beveiliger aan, of kom naar de infostand.\n\n[Waar is de infostand?]",
-    ),
-    (
-        InfoBlock.Kind.HELP,
-        "Kind kwijt?",
-        "Blijf rustig en ga naar het meldpunt bij de infostand. Medewerkers helpen meteen zoeken.\n\n"
-        "- Spreek vooraf met je kind een vaste plek af.\n"
-        "- Zet je telefoonnummer op een polsbandje of briefje.\n\n"
-        "[Controleer: is het meldpunt bij de infostand?]",
-    ),
-]
 
 
 # --- Pushmeldingen voor bezoekers (bezoekers/push.py) ------------------------------------

@@ -8,7 +8,7 @@ dus niets over Google of Apple behalve "word wakker".
 Drie soorten wekken:
 
 - een bericht uit het beheer (``VisitorMessage``), voor iedereen of voor één dag;
-- een herinnering tien minuten voor een favoriete act;
+- een herinnering een kwartier voor een favoriete act;
 - verder niets: de telefoon kiest zelf wat hij laat zien.
 
 Versturen gebeurt door ``manage.py bezoekers_meldingen`` (in het startscript
@@ -16,10 +16,14 @@ een lus van een halve minuut), met een handvol draden tegelijk, zodat ook
 duizenden telefoons binnen een minuut gewekt zijn.
 """
 
+import json
 import logging
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
+from django.conf import settings
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -32,7 +36,7 @@ from .models import ActReminder, VisitorMessage, VisitorPush
 
 logger = logging.getLogger(__name__)
 
-REMIND_BEFORE = timedelta(minutes=10)
+REMIND_BEFORE = timedelta(minutes=15)
 # Een herinnering die door een storing te laat zou komen, slaan we over.
 REMIND_WINDOW = timedelta(minutes=4)
 # Hoe lang een bericht in /api/meldingen.json blijft staan.
@@ -41,6 +45,17 @@ MESSAGE_LIFETIME = timedelta(hours=6)
 STALE_AFTER = timedelta(days=120)
 WORKERS = 24
 MAX_ACTS = 200
+# Een plafond tegen nep-aanmeldingen (security-review 30 november 2026): een
+# verzonnen pushadres van Apple komt door de controle en blijft 120 dagen staan,
+# en elk bericht wekt iedereen. Dus hoogstens zoveel nieuwe telefoons per uur
+# (voor alle adressen samen) en zoveel in totaal; een bestaande telefoon mag
+# altijd bijwerken.
+NEW_PER_HOUR = getattr(settings, "VISITOR_PUSH_NEW_PER_HOUR", 3000)
+MAX_SUBSCRIPTIONS = getattr(settings, "VISITOR_PUSH_MAX", 30000)
+# Wat de service worker na een wekker ophaalt: even onthouden, want na een
+# bericht vragen duizenden telefoons het tegelijk.
+FEED_CACHE_KEY = "bezoekers:meldingen"
+FEED_CACHE_SECONDS = 15
 
 
 class Invalid(ValueError):
@@ -77,9 +92,28 @@ def _ids(value, allowed, limit):
 
 
 def subscribe(edition, endpoint, days, acts):
+    """Aanmelden of bijwerken. False als er nu geen nieuwe telefoon bij mag."""
+    if VisitorPush.objects.filter(endpoint=endpoint).update(edition=edition, days=days, acts=acts):
+        return True
+    if not _room_for_new(edition):
+        logger.warning("Pushaanmelding geweigerd: plafond voor nieuwe telefoons bereikt.")
+        return False
     VisitorPush.objects.update_or_create(
         endpoint=endpoint, defaults={"edition": edition, "days": days, "acts": acts}
     )
+    return True
+
+
+def _room_for_new(edition):
+    if VisitorPush.objects.filter(edition=edition).count() >= MAX_SUBSCRIPTIONS:
+        return False
+    key = f"bezoekers:push-nieuw:{int(time.time()) // 3600}"
+    cache.add(key, 0, 3700)
+    try:
+        return cache.incr(key) <= NEW_PER_HOUR
+    except ValueError:  # net verlopen
+        cache.add(key, 1, 3700)
+        return True
 
 
 def unsubscribe(endpoint):
@@ -91,8 +125,19 @@ def unsubscribe(endpoint):
 
 def feed(edition, now=None):
     """Recente berichten en de acts die zo beginnen. Voor iedereen hetzelfde;
-    de telefoon kiest zelf wat bij zijn dagen en favorieten hoort."""
-    now = now or timezone.now()
+    de telefoon kiest zelf wat bij zijn dagen en favorieten hoort. Zonder
+    opgegeven tijd even onthouden (FEED_CACHE_SECONDS)."""
+    if now is None:
+        cached = cache.get(FEED_CACHE_KEY)
+        if cached is not None:
+            return cached
+        result = _feed(edition, timezone.now())
+        cache.set(FEED_CACHE_KEY, result, FEED_CACHE_SECONDS)
+        return result
+    return _feed(edition, now)
+
+
+def _feed(edition, now):
     messages = VisitorMessage.objects.filter(
         edition=edition,
         sent_at__isnull=False,
@@ -100,7 +145,8 @@ def feed(edition, now=None):
         sent_at__gte=now - MESSAGE_LIFETIME,
     ).order_by("sent_at", "pk")
     soon = []
-    for act in content.build(edition)["acts"]:
+    # Uit het onthouden pakket (content.current), niet elke keer opnieuw gebouwd.
+    for act in json.loads(content.current()[0]).get("acts", []):
         start = _parse(act["start"])
         if start and now <= start <= now + REMIND_BEFORE + REMIND_WINDOW:
             soon.append({"id": act["id"], "name": act["name"], "stage": act["stage"], "start_label": act["start_label"]})
@@ -162,6 +208,7 @@ def due_messages(now=None):
             # als de telefoons wakker worden.
             message.sent_at = timezone.now()
             message.save(update_fields=["sent_at"])
+        cache.delete(FEED_CACHE_KEY)
         message.recipients = wake(_audience(message.edition, message.day_id))
         message.save(update_fields=["recipients"])
         sent.append(message)
@@ -169,7 +216,7 @@ def due_messages(now=None):
 
 
 def due_reminders(edition, now=None):
-    """Herinneringen voor acts die over ongeveer tien minuten beginnen."""
+    """Herinneringen voor acts die over ongeveer een kwartier beginnen."""
     now = now or timezone.now()
     done = []
     for act in content.build(edition)["acts"]:
@@ -204,6 +251,8 @@ def tick(now=None):
     # Zolang de app dicht is, wacht een bericht: de telefoons zouden het niet
     # kunnen ophalen.
     if edition and PublicApp.is_open_for(edition):
-        result["messages"] = [message.pk for message in due_messages(now)]
+        # Herinneringen eerst: die hebben een venster van een paar minuten, een
+        # bericht kan een ronde wachten.
         result["reminders"] = due_reminders(edition, now)
+        result["messages"] = [message.pk for message in due_messages(now)]
     return result

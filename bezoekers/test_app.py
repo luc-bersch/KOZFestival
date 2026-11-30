@@ -133,9 +133,10 @@ def test_only_published_texts_go_out_and_only_their_fields(visitor, edition):
 
 def test_starter_texts_come_hidden_and_once(client, organiser, edition, visitor):
     client.post(reverse("bezoekers_info_seed"))
-    assert InfoBlock.objects.count() == 7 and not InfoBlock.objects.filter(published=True).exists()
+    from bezoekers.texts import STARTER_TEXTS
+    assert InfoBlock.objects.count() == len(STARTER_TEXTS) and not InfoBlock.objects.filter(published=True).exists()
     client.post(reverse("bezoekers_info_seed"))
-    assert InfoBlock.objects.count() == 7
+    assert InfoBlock.objects.count() == len(STARTER_TEXTS)
     assert "Kind kwijt?" in client.get(reverse("bezoekers_info")).content.decode()
     assert bundle(visitor)["info"] == []
 

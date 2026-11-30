@@ -24,6 +24,8 @@ python manage.py koz_huisstijl
 python manage.py koz_passkeybeleid
 # Eén keer: de bezoekersapp van 2027 klaarzetten en openen (zie het commando).
 python manage.py koz_bezoekersapp_2027 || echo "koz_bezoekersapp_2027 mislukt; de app start gewoon."
+# Eén keer: de teksten (veelgestelde vragen, paklijst) van stap 4.
+python manage.py koz_bezoekersapp_teksten || echo "koz_bezoekersapp_teksten mislukt; de app start gewoon."
 
 # Het ankerpunt van de auditketen; /tmp is hier de enige schrijfbare plek en
 # overleeft een herstart niet. Een vaste plek vraagt een Railway-volume.

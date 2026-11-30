@@ -1,5 +1,67 @@
 # Changelog
 
+## Bezoekersapp, stap 4: meer te doen en te weten — 2026-11-30
+
+Uitgebreid op basis van wat festival-apps het vaakst tonen (timetable met
+favorieten en overlap, kaart met eigen pin, nu/straks, praktische info). Alles
+blijft op het toestel; er is geen publieke route bijgekomen. Migratie
+`bezoekers.0005`.
+
+- **Mijn schema**: al je favorieten over alle dagen, met overlap. In je agenda
+  zetten (een .ics-bestand met een herinnering een kwartier vooraf) en delen
+  met je groep via een link; wie hem opent kan de acts overnemen.
+- **Blokkenschema** in de timetable: een kolom per podium, met een streep op
+  het moment van nu. Lijst of schema, de keuze blijft bewaard.
+- **Nu**: een voortgangsbalk bij wat er speelt, je volgende favoriet, aftellen
+  tot het festival (dagen, uren, minuten) en meer snelknoppen.
+- **Act**: in je agenda, delen, wat daarna op hetzelfde podium speelt en wat
+  er tegelijk elders is. In de lijst zijn voorbije acts gedimd en staat bij
+  lopende acts "Nu".
+- **Onze plek**: zet jullie ontmoetingsplek op de kaart en deel hem via een
+  link. Geen live-locatie.
+- **Drukte**: onder Bezoekersapp, Drukte tikt de organisatie per bar, toilet
+  of attractie rustig, druk of heel druk. Bezoekers zien het 45 minuten lang
+  op de kaart.
+- **Noodmelding**: onder App en tellingen één bericht bovenaan elk scherm van
+  de app (onweer, ontruiming), aan en uit in het auditlog. De app haalt elke
+  vier minuten het pakket op zolang zij open staat.
+- **Veelgestelde vragen** (in te klappen) en een **paklijst** om af te vinken:
+  twee nieuwe soorten teksten. De opzet is aangevuld met de feiten van
+  www.koz-festival.nl (munten, huisregels, wat niet mee mag, line-up, parkeren,
+  lockers, het adres aan de Walsbergseweg). `koz_bezoekersapp_teksten` zet ze
+  één keer klaar en maakt zichtbaar wat af is; wat tussen [haken] staat blijft
+  verborgen.
+- **Speeltijden** van KOZ-Cantus en KOZ-Tribute (www.koz-festival.nl) staan in
+  de timetable: hetzelfde commando maakt de acts aan, zichtbaar, met podium
+  (Mainstage, KOZ Groove). Een act die bij Bands al op die dag stond, blijft
+  zoals hij was.
+- **Zoeken** in acts, plekken en info.
+- **Kind kwijt-kaartje** onder Hulp: naam en telefoonnummer, groot in beeld.
+  Alleen op de telefoon.
+- **Het echte KOZ-logo** in de kop, op het welkomstscherm, bij het laden en
+  op de pagina "komt eraan".
+- **Herinnering een kwartier** voor een favoriete act (was tien minuten), in
+  de pushmelding en in het agendabestand.
+- **Kids-tab alleen op de dag van KOZ Kids** (en als je via een bord
+  binnenkomt). Daarvoor staat de speurtocht als snelknop op Nu; tab en
+  snelknop verdwijnen bij de start van KOZ-Cantus. De kaart onder Info blijft,
+  zodat wie nog bezig is de speurtocht kan afmaken.
+- Verbeterd: twee onderdelen op één datum (KOZ Kids en KOZ-Cantus) staan nu
+  in de volgorde waarin ze openen; de Kids-tab heeft een eigen icoon.
+- **Plattegrond**: aparte iconen voor bars en food (en munten, toiletten,
+  garderobe, ingang, EHBO, fotowand, reuzenrad, hangmatten), op naam van de
+  plek; de podia staan met hun naam op de kaart.
+- **Security-review**: een plafond op nieuwe pushaanmeldingen (per uur en in
+  totaal), de limiet per adres telt een IPv6-aansluiting als één /64-blok,
+  herinneringen gaan vóór berichten, `/api/meldingen.json` komt uit het
+  onthouden pakket en wordt 15 seconden onthouden (een net verstuurd bericht
+  staat er meteen in), en diep geneste JSON geeft een 400 in plaats van een
+  serverfout.
+- Na een review: de app tekent bij een nieuw pakket niet opnieuw terwijl je
+  typt, de kaart houdt haar zoom, het blokkenschema zijn scrollpositie, open
+  vragen blijven open en de paklijst springt niet terug; de veelgestelde vraag
+  over privacy noemt nu ook wat er met meldingen aan naar KOZ gaat.
+
 ## Bezoekersapp, stap 3: de speurtocht — 2026-11-30
 
 De speurtocht van KOZ Kids, "Bouw de robot" (`docs/BEZOEKERS.md`).

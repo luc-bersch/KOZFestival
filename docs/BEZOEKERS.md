@@ -44,7 +44,41 @@ eerste keer zonder netwerk werkt; `/manifest.webmanifest` maakt haar
 installeerbaar. `?nu=2027-05-08T21:00` achter het adres laat de app doen alsof
 het dan is, om het festival vooraf te bekijken.
 
-Favorieten, naam en leeftijd staan alleen op het toestel (localStorage).
+Favorieten, naam en leeftijd staan alleen op het toestel (localStorage), net als
+de ontmoetingsplek, de vinkjes van de paklijst en het kind kwijt-kaartje.
+
+**De Kids-tab** staat alleen onderin op de dag van KOZ Kids (een showdag met
+"Kids" in de naam) en als je via een bord van de speurtocht binnenkomt.
+Daarvoor staat de speurtocht als snelknop op Nu. Tab en snelknop verdwijnen
+bij de start van het eerste onderdeel na KOZ Kids (KOZ-Cantus); de kaart onder
+Info blijft, zodat wie nog bezig is de speurtocht kan afmaken.
+
+**Wat de app verder kan** (stap 4, alles op het toestel):
+
+| Onderdeel | Adres | Wat |
+|---|---|---|
+| Mijn schema | `#/schema` | favorieten over alle dagen met overlap; als .ics in de agenda (herinnering een kwartier vooraf); delen als `#/schema/12.15.20`, wie dat opent kan de acts overnemen |
+| Blokkenschema | `#/timetable` | een kolom per podium, streep op nu; keuze lijst of schema blijft bewaard |
+| Onze plek | `#/plek/x/y` | ontmoetingsplek op de kaart in procenten, te delen als link; geen live-locatie |
+| Zoeken | `#/zoek` | acts, plekken en teksten |
+| Paklijst, vragen | `#/info/paklijst`, `#/info/vragen` | tekst van de soort Paklijst (elke regel met "- " is af te vinken) en Veelgestelde vragen (in te klappen) |
+| Kind kwijt-kaartje | `#/hulp` | naam en telefoonnummer van de ouder, groot in beeld |
+
+Alles achter het hekje komt nooit bij de server. Een gedeelde link bevat alleen
+nummers van acts of een plek op de kaart.
+
+**Noodmelding.** Onder App en tellingen zet de organisatie één bericht bovenaan
+elk scherm (onweer, ontruiming); aan en uit komen in het auditlog
+(`bezoekers.alert_on`, `bezoekers.alert_off`). Het pakket heeft dan `alert`
+met een id per melding: wie de vorige wegtikte ziet een nieuwe toch. De app
+haalt het pakket op als je haar opent en elke vier minuten zolang zij open
+staat; voor wie de app niet open heeft is er de pushmelding.
+
+**Drukte.** Onder Drukte tikt de organisatie per plek (eten en drinken,
+voorzieningen, attracties, kids) rustig, druk of heel druk (`Poi.crowd`, audit
+`bezoekers.crowd`). Het pakket geeft een drukte alleen mee als zij jonger is
+dan 45 minuten (`CROWD_MINUTES`), en de app laat haar na die tijd zelf ook
+los.
 
 **De schakelaar.** Zolang de app dicht is (Organisatie, Bezoekersapp, App en
 tellingen), ziet het publiek "komt eraan", geeft het pakket alleen
@@ -70,7 +104,7 @@ opblazen; het zijn ruwe aantallen, geen administratie.
 pushadres, gekozen dagen en favoriete acts naar `POST /api/push` (en bij elke
 nieuwe favoriet opnieuw). De organisatie zet berichten klaar onder Meldingen;
 `manage.py bezoekers_meldingen` (op Railway elke halve minuut) verstuurt wat
-aan de beurt is en de herinneringen tien minuten voor een favoriete act. Een
+aan de beurt is en de herinneringen een kwartier voor een favoriete act. Een
 push is leeg en wekt alleen de service worker; die haalt
 `/api/meldingen.json` op (berichten van de laatste zes uur en acts die zo
 beginnen) en laat zien wat bij de dagen en favorieten van die telefoon hoort.
@@ -163,11 +197,11 @@ iedereen met de module Organisatie.
 |---|---|
 | Timetable | per showdag de acts, podia met kleur, openingstijden per dag, alles in één keer zichtbaar maken |
 | Plattegrond | kaart uploaden, punten erop zetten door op de kaart te tikken, of een lijst punten importeren |
-| Teksten | praktische info en hulp en nood; een opzet klaarzetten (verborgen, met [haken] waar nog iets moet) |
+| Teksten | praktische info, veelgestelde vragen, paklijst en hulp en nood; de opzet klaarzetten (alleen wat er nog niet is, verborgen, met [haken] waar nog iets moet; `bezoekers/texts.py`) |
+| Drukte | per plek met één tik rustig, druk of heel druk; voor op de telefoon tijdens het festival |
 | Meldingen | pushberichten klaarzetten, inplannen of tegenhouden; hoeveel telefoons meldingen aan hebben |
-
 | Speurtocht | posten en opdrachten per niveau, het voorbeeld uit het ontwerp klaarzetten, borden en stempelkaart afdrukken, beloning uitgeven |
-| App en tellingen | de schakelaar, wat er zichtbaar staat, het voorbeeld en de tellingen |
+| App en tellingen | de schakelaar, de noodmelding, wat er zichtbaar staat, het voorbeeld en de tellingen |
 
 **De kaart van 2027** is getekend uit de terreintekening (DWG). De bestanden
 staan in `Bezoekers app/plattegrond/` naast deze repo: `parse.js` leest de
@@ -175,6 +209,16 @@ objectenlijst uit DWG TrueView (`LIST`, `ALL`), `kaart.js` tekent de kaart en
 schrijft `punten.json`, `render.sh` maakt er `kaart.png` van. Verandert de
 tekening: opnieuw draaien, `kaart.png` uploaden en `punten.json` importeren
 (bestaande punten worden overgeslagen; verplaatste punten haal je eerst weg).
+
+**De teksten van 2027** komen uit het ontwerp, de plattegrond en
+www.koz-festival.nl (gelezen op 30 november 2026). `koz_bezoekersapp_teksten`
+(in het startscript, één keer: auditregel `bezoekers.auto_texts_2027`) zette
+klaar wat er nog niet was, maakte zichtbaar wat af is en zette de speeltijden
+van KOZ-Cantus en KOZ-Tribute als acts in de timetable (een act die er bij
+Bands al stond, bleef zoals hij was). Het adres is Walsbergseweg, Deurne
+(besluit van de eigenaar); zaterdag sluit om 01:00, ook al noemt de website
+01:30. Nog open, tussen [haken]: de plek en tijden van de EHBO, de infostand en
+de prijs van de garderobe.
 
 Naam, dag en tijden van een act zijn hier en bij Bands dezelfde. Een beheerder
 zet het programma van de editie (de vier onderdelen van 2027 met hun
@@ -238,18 +282,31 @@ Uit de beveiligingsreview van 28 november 2026; bewust nog niet opgelost.
   app-pagina zelf (`camera=(self)`), voor het scannen van de speurtocht
   (`uren/middleware.py`).
 
+- **Een diploma is na te maken.** Het spel kijkt offline na, dus de antwoorden
+  en de (korte) codes zitten in het pakket en de diplomacode wordt op de
+  telefoon gemaakt. Wie localStorage aanpast of een nieuwe speler maakt, kan
+  een nieuw diploma halen. De infostand geeft per code één beloning; kijk bij
+  twijfel naar de robot op de telefoon of vraag de stempelkaart.
+- **Nep-aanmeldingen voor pushmeldingen.** Een verzonnen pushadres van Apple
+  komt door de controle en blijft staan tot het 120 dagen stil is. Daarom
+  hoogstens 3000 nieuwe telefoons per uur en 30.000 in totaal
+  (`VISITOR_PUSH_NEW_PER_HOUR`, `VISITOR_PUSH_MAX`; een bestaande telefoon mag
+  altijd bijwerken), de limiet per adres telt een IPv6-aansluiting als één
+  /64-blok, en herinneringen gaan in een ronde vóór berichten. Abonnementen
+  waar Apple "onbekend apparaat" (400) op zegt worden nog niet opgeruimd: dat
+  zit in de gedeelde code van de crew-app, waar een 403 ook "verkeerde sleutel"
+  kan betekenen.
+
 ## Nog te bouwen
 
-1. De speurtocht "Bouw de robot" met beheer, QR-borden en stempelkaart.
-
-1. De lettertypen uit het ontwerp (Bricolage Grotesque, Inter) als eigen
-   bestanden; nu Rubik en het systeemlettertype.
-2. Speurtocht, later: het live-moment op het kinderpodium (een code op vaste
+1. Speurtocht, later: het live-moment op het kinderpodium (een code op vaste
    tijden), luisteropdrachten met geluid, plaatjes bij opdrachten, en
    tellingen van hoeveel kinderen meedoen en klaar zijn.
-3. Pushberichten voor bezoekers: eigen abonnementen en een verzender die
-   duizenden toestellen aankan (de worker doet er nu tien per minuut).
-   Schrijvende routes van bezoekers moeten buiten de domeinlock van
-   `uren/locking.py` blijven.
-4. Vóór er bezoekersdata in komt: back-ups op Railway en de VAPID-sleutels
-   (`docs/RAILWAY.md`).
+2. Drukte vanuit de crew-app: nu kan alleen wie de module Organisatie heeft
+   het scherm Drukte gebruiken. Het ontwerp wil dat barcrew het met één tik
+   doet.
+3. Sponsorplekken (logo en link op Nu, een sponsor per speurtochtbord) en
+   na afloop een enquête en de aftermovie (ontwerp, Plus).
+4. Vóór er bezoekersdata in komt: back-ups op Railway (`docs/RAILWAY.md`).
+5. Een verzender voor pushmeldingen die duizenden toestellen aankan blijft
+   een punt voor de belastingtest in april.

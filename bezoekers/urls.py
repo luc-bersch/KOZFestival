@@ -3,7 +3,7 @@ crew-adres. De publieke routes staan in ``urls_public.py``."""
 
 from django.urls import path
 
-from . import urls_hunt, views
+from . import urls_hunt, views, views_live
 
 urlpatterns = [
     path("", views.timetable, name="bezoekers_timetable"),
@@ -28,6 +28,9 @@ urlpatterns = [
     path("meldingen/", views.messages_page, name="bezoekers_messages"),
     path("meldingen/<int:message_id>/niet-versturen/", views.message_cancel, name="bezoekers_message_cancel"),
     path("app/open/", views.app_open, name="bezoekers_app_open"),
+    path("app/noodmelding/", views_live.alert, name="bezoekers_alert"),
+    path("drukte/", views_live.crowd, name="bezoekers_crowd"),
+    path("drukte/<int:poi_id>/", views_live.crowd_set, name="bezoekers_crowd_set"),
     path("voorbeeld/", views.preview, name="bezoekers_preview"),
     path("voorbeeld/inhoud.json", views.preview_content, name="bezoekers_preview_content"),
     path("teksten/", views.info_list, name="bezoekers_info"),

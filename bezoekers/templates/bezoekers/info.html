@@ -4,7 +4,7 @@
 {% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'bezoekers/beheer.css' %}">{% endblock %}
 {% block page_title %}Bezoekersapp{% endblock %}
 {% block page_actions %}
-{% hulp "De teksten onder Info en Hulp in de app. Platte tekst: een witregel begint een nieuwe alinea, een regel met '- ' wordt een opsomming. Een tekst staat pas in de app als hij zichtbaar is." %}
+{% hulp "De teksten onder Info en Hulp in de app. Platte tekst: een witregel begint een nieuwe alinea, een regel met '- ' wordt een opsomming. Een veelgestelde vraag: de kop is de vraag, de tekst het antwoord. Bij de paklijst wordt elke regel met '- ' in de app iets om af te vinken. Een tekst staat pas in de app als hij zichtbaar is." %}
 <details class="sheet"{% if open_form %} open{% endif %}>
   <summary class="fab">{% icoon "plus" %}Tekst</summary>
   <div class="sheet-panel">
@@ -24,7 +24,7 @@
 {% if can_seed %}
 <form method="post" action="{% url 'bezoekers_info_seed' %}" class="banner info run-copy">
   {% csrf_token %}
-  <span>Begin met een opzet: munten, KOZ Kids, bereikbaarheid, huisregels, EHBO, hulp en kind kwijt. Alles komt verborgen klaar te staan.</span>
+  <span>Zet de opzet klaar: praktische info, veelgestelde vragen, een paklijst en hulp en nood. Wat er nog niet is komt verborgen klaar te staan.</span>
   <button class="button tonal" type="submit">{% icoon "plus" %}Klaarzetten</button>
 </form>
 {% endif %}
@@ -35,7 +35,7 @@
   <ul class="list">
     {% for block in group.blocks %}
     <li id="tekst-{{ block.pk }}">
-      <span class="item-lead icon-tile">{% if group.kind == "nood" %}{% icoon "schild" %}{% else %}{% icoon "info" %}{% endif %}</span>
+      <span class="item-lead icon-tile">{% if group.kind == "nood" %}{% icoon "schild" %}{% elif group.kind == "paklijst" %}{% icoon "vink" %}{% else %}{% icoon "info" %}{% endif %}</span>
       <div class="item-main">
         <span class="item-title"><a class="item-link" href="{% url 'bezoekers_info_edit' block.pk %}">{{ block.title }}</a>{% if not block.published %}<span class="tag neutral">Verborgen</span>{% endif %}{% if "[" in block.body %}<span class="tag warning">Nog invullen</span>{% endif %}</span>
         <span class="item-sub">{{ block.body|truncatechars:90 }}</span>

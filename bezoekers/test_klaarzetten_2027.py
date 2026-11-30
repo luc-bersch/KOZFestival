@@ -1,6 +1,6 @@
 """Het eenmalige klaarzetten van de bezoekersapp 2027 (koz_bezoekersapp_2027)."""
 
-from datetime import time, timedelta
+from datetime import timedelta
 
 import pytest
 from django.core.management import call_command
@@ -43,7 +43,9 @@ def test_it_sets_everything_up_and_opens_once(edition):
 
 def test_an_old_map_is_replaced_and_moved_points_follow(edition):
     old = make_map(edition, published=False)
-    SiteMap.objects.filter(pk=old.pk).update(uploaded_at=timezone.now() - timedelta(days=1))
+    # Vast vóór de grens van het commando; "gisteren" viel vanaf 30 november erna.
+    from bezoekers.management.commands.koz_bezoekersapp_2027 import OLD_BEFORE
+    SiteMap.objects.filter(pk=old.pk).update(uploaded_at=OLD_BEFORE - timedelta(days=1))
     harder = Poi.objects.create(edition=edition, name="KOZ Harder", category="podium", x=10, y=10)
     own = Poi.objects.create(edition=edition, name="Eigen punt", category="overig", x=1, y=1)
     run()

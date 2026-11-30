@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Drukte · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'bezoekers/beheer.css' %}">{% endblock %}
+{% block page_title %}Bezoekersapp{% endblock %}
+{% block page_actions %}{% hulp "Tik per plek hoe druk het is. Bezoekers zien het op de kaart, zodat ze naar een rustigere bar of toilet lopen. Na een tijd zonder nieuwe tik verdwijnt het vanzelf: liever niets dan een verouderd 'rustig'." %}{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+{% include "bezoekers/_chips.html" with part="drukte" %}
+{% if not app_open %}<p class="banner info">De app is dicht: bezoekers zien de drukte pas als je haar openzet.</p>{% endif %}
+<section class="section">
+  <div class="section-head"><h2>Hoe druk is het?</h2><span class="count">{{ pois|length }}</span></div>
+  <p class="intro">Bezoekers zien wat je hier tikt {{ minutes }} minuten lang op de kaart.</p>
+  {% if pois %}
+  <ul class="list">
+    {% for poi in pois %}
+    <li id="punt-{{ poi.pk }}" class="crowd-row">
+      <div class="item-main">
+        <span class="item-title">{{ poi.name }}{% if poi.current %}<span class="tag {% if poi.current == 'rustig' %}success{% elif poi.current == 'druk' %}warning{% else %}error{% endif %}">{{ poi.get_crowd_display }}</span>{% endif %}</span>
+        <span class="item-sub">{{ poi.get_category_display }}{% if poi.current %} · {{ poi.crowd_at|time:"H:i" }}{% endif %}</span>
+      </div>
+      <form method="post" action="{% url 'bezoekers_crowd_set' poi.pk %}" class="crowd-buttons">
+        {% csrf_token %}
+        {% for value, label in choices %}
+        <button class="button {% if poi.current == value %}filled{% else %}tonal{% endif %}" type="submit" name="crowd" value="{{ value }}">{{ label }}</button>
+        {% endfor %}
+        {% if poi.current %}<button class="button text" type="submit" name="crowd" value="">Wissen</button>{% endif %}
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">{% icoon "locatie" %}<strong>Nog geen plekken</strong><span>Zet onder Plattegrond bars, toiletten en attracties op de kaart.</span></div>
+  {% endif %}
+</section>
+{% endblock %}

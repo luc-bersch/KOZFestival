@@ -17,7 +17,7 @@ zodat een foto nooit te zien is van iets dat niet in het pakket staat.
 
 import hashlib
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 from django.core.cache import cache
 from django.db import transaction
@@ -27,7 +27,7 @@ from festival.models import Edition, EventDay
 from festival.views_runsheet import DAY_STARTS
 
 from . import hunt as hunt_content
-from .models import ActListing, InfoBlock, Poi, PublicApp, SiteMap, Stage
+from .models import CROWD_MINUTES, ActListing, InfoBlock, Poi, PublicApp, SiteMap, Stage
 
 CACHE_KEY = "bezoekers:inhoud"
 # Hoe lang een webproces het pakket onthoudt. Een wijziging in het beheer is
@@ -101,7 +101,15 @@ def build(edition, act_image=public_act_image, map_image=public_map_image):
     De adressen van de afbeeldingen zijn die van het bezoekersadres; het
     voorbeeld in het beheer geeft zijn eigen adressen mee (views.preview).
     """
-    days = {day.pk: day for day in visible_days(edition)}
+    # Op volgorde van openen: twee onderdelen op één datum (KOZ Kids 's middags,
+    # KOZ-Cantus 's avonds) staan zo ook in de app in de goede volgorde.
+    days = {
+        day.pk: day
+        for day in sorted(
+            visible_days(edition),
+            key=lambda day: (day.date, day.visitor_info.opens or time.min, day.name),
+        )
+    }
 
     acts = []
     used_stages = set()
@@ -133,6 +141,8 @@ def build(edition, act_image=public_act_image, map_image=public_map_image):
     pois = list(Poi.objects.filter(edition=edition, active=True)) if site_map else []
     poi_ids = {poi.pk for poi in pois}
     hunt = hunt_content.visible(edition)
+    crowd_since = timezone.now() - timedelta(minutes=CROWD_MINUTES)
+    public_app = PublicApp.objects.filter(edition=edition).first()
 
     return {
         "open": True,
@@ -176,6 +186,13 @@ def build(edition, act_image=public_act_image, map_image=public_map_image):
                 "x": float(poi.x),
                 "y": float(poi.y),
                 "description": poi.description,
+                # Alleen een recente drukte; de app laat hem na CROWD_MINUTES
+                # zelf ook weer los (crowd_at), want het pakket kan blijven staan.
+                **(
+                    {"crowd": poi.crowd, "crowd_at": poi.crowd_at.isoformat(timespec="minutes")}
+                    if poi.crowd and poi.crowd_at and poi.crowd_at >= crowd_since
+                    else {"crowd": "", "crowd_at": None}
+                ),
             }
             for poi in pois
         ],
@@ -188,6 +205,17 @@ def build(edition, act_image=public_act_image, map_image=public_map_image):
         ],
         # De speurtocht van KOZ Kids (bezoekers/hunt.py), als hij zichtbaar is.
         "hunt": hunt_content.bundle(hunt, poi_ids) if hunt else None,
+        # De noodmelding bovenaan elk scherm. "id" verandert bij elke nieuwe
+        # melding, zodat wie de vorige wegtikte de nieuwe wel ziet.
+        "alert": (
+            {
+                "id": public_app.alert_at.isoformat(timespec="microseconds"),
+                "title": public_app.alert_title,
+                "body": public_app.alert_body,
+            }
+            if public_app and public_app.alert_active and public_app.alert_at
+            else None
+        ),
     }
 
 

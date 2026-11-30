@@ -46,6 +46,9 @@ class DayInfo(models.Model):
         return self.title or self.event_day.name
 
 
+CROWD_MINUTES = 45
+
+
 class Poi(models.Model):
     """Een punt op de plattegrond: een bar, de EHBO, een podium."""
 
@@ -58,6 +61,11 @@ class Poi(models.Model):
         HELP = "hulp", "Hulp en veiligheid"
         OTHER = "overig", "Overig"
 
+    class Crowd(models.TextChoices):
+        QUIET = "rustig", "Rustig"
+        BUSY = "druk", "Druk"
+        FULL = "vol", "Heel druk"
+
     edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="pois")
     name = models.CharField("naam", max_length=80)
     category = models.CharField(
@@ -69,6 +77,10 @@ class Poi(models.Model):
     y = models.DecimalField("van boven (%)", max_digits=5, decimal_places=2, validators=PERCENT)
     description = models.CharField("toelichting", max_length=300, blank=True)
     active = models.BooleanField("zichtbaar in de app", default=True)
+    # Hoe druk het er nu is, met één tik gezet onder Drukte. Ouder dan
+    # CROWD_MINUTES telt niet meer: liever niets dan een verouderd "rustig".
+    crowd = models.CharField("drukte", max_length=6, choices=Crowd.choices, blank=True)
+    crowd_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ["category", "name", "pk"]
@@ -189,6 +201,12 @@ class PublicApp(models.Model):
         related_name="+",
     )
     changed_at = models.DateTimeField(auto_now=True)
+    # De noodmelding: één bericht bovenaan elk scherm van de app (onweer,
+    # ontruiming, een weg die dicht is). Uit: geen.
+    alert_title = models.CharField("kop", max_length=60, blank=True)
+    alert_body = models.CharField("tekst", max_length=300, blank=True)
+    alert_active = models.BooleanField("noodmelding aan", default=False)
+    alert_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     def __str__(self):
         return f"Bezoekersapp {self.edition}"
@@ -199,7 +217,9 @@ class PublicApp(models.Model):
 
 
 class InfoBlock(models.Model):
-    """Een tekst voor het publiek: praktische info of hulp en nood.
+    """Een tekst voor het publiek: praktische info, een veelgestelde vraag, de
+    paklijst (in de app wordt elke regel met "- " iets om af te vinken) of
+    hulp en nood.
 
     Platte tekst; een witregel begint een nieuwe alinea en een regel die met
     "- " begint wordt een opsomming. Geen HTML, dus niets om te ontsnappen of
@@ -208,6 +228,8 @@ class InfoBlock(models.Model):
 
     class Kind(models.TextChoices):
         INFO = "info", "Praktische info"
+        FAQ = "vraag", "Veelgestelde vragen"
+        PACKING = "paklijst", "Paklijst"
         HELP = "nood", "Hulp en nood"
 
     edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="info_blocks")
@@ -301,7 +323,7 @@ class VisitorMessage(models.Model):
 class VisitorPush(models.Model):
     """Een telefoon die pushmeldingen wil. Geen account, geen naam: alleen het
     adres van de pushdienst, de gekozen dagen en de favoriete acts (voor de
-    herinnering tien minuten vooraf)."""
+    herinnering een kwartier vooraf)."""
 
     edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="visitor_pushes")
     endpoint = models.URLField(max_length=500, unique=True)

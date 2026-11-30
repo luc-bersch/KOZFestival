@@ -186,16 +186,16 @@ def test_a_cancelled_or_future_message_stays(vapid, woken, edition, visitor):
     assert push.tick()["messages"] == [] and woken == []
 
 
-def test_a_favourite_gets_one_reminder_ten_minutes_before(vapid, woken, edition, saturday, visitor):
+def test_a_favourite_gets_one_reminder_a_quarter_before(vapid, woken, edition, saturday, visitor):
     act = publish(make_act(saturday, start=time(21, 30))).act
     other = publish(make_act(saturday, name="Ander", start=time(23, 0), end=time(23, 45))).act
     VisitorPush.objects.create(edition=edition, endpoint=FCM + "fan", acts=[act.pk])
     VisitorPush.objects.create(edition=edition, endpoint=FCM + "ander", acts=[other.pk])
     start = timezone.make_aware(timezone.datetime(2027, 5, 8, 21, 30))
     assert push.tick(now=start - timedelta(minutes=30))["reminders"] == []
-    assert push.tick(now=start - timedelta(minutes=10))["reminders"] == ["De Dijk"]
+    assert push.tick(now=start - push.REMIND_BEFORE)["reminders"] == ["De Dijk"]
     assert woken == [FCM + "fan"]
-    assert push.tick(now=start - timedelta(minutes=9))["reminders"] == []
+    assert push.tick(now=start - push.REMIND_BEFORE + timedelta(minutes=1))["reminders"] == []
     assert ActReminder.objects.get(act=act).recipients == 1
 
 
@@ -240,3 +240,66 @@ def test_the_app_page_carries_the_push_key_only_when_there_is_one(visitor, setti
     body = visitor.get("/").content.decode()
     assert "data-push-key" in body and "push.js" in body
     assert VISITOR_HOST  # de fixture zet het bezoekersadres
+
+
+# --- Na de security-review van 30 november 2026 ---------------------------------
+
+
+def test_new_phones_have_a_ceiling_existing_ones_can_always_update(visitor, vapid, edition, monkeypatch):
+    """Verzonnen pushadressen van Apple komen door de controle; zonder plafond
+    vult een script de tabel en duurt elke verzendronde eindeloos."""
+    monkeypatch.setattr(push, "NEW_PER_HOUR", 2)
+    assert subscribe(visitor, {"endpoint": APPLE + "a"}).status_code == 204
+    assert subscribe(visitor, {"endpoint": APPLE + "b"}).status_code == 204
+    refused = subscribe(visitor, {"endpoint": APPLE + "c"})
+    assert refused.status_code == 429 and refused["Retry-After"]
+    assert subscribe(visitor, {"endpoint": APPLE + "a", "days": []}).status_code == 204
+    assert VisitorPush.objects.count() == 2
+    monkeypatch.setattr(push, "NEW_PER_HOUR", 100)
+    monkeypatch.setattr(push, "MAX_SUBSCRIPTIONS", 2)
+    assert subscribe(visitor, {"endpoint": APPLE + "d"}).status_code == 429
+
+
+def test_one_ipv6_connection_counts_as_one_address(rf):
+    from bezoekers.views_public import visitor_identity
+
+    def identity(address):
+        request = rf.get("/", REMOTE_ADDR=address)
+        return visitor_identity(request)
+
+    # Een aansluiting heeft een heel /64-blok; per adres tellen is geen limiet.
+    assert identity("2a02:a45:1:2::1") == identity("2a02:a45:1:2:ffff:1:2:3")
+    assert identity("2a02:a45:1:2::1") != identity("2a02:a45:1:3::1")
+    assert identity("192.0.2.7") == "ip:192.0.2.7"
+    assert identity("::ffff:192.0.2.7") == "ip:192.0.2.7"
+
+
+def test_deeply_nested_json_is_a_bad_request_not_a_crash(visitor, vapid, edition):
+    deep = "[" * 1000 + "]" * 1000
+    assert subscribe(visitor, deep).status_code == 400
+    shallower = "[" * 450 + "]" * 450  # past onder de 1 KB van afmelden
+    assert visitor.post("/api/push/stop", shallower, content_type="application/json").status_code == 400
+    assert visitor.count("[" * 500 + "]" * 500).status_code == 400
+
+
+def test_a_new_message_is_in_the_feed_when_the_phones_wake(vapid, edition, visitor, monkeypatch):
+    """De feed wordt even onthouden; een net verstuurd bericht moet er toch in
+    staan als de telefoons wakker worden."""
+    VisitorPush.objects.create(edition=edition, endpoint=FCM)
+    assert json.loads(visitor.get("/api/meldingen.json").content)["messages"] == []
+    VisitorMessage.objects.create(edition=edition, title="Onweer", body="Schuilen", send_at=timezone.now())
+    seen = []
+    # In plaats van de telefoons: op het moment van wekken de feed ophalen.
+    monkeypatch.setattr(
+        push, "wake", lambda subscriptions: seen.append(json.loads(visitor.get("/api/meldingen.json").content)) or 1
+    )
+    push.tick()
+    assert [m["title"] for m in seen[0]["messages"]] == ["Onweer"]
+
+
+def test_reminders_go_before_messages(vapid, edition, saturday, visitor, monkeypatch):
+    order = []
+    monkeypatch.setattr(push, "due_reminders", lambda edition, now=None: order.append("herinneringen") or [])
+    monkeypatch.setattr(push, "due_messages", lambda now=None: order.append("berichten") or [])
+    push.tick()
+    assert order == ["herinneringen", "berichten"]

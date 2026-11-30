@@ -3009,6 +3009,10 @@ class AuditEvent(models.Model):
         "bezoekers.hunt_seeded": "Posten van de speurtocht klaargezet",
         "bezoekers.hunt_post_deleted": "Post van de speurtocht verwijderd",
         "bezoekers.hunt_reward": "Beloning van de speurtocht uitgegeven",
+        "bezoekers.alert_on": "Noodmelding in de bezoekersapp aangezet",
+        "bezoekers.alert_off": "Noodmelding in de bezoekersapp uitgezet",
+        "bezoekers.crowd": "Drukte van een plek in de bezoekersapp gezet",
+        "bezoekers.auto_texts_2027": "Teksten van de bezoekersapp automatisch klaargezet",
 
         "shift.imported": "Rooster geïmporteerd",
     }

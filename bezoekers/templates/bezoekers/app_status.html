@@ -23,6 +23,27 @@
 {% if not visitor_host %}<p class="banner warning">Er is geen bezoekersadres ingesteld (VISITOR_HOST). Ook open is de app dan niet bereikbaar.</p>{% endif %}
 
 <section class="section">
+  <div class="section-head"><h2>Noodmelding {% hulp "Eén bericht bovenaan elk scherm van de app, bijvoorbeeld bij onweer of een ontruiming. Telefoons met de app open zien hem binnen een paar minuten en zonder netwerk zodra ze weer verbinding hebben. Stuur voor iedereen ook een pushmelding onder Meldingen." %}</h2>{% if public_app.alert_active %}<span class="tag error">Aan</span>{% endif %}</div>
+  {% if public_app.alert_active %}
+  <div class="form-card alert-live">
+    <h3>{{ public_app.alert_title }}</h3>
+    {% if public_app.alert_body %}<p>{{ public_app.alert_body }}</p>{% endif %}
+    <p class="intro">Aan sinds {{ public_app.alert_at|date:"j F H:i" }}.</p>
+    <form method="post" action="{% url 'bezoekers_alert' %}" data-confirm="De noodmelding uitzetten?" data-confirm-label="Uitzetten" data-confirm-danger="false">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="uit">
+      <button class="button tonal" type="submit">Uitzetten</button>
+    </form>
+  </div>
+  {% endif %}
+  <form method="post" action="{% url 'bezoekers_alert' %}" class="form-card" data-confirm="Deze noodmelding bovenaan de app zetten?&#10;Iedereen met de app ziet hem binnen een paar minuten." data-confirm-label="Aanzetten">
+    {% csrf_token %}
+    {% include "uren/partials/form_fields.html" with form=alert_form %}
+    <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">{% if public_app.alert_active %}Melding vervangen{% else %}Noodmelding aanzetten{% endif %}</button></div>
+  </form>
+</section>
+
+<section class="section">
   <div class="section-head"><h2>Wat staat erin</h2><a class="button tonal" href="{% url 'bezoekers_preview' %}" target="_blank" rel="noopener">{% icoon "oog" %}Voorbeeld bekijken</a></div>
   <ul class="list">
     {% for item in checklist %}

@@ -226,6 +226,8 @@ def test_the_bundle_has_exactly_the_known_sections(visitor, saturday):
         "open", "edition", "days", "stages", "acts", "map", "pois", "categories", "info", "version",
         # De speurtocht (29 november 2026); de velden bewaakt test_speurtocht.py.
         "hunt",
+        # De noodmelding (30 november 2026); de velden bewaakt test_stap4.py.
+        "alert",
     }
 
 

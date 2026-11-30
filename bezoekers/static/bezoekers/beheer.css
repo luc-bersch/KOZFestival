@@ -16,6 +16,12 @@
 .map-pin.is-picking { width: 24px; height: 24px; margin: -12px 0 0 -12px; background: transparent; border: 3px solid #160F2E; outline: 3px solid #FFFFFF; }
 .map-pin[hidden] { display: none; }
 
+/* Drukte: per plek drie knoppen, op de telefoon onder de naam */
+.crowd-row { flex-wrap: wrap; }
+.crowd-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 639px) { .crowd-buttons { width: 100%; } .crowd-buttons .button { flex: 1 1 0; } }
+.alert-live { border-left: 4px solid var(--error); }
+
 /* Tellingen van de bezoekersapp */
 .count-card h3 { display: flex; align-items: center; justify-content: space-between; margin: 0 0 8px; font-size: 1rem; }
 .count-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }

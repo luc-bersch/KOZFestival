@@ -17,6 +17,9 @@
   const PREVIEW = body.dataset.preview === "1";
   const CONTENT_URL = body.dataset.content;
   const COUNT_URL = body.dataset.count || "";
+  const LOGO = body.dataset.logo || "";
+  // Het echte logo, of de tekst als het (oude pagina in de cache) ontbreekt.
+  const logo = (extra = "") => (LOGO ? h("img", { class: `logo-img ${extra}`, src: LOGO, alt: "KOZ Festival", width: "360", height: "285" }) : h("span", { class: `logo ${extra}` }, "KOZ", h("span", { text: "." })));
   const PREFIX = PREVIEW ? "koz-voorbeeld." : "koz.";
   const TZ = "Europe/Amsterdam";
   const SVG = "http://www.w3.org/2000/svg";
@@ -52,8 +55,14 @@
   let favourites = new Set(store.get("favorieten", []));
   let profile = store.get("profiel", {});
   let started = store.get("gestart", false);
-  let mapState = { category: "", selected: null };
-  let ttState = { day: null, onlyFavourites: false };
+  let mapState = { category: "", selected: null, picking: false };
+  let ttState = { day: null, onlyFavourites: false, view: store.get("weergave", "lijst") === "schema" ? "schema" : "lijst" };
+  // Jullie ontmoetingsplek op de kaart: {x, y} in procenten, alleen op dit toestel.
+  let meetingPoint = cleanPoint(store.get("plek", null));
+  let searchQuery = "";
+  let renderedHash = null;
+  // Welke veelgestelde vragen open staan, zodat opnieuw tekenen ze niet dichtklapt.
+  const openQuestions = new Set();
   let installPrompt = null;
   let closed = false;
   let sending = false;
@@ -100,12 +109,48 @@
     voorziening: ["circle:12,12,9", "M12 11v6M12 7.5v.5"],
     attractie: ["M12 3l2.6 5.6 6 .7-4.5 4 1.3 6-5.4-3.1-5.4 3.1 1.3-6-4.5-4 6-.7z"],
     kids: ["rect:5,8,14,11,3", "M12 8V4", "circle:9.5,13.5,1", "circle:14.5,13.5,1"],
+    robot: ["rect:5,8,14,11,3", "M12 8V4", "circle:12,3,1", "circle:9.5,13.5,1", "circle:14.5,13.5,1", "M3 12v3M21 12v3"],
     overig: ["circle:12,12,4"],
     munt: ["circle:12,12,9", "M15 9.5a3.5 3.5 0 1 0 0 5M7.5 11h5M7.5 13h5"],
     toilet: ["circle:8,5,2", "circle:16,5,2", "M8 9v11M16 9v11M5 13l3-4 3 4M13 9h6l-1 6h-4z"],
     telefoon: ["M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"],
     beginscherm: ["rect:6,2,12,20,2", "M12 8v6M9 11h6"],
+    zoek: ["circle:11,11,7", "M20 20l-4-4"],
+    delen: ["circle:18,5,3", "circle:6,12,3", "circle:18,19,3", "M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"],
+    agenda: ["rect:3,5,18,16,2", "M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5"],
+    plek: ["M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z", "circle:12,9.5,2.5"],
+    schema: ["M8 6h13M8 12h13M8 18h13", "circle:4,6,1", "circle:4,12,1", "circle:4,18,1"],
+    raster: ["rect:3,3,7,9,1", "rect:14,3,7,5,1", "rect:14,11,7,10,1", "rect:3,15,7,6,1"],
+    vink: ["M5 12.5l4.5 4.5L19 7.5"],
+    let: ["M12 3l10 18H2z", "M12 10v4M12 17.5v.5"],
+    paklijst: ["rect:4,7,16,14,2", "M9 7V5a3 3 0 0 1 6 0v2", "M9 13l2 2 4-4"],
+    bier: ["M6 9h9v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z", "M15 12h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2", "M6 9a3 3 0 0 1 4-3 3 3 0 0 1 5 1.5", "M9.5 13v4M12 13v4"],
+    garderobe: ["M12 8a2 2 0 1 1 2-2", "M12 8v1.5L3 17h18l-9-7.5"],
+    ingang: ["M14 3h5a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-5", "M3 12h11M10 8l4 4-4 4"],
+    foto: ["rect:3,7,18,13,2", "circle:12,13.5,3.5", "M8 7l1.5-3h5L16 7"],
+    rad: ["circle:12,10,7", "M12 3v14M5 10h14M7.1 5.1l9.8 9.8M16.9 5.1l-9.8 9.8", "M8 21l4-4 4 4"],
+    hangmat: ["M3 9c3 6 15 6 18 0", "M3 5v15M21 5v15"],
   };
+
+  /** Een icoon per soort plek, en binnen een soort op naam: een bar is geen
+   *  foodtruck, de muntverkoop geen toilet. Valt terug op het icoon van de soort. */
+  const NAME_ICONS = [
+    [/\b(bar|tap|bier|drank|cocktail|wijn)/i, "bier"],
+    [/\b(food|eten|friet|pizza|burger|snack|foodtruck)/i, "eten"],
+    [/munt/i, "munt"],
+    [/toilet|wc\b/i, "toilet"],
+    [/garderobe|locker/i, "garderobe"],
+    [/ingang|uitgang/i, "ingang"],
+    [/ehbo|eerste hulp/i, "hulp"],
+    [/foto/i, "foto"],
+    [/reuzenrad/i, "rad"],
+    [/hangmat/i, "hangmat"],
+  ];
+
+  function poiIcon(poi) {
+    const match = NAME_ICONS.find(([pattern]) => pattern.test(poi.name || ""));
+    return match ? match[1] : poi.category;
+  }
 
   function icon(name, size = 22) {
     const svg = document.createElementNS(SVG, "svg");
@@ -221,6 +266,121 @@
     return acts().filter(other => other.id !== act.id && favourites.has(other.id) && at(other.start) < end && endOf(other) > start);
   }
 
+  /** Wat er tegelijk met een act speelt, op een ander podium. */
+  function sameTime(act) {
+    const start = at(act.start);
+    const end = endOf(act);
+    return acts().filter(other => other.id !== act.id && other.day === act.day && at(other.start) < end && endOf(other) > start);
+  }
+
+  /** De eerstvolgende favoriet die nog moet beginnen. */
+  function nextFavourite(moment = now()) {
+    return acts().find(act => favourites.has(act.id) && at(act.start) > moment) || null;
+  }
+
+  /** "over 25 min", "over 2 uur", "morgen 21:30". */
+  function untilLabel(moment, from = now()) {
+    const minutes = Math.round((moment - from) / 60000);
+    if (minutes < 1) return "nu";
+    if (minutes < 60) return `over ${minutes} min`;
+    if (sameCalendarDay(moment, from) && minutes < 6 * 60) {
+      const hoursLeft = Math.floor(minutes / 60);
+      const rest = minutes % 60;
+      return `over ${hoursLeft} uur${rest ? ` ${rest} min` : ""}`;
+    }
+    return `${sameCalendarDay(moment, from) ? "vandaag" : fmt({ weekday: "long" }, moment)} ${clock(moment)}`;
+  }
+
+  // --- Drukte -----------------------------------------------------------------
+
+  const CROWD_LABELS = { rustig: "Rustig", druk: "Druk", vol: "Heel druk" };
+  const CROWD_MINUTES = 45;
+
+  /** De drukte van een plek als zij recent genoeg is, anders "". */
+  function crowdOf(poi) {
+    if (!poi || !CROWD_LABELS[poi.crowd] || !poi.crowd_at) return "";
+    // Echte tijd, niet ?nu=: de drukte is van nu, niet van het nagespeelde moment.
+    const age = (Date.now() - new Date(poi.crowd_at)) / 60000;
+    return age >= -5 && age <= CROWD_MINUTES ? poi.crowd : "";
+  }
+
+  // --- Ontmoetingsplek ----------------------------------------------------------
+
+  function cleanPoint(value) {
+    if (!value || typeof value !== "object") return null;
+    const x = Number(value.x);
+    const y = Number(value.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 100 || y < 0 || y > 100) return null;
+    return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
+  }
+
+  /** Het adres om iets uit de app te delen: dezelfde app, met het hekje erachter. */
+  const shareUrl = hash => `${location.origin}${location.pathname}${hash}`;
+
+  async function share(title, text, url, button) {
+    try {
+      if (navigator.share) {
+        await navigator.share({ title, text, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      if (button) {
+        const label = button.querySelector("span");
+        if (label) {
+          const before = label.textContent;
+          label.textContent = "Link gekopieerd";
+          setTimeout(() => { label.textContent = before; }, 2500);
+        }
+      }
+    } catch (error) {
+      /* gestopt of geen toestemming: niets aan de hand */
+    }
+  }
+
+  // --- Agenda (.ics) ------------------------------------------------------------
+
+  const icsTime = moment => moment.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const icsText = value => String(value || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+
+  /** Een agendabestand met de acts; de telefoon biedt aan ze in de agenda te zetten. */
+  function downloadCalendar(list, name) {
+    const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//KOZ Festival//Bezoekersapp//NL", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"];
+    const stamp = icsTime(new Date());
+    for (const act of list) {
+      const place = stage(act.stage);
+      lines.push(
+        "BEGIN:VEVENT",
+        `UID:act-${act.id}@koz-festival.nl`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART:${icsTime(at(act.start))}`,
+        `DTEND:${icsTime(endOf(act))}`,
+        `SUMMARY:${icsText(act.name)}`,
+        `LOCATION:${icsText([place ? place.name : null, data.edition || "KOZ Festival"].filter(Boolean).join(", "))}`,
+        `URL:${shareUrl(`#/act/${act.id}`)}`,
+        "BEGIN:VALARM",
+        "ACTION:DISPLAY",
+        `DESCRIPTION:${icsText(act.name)}`,
+        "TRIGGER:-PT15M",
+        "END:VALARM",
+        "END:VEVENT",
+      );
+    }
+    lines.push("END:VCALENDAR");
+    // Regels van hoogstens 75 bytes (RFC 5545): langer gaat verder op een
+    // nieuwe regel die met een spatie begint. 60 tekens is ook met é veilig.
+    const folded = lines.flatMap(line => {
+      const parts = [];
+      for (let i = 0; i < line.length; i += 60) parts.push((i ? " " : "") + line.slice(i, i + 60));
+      return parts.length ? parts : [line];
+    });
+    const blob = new Blob([`${folded.join("\r\n")}\r\n`], { type: "text/calendar;charset=utf-8" });
+    const link = h("a", { href: URL.createObjectURL(blob), download: `${name}.ics` });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  }
+
   async function refresh() {
     try {
       const response = await fetch(CONTENT_URL, { credentials: PREVIEW ? "same-origin" : "omit", cache: "no-cache" });
@@ -239,9 +399,16 @@
       }
       closed = false;
       if (!data || fresh.version !== data.version) {
+        const first = !data;
         data = fresh;
         store.set("inhoud", data);
-        render();
+        // Wie aan het typen is (zoeken, kind kwijt-kaartje, je gegevens), krijgt
+        // het nieuwe pakket bij de volgende stap; anders was de invoer weg.
+        const typing = document.activeElement && root.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+        if (first || !typing) {
+          if (["kaart", "punt", "plek"].includes(route().name)) keepView = true; // de kaart houdt haar zoom
+          keepScroll(render);
+        }
       }
     } catch (error) {
       /* geen netwerk: de bewaarde inhoud blijft staan */
@@ -276,8 +443,8 @@
     const show = state => {
       pushStatus = state;
       const lines = {
-        aan: ["Meldingen staan aan: nieuws van de organisatie en tien minuten vooraf een seintje voor je favorieten.", "Meldingen uit"],
-        uit: ["Krijg nieuws van de organisatie (weer, wijzigingen) en tien minuten vooraf een seintje voor je favoriete acts.", "Meldingen aan"],
+        aan: ["Meldingen staan aan: nieuws van de organisatie en een kwartier vooraf een seintje voor je favorieten.", "Meldingen uit"],
+        uit: ["Krijg nieuws van de organisatie (weer, wijzigingen) en een kwartier vooraf een seintje voor je favoriete acts.", "Meldingen aan"],
         geblokkeerd: ["Meldingen zijn geblokkeerd. Sta ze toe in de instellingen van je telefoon voor deze app.", ""],
         beginscherm: ["Op een iPhone werken meldingen alleen als de app op je beginscherm staat. Zet hem daar eerst neer.", ""],
         niet: ["Deze browser kan geen meldingen ontvangen.", ""],
@@ -329,13 +496,14 @@
 
   function route() {
     const parts = location.hash.replace(/^#\/?/, "").split("/");
-    let arg = "";
-    try {
-      arg = parts[1] ? decodeURIComponent(parts[1]) : "";
-    } catch (error) {
-      /* kapot adres (%E0): zonder argument verder, niet het hele scherm leeg */
-    }
-    return { name: parts[0] || "nu", arg };
+    const decode = part => {
+      try {
+        return part ? decodeURIComponent(part) : "";
+      } catch (error) {
+        return ""; /* kapot adres (%E0): zonder argument verder, niet het hele scherm leeg */
+      }
+    };
+    return { name: parts[0] || "nu", arg: decode(parts[1]), rest: parts.slice(2).map(decode) };
   }
 
   function header() {
@@ -345,15 +513,38 @@
     return h(
       "header",
       { class: "top" },
-      h("a", { class: "logo", href: "#/nu", "aria-label": "KOZ Festival, naar Nu" }, "KOZ", h("span", { text: "." })),
+      h("a", { class: "logo-link", href: "#/nu", "aria-label": "KOZ Festival, naar Nu" }, logo()),
       pill ? h("span", { class: "pill", text: pill }) : null,
+      data ? h("a", { class: "search-button", href: "#/zoek", "aria-label": "Zoeken" }, icon("zoek", 20)) : null,
       h("a", { class: "help-button", href: "#/hulp" }, icon("hulp", 18), "Hulp"),
     );
   }
 
+  /** De speurtocht staat in het pakket en kids.js is geladen. */
+  const hasHunt = () => Boolean(robot && data && data.hunt);
+
+  const kidsDays = () => days().filter(day => /kids/i.test(day.name));
+
+  /** Is de speurtocht voorbij? Vanaf de start van het eerste onderdeel na KOZ
+   *  Kids (KOZ-Cantus, donderdagavond) hoort hij niet meer vooraan. */
+  function huntOver(moment = now()) {
+    const kids = kidsDays();
+    if (!kids.length) return false;
+    const lastKids = Math.max(...kids.map(day => opensOf(day).getTime()));
+    const after = days().filter(day => !kids.includes(day) && opensOf(day).getTime() > lastKids);
+    return after.length > 0 && moment >= new Date(Math.min(...after.map(day => opensOf(day).getTime())));
+  }
+
+  /** Is het vandaag de dag van KOZ Kids (en nog voor Cantus)? Zonder zo'n dag weten we het niet: dan ja. */
+  function kidsDay(moment = now()) {
+    const kids = kidsDays();
+    return (!kids.length || kids.some(day => sameCalendarDay(dayDate(day), moment))) && !huntOver(moment);
+  }
+
   function tabbar(active) {
-    // De Kids-tab alleen als er een speurtocht in het pakket staat (kids.js).
-    const tabs = robot && data && data.hunt ? [...TABS.slice(0, 3), ["robot", "Kids"], TABS[3]] : TABS;
+    // De Kids-tab alleen op de dag van KOZ Kids (of als je via een bord binnenkomt);
+    // de rest van het festival staat de speurtocht onder Nu en Info.
+    const tabs = hasHunt() && (kidsDay() || active === "robot") ? [...TABS.slice(0, 3), ["robot", "Kids"], TABS[3]] : TABS;
     return h(
       "nav",
       { class: "tabs", "aria-label": "Onderdelen" },
@@ -371,22 +562,55 @@
     return h("div", { class: "card empty" }, h("h2", { text: heading }), text ? h("p", { class: "muted", text }) : null);
   }
 
+  /** De noodmelding van de organisatie, bovenaan elk scherm tot je hem wegtikt. */
+  function alertBanner() {
+    const alert = data && data.alert;
+    if (!alert || store.get("melding-gezien", "") === alert.id) return null;
+    return h(
+      "section",
+      { class: "card alert", role: "alert" },
+      h("h2", {}, icon("let", 22), alert.title),
+      alert.body ? h("p", { text: alert.body }) : null,
+      h("button", { type: "button", class: "button ghost", onclick: () => { store.set("melding-gezien", alert.id); render(); } }, "Gelezen"),
+    );
+  }
+
   function render() {
-    const { name, arg } = route();
-    const active = { punt: "kaart", act: "timetable", hulp: "", mijn: "info" }[name] ?? name;
+    const { name, arg, rest } = route();
+    const active = { punt: "kaart", plek: "kaart", act: "timetable", schema: "timetable", hulp: "", zoek: "", mijn: "info" }[name] ?? name;
     let screen;
     if (closed) screen = h("main", { class: "screen" }, empty("KOZ Festival", "De app is even niet beschikbaar. Kijk later nog eens."));
     else if (!data) screen = h("main", { class: "screen" }, empty("Even geduld", "De app haalt de inhoud op. Zonder netwerk lukt dat de eerste keer niet."));
     else if (name === "timetable") screen = timetableScreen(arg);
+    else if (name === "schema") screen = scheduleScreen(arg);
     else if (name === "kaart") screen = mapScreen(arg);
     else if (name === "punt") screen = mapScreen("", Number(arg));
+    else if (name === "plek") screen = mapScreen("", null, cleanPoint({ x: arg, y: rest[0] }));
     else if (name === "act") screen = actScreen(Number(arg));
     else if (name === "info") screen = infoScreen();
     else if (name === "hulp") screen = helpScreen();
+    else if (name === "zoek") screen = searchScreen();
     else if (name === "mijn") screen = mineScreen();
     else if (name === "robot" && robot) screen = robot.screen();
     else screen = nowScreen();
+    const banner = alertBanner();
+    if (banner) screen.prepend(banner);
+    // Het blokkenschema heeft een eigen scrollvlak: bij opnieuw tekenen op
+    // hetzelfde scherm (de klok, een nieuw pakket) blijft het waar het was.
+    const oldGrid = root.querySelector(".grid-scroll");
+    const gridScroll = oldGrid && renderedHash === location.hash ? [oldGrid.scrollLeft, oldGrid.scrollTop] : null;
     root.replaceChildren(header(), screen, tabbar(active));
+    const newGrid = root.querySelector(".grid-scroll");
+    if (newGrid && gridScroll) [newGrid.scrollLeft, newGrid.scrollTop] = gridScroll;
+    // #/info/paklijst en #/info/vragen springen naar dat stuk, maar alleen als
+    // je er net heen ging; niet bij elk vinkje of nieuw pakket.
+    if (name === "info" && arg && renderedHash !== location.hash) {
+      requestAnimationFrame(() => {
+        const target = document.getElementById(arg);
+        if (target) target.scrollIntoView({ block: "start" });
+      });
+    }
+    renderedHash = location.hash;
     paintDots();
     if (data && !started && !PREVIEW) startDialog();
     else if (data && !started && PREVIEW && !store.get("voorbeeld-start-gezien", false)) startDialog();
@@ -398,13 +622,16 @@
     const place = stage(act.stage);
     const day = dayById(act.day);
     const overlap = overlapsOf(act);
+    const moment = now();
+    const playing = at(act.start) <= moment && moment < endOf(act);
+    const past = endOf(act) <= moment;
     return h(
       "li",
-      { class: "act-row" },
+      { class: `act-row${past ? " past" : ""}${playing ? " playing" : ""}` },
       h(
         "a",
         { class: "act-link", href: `#/act/${act.id}` },
-        h("span", { class: "time", text: act.start_label }),
+        h("span", { class: "time" }, playing ? h("span", { class: "now-badge", text: "Nu" }) : act.start_label),
         h(
           "span",
           { class: "act-main" },
@@ -424,6 +651,7 @@
 
   function quickLinks() {
     const link = (href, iconName, label, extra) => h("a", { class: "quick", href }, extra || icon(iconName, 22), h("span", { text: label }));
+    const hasPacking = info("paklijst").length > 0;
     return h(
       "div",
       { class: "quick-grid" },
@@ -431,6 +659,58 @@
       link("#/kaart/hulp", "hulp", "EHBO"),
       link("#/kaart/voorziening", "toilet", "Toilet"),
       link("#/kaart/eten", "eten", "Eten"),
+      link("#/schema", "hart", "Mijn schema"),
+      data.map ? link(meetingPoint ? `#/plek/${meetingPoint.x}/${meetingPoint.y}` : "#/kaart", "plek", "Onze plek") : null,
+      hasPacking ? link("#/info/paklijst", "paklijst", "Paklijst") : link("#/info", "info", "Info"),
+      // Zoeken staat ook bovenin; de speurtocht krijgt hier zijn vaste plek.
+      hasHunt() && !huntOver() ? link("#/robot", "robot", "Speurtocht") : link("#/zoek", "zoek", "Zoeken"),
+    );
+  }
+
+  /** Hoe ver een act is: een balk die vol loopt. */
+  function progressBar(act, moment) {
+    const start = at(act.start);
+    const share = Math.min(100, Math.max(0, ((moment - start) / (endOf(act) - start)) * 100));
+    const fill = h("span");
+    fill.style.width = `${share.toFixed(1)}%`;
+    const left = Math.max(0, Math.round((endOf(act) - moment) / 60000));
+    return h("div", { class: "progress", role: "img", "aria-label": `Nog ${left} minuten` }, fill);
+  }
+
+  /** De eerstvolgende favoriet, als kaartje op Nu. */
+  function nextFavouriteCard(moment) {
+    const act = nextFavourite(moment);
+    if (!act) return null;
+    const place = stage(act.stage);
+    return h(
+      "a",
+      { class: "card next-fav", href: `#/act/${act.id}` },
+      h("span", { class: "next-fav-icon" }, icon("hart", 20)),
+      h(
+        "span",
+        { class: "next-fav-main" },
+        h("span", { class: "label", text: "Jouw volgende favoriet" }),
+        h("strong", { text: act.name }),
+        h("span", { class: "muted small", text: [untilLabel(at(act.start), moment), place ? place.name : null].filter(Boolean).join(" · ") }),
+      ),
+      icon("verder", 18),
+    );
+  }
+
+  /** Aftellen tot het festival: dagen, uren en minuten. */
+  function countdown(target, moment) {
+    let left = Math.max(0, Math.floor((target - moment) / 60000));
+    const parts = [];
+    const daysLeft = Math.floor(left / 1440);
+    left -= daysLeft * 1440;
+    const hoursLeft = Math.floor(left / 60);
+    const minutes = left - hoursLeft * 60;
+    if (daysLeft) parts.push([daysLeft, daysLeft === 1 ? "dag" : "dagen"]);
+    parts.push([hoursLeft, "uur"], [minutes, "min"]);
+    return h(
+      "div",
+      { class: "countdown", role: "timer", "aria-label": parts.map(([value, unit]) => `${value} ${unit}`).join(", ") },
+      parts.map(([value, unit]) => h("span", { class: "count-box" }, h("strong", { text: String(value) }), h("span", { text: unit }))),
     );
   }
 
@@ -452,6 +732,7 @@
               { class: index === 0 ? "hero" : "hero small" },
               h("p", { class: "eyebrow" }, h("span", { class: "live-dot" }), place ? `Nu op ${place.name}` : "Nu"),
               h("a", { class: "hero-name", href: `#/act/${act.id}`, text: act.name }),
+              progressBar(act, moment),
               h("div", { class: "hero-foot" }, h("span", { text: `${act.start_label}${act.end_label ? `–${act.end_label}` : ""}` }), favButton(act, "dark")),
             ),
           );
@@ -459,6 +740,7 @@
       } else {
         parts.push(h("section", { class: "hero" }, h("p", { class: "eyebrow", text: live.name }), h("p", { class: "hero-name", text: "Het terrein is open" }), h("p", { text: live.closes ? `Tot ${clock(at(live.closes))}` : "" })));
       }
+      parts.push(nextFavouriteCard(moment));
       const later = today.filter(act => at(act.start) > moment).slice(0, 4);
       parts.push(
         h(
@@ -483,10 +765,13 @@
             "section",
             { class: "hero" },
             h("p", { class: "eyebrow", text: next.name }),
-            h("p", { class: "hero-name", text: when }),
+            // Binnen een maand telt de app af, tot op de minuut.
+            h("p", { class: "hero-name", text: opens - moment < 31 * 86400000 && daysLeft > 1 ? "Het aftellen is begonnen" : when }),
+            opens - moment < 31 * 86400000 ? countdown(opens, moment) : null,
             h("p", { text: `${longDay(next)}${hours(next) ? ` · ${hours(next)}` : ""}` }),
           ),
         );
+        parts.push(nextFavouriteCard(moment));
         if (days().length > 1) {
           parts.push(
             h(
@@ -510,7 +795,14 @@
       }
       const mine = acts().filter(act => favourites.has(act.id) && endOf(act) > moment).slice(0, 5);
       if (mine.length) {
-        parts.push(h("section", { class: "block" }, h("h2", { class: "label", text: "Jouw favorieten" }), h("ul", { class: "list" }, mine.map(act => actRow(act, { showDay: true })))));
+        parts.push(
+          h(
+            "section",
+            { class: "block" },
+            h("div", { class: "label-row" }, h("h2", { class: "label", text: "Jouw favorieten" }), h("a", { class: "more", href: "#/schema", text: "Mijn schema" })),
+            h("ul", { class: "list" }, mine.map(act => actRow(act, { showDay: true }))),
+          ),
+        );
       }
     }
     parts.push(quickLinks());
@@ -526,10 +818,26 @@
     ttState.day = chosen.id;
     const list = actsOf(chosen.id).filter(act => !ttState.onlyFavourites || favourites.has(act.id));
     const favCount = acts().filter(act => favourites.has(act.id)).length;
+    const setView = view => {
+      ttState.view = view;
+      store.set("weergave", view);
+      render();
+    };
+    const grid = ttState.view === "schema" && actsOf(chosen.id).length;
     return h(
       "main",
       { class: "screen" },
-      title("Timetable"),
+      h(
+        "div",
+        { class: "title-row" },
+        title("Timetable"),
+        h(
+          "div",
+          { class: "view-toggle", role: "group", "aria-label": "Weergave" },
+          h("button", { type: "button", "aria-pressed": ttState.view === "lijst" ? "true" : "false", "aria-label": "Als lijst", onclick: () => setView("lijst") }, icon("schema", 20)),
+          h("button", { type: "button", "aria-pressed": ttState.view === "schema" ? "true" : "false", "aria-label": "Als blokkenschema", onclick: () => setView("schema") }, icon("raster", 20)),
+        ),
+      ),
       h(
         "div",
         { class: "segmented", role: "group", "aria-label": "Dag" },
@@ -540,11 +848,14 @@
       h("p", { class: "muted small", text: [chosen.name, hours(chosen)].filter(Boolean).join(" · ") }),
       h(
         "div",
-        { class: "chips", role: "group", "aria-label": "Welke acts" },
+        { class: "chips wrap", role: "group", "aria-label": "Welke acts" },
         h("button", { type: "button", class: "chip", "aria-pressed": ttState.onlyFavourites ? "false" : "true", onclick: () => { ttState.onlyFavourites = false; render(); } }, "Alles"),
         h("button", { type: "button", class: "chip", "aria-pressed": ttState.onlyFavourites ? "true" : "false", onclick: () => { ttState.onlyFavourites = true; render(); } }, `Mijn favorieten${favCount ? ` (${favCount})` : ""}`),
+        favCount ? h("a", { class: "chip ghost", href: "#/schema" }, icon("hart", 16), "Mijn schema") : null,
       ),
-      list.length
+      grid
+        ? gridView(chosen, ttState.onlyFavourites)
+        : list.length
         ? h("ul", { class: "list" }, list.map(act => actRow(act)))
         : ttState.onlyFavourites
           ? empty("Nog geen favorieten", "Tik op het hartje bij een act. Je favorieten blijven op je telefoon.")
@@ -567,13 +878,217 @@
       h("p", { class: "muted", text: [day ? longDay(day) : null, `${act.start_label}${act.end_label ? `–${act.end_label}` : ""}`, place ? place.name : null].filter(Boolean).join(" · ") }),
       overlap.length ? h("p", { class: "card warn-card", text: `Overlapt met ${overlap.map(item => item.name).join(", ")}.` }) : null,
       act.description ? paragraphs(act.description) : null,
-      place && place.poi ? h("a", { class: "button", href: `#/punt/${place.poi}` }, icon("kaart", 20), `${place.name} op de kaart`) : null,
+      h(
+        "div",
+        { class: "action-row" },
+        place && place.poi ? h("a", { class: "button", href: `#/punt/${place.poi}` }, icon("kaart", 20), h("span", { text: "Op de kaart" })) : null,
+        h("button", { type: "button", class: "button ghost", onclick: () => downloadCalendar([act], `koz-${act.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "act"}`) }, icon("agenda", 20), h("span", { text: "In je agenda" })),
+        h("button", { type: "button", class: "button ghost", onclick: event => share(act.name, `${act.name} op ${data.edition || "KOZ Festival"}: ${day ? longDay(day) : ""} ${act.start_label}${place ? `, ${place.name}` : ""}`, shareUrl(`#/act/${act.id}`), event.currentTarget) }, icon("delen", 20), h("span", { text: "Delen" })),
+      ),
+      relatedActs("Daarna op " + (place ? place.name : "dit podium"), place ? actsOf(act.day).filter(other => other.stage === act.stage && at(other.start) >= endOf(act)).slice(0, 2) : []),
+      relatedActs("Tegelijk elders", sameTime(act).filter(other => other.stage !== act.stage)),
+    );
+  }
+
+  function relatedActs(heading, list) {
+    if (!list.length) return null;
+    return h("section", { class: "block" }, h("h2", { class: "label", text: heading }), h("ul", { class: "list" }, list.map(other => actRow(other))));
+  }
+
+  // --- Blokkenschema ---------------------------------------------------------------
+
+  const PX_PER_MIN = 1.6;
+  const GRID_PAD = 10; // ruimte boven en onder, zodat de eerste en laatste tijd heel blijven
+
+  /** De dag als blokkenschema: een kolom per podium, de tijd van boven naar beneden. */
+  function gridView(day, onlyFavourites) {
+    const dayActs = actsOf(day.id);
+    const stageIds = [...new Set(dayActs.map(act => act.stage))];
+    const stages = ((data && data.stages) || []).filter(item => stageIds.includes(item.id));
+    const columns = stageIds.includes(null) ? [...stages, { id: null, name: "Overig", color: "#B9B0D6" }] : stages;
+    const first = new Date(Math.min(...dayActs.map(act => at(act.start).getTime())));
+    const last = new Date(Math.max(...dayActs.map(act => endOf(act).getTime())));
+    // Op het hele uur beginnen en eindigen.
+    // Het hele uur in Nederlandse tijd, ook op een telefoon in een andere tijdzone.
+    const begin = new Date(first.getTime() - (Number(fmt({ minute: "numeric" }, first)) * 60000) - first.getSeconds() * 1000 - first.getMilliseconds());
+    const end = new Date(Math.ceil(last.getTime() / 3600000) * 3600000);
+    const height = ((end - begin) / 60000) * PX_PER_MIN + 2 * GRID_PAD;
+    const offset = moment => GRID_PAD + ((moment - begin) / 60000) * PX_PER_MIN;
+
+    const times = h("div", { class: "grid-times" });
+    times.style.height = `${height}px`;
+    for (let hour = new Date(begin); hour <= end; hour = new Date(hour.getTime() + 3600000)) {
+      const label = h("span", { text: clock(hour) });
+      label.style.top = `${offset(hour)}px`;
+      times.append(label);
+    }
+
+    const body = h("div", { class: "grid-body" });
+    body.style.height = `${height}px`;
+    body.style.setProperty("--cols", String(columns.length));
+    const moment = now();
+    columns.forEach((column, index) => {
+      const lane = h("div", { class: "grid-lane" });
+      lane.style.gridColumn = String(index + 1);
+      for (const act of dayActs.filter(item => item.stage === column.id)) {
+        const fav = favourites.has(act.id);
+        const block = h(
+          "a",
+          {
+            class: `grid-act${fav ? " is-fav" : ""}${endOf(act) <= moment ? " past" : ""}${onlyFavourites && !fav ? " faded" : ""}${overlapsOf(act).length ? " clash" : ""}`,
+            href: `#/act/${act.id}`,
+            dataset: { color: column.color },
+          },
+          h("strong", { text: act.name }),
+          h("span", { text: `${act.start_label}${act.end_label ? `–${act.end_label}` : ""}` }),
+        );
+        block.style.top = `${offset(at(act.start))}px`;
+        block.style.height = `${Math.max(28, offset(endOf(act)) - offset(at(act.start)) - 2)}px`;
+        lane.append(block);
+      }
+      body.append(lane);
+    });
+    if (moment > begin && moment < end) {
+      const line = h("div", { class: "grid-now", "aria-hidden": "true" });
+      line.style.top = `${offset(moment)}px`;
+      body.append(line);
+    }
+
+    const head = h(
+      "div",
+      { class: "grid-head" },
+      columns.map(column => h("span", {}, h("span", { class: "dot", dataset: { color: column.color } }), column.name)),
+    );
+    head.style.setProperty("--cols", String(columns.length));
+    const scroller = h("div", { class: "grid-scroll", tabindex: "0", "aria-label": `Blokkenschema ${day.name}` }, h("div", { class: "grid-inner" }, h("div", { class: "grid-corner" }), head, times, body));
+    scroller.firstChild.style.setProperty("--cols", String(columns.length));
+    return scroller;
+  }
+
+  // --- Mijn schema -----------------------------------------------------------------
+
+  /** Je favorieten over alle dagen, of een gedeeld schema van een ander (#/schema/12.15.20). */
+  function scheduleScreen(arg) {
+    const shared = arg
+      ? [...new Set(arg.split(/[.,]/).map(Number).filter(Number.isInteger))].map(id => acts().find(act => act.id === id)).filter(Boolean)
+      : null;
+    if (shared) {
+      const fresh = shared.filter(act => !favourites.has(act.id));
+      return h(
+        "main",
+        { class: "screen" },
+        h("a", { class: "back", href: "#/schema" }, icon("terug", 18), "Mijn schema"),
+        title("Gedeeld schema", shared.length ? `${shared.length} act${shared.length === 1 ? "" : "s"} van iemand uit je groep.` : ""),
+        shared.length
+          ? [
+              h("ul", { class: "list" }, shared.map(act => actRow(act, { showDay: true }))),
+              fresh.length
+                ? h(
+                    "button",
+                    {
+                      type: "button",
+                      class: "button",
+                      onclick: () => {
+                        fresh.forEach(act => favourites.add(act.id));
+                        store.set("favorieten", [...favourites]);
+                        syncPush();
+                        location.hash = "#/schema";
+                      },
+                    },
+                    icon("hart", 20),
+                    `Neem ${fresh.length === shared.length ? "alles" : `de ${fresh.length} nieuwe`} over`,
+                  )
+                : h("p", { class: "card muted", text: "Deze acts staan al allemaal in jouw favorieten." }),
+            ]
+          : empty("Niets gevonden", "Deze acts staan niet (meer) in het programma."),
+      );
+    }
+
+    const moment = now();
+    const mine = acts().filter(act => favourites.has(act.id));
+    const upcoming = mine.filter(act => endOf(act) > moment);
+    const clashes = mine.filter(act => overlapsOf(act).length).length;
+    const sections = days()
+      .map(day => [day, mine.filter(act => act.day === day.id)])
+      .filter(([, list]) => list.length)
+      .map(([day, list]) => h("section", { class: "block" }, h("h2", { class: "label", text: `${shortDay(day)} · ${day.name}` }), h("ul", { class: "list" }, list.map(act => actRow(act)))));
+    return h(
+      "main",
+      { class: "screen" },
+      h("a", { class: "back", href: "#/timetable" }, icon("terug", 18), "Timetable"),
+      title("Mijn schema", mine.length ? `${mine.length} favoriet${mine.length === 1 ? "" : "en"}${clashes ? `, ${clashes} overlappen` : ""}.` : null),
+      mine.length
+        ? [
+            h(
+              "div",
+              { class: "action-row" },
+              h("button", { type: "button", class: "button ghost", disabled: upcoming.length ? null : true, onclick: () => downloadCalendar(upcoming, "koz-mijn-schema") }, icon("agenda", 20), h("span", { text: "In je agenda" })),
+              h("button", { type: "button", class: "button ghost", onclick: event => share("Mijn KOZ-schema", `Mijn favorieten op ${data.edition || "KOZ Festival"}. Open de link om ze over te nemen.`, shareUrl(`#/schema/${mine.map(act => act.id).join(".")}`), event.currentTarget) }, icon("delen", 20), h("span", { text: "Delen met je groep" })),
+            ),
+            sections,
+          ]
+        : empty("Nog geen favorieten", "Tik in de timetable op het hartje bij een act. Dan staat hier je eigen schema, met een waarschuwing als twee acts tegelijk zijn."),
     );
   }
 
   // --- Kaart -------------------------------------------------------------------
 
-  function mapScreen(arg, poiId) {
+  function crowdTag(poi) {
+    const crowd = crowdOf(poi);
+    return crowd ? h("span", { class: `crowd-tag ${crowd}`, text: CROWD_LABELS[crowd] }) : null;
+  }
+
+  function setMeetingPoint(point) {
+    meetingPoint = cleanPoint(point);
+    if (meetingPoint) store.set("plek", meetingPoint);
+    else store.remove("plek");
+  }
+
+  /** Het kaartje onder de kaart voor jullie ontmoetingsplek, of een gedeelde plek. */
+  function meetingCard(sharedPoint) {
+    if (mapState.picking) {
+      return h(
+        "section",
+        { class: "card meet-card picking", "aria-live": "polite" },
+        h("span", { class: "pin-badge meet" }, icon("plek", 20)),
+        h("div", {}, h("strong", { text: "Tik op de kaart" }), h("p", { class: "muted small", text: "Waar spreken jullie af? Tik op die plek op de kaart." })),
+        h("button", { type: "button", class: "button ghost", onclick: () => { mapState.picking = false; keepView = true; render(); } }, "Stop"),
+      );
+    }
+    const same = sharedPoint && meetingPoint && sharedPoint.x === meetingPoint.x && sharedPoint.y === meetingPoint.y;
+    if (sharedPoint && !same) {
+      return h(
+        "section",
+        { class: "card meet-card" },
+        h("span", { class: "pin-badge shared" }, icon("plek", 20)),
+        h("div", {}, h("strong", { text: "Gedeelde plek" }), h("p", { class: "muted small", text: "Iemand uit je groep stuurde je deze plek." })),
+        h("button", { type: "button", class: "button", onclick: () => { setMeetingPoint(sharedPoint); location.hash = "#/kaart"; } }, "Bewaar"),
+      );
+    }
+    if (meetingPoint) {
+      return h(
+        "section",
+        { class: "card meet-card" },
+        h("span", { class: "pin-badge meet" }, icon("plek", 20)),
+        h("div", {}, h("strong", { text: "Onze plek" }), h("p", { class: "muted small", text: "Hier spreken jullie af. Alleen op deze telefoon, ook zonder netwerk." })),
+        h(
+          "div",
+          { class: "meet-actions" },
+          h("button", { type: "button", class: "button", "aria-label": "Onze plek delen", onclick: event => share("Onze plek op KOZ", "Hier spreken we af op KOZ Festival:", shareUrl(`#/plek/${meetingPoint.x}/${meetingPoint.y}`), event.currentTarget) }, icon("delen", 18), h("span", { text: "Delen" })),
+          h("button", { type: "button", class: "button ghost", onclick: () => { mapState.picking = true; keepView = true; render(); } }, "Verplaats"),
+          h("button", { type: "button", class: "button ghost danger", "aria-label": "Onze plek weghalen", onclick: () => { setMeetingPoint(null); if (route().name === "plek") location.hash = "#/kaart"; else render(); } }, icon("kruis", 18)),
+        ),
+      );
+    }
+    return h(
+      "button",
+      { type: "button", class: "button ghost meet-start", onclick: () => { mapState.picking = true; keepView = true; render(); } },
+      icon("plek", 20),
+      "Zet jullie ontmoetingsplek",
+    );
+  }
+
+  function mapScreen(arg, poiId, sharedPoint) {
     if (!data.map) return h("main", { class: "screen" }, title("Plattegrond"), empty("Plattegrond volgt", "De kaart van het terrein komt hier."));
     if (arg !== undefined && route().name === "kaart") mapState.category = category(arg) ? arg : "";
     if (poiId) {
@@ -585,7 +1100,8 @@
     const shown = pois().filter(poi => !mapState.category || poi.category === mapState.category);
     const selected = shown.find(poi => poi.id === mapState.selected) || null;
     const chips = [["", "Alles"], ...((data.categories || []).filter(item => present.has(item.id)).map(item => [item.id, item.name]))];
-    const viewer = mapViewer(data.map, shown, selected, poiId);
+    const viewer = mapViewer(data.map, shown, selected, poiId, sharedPoint);
+    const busy = shown.filter(poi => crowdOf(poi));
     return h(
       "main",
       { class: "screen" },
@@ -596,14 +1112,24 @@
         chips.map(([id, label]) => h("a", { class: "chip", href: id ? `#/kaart/${id}` : "#/kaart", "aria-current": mapState.category === id ? "true" : null, text: label })),
       ),
       viewer,
-      selected
+      selected && !mapState.picking
         ? h(
             "section",
             { class: "card poi-card", "aria-live": "polite" },
-            h("span", { class: "pin-badge", dataset: { cat: selected.category } }, icon(selected.category, 20)),
-            h("div", {}, h("strong", { text: selected.name }), h("p", { class: "muted small", text: selected.description || (category(selected.category) || {}).name || "" })),
+            h("span", { class: "pin-badge", dataset: { cat: selected.category } }, icon(poiIcon(selected), 20)),
+            h(
+              "div",
+              {},
+              h("strong", {}, selected.name, crowdTag(selected)),
+              h("p", { class: "muted small", text: selected.description || (category(selected.category) || {}).name || "" }),
+            ),
           )
-        : h("p", { class: "muted small", text: "Tik op een punt voor meer informatie. Knijp of scroll om in te zoomen." }),
+        : null,
+      meetingCard(sharedPoint),
+      selected || mapState.picking ? null : h("p", { class: "muted small", text: "Tik op een punt voor meer informatie. Knijp of scroll om in te zoomen." }),
+      busy.length
+        ? h("p", { class: "muted small crowd-legend" }, "Drukte nu: ", busy.map(poi => h("span", {}, `${poi.name} `, crowdTag(poi))))
+        : null,
       h(
         "details",
         { class: "card poi-list" },
@@ -611,13 +1137,13 @@
         h(
           "ul",
           { class: "list plain" },
-          shown.map(poi => h("li", {}, h("a", { href: `#/punt/${poi.id}` }, h("span", { class: "pin-badge small", dataset: { cat: poi.category } }, icon(poi.category, 16)), h("span", { text: poi.name })))),
+          shown.map(poi => h("li", {}, h("a", { href: `#/punt/${poi.id}` }, h("span", { class: "pin-badge small", dataset: { cat: poi.category } }, icon(poiIcon(poi), 16)), h("span", { text: poi.name }), crowdTag(poi)))),
         ),
       ),
     );
   }
 
-  function mapViewer(map, points, selected, focusId) {
+  function mapViewer(map, points, selected, focusId, sharedPoint) {
     const view = h("div", { class: "map-view" });
     const canvas = h("div", { class: "map-canvas" });
     canvas.style.aspectRatio = `${map.width} / ${map.height}`;
@@ -628,9 +1154,11 @@
         {
           type: "button",
           class: `pin ${selected && selected.id === poi.id ? "selected" : ""}`,
-          dataset: { cat: poi.category },
-          "aria-label": poi.name,
-          onclick: () => {
+          dataset: { cat: poi.category, crowd: crowdOf(poi) || null },
+          "aria-label": crowdOf(poi) ? `${poi.name}, ${CROWD_LABELS[crowdOf(poi)].toLowerCase()}` : poi.name,
+          onclick: event => {
+            if (mapState.picking) return; // de tik is voor de ontmoetingsplek (hieronder)
+            event.stopPropagation();
             if (moved) return;
             mapState.selected = poi.id;
             keepView = true;
@@ -639,12 +1167,32 @@
             render();
           },
         },
-        icon(poi.category, 16),
+        icon(poiIcon(poi), 16),
+        // Podia met hun naam op de kaart: Mainstage, KOZ Harder, KOZ Groove.
+        poi.category === "podium" ? h("span", { class: "pin-label", "aria-hidden": "true", text: poi.name }) : null,
       );
       pin.style.left = `${poi.x}%`;
       pin.style.top = `${poi.y}%`;
       canvas.append(pin);
     }
+    // Jullie ontmoetingsplek en een plek die iemand deelde.
+    for (const [point, kind, label] of [[meetingPoint, "meet", "Onze plek"], [sharedPoint, "shared", "Gedeelde plek"]]) {
+      if (!point || (kind === "shared" && meetingPoint && point.x === meetingPoint.x && point.y === meetingPoint.y)) continue;
+      const pin = h("span", { class: `pin own ${kind}`, role: "img", "aria-label": label }, icon("plek", 18));
+      pin.style.left = `${point.x}%`;
+      pin.style.top = `${point.y}%`;
+      canvas.append(pin);
+    }
+    if (mapState.picking) view.classList.add("picking");
+    canvas.addEventListener("click", event => {
+      if (!mapState.picking || moved) return;
+      const box = canvas.getBoundingClientRect();
+      setMeetingPoint({ x: ((event.clientX - box.left) / box.width) * 100, y: ((event.clientY - box.top) / box.height) * 100 });
+      mapState.picking = false;
+      keepView = true;
+      if (route().name === "plek") history.replaceState(null, "", "#/kaart");
+      render();
+    });
     view.append(canvas);
 
     const controls = h(
@@ -800,6 +1348,86 @@
     );
   }
 
+  /** Veelgestelde vragen: de kop is de vraag, open te tikken. */
+  function faqSection() {
+    const items = info("vraag");
+    if (!items.length) return null;
+    return h(
+      "section",
+      { class: "card faq", id: "vragen" },
+      h("h2", { text: "Veelgestelde vragen" }),
+      items.map(block =>
+        h(
+          "details",
+          {
+            class: "faq-item",
+            open: openQuestions.has(block.id),
+            ontoggle: event => {
+              if (event.currentTarget.open) openQuestions.add(block.id);
+              else openQuestions.delete(block.id);
+            },
+          },
+          h("summary", { text: block.title }),
+          paragraphs(block.body),
+        ),
+      ),
+    );
+  }
+
+  /** De paklijst: elke regel met "- " is af te vinken; de vinkjes blijven op de telefoon. */
+  function packingSection() {
+    const lists = info("paklijst");
+    if (!lists.length) return null;
+    const ticked = new Set(store.get("paklijst", []));
+    const keyOf = (block, line) => `${block.id}:${line}`;
+    const all = lists.flatMap(block => block.body.split("\n").map(line => line.trim()).filter(line => line.startsWith("- ")).map(line => keyOf(block, line.slice(2))));
+    const done = all.filter(key => ticked.has(key)).length;
+    const toggle = key => {
+      if (ticked.has(key)) ticked.delete(key);
+      else ticked.add(key);
+      store.set("paklijst", [...ticked].filter(item => all.includes(item)));
+      keepScroll(render);
+    };
+    return h(
+      "section",
+      { class: "card packing", id: "paklijst" },
+      h("div", { class: "label-row" }, h("h2", {}, icon("paklijst", 20), "Paklijst"), h("span", { class: "muted small", text: `${done} van ${all.length}` })),
+      lists.map(block =>
+        h(
+          "div",
+          { class: "packing-group" },
+          lists.length > 1 ? h("h3", { text: block.title }) : null,
+          h(
+            "ul",
+            { class: "list plain" },
+            block.body
+              .split("\n")
+              .map(line => line.trim())
+              .filter(Boolean)
+              .map(line => {
+                if (!line.startsWith("- ")) return h("li", { class: "muted small", text: line });
+                const key = keyOf(block, line.slice(2));
+                const on = ticked.has(key);
+                return h(
+                  "li",
+                  {},
+                  h("button", { type: "button", class: `tick${on ? " on" : ""}`, role: "checkbox", "aria-checked": on ? "true" : "false", onclick: () => toggle(key) }, h("span", { class: "tick-box" }, on ? icon("vink", 16) : null), h("span", { text: line.slice(2) })),
+                );
+              }),
+          ),
+        ),
+      ),
+      done ? h("button", { type: "button", class: "button ghost small-button", onclick: () => { store.remove("paklijst"); keepScroll(render); } }, "Opnieuw beginnen") : null,
+    );
+  }
+
+  /** Opnieuw tekenen zonder naar boven te springen. */
+  function keepScroll(fn) {
+    const y = window.scrollY;
+    fn();
+    window.scrollTo(0, y);
+  }
+
   function infoScreen() {
     return h(
       "main",
@@ -814,6 +1442,17 @@
           )
         : null,
       blocks("info"),
+      hasHunt()
+        ? h(
+            "a",
+            { class: "card next-fav", href: "#/robot" },
+            h("span", { class: "next-fav-icon kids" }, icon("robot", 22)),
+            h("span", { class: "next-fav-main" }, h("span", { class: "label", text: "KOZ Kids" }), h("strong", { text: data.hunt.title || "De speurtocht" }), h("span", { class: "muted small", text: "Scan de borden op het terrein en bouw de robot." })),
+            icon("verder", 18),
+          )
+        : null,
+      faqSection(),
+      packingSection(),
       h("a", { class: "button ghost", href: "#/hulp" }, icon("hulp", 20), "Hulp en nood"),
       pushCard(),
       installCard(),
@@ -829,7 +1468,99 @@
       h("a", { class: "card emergency", href: "tel:112" }, icon("telefoon", 26), h("span", {}, h("strong", { text: "Levensgevaar? Bel 112" }), h("span", { class: "small", text: "Vertel daarna een medewerker waar je bent." }))),
       blocks("nood"),
       h("a", { class: "button", href: "#/kaart/hulp" }, icon("kaart", 20), "EHBO en hulp op de kaart"),
+      childCard(),
     );
+  }
+
+  /** Het kind-kwijt-kaartje: naam en telefoonnummer, groot in beeld om te
+   *  laten zien of over te schrijven op een polsbandje. Alleen op deze telefoon. */
+  function childCard() {
+    const saved = store.get("kindkaart", null);
+    if (saved && saved.telefoon && !childCard.editing) {
+      return h(
+        "section",
+        { class: "card child-card" },
+        h("p", { class: "label", text: "Kind kwijt-kaartje" }),
+        saved.naam ? h("p", { class: "child-name", text: `Ik ben ${saved.naam}.` }) : null,
+        h("p", { class: "child-line", text: "Ben ik kwijt? Bel mijn ouders:" }),
+        h("a", { class: "child-phone", href: `tel:${saved.telefoon.replace(/[^0-9+]/g, "")}`, text: saved.telefoon }),
+        h("p", { class: "muted small", text: "Schrijf het nummer op het polsbandje van je kind, of laat dit scherm zien aan een medewerker. Het blijft op deze telefoon." }),
+        h(
+          "div",
+          { class: "action-row" },
+          h("button", { type: "button", class: "button ghost", onclick: () => { childCard.editing = true; render(); } }, "Aanpassen"),
+          h("button", { type: "button", class: "button ghost danger", onclick: () => { if (window.confirm("Het kind kwijt-kaartje van deze telefoon weghalen?")) { store.remove("kindkaart"); render(); } } }, "Weghalen"),
+        ),
+      );
+    }
+    const name = h("input", { id: "kind-naam", maxlength: "30", autocomplete: "off", value: (saved && saved.naam) || "" });
+    const phone = h("input", { id: "kind-telefoon", type: "tel", maxlength: "20", autocomplete: "tel", inputmode: "tel", value: (saved && saved.telefoon) || "" });
+    // Een eerdere melding "vul een nummer in" weer weghalen zodra je verder typt.
+    phone.addEventListener("input", () => phone.setCustomValidity(""));
+    return h(
+      "form",
+      {
+        class: "card form child-form",
+        onsubmit: event => {
+          event.preventDefault();
+          const telefoon = phone.value.trim().slice(0, 20);
+          if (!/[0-9]{6,}/.test(telefoon.replace(/[^0-9]/g, ""))) {
+            phone.setCustomValidity("Vul een telefoonnummer in.");
+            phone.reportValidity();
+            return;
+          }
+          store.set("kindkaart", { naam: name.value.trim().slice(0, 30), telefoon });
+          childCard.editing = false;
+          render();
+        },
+      },
+      h("h2", { text: "Kind kwijt-kaartje" }),
+      h("p", { class: "muted small", text: "Maak vooraf een kaartje met je telefoonnummer. Het blijft op deze telefoon; er gaat niets naar KOZ." }),
+      h("label", { for: "kind-naam", text: "Naam van je kind (mag leeg)" }),
+      name,
+      h("label", { for: "kind-telefoon", text: "Jouw telefoonnummer" }),
+      phone,
+      h("button", { type: "submit", class: "button", text: "Kaartje maken" }),
+    );
+  }
+
+  // --- Zoeken ------------------------------------------------------------------
+
+  const fold = text => String(text || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+  function searchScreen() {
+    const input = h("input", { id: "zoek", type: "search", placeholder: "Act, plek of vraag", autocomplete: "off", enterkeyhint: "search", value: searchQuery, "aria-label": "Zoeken" });
+    const results = h("div", { class: "search-results", "aria-live": "polite" });
+    const draw = () => {
+      const words = fold(searchQuery).split(/\s+/).filter(Boolean);
+      const hit = (...fields) => words.every(word => fold(fields.join(" ")).includes(word));
+      if (!words.length) {
+        results.replaceChildren(h("p", { class: "muted small", text: "Zoek in het programma, op de kaart en in de info." }));
+        return;
+      }
+      const foundActs = acts().filter(act => hit(act.name, act.description, (stage(act.stage) || {}).name));
+      const foundPois = pois().filter(poi => hit(poi.name, poi.description, (category(poi.category) || {}).name));
+      const foundInfo = ((data && data.info) || []).filter(block => hit(block.title, block.body));
+      const infoLink = block => (block.kind === "nood" ? "#/hulp" : block.kind === "paklijst" ? "#/info/paklijst" : block.kind === "vraag" ? "#/info/vragen" : "#/info");
+      const groups = [
+        foundActs.length ? h("section", { class: "block" }, h("h2", { class: "label", text: "Acts" }), h("ul", { class: "list" }, foundActs.slice(0, 20).map(act => actRow(act, { showDay: true })))) : null,
+        foundPois.length
+          ? h("section", { class: "block" }, h("h2", { class: "label", text: "Op de kaart" }), h("ul", { class: "list plain card" }, foundPois.slice(0, 20).map(poi => h("li", {}, h("a", { href: `#/punt/${poi.id}` }, h("span", { class: "pin-badge small", dataset: { cat: poi.category } }, icon(poiIcon(poi), 16)), h("span", { text: poi.name }), crowdTag(poi))))))
+          : null,
+        foundInfo.length
+          ? h("section", { class: "block" }, h("h2", { class: "label", text: "Info" }), h("ul", { class: "list plain card" }, foundInfo.slice(0, 20).map(block => h("li", {}, h("a", { href: infoLink(block) }, icon(block.kind === "nood" ? "hulp" : "info", 18), h("span", { text: block.title }))))))
+          : null,
+      ].filter(Boolean);
+      results.replaceChildren(...(groups.length ? groups : [empty("Niets gevonden", `Niets voor "${searchQuery}". Probeer een ander woord.`)]));
+      paintDots();
+    };
+    input.addEventListener("input", () => {
+      searchQuery = input.value.slice(0, 60);
+      draw();
+    });
+    draw();
+    requestAnimationFrame(() => input.focus());
+    return h("main", { class: "screen" }, title("Zoeken"), h("div", { class: "search-box" }, icon("zoek", 20), input), results);
   }
 
   function mineScreen() {
@@ -857,17 +1588,19 @@
         age,
         h("button", { type: "submit", class: "button", text: "Bewaren" }),
       ),
-      h("p", { class: "muted small", text: `Favorieten: ${favourites.size}.` }),
+      h("p", { class: "muted small", text: `Favorieten: ${favourites.size}. Ontmoetingsplek: ${meetingPoint ? "ja" : "nee"}. Kind kwijt-kaartje: ${store.get("kindkaart", null) ? "ja" : "nee"}.` }),
       h(
         "button",
         {
           type: "button",
           class: "button ghost danger",
           onclick: () => {
-            if (!window.confirm("Je naam, leeftijd en favorieten van deze telefoon wissen?")) return;
+            if (!window.confirm("Je naam, leeftijd, favorieten, ontmoetingsplek, paklijst en kind kwijt-kaartje van deze telefoon wissen?")) return;
             favourites = new Set();
             profile = {};
-            ["favorieten", "profiel"].forEach(key => store.remove(key));
+            meetingPoint = null;
+            ["favorieten", "profiel", "plek", "paklijst", "kindkaart"].forEach(key => store.remove(key));
+            syncPush();
             render();
           },
         },
@@ -936,7 +1669,7 @@
       const content = [];
       if (step === 1) {
         content.push(
-          h("p", { class: "logo big" }, "KOZ", h("span", { text: "." })),
+          h("p", { class: "start-logo" }, logo("big")),
           h("h2", { id: "start-title", text: `Welkom bij ${data.edition || "KOZ Festival"}` }),
           h("p", { class: "muted", text: "Timetable, plattegrond en alles wat je moet weten. Werkt ook zonder netwerk." }),
           h("label", { for: "start-naam", text: "Hoe heet je? (mag je overslaan)" }),
@@ -1008,6 +1741,9 @@
     root.querySelectorAll(".dot[data-color]").forEach(dot => {
       if (/^#[0-9A-F]{6}$/i.test(dot.dataset.color)) dot.style.background = dot.dataset.color;
     });
+    root.querySelectorAll(".grid-act[data-color]").forEach(block => {
+      if (/^#[0-9A-F]{6}$/i.test(block.dataset.color)) block.style.borderLeftColor = block.dataset.color;
+    });
   }
 
   // --- Speurtocht (kids.js) ----------------------------------------------------
@@ -1036,10 +1772,18 @@
     }
   });
   window.addEventListener("online", sendCount);
-  // De klok loopt door: "Nu" en "Straks" schuiven elke minuut mee.
+  // De klok loopt door: "Nu" en "Straks" schuiven elke minuut mee, net als de
+  // streep "nu" in het blokkenschema.
   setInterval(() => {
-    if (document.visibilityState === "visible" && ["nu", ""].includes(route().name) && !document.getElementById("start")) render();
+    if (document.visibilityState !== "visible" || document.getElementById("start")) return;
+    const { name } = route();
+    if (["nu", ""].includes(name) || (name === "timetable" && ttState.view === "schema")) keepScroll(render);
   }, 60000);
+  // Wie de app open heeft, krijgt een noodmelding, drukte of wijziging binnen
+  // een paar minuten; het pakket komt dan meestal als 304 terug.
+  setInterval(() => {
+    if (document.visibilityState === "visible") refresh();
+  }, 4 * 60000);
 
   render();
   refresh();

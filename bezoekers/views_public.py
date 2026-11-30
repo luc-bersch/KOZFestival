@@ -6,6 +6,7 @@ verwijzen naar routes die op dit adres niet bestaan.
 """
 
 import hashlib
+import ipaddress
 import json
 
 from django.http import Http404, HttpResponse, JsonResponse
@@ -31,6 +32,7 @@ APP_ASSETS = (
     "bezoekers/kids.css",
     "bezoekers/kids.js",
     "bezoekers/icon-192.png",
+    "bezoekers/logo.png",
     "bezoekers/icon-512.png",
     "bezoekers/fonts/bricolage-grotesque-latin.woff2",
     "bezoekers/fonts/inter-latin.woff2",
@@ -43,7 +45,8 @@ CONTENT_CACHE = "public, max-age=60"
 
 def _page(template, context=None, status=200):
     body = loader.render_to_string(
-        template, {"stylesheet": static("bezoekers/publiek.css"), **(context or {})}
+        template,
+        {"stylesheet": static("bezoekers/publiek.css"), "logo": static("bezoekers/logo.png"), **(context or {})},
     )
     return HttpResponse(body, status=status)
 
@@ -65,6 +68,7 @@ def app_context(**extra):
         "kids_css": static("bezoekers/kids.css"),
         "kids_js": static("bezoekers/kids.js"),
         "icon": static("bezoekers/icon-192.png"),
+        "logo": static("bezoekers/logo.png"),
         **extra,
     }
 
@@ -161,7 +165,7 @@ def count(request):
         length = counts.MAX_BODY + 1
     if not 0 < length <= counts.MAX_BODY:
         return _no_store(HttpResponse(status=413 if length else 400))
-    allowed, retry_after = hit(VISITOR_COUNT, f"ip:{ip_identity(request)}")
+    allowed, retry_after = hit(VISITOR_COUNT, visitor_identity(request))
     if not allowed:
         response = HttpResponse(status=429)
         response["Retry-After"] = str(retry_after)
@@ -170,7 +174,7 @@ def count(request):
         data = json.loads(request.body)
         day_ids = list(content.visible_days(edition).values_list("pk", flat=True))
         answers = counts.clean(data, day_ids)
-    except (ValueError, counts.Invalid):
+    except (ValueError, RecursionError, counts.Invalid):
         return _no_store(HttpResponse(status=400))
     counts.add(edition, answers)
     return _no_store(HttpResponse(status=204))
@@ -249,6 +253,21 @@ def server_error(request):
 # --- Pushmeldingen (bezoekers/push.py) -------------------------------------------------
 
 
+def visitor_identity(request):
+    """Het adres voor de limieten op de schrijfroutes. Een IPv6-aansluiting
+    krijgt een heel /64-blok, dus tellen we per blok, niet per adres."""
+    address = ip_identity(request)
+    try:
+        parsed = ipaddress.ip_address(address)
+    except ValueError:
+        return f"ip:{address}"
+    if parsed.version == 6:
+        if parsed.ipv4_mapped:
+            return f"ip:{parsed.ipv4_mapped}"
+        return f"ip6:{ipaddress.ip_network((parsed, 64), strict=False).network_address}"
+    return f"ip:{parsed}"
+
+
 def _json_post(request, limit_bytes=2048):
     """Leest een klein JSON-verzoek van een telefoon, met een limiet per adres.
     Geeft (data, None) of (None, foutantwoord)."""
@@ -260,14 +279,14 @@ def _json_post(request, limit_bytes=2048):
         length = limit_bytes + 1
     if not 0 < length <= limit_bytes:
         return None, _no_store(HttpResponse(status=413 if length else 400))
-    allowed, retry_after = hit(VISITOR_PUSH, f"ip:{ip_identity(request)}")
+    allowed, retry_after = hit(VISITOR_PUSH, visitor_identity(request))
     if not allowed:
         response = HttpResponse(status=429)
         response["Retry-After"] = str(retry_after)
         return None, _no_store(response)
     try:
         return json.loads(request.body), None
-    except ValueError:
+    except (ValueError, RecursionError):  # ook "[[[[..." diep genest
         return None, _no_store(HttpResponse(status=400))
 
 
@@ -287,7 +306,10 @@ def push_subscribe(request):
         endpoint, days, acts = push.clean(data, edition)
     except push.Invalid:
         return _no_store(HttpResponse(status=400))
-    push.subscribe(edition, endpoint, days, acts)
+    if not push.subscribe(edition, endpoint, days, acts):
+        response = HttpResponse(status=429)
+        response["Retry-After"] = "3600"
+        return _no_store(response)
     return _no_store(HttpResponse(status=204))
 
 
