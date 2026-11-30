@@ -53,6 +53,7 @@ BADGE_TAP = RateLimit("badge_tap", "RATE_LIMIT_BADGE_TAP", 60)
 PASSKEY_API = RateLimit("passkey_api", "RATE_LIMIT_PASSKEY_API", 300)
 EXPORT = RateLimit("export", "RATE_LIMIT_EXPORT", 60)
 VISITOR_COUNT = RateLimit("visitor_count", "RATE_LIMIT_VISITOR_COUNT", 3600)
+VISITOR_PUSH = RateLimit("visitor_push", "RATE_LIMIT_VISITOR_PUSH", 3600)
 
 
 def _identity_hash(scope, identity):

@@ -245,3 +245,35 @@ class InfoBlockForm(forms.ModelForm):
         if len(body) > 3000:
             raise forms.ValidationError("Hoogstens 3000 tekens.")
         return body
+
+
+class MessageForm(forms.Form):
+    """Een pushbericht voor bezoekers. Leeg tijdstip: meteen."""
+
+    title = forms.CharField(label="Kop", max_length=60, widget=forms.TextInput(attrs={"placeholder": "Bijvoorbeeld Regen op komst"}))
+    body = forms.CharField(
+        label="Tekst", max_length=180, widget=forms.Textarea(attrs={"rows": 3, "maxlength": 180})
+    )
+    day = forms.ModelChoiceField(label="Voor", queryset=EventDay.objects.none(), required=False, empty_label="Iedereen")
+    send_at = forms.DateTimeField(
+        label="Versturen om",
+        required=False,
+        input_formats=["%Y-%m-%dT%H:%M"],
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+        help_text="Leeg laten: meteen (binnen een halve minuut).",
+    )
+
+    def __init__(self, *args, edition, **kwargs):
+        super().__init__(*args, **kwargs)
+        from .content import visible_days
+
+        self.fields["day"].queryset = visible_days(edition)
+        self.fields["day"].label_from_instance = lambda day: day.visitor_info.title or day.name
+
+    def clean_send_at(self):
+        from django.utils import timezone
+
+        value = self.cleaned_data.get("send_at")
+        if value and value < timezone.now() - timezone.timedelta(minutes=1):
+            raise forms.ValidationError("Dat tijdstip is al voorbij.")
+        return value

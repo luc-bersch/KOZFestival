@@ -3002,6 +3002,9 @@ class AuditEvent(models.Model):
         "bezoekers.info_visibility": "Tekst in de bezoekersapp zichtbaar gemaakt of verborgen",
         "bezoekers.info_deleted": "Tekst in de bezoekersapp verwijderd",
         "bezoekers.info_seeded": "Teksten voor de bezoekersapp klaargezet",
+        "bezoekers.message_created": "Pushbericht voor bezoekers klaargezet",
+        "bezoekers.auto_setup_2027": "Bezoekersapp 2027 automatisch klaargezet en geopend",
+        "bezoekers.message_cancelled": "Pushbericht voor bezoekers niet verstuurd",
 
         "shift.imported": "Rooster geïmporteerd",
     }

@@ -22,6 +22,8 @@ fi
 python manage.py koz_huisstijl
 # Passkeys optioneel, één keer en alleen als niemand het beleid ooit koos.
 python manage.py koz_passkeybeleid
+# Eén keer: de bezoekersapp van 2027 klaarzetten en openen (zie het commando).
+python manage.py koz_bezoekersapp_2027 || echo "koz_bezoekersapp_2027 mislukt; de app start gewoon."
 
 # Het ankerpunt van de auditketen; /tmp is hier de enige schrijfbare plek en
 # overleeft een herstart niet. Een vaste plek vraagt een Railway-volume.
@@ -37,6 +39,14 @@ export AUDIT_CHECKPOINT_PATH="${AUDIT_CHECKPOINT_PATH:-/tmp/audit-checkpoint.jso
 (
   while true; do
     python manage.py runworker --interval 60 || true
+    sleep 10
+  done
+) &
+
+# Pushmeldingen voor bezoekers: elke halve minuut een ronde.
+(
+  while true; do
+    python manage.py bezoekers_meldingen --lus 30 || true
     sleep 10
   done
 ) &

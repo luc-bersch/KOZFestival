@@ -38,6 +38,7 @@ SECTIONS = {
     "bezoekers_map": "bezoekers",
     "bezoekers_poi_edit": "bezoekers",
     "bezoekers_app": "bezoekers",
+    "bezoekers_messages": "bezoekers",
     "bezoekers_info": "bezoekers",
     "bezoekers_info_edit": "bezoekers",
 }

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Meldingen · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'bezoekers/beheer.css' %}">{% endblock %}
+{% block page_title %}Bezoekersapp{% endblock %}
+{% block page_actions %}
+{% hulp "Een pushbericht komt bij iedereen die meldingen aanzette in de app. Kies 'Iedereen' of één dag: dan krijgen alleen wie die dag koos (of geen dag) het bericht. Herinneringen voor favoriete acts gaan vanzelf, tien minuten vooraf." %}
+<details class="sheet"{% if open_form %} open{% endif %}>
+  <summary class="fab">{% icoon "plus" %}Bericht</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Bericht aan bezoekers</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body" data-confirm="Dit bericht versturen?&#10;Het komt op de telefoon van iedereen die meldingen aanzette en kan niet worden teruggehaald." data-confirm-label="Versturen" data-confirm-danger="false">
+      {% csrf_token %}
+      {% include "uren/partials/form_fields.html" with form=form %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Klaarzetten</button></div>
+    </form>
+  </div>
+</details>
+{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+{% include "bezoekers/_chips.html" with part="meldingen" %}
+{% if not push_ready %}<p class="banner warning">Pushmeldingen staan nog uit: er is geen pushsleutel. Die maakt de app bij de volgende start zelf aan.</p>{% endif %}
+{% if not is_open %}<p class="banner info">De app is dicht. Berichten wachten tot je haar openzet.</p>{% endif %}
+<section class="section">
+  <div class="section-head"><h2>Telefoons met meldingen aan</h2><span class="count">{{ subscribers }}</span></div>
+  <p class="intro">{{ with_favourites }} daarvan {{ with_favourites|pluralize:"heeft,hebben" }} favorieten en krijg{{ with_favourites|pluralize:"t,en" }} tien minuten vooraf een herinnering.</p>
+</section>
+<section class="section">
+  <div class="section-head"><h2>Berichten</h2><span class="count">{{ items|length }}</span></div>
+  {% if items %}
+  <ul class="list">
+    {% for item in items %}
+    <li>
+      <span class="item-lead icon-tile">{% if item.sent_at %}{% icoon "vink" %}{% elif item.cancelled_at %}{% icoon "kruis" %}{% else %}{% icoon "klok" %}{% endif %}</span>
+      <div class="item-main">
+        <span class="item-title">{{ item.title }}{% if item.day %}<span class="tag neutral">{{ item.day.visitor_info.title|default:item.day.name }}</span>{% endif %}</span>
+        <span class="item-sub">{{ item.body }}</span>
+        <span class="item-sub">{% if item.sent_at %}Verstuurd {{ item.sent_at|date:"j F H:i" }} · {{ item.recipients }} telefoon{{ item.recipients|pluralize:"s" }}{% elif item.cancelled_at %}Niet verstuurd{% else %}Gaat weg {{ item.send_at|date:"j F H:i" }}{% endif %}</span>
+      </div>
+      {% if not item.sent_at and not item.cancelled_at %}
+      <form method="post" action="{% url 'bezoekers_message_cancel' item.pk %}" data-confirm="Dit bericht niet versturen?" data-confirm-label="Niet versturen">{% csrf_token %}<button class="button text danger" type="submit">Niet versturen</button></form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">{% icoon "bel" %}<strong>Nog geen berichten</strong></div>
+  {% endif %}
+</section>
+{% endblock %}

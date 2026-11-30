@@ -16,9 +16,10 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST, require_safe
 
 from festival.models import Edition
-from uren.rate_limits import VISITOR_COUNT, hit, ip_identity
+from uren.push import public_key_b64, push_available
+from uren.rate_limits import VISITOR_COUNT, VISITOR_PUSH, hit, ip_identity
 
-from . import content, counts
+from . import content, counts, push
 from .images import jpeg_response
 from .models import PublicApp
 
@@ -29,7 +30,8 @@ APP_ASSETS = (
     "bezoekers/app.js",
     "bezoekers/icon-192.png",
     "bezoekers/icon-512.png",
-    "uren/fonts/rubik-latin-variable.woff2",
+    "bezoekers/fonts/bricolage-grotesque-latin.woff2",
+    "bezoekers/fonts/inter-latin.woff2",
 )
 
 # Kort, zodat een gewijzigde tijd snel bij iedereen staat; een CDN vangt in
@@ -57,6 +59,7 @@ def app_context(**extra):
     return {
         "app_css": static("bezoekers/app.css"),
         "app_js": static("bezoekers/app.js"),
+        "push_js": static("bezoekers/push.js"),
         "icon": static("bezoekers/icon-192.png"),
         **extra,
     }
@@ -74,6 +77,7 @@ def index(request):
             content_url="/api/inhoud.json",
             count_url="/api/telling",
             service_worker="/sw.js",
+            push_key=public_key_b64() if push_available() else "",
             preview=False,
         ),
     )
@@ -89,7 +93,11 @@ def service_worker(request):
     version = hashlib.sha256("|".join(assets).encode()).hexdigest()[:12]
     body = loader.render_to_string(
         "bezoekers/publiek/sw.js",
-        {"version": version, "assets": json.dumps(["/", "/manifest.webmanifest", *assets])},
+        {
+            "version": version,
+            "assets": json.dumps(["/", "/manifest.webmanifest", *assets]),
+            "icon": static("bezoekers/icon-192.png"),
+        },
     )
     response = HttpResponse(body, content_type="text/javascript; charset=utf-8")
     return _shared(response, "public, max-age=0, must-revalidate")
@@ -232,3 +240,72 @@ def not_found(request, exception=None):
 
 def server_error(request):
     return _plain("Er ging iets mis. Probeer het zo nog eens.", 500)
+
+
+# --- Pushmeldingen (bezoekers/push.py) -------------------------------------------------
+
+
+def _json_post(request, limit_bytes=2048):
+    """Leest een klein JSON-verzoek van een telefoon, met een limiet per adres.
+    Geeft (data, None) of (None, foutantwoord)."""
+    if request.content_type != "application/json":
+        return None, _no_store(HttpResponse(status=415))
+    try:
+        length = int(request.META.get("CONTENT_LENGTH") or 0)
+    except ValueError:
+        length = limit_bytes + 1
+    if not 0 < length <= limit_bytes:
+        return None, _no_store(HttpResponse(status=413 if length else 400))
+    allowed, retry_after = hit(VISITOR_PUSH, f"ip:{ip_identity(request)}")
+    if not allowed:
+        response = HttpResponse(status=429)
+        response["Retry-After"] = str(retry_after)
+        return None, _no_store(response)
+    try:
+        return json.loads(request.body), None
+    except ValueError:
+        return None, _no_store(HttpResponse(status=400))
+
+
+@csrf_exempt
+@require_POST
+def push_subscribe(request):
+    """Aanmelden of bijwerken: het pushadres, de dagen en de favorieten. Geen
+    cookie, dus geen CSRF-risico; het adres van de pushdienst wordt gecontroleerd
+    tegen de bekende diensten (uren/push_transport.py)."""
+    edition = Edition.current()
+    if not PublicApp.is_open_for(edition) or not push_available():
+        raise Http404
+    data, error = _json_post(request)
+    if error:
+        return error
+    try:
+        endpoint, days, acts = push.clean(data, edition)
+    except push.Invalid:
+        return _no_store(HttpResponse(status=400))
+    push.subscribe(edition, endpoint, days, acts)
+    return _no_store(HttpResponse(status=204))
+
+
+@csrf_exempt
+@require_POST
+def push_unsubscribe(request):
+    data, error = _json_post(request, limit_bytes=1024)
+    if error:
+        return error
+    endpoint = data.get("endpoint") if isinstance(data, dict) else None
+    if not isinstance(endpoint, str) or len(endpoint) > 500:
+        return _no_store(HttpResponse(status=400))
+    push.unsubscribe(endpoint)
+    return _no_store(HttpResponse(status=204))
+
+
+@require_safe
+def push_feed(request):
+    """Wat de service worker na een wekker ophaalt. Voor iedereen hetzelfde."""
+    edition = Edition.current()
+    if not PublicApp.is_open_for(edition):
+        raise Http404
+    response = JsonResponse(push.feed(edition))
+    response["X-Robots-Tag"] = "noindex"
+    return _shared(response, "public, max-age=15")

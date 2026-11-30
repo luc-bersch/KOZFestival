@@ -25,6 +25,8 @@ PUBLIC_ROUTES = {
     # Stap 2 (29 november 2026): de service worker, het manifest en de enige
     # route die iets opslaat, de tellingen van de eerste start (test_app.py).
     "pub_sw", "pub_manifest", "pub_count",
+    # Pushmeldingen (test_meldingen.py): aan- en afmelden en de berichten.
+    "pub_push", "pub_push_stop", "pub_push_feed",
 }
 ACT_FIELDS = {
     "id", "name", "day", "stage", "start", "end", "start_label", "end_label",

@@ -1,5 +1,25 @@
 # Changelog
 
+## Bezoekersapp: pushmeldingen en lettertypen — 2026-11-29
+
+- **Pushmeldingen voor bezoekers.** In de app onder Info: "Meldingen aan".
+  Een telefoon meldt zich aan met zijn pushadres, de gekozen dagen en de
+  favoriete acts (migratie `bezoekers.0004`). Onder Bezoekersapp, Meldingen
+  zet de organisatie een bericht klaar voor iedereen of voor één dag, meteen of
+  op een tijdstip; favorieten krijgen vanzelf tien minuten vooraf een seintje.
+  De push zelf is leeg: de service worker haalt de tekst op uit
+  `/api/meldingen.json`, dus er gaat niets over Google of Apple. Aan- en
+  afmelden (`POST /api/push`, `/api/push/stop`) zijn, naast de tellingen, de
+  enige schrijfroutes op het bezoekersadres: alleen bekende pushdiensten, JSON,
+  hoogstens 2 KB, limiet per adres (`RATE_LIMIT_VISITOR_PUSH`), buiten de
+  domeinlock. Versturen doet `manage.py bezoekers_meldingen --lus 30` in het
+  startscript, met 24 draden tegelijk.
+- De pushsleutel (`VAPID_PRIVATE_KEY`) maakt `railway_secrets.py` bij de
+  start zelf aan, zoals de andere sleutels. Daarmee werken ook de meldingen van
+  de crew-app. `VAPID_CONTACT` is standaard het crew-adres.
+- De lettertypen uit het ontwerp, Bricolage Grotesque en Inter, staan nu zelf
+  gehost in de app (OFL, `bezoekers/static/bezoekers/fonts/`).
+
 ## Bezoekersapp, stap 2 — 2026-11-29
 
 De app voor het publiek zelf, het crew-adres op een eigen domein, en passkeys

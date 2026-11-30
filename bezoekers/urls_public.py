@@ -21,6 +21,10 @@ urlpatterns = [
     # De enige route die iets opslaat: tellingen van de eerste start. De
     # middleware laat hier, en alleen hier, een POST door.
     path("api/telling", views_public.count, name="pub_count"),
+    # Pushmeldingen: aan- en afmelden (POST) en de berichten zelf.
+    path("api/push", views_public.push_subscribe, name="pub_push"),
+    path("api/push/stop", views_public.push_unsubscribe, name="pub_push_stop"),
+    path("api/meldingen.json", views_public.push_feed, name="pub_push_feed"),
     path("sw.js", views_public.service_worker, name="pub_sw"),
     path("manifest.webmanifest", views_public.manifest, name="pub_manifest"),
     path("media/kaart-<str:image_hash>.jpg", views_public.map_image, name="pub_map_image"),

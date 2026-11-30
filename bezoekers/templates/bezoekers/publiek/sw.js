@@ -5,6 +5,10 @@
 const VERSION = "koz-{{ version }}";
 const ASSETS = {{ assets|safe }};
 const CONTENT = "/api/inhoud.json";
+const ICON = "{{ icon }}";
+// Gedeeld met push.js: dagen, favorieten en wat al getoond is.
+const STATE_CACHE = "koz-state";
+const STATE_URL = "/__koz_state";
 // Op een vol festivalnetwerk hangt een verzoek soms lang. Na deze tijd toont de
 // app wat zij al heeft; het netwerkantwoord wordt daarna alsnog bewaard.
 const PATIENCE = 3500;
@@ -18,7 +22,7 @@ self.addEventListener("install", event => {
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(key => key !== VERSION).map(key => caches.delete(key))))
+      .then(keys => Promise.all(keys.filter(key => key !== VERSION && key !== STATE_CACHE).map(key => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
@@ -90,4 +94,71 @@ self.addEventListener("fetch", event => {
     const hashed = /[.-][0-9a-f]{12,16}\.[a-z0-9]+$/.test(url.pathname);
     event.respondWith(hashed ? cacheFirst(request) : networkFirst(event, request, () => true));
   }
+});
+
+
+// --- Pushmeldingen (bezoekers/push.py) -------------------------------------------
+// De push zelf is leeg. Haal op wat er is en laat zien wat bij deze telefoon hoort.
+
+async function readState() {
+  try {
+    const hit = await (await caches.open(STATE_CACHE)).match(STATE_URL);
+    return hit ? await hit.json() : {};
+  } catch (error) {
+    return {};
+  }
+}
+
+async function writeState(state) {
+  const cache = await caches.open(STATE_CACHE);
+  await cache.put(STATE_URL, new Response(JSON.stringify(state), { headers: { "Content-Type": "application/json" } }));
+}
+
+async function showNews() {
+  const state = await readState();
+  const days = state.days || [];
+  const acts = state.acts || [];
+  const shown = state.shown || [];
+  const reminded = state.reminded || [];
+  const items = [];
+  try {
+    const feed = await (await fetch("/api/meldingen.json", { cache: "no-store" })).json();
+    for (const message of feed.messages || []) {
+      if (shown.includes(message.id)) continue;
+      if (message.day && days.length && !days.includes(message.day)) continue;
+      shown.push(message.id);
+      items.push({ tag: "m" + message.id, title: message.title, body: message.body, url: "/#/nu" });
+    }
+    for (const act of feed.soon || []) {
+      if (!acts.includes(act.id) || reminded.includes(act.id)) continue;
+      reminded.push(act.id);
+      items.push({ tag: "a" + act.id, title: act.name + " begint zo", body: "Om " + act.start_label + ". Tik voor de plek op de kaart.", url: "/#/act/" + act.id });
+    }
+  } catch (error) {
+    /* geen netwerk: hieronder een algemene melding */
+  }
+  // Een push moet altijd iets laten zien (userVisibleOnly).
+  if (!items.length) items.push({ tag: "koz", title: "KOZ Festival", body: "Er is nieuws in de app.", url: "/" });
+  await writeState({ ...state, shown: shown.slice(-100), reminded: reminded.slice(-200) });
+  await Promise.all(items.map(item => self.registration.showNotification(item.title, {
+    body: item.body, tag: item.tag, icon: ICON, badge: ICON, data: { url: item.url },
+  })));
+}
+
+self.addEventListener("push", event => event.waitUntil(showNews()));
+
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || "/", self.location.origin);
+  if (url.origin !== self.location.origin) return;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const client of windows) {
+      if (new URL(client.url).origin === self.location.origin) {
+        await client.focus();
+        return client.navigate(url.href);
+      }
+    }
+    return self.clients.openWindow(url.href);
+  })());
 });

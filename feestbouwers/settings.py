@@ -364,7 +364,9 @@ VAPID_PRIVATE_KEY_FILE = os.environ.get(
     "VAPID_PRIVATE_KEY_FILE", "/run/secrets/vapid_private_key"
 )
 # Verplicht door de pushdiensten: een contactadres bij problemen.
-VAPID_CONTACT = os.environ.get("VAPID_CONTACT", "")
+# Verplicht voor pushdiensten: een mailto- of https-adres waar ze de afzender
+# kunnen bereiken. Zonder eigen waarde het adres van de crew-app.
+VAPID_CONTACT = os.environ.get("VAPID_CONTACT", "") or (f"https://{CREW_HOST}" if CREW_HOST else "")
 PUSH_TTL_SECONDS = int(os.environ.get("PUSH_TTL_SECONDS", "3600"))
 # Na hoeveel uur een nog lopende registratie een herinnering krijgt. De
 # automatische afsluiting staat op AUTO_CLOSE_HOURS; deze herinnering is
@@ -422,6 +424,8 @@ RATE_LIMIT_PUBLIC_FORM = int(os.environ.get("RATE_LIMIT_PUBLIC_FORM", "150"))
 # Tellingen uit de bezoekersapp, per IP-adres per uur. Ruim: op 4G/5G delen veel
 # telefoons één adres. Een telling is één keer per toestel.
 RATE_LIMIT_VISITOR_COUNT = int(os.environ.get("RATE_LIMIT_VISITOR_COUNT", "300"))
+# Aan- en afmelden voor pushmeldingen; ook bij elke wijziging van favorieten.
+RATE_LIMIT_VISITOR_PUSH = int(os.environ.get("RATE_LIMIT_VISITOR_PUSH", "1200"))
 RATE_LIMIT_PROOF_SCAN = int(os.environ.get("RATE_LIMIT_PROOF_SCAN", "600"))
 RATE_LIMIT_PROOF_SCAN_ACCOUNT = int(
     os.environ.get("RATE_LIMIT_PROOF_SCAN_ACCOUNT", "30")

@@ -2,10 +2,17 @@
    ontwerp (Nu, Timetable, Plattegrond). Tekst op roze, geel en mint is altijd
    donkerpaars: wit haalt daar geen 4,5:1. Mobiel eerst (390 px), knoppen ≥ 44 px. */
 
+/* De lettertypen uit het ontwerp, zelf gehost (CSP: font-src 'self'). */
 @font-face {
-  font-family: "KOZ Kop";
-  src: url("../uren/fonts/rubik-latin-variable.woff2") format("woff2");
-  font-weight: 300 900;
+  font-family: "Bricolage Grotesque";
+  src: url("fonts/bricolage-grotesque-latin.woff2") format("woff2");
+  font-weight: 600 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("fonts/inter-latin.woff2") format("woff2");
+  font-weight: 400 700;
   font-display: swap;
 }
 
@@ -22,7 +29,7 @@
   --text: #FFFFFF;
   --muted: #B9B0D6;
   --ink: #160F2E;
-  --head: "Bricolage Grotesque", "KOZ Kop", system-ui, sans-serif;
+  --head: "Bricolage Grotesque", system-ui, sans-serif;
   --body: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --radius: 18px;
   --tabs: 64px;

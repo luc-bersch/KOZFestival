@@ -64,6 +64,21 @@ veel telefoons één adres). Per vraag wordt alleen opgeteld (`VisitorCount`);
 welke antwoorden bij elkaar horen wordt niet bewaard. Wie wil, kan de tellers
 opblazen; het zijn ruwe aantallen, geen administratie.
 
+## Pushmeldingen
+
+`bezoekers/push.py`. Een bezoeker zet ze aan onder Info; de telefoon stuurt zijn
+pushadres, gekozen dagen en favoriete acts naar `POST /api/push` (en bij elke
+nieuwe favoriet opnieuw). De organisatie zet berichten klaar onder Meldingen;
+`manage.py bezoekers_meldingen` (op Railway elke halve minuut) verstuurt wat
+aan de beurt is en de herinneringen tien minuten voor een favoriete act. Een
+push is leeg en wekt alleen de service worker; die haalt
+`/api/meldingen.json` op (berichten van de laatste zes uur en acts die zo
+beginnen) en laat zien wat bij de dagen en favorieten van die telefoon hoort.
+Op een iPhone werkt het alleen als de app op het beginscherm staat (iOS 16.4+).
+Zolang de app dicht is, gaat er niets weg. Een abonnement dat 120 dagen niets
+van zich liet horen, wordt opgeruimd; een pushdienst die zegt dat het adres
+niet meer bestaat, ook.
+
 ## Wat naar buiten gaat
 
 Eén bestand, het inhoudspakket: `GET /api/inhoud.json`. De telefoon bewaart het
@@ -115,6 +130,7 @@ iedereen met de module Organisatie.
 | Timetable | per showdag de acts, podia met kleur, openingstijden per dag, alles in één keer zichtbaar maken |
 | Plattegrond | kaart uploaden, punten erop zetten door op de kaart te tikken, of een lijst punten importeren |
 | Teksten | praktische info en hulp en nood; een opzet klaarzetten (verborgen, met [haken] waar nog iets moet) |
+| Meldingen | pushberichten klaarzetten, inplannen of tegenhouden; hoeveel telefoons meldingen aan hebben |
 | App en tellingen | de schakelaar, wat er zichtbaar staat, het voorbeeld en de tellingen |
 
 **De kaart van 2027** is getekend uit de terreintekening (DWG). De bestanden
@@ -186,12 +202,6 @@ Uit de beveiligingsreview van 28 november 2026; bewust nog niet opgelost.
 
 ## Nog te bouwen
 
-1. De lettertypen uit het ontwerp (Bricolage Grotesque, Inter) als eigen
-   bestanden; nu Rubik en het systeemlettertype.
-2. De speurtocht "Bouw de robot" met beheer, QR-borden en stempelkaart.
-3. Pushberichten voor bezoekers: eigen abonnementen en een verzender die
-   duizenden toestellen aankan (de worker doet er nu tien per minuut).
-   Schrijvende routes van bezoekers moeten buiten de domeinlock van
-   `uren/locking.py` blijven.
+1. De speurtocht "Bouw de robot" met beheer, QR-borden en stempelkaart.
 4. Vóór er bezoekersdata in komt: back-ups op Railway en de VAPID-sleutels
    (`docs/RAILWAY.md`).

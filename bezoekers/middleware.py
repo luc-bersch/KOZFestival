@@ -28,6 +28,9 @@ from django.utils.cache import cc_delim_re
 PUBLIC_URLCONF = "bezoekers.urls_public"
 SAFE_METHODS = ("GET", "HEAD")
 COUNT_PATH = "/api/telling"
+# De enige routes waar een POST mag: de tellingen en het aan- en afmelden voor
+# pushmeldingen. Allemaal klein, zonder cookie en met een eigen limiet.
+WRITE_PATHS = frozenset({COUNT_PATH, "/api/push", "/api/push/stop"})
 
 
 def is_visitor_host(request):
@@ -57,7 +60,7 @@ class VisitorHostMiddleware:
         request.is_visitor_host = is_visitor_host(request)
         if request.is_visitor_host:
             if request.method not in SAFE_METHODS and not (
-                request.method == "POST" and request.path_info == COUNT_PATH
+                request.method == "POST" and request.path_info in WRITE_PATHS
             ):
                 return _private(HttpResponseNotAllowed(SAFE_METHODS))
             request.META.pop("HTTP_COOKIE", None)

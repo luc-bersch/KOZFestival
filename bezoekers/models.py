@@ -260,3 +260,63 @@ class VisitorCount(models.Model):
 
     def __str__(self):
         return f"{self.question}={self.answer}: {self.count}"
+
+
+class VisitorMessage(models.Model):
+    """Een pushbericht voor bezoekers: weer, last call, een wijziging.
+
+    De tekst zelf gaat niet via de pushdienst: die wekt alleen de telefoon,
+    en de service worker haalt het bericht op uit /api/meldingen.json.
+    """
+
+    edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="visitor_messages")
+    title = models.CharField("kop", max_length=60)
+    body = models.CharField("tekst", max_length=180)
+    # Leeg: iedereen. Anders alleen wie bij het aanzetten deze dag koos (of
+    # geen dagen koos).
+    day = models.ForeignKey(
+        EventDay,
+        verbose_name="alleen voor",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    send_at = models.DateTimeField("versturen om")
+    sent_at = models.DateTimeField(null=True, blank=True, editable=False)
+    cancelled_at = models.DateTimeField(null=True, blank=True, editable=False)
+    recipients = models.PositiveIntegerField(default=0, editable=False)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-send_at", "-pk"]
+
+    def __str__(self):
+        return self.title
+
+
+class VisitorPush(models.Model):
+    """Een telefoon die pushmeldingen wil. Geen account, geen naam: alleen het
+    adres van de pushdienst, de gekozen dagen en de favoriete acts (voor de
+    herinnering tien minuten vooraf)."""
+
+    edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="visitor_pushes")
+    endpoint = models.URLField(max_length=500, unique=True)
+    days = models.JSONField(default=list, blank=True)
+    acts = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    seen_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Pushabonnement {self.pk}"
+
+
+class ActReminder(models.Model):
+    """Voor welke act de herinnering al is verstuurd (één keer per act)."""
+
+    act = models.OneToOneField(Act, on_delete=models.CASCADE, related_name="+")
+    sent_at = models.DateTimeField(auto_now_add=True)
+    recipients = models.PositiveIntegerField(default=0)

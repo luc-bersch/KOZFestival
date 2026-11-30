@@ -254,7 +254,50 @@
     if (favourites.has(id)) favourites.delete(id);
     else favourites.add(id);
     store.set("favorieten", [...favourites]);
+    syncPush();
     render();
+  }
+
+  // --- Pushmeldingen (push.js) ---------------------------------------------
+
+  const Push = () => (!PREVIEW && window.KOZPush && window.KOZPush.supported() ? window.KOZPush : null);
+
+  function syncPush() {
+    const push = Push();
+    if (push) push.sync(store.get("dagen", []), [...favourites]);
+  }
+
+  let pushStatus = null;
+  function pushCard() {
+    if (PREVIEW || !window.KOZPush) return null;
+    const card = h("section", { class: "card install" }, h("h2", { text: "Meldingen" }));
+    const text = h("p", { class: "muted small" });
+    const button = h("button", { type: "button", class: "button" });
+    const show = state => {
+      pushStatus = state;
+      const lines = {
+        aan: ["Meldingen staan aan: nieuws van de organisatie en tien minuten vooraf een seintje voor je favorieten.", "Meldingen uit"],
+        uit: ["Krijg nieuws van de organisatie (weer, wijzigingen) en tien minuten vooraf een seintje voor je favoriete acts.", "Meldingen aan"],
+        geblokkeerd: ["Meldingen zijn geblokkeerd. Sta ze toe in de instellingen van je telefoon voor deze app.", ""],
+        beginscherm: ["Op een iPhone werken meldingen alleen als de app op je beginscherm staat. Zet hem daar eerst neer.", ""],
+        niet: ["Deze browser kan geen meldingen ontvangen.", ""],
+      }[state] || ["", ""];
+      text.textContent = lines[0];
+      button.textContent = lines[1];
+      button.hidden = !lines[1];
+    };
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        show(pushStatus === "aan" ? await window.KOZPush.disable() : await window.KOZPush.enable(store.get("dagen", []), [...favourites]));
+      } catch (error) {
+        text.textContent = "Dat lukte niet. Probeer het zo nog eens.";
+      }
+      button.disabled = false;
+    });
+    window.KOZPush.status().then(show).catch(() => show("niet"));
+    if (pushStatus) show(pushStatus);
+    return append(card, [text, button]);
   }
 
   function favButton(act, extra = "") {
@@ -763,6 +806,7 @@
         : null,
       blocks("info"),
       h("a", { class: "button ghost", href: "#/hulp" }, icon("hulp", 20), "Hulp en nood"),
+      pushCard(),
       installCard(),
       h("a", { class: "button ghost", href: "#/mijn" }, "Jouw gegevens in deze app"),
     );
@@ -865,6 +909,8 @@
         else if (/^[1-9][0-9]{3}$/.test(code)) payload.postcode = code;
         if (answers.groep) payload.groep = answers.groep;
         if (answers.dagen.size) payload.dagen = [...answers.dagen];
+        // Ook op het toestel: welke meldingen bij deze bezoeker horen.
+        store.set("dagen", [...answers.dagen]);
         const group = ageGroup(profile.leeftijd);
         if (group) payload.leeftijd = group;
         if (Object.keys(payload).length && !PREVIEW && COUNT_URL) {
@@ -981,6 +1027,8 @@
   render();
   refresh();
   sendCount();
+  // Een aangemeld toestel houdt zijn favorieten en dagen bij de server actueel.
+  syncPush();
   if (!PREVIEW && body.dataset.sw && "serviceWorker" in navigator) {
     navigator.serviceWorker.register(body.dataset.sw, { scope: "/" }).catch(() => {});
   }

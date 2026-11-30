@@ -544,6 +544,11 @@ def app_status(request):
             "count": InfoBlock.objects.filter(edition=edition, published=True).count(),
             "url": reverse("bezoekers_info"),
         },
+        {
+            "label": "Telefoons met meldingen aan",
+            "count": edition.visitor_pushes.count(),
+            "url": reverse("bezoekers_messages"),
+        },
     ]
     return render(
         request,
@@ -785,3 +790,69 @@ STARTER_TEXTS = [
         "[Controleer: is het meldpunt bij de infostand?]",
     ),
 ]
+
+
+# --- Pushmeldingen voor bezoekers (bezoekers/push.py) ------------------------------------
+
+
+@org_required
+def messages_page(request):
+    from uren.push import push_available
+
+    from .forms import MessageForm
+    from .models import VisitorMessage, VisitorPush
+
+    edition = Edition.current()
+    if edition is None:
+        return no_edition(request)
+    form = MessageForm(request.POST or None, edition=edition, prefix="bericht")
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        message = VisitorMessage.objects.create(
+            edition=edition,
+            title=data["title"],
+            body=data["body"],
+            day=data["day"],
+            send_at=data["send_at"] or timezone.now(),
+            created_by=request.user,
+        )
+        record_event(
+            "bezoekers.message_created",
+            target=message,
+            details={"title": message.title, "day": message.day_id, "send_at": message.send_at.isoformat()},
+        )
+        messages.success(
+            request,
+            "Het bericht gaat binnen een halve minuut weg."
+            if not data["send_at"]
+            else "Het bericht staat klaar.",
+        )
+        return redirect("bezoekers_messages")
+    subscribers = VisitorPush.objects.filter(edition=edition)
+    return render(
+        request,
+        "bezoekers/meldingen.html",
+        {
+            "edition": edition,
+            "form": form,
+            "open_form": request.method == "POST",
+            "items": VisitorMessage.objects.filter(edition=edition).select_related("day__visitor_info")[:50],
+            "subscribers": subscribers.count(),
+            "with_favourites": subscribers.exclude(acts=[]).count(),
+            "push_ready": push_available(),
+            "is_open": PublicApp.is_open_for(edition),
+        },
+    )
+
+
+@require_POST
+@org_required
+def message_cancel(request, message_id):
+    from .models import VisitorMessage
+
+    message = get_object_or_404(VisitorMessage, pk=message_id, sent_at__isnull=True, cancelled_at__isnull=True)
+    message.cancelled_at = timezone.now()
+    message.save(update_fields=["cancelled_at"])
+    record_event("bezoekers.message_cancelled", target=message, details={"title": message.title})
+    messages.success(request, f"Niet verstuurd: {message.title}")
+    return redirect("bezoekers_messages")

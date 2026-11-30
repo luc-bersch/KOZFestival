@@ -1,0 +1,5 @@
+Bricolage Grotesque (c) 2022 The Bricolage Grotesque Project Authors, and
+Inter (c) 2016 The Inter Project Authors.
+Both are licensed under the SIL Open Font License, Version 1.1:
+https://openfontlicense.org/open-font-license-official-text/
+Downloaded from Google Fonts (latin subset, variable weights), 29 November 2026.

@@ -12,9 +12,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="{{ app_css }}">
+{% if push_key %}<script src="{{ push_js }}" defer></script>{% endif %}
 <script src="{{ app_js }}" defer></script>
 </head>
-<body data-content="{{ content_url }}"{% if count_url %} data-count="{{ count_url }}"{% endif %}{% if service_worker %} data-sw="{{ service_worker }}"{% endif %}{% if preview %} data-preview="1"{% endif %}>
+<body data-content="{{ content_url }}"{% if count_url %} data-count="{{ count_url }}"{% endif %}{% if service_worker %} data-sw="{{ service_worker }}"{% endif %}{% if push_key %} data-push-key="{{ push_key }}"{% endif %}{% if preview %} data-preview="1"{% endif %}>
 {% if preview %}<div class="preview-bar" role="note">Voorbeeld voor de organisatie{% if not is_open %} · de app is nog dicht voor het publiek{% endif %}. <a href="{{ back_url }}">Terug naar het beheer</a></div>{% endif %}
 <div id="app">
   <main class="boot">

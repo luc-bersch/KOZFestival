@@ -20,9 +20,24 @@ from urllib.parse import unquote, urlparse
 
 import psycopg
 
+def _vapid_key():
+    """De sleutel waarmee de app pushmeldingen ondertekent (uren/push.py)."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    return ec.generate_private_key(ec.SECP256R1()).private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    ).decode()
+
+
 GENERATORS = {
     "DJANGO_SECRET_KEY": lambda: secrets.token_urlsafe(64),
     "NFC_MASTER_KEY": lambda: secrets.token_hex(32),
+    # Pushmeldingen (crew en bezoekers). Een nieuwe sleutel maakt bestaande
+    # abonnementen ongeldig; daarom één keer aanmaken en bewaren.
+    "VAPID_PRIVATE_KEY": _vapid_key,
 }
 
 
