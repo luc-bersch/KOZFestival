@@ -8,7 +8,7 @@ app weer dicht) blijft dus staan.
 
 Wat er gebeurt, in één transactie:
 
-1. De plattegrond uit ``bezoekers/data/kaart-2027.png`` (met hekken en de
+1. De plattegrond uit ``bezoekers/kaartbestanden/kaart-2027.png`` (met hekken en de
    Harder-tent goed gedraaid), maar alleen als er nog geen kaart is of de kaart
    van vóór deze verbetering is. Zichtbaar.
 2. De punten uit ``punten-2027.json``: een punt dat er al precies zo staat
@@ -38,7 +38,8 @@ from festival.models import Act, Edition, EventDay
 from uren.audit import record_event
 from uren.models import AuditEvent
 
-DATA = Path(__file__).resolve().parents[2] / "data"
+# Niet "data": die mapnaam negeren .gitignore en .dockerignore.
+DATA = Path(__file__).resolve().parents[2] / "kaartbestanden"
 MARKER = "bezoekers.auto_setup_2027"
 # Een kaart die vóór dit moment is geüpload, is de oude versie.
 OLD_BEFORE = datetime(2026, 11, 29, 19, 0, tzinfo=dt_timezone.utc)

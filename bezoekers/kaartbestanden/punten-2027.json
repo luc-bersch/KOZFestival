@@ -1,0 +1,152 @@
+[
+ {
+  "name": "Mainstage",
+  "category": "podium",
+  "x": 82.39,
+  "y": 53.87
+ },
+ {
+  "name": "KOZ Harder",
+  "category": "podium",
+  "x": 59.19,
+  "y": 32.14
+ },
+ {
+  "name": "KOZ Groove",
+  "category": "podium",
+  "x": 35.93,
+  "y": 82.06
+ },
+ {
+  "name": "Hol van de Leeuw",
+  "category": "eten",
+  "x": 63,
+  "y": 76.35
+ },
+ {
+  "name": "Bar",
+  "category": "eten",
+  "x": 29.02,
+  "y": 33.09
+ },
+ {
+  "name": "Bar",
+  "category": "eten",
+  "x": 39.01,
+  "y": 45.09
+ },
+ {
+  "name": "Hangmatten",
+  "category": "attractie",
+  "x": 51.24,
+  "y": 41.67
+ },
+ {
+  "name": "Hangmatten",
+  "category": "attractie",
+  "x": 38.91,
+  "y": 68.92
+ },
+ {
+  "name": "Bar",
+  "category": "eten",
+  "x": 58.92,
+  "y": 62.86
+ },
+ {
+  "name": "Bar",
+  "category": "eten",
+  "x": 33.26,
+  "y": 25.48
+ },
+ {
+  "name": "Bar",
+  "category": "eten",
+  "x": 58.8,
+  "y": 43.8
+ },
+ {
+  "name": "Bar",
+  "category": "eten",
+  "x": 45.06,
+  "y": 87.5
+ },
+ {
+  "name": "Food",
+  "category": "eten",
+  "x": 51.76,
+  "y": 44.02
+ },
+ {
+  "name": "Food",
+  "category": "eten",
+  "x": 19.03,
+  "y": 33.04
+ },
+ {
+  "name": "Food",
+  "category": "eten",
+  "x": 24.63,
+  "y": 25.52
+ },
+ {
+  "name": "Food",
+  "category": "eten",
+  "x": 65.9,
+  "y": 83.37
+ },
+ {
+  "name": "Food",
+  "category": "eten",
+  "x": 53.71,
+  "y": 64.54
+ },
+ {
+  "name": "Munten",
+  "category": "voorziening",
+  "x": 30.01,
+  "y": 47.39
+ },
+ {
+  "name": "Toiletten",
+  "category": "voorziening",
+  "x": 47.81,
+  "y": 23.98
+ },
+ {
+  "name": "Toiletten",
+  "category": "voorziening",
+  "x": 33.8,
+  "y": 60.03
+ },
+ {
+  "name": "EHBO",
+  "category": "hulp",
+  "x": 22.81,
+  "y": 60.46
+ },
+ {
+  "name": "Ingang",
+  "category": "voorziening",
+  "x": 17.98,
+  "y": 71.37
+ },
+ {
+  "name": "Reuzenrad",
+  "category": "attractie",
+  "x": 48.88,
+  "y": 53.45
+ },
+ {
+  "name": "Fotowand",
+  "category": "attractie",
+  "x": 16.42,
+  "y": 53.43
+ },
+ {
+  "name": "Garderobe",
+  "category": "voorziening",
+  "x": 17.31,
+  "y": 48.43
+ }
+]
