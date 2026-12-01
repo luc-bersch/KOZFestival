@@ -13,6 +13,7 @@ beheer ziet hem bij Meldingen staan en kan hem daar tegenhouden.
 import re
 from datetime import datetime, time, timedelta
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Avg, Count
 from django.utils import timezone
@@ -28,6 +29,10 @@ ASK_AFTER = timedelta(minutes=15)
 # Zo lang na sluiten kan het nog; daarna is het formulier dicht.
 OPEN_FOR = timedelta(days=7)
 KEEP_FOR = timedelta(days=400)
+# Een plafond per dag voor alle adressen samen (security-review 1 december
+# 2026): de limiet per adres is ruim voor gedeelde 4G-adressen, dus zonder
+# plafond kon een script de antwoorden van echte bezoekers wegdrukken.
+MAX_PER_DAY = getattr(settings, "VISITOR_FEEDBACK_MAX_PER_DAY", 10000)
 FIELDS = {"day", "score", "good", "better"}
 CONTROL = re.compile(r"[\x00-\x09\x0b-\x1f\x7f​-‏‪-‮⁦-⁩]")
 
@@ -89,6 +94,10 @@ def clean(data, day_ids):
     if isinstance(score, bool) or not isinstance(score, int) or not 1 <= score <= 10:
         raise Invalid("cijfer")
     return {"day_id": day, "score": score, "good": _text(data.get("good")), "better": _text(data.get("better"))}
+
+
+def room(edition, day_id):
+    return Feedback.objects.filter(edition=edition, day_id=day_id).count() < MAX_PER_DAY
 
 
 def add(edition, answer):

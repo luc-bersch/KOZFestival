@@ -188,3 +188,29 @@ def test_songs_go_out_as_info_of_their_own_kind(visitor, edition, saturday):
     data = json.loads(visitor.get("/api/inhoud.json").content)
     songs = [block for block in data["info"] if block["kind"] == "liedboek"]
     assert [song["title"] for song in songs] == ["214 · Io vivat"]
+
+
+# --- Na de security-review van 1 december 2026 ---------------------------------
+
+
+def test_a_day_has_a_ceiling_for_all_addresses_together(visitor, saturday, clock, monkeypatch):
+    """De limiet per adres is ruim (gedeelde 4G-adressen); zonder plafond kon een
+    script de antwoorden van echte bezoekers wegdrukken."""
+    from bezoekers import feedback
+
+    clock(AFTER)
+    monkeypatch.setattr(feedback, "MAX_PER_DAY", 2)
+    for _ in range(2):
+        assert send(visitor, {"day": saturday.pk, "score": 8}).status_code == 204
+    refused = send(visitor, {"day": saturday.pk, "score": 8})
+    assert refused.status_code == 429 and refused["Retry-After"]
+    assert Feedback.objects.count() == 2
+
+
+def test_an_answer_of_another_edition_cannot_be_removed_here(client, organiser, saturday, edition):
+    from festival.models import Edition
+
+    other = Edition.objects.create(name="KOZ 2020")
+    answer = Feedback.objects.create(edition=other, day=saturday, score=6)
+    assert client.post(reverse("bezoekers_feedback_delete", args=[answer.pk])).status_code == 404
+    assert Feedback.objects.filter(pk=answer.pk).exists()

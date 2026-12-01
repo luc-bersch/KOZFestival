@@ -813,8 +813,12 @@ def message_cancel(request, message_id):
     from .models import VisitorMessage
 
     message = get_object_or_404(VisitorMessage, pk=message_id, sent_at__isnull=True, cancelled_at__isnull=True)
-    message.cancelled_at = timezone.now()
-    message.save(update_fields=["cancelled_at"])
+    # Alleen als hij nog niet weg is: de verzender kan net tegelijk bezig zijn.
+    if not VisitorMessage.objects.filter(pk=message.pk, sent_at__isnull=True, cancelled_at__isnull=True).update(
+        cancelled_at=timezone.now()
+    ):
+        messages.error(request, f"Te laat: {message.title} is net verstuurd.")
+        return redirect("bezoekers_messages")
     record_event("bezoekers.message_cancelled", target=message, details={"title": message.title})
     messages.success(request, f"Niet verstuurd: {message.title}")
     return redirect("bezoekers_messages")

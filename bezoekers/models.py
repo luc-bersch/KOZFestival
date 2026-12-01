@@ -354,6 +354,9 @@ class ActReminder(models.Model):
     """Voor welke act de herinnering al is verstuurd (één keer per act)."""
 
     act = models.OneToOneField(Act, on_delete=models.CASCADE, related_name="+")
+    # Het begin waarvoor herinnerd is: schuift de act, dan komt er voor de
+    # nieuwe tijd nog één herinnering.
+    start = models.DateTimeField(null=True, blank=True)
     sent_at = models.DateTimeField(auto_now_add=True)
     recipients = models.PositiveIntegerField(default=0)
 # De speurtocht van KOZ Kids staat in een eigen bestand.

@@ -140,7 +140,7 @@ def test_the_feed_has_only_recent_sent_messages(visitor, edition, saturday):
     assert [(m["title"], m["day"]) for m in data["messages"]] == [("Regen", saturday.pk)]
     assert set(data["messages"][0]) == {"id", "title", "body", "day", "feedback"}
     assert data["messages"][0]["feedback"] is None
-    assert "public" in response["Cache-Control"] and not response.cookies
+    assert "no-store" in response["Cache-Control"] and not response.cookies
 
 
 def test_the_feed_names_acts_that_are_about_to_start(visitor, edition, saturday, monkeypatch):
@@ -246,19 +246,41 @@ def test_the_app_page_carries_the_push_key_only_when_there_is_one(visitor, setti
 # --- Na de security-review van 30 november 2026 ---------------------------------
 
 
-def test_new_phones_have_a_ceiling_existing_ones_can_always_update(visitor, vapid, edition, monkeypatch):
+def test_new_phones_have_a_ceiling_existing_ones_can_always_update(visitor, vapid, edition, monkeypatch, settings):
     """Verzonnen pushadressen van Apple komen door de controle; zonder plafond
     vult een script de tabel en duurt elke verzendronde eindeloos."""
-    monkeypatch.setattr(push, "NEW_PER_HOUR", 2)
+    settings.RATE_LIMIT_VISITOR_PUSH_NEW_TOTAL = 2
     assert subscribe(visitor, {"endpoint": APPLE + "a"}).status_code == 204
     assert subscribe(visitor, {"endpoint": APPLE + "b"}).status_code == 204
     refused = subscribe(visitor, {"endpoint": APPLE + "c"})
     assert refused.status_code == 429 and refused["Retry-After"]
     assert subscribe(visitor, {"endpoint": APPLE + "a", "days": []}).status_code == 204
     assert VisitorPush.objects.count() == 2
-    monkeypatch.setattr(push, "NEW_PER_HOUR", 100)
+    settings.RATE_LIMIT_VISITOR_PUSH_NEW_TOTAL = 100
     monkeypatch.setattr(push, "MAX_SUBSCRIPTIONS", 2)
     assert subscribe(visitor, {"endpoint": APPLE + "d"}).status_code == 429
+
+
+def test_one_address_cannot_fill_the_hour_for_everyone(visitor, vapid, edition, settings):
+    """Review 1 december 2026: met alleen een plafond voor iedereen samen kon één
+    adres dat plafond elk uur vullen; dan kwam geen echte bezoeker er meer bij."""
+    settings.RATE_LIMIT_VISITOR_PUSH_NEW = 2
+    assert subscribe(visitor, {"endpoint": APPLE + "a"}).status_code == 204
+    assert subscribe(visitor, {"endpoint": APPLE + "b"}).status_code == 204
+    assert subscribe(visitor, {"endpoint": APPLE + "c"}).status_code == 429
+    other = subscribe(visitor, {"endpoint": APPLE + "d"}, REMOTE_ADDR="198.51.100.9")
+    assert other.status_code == 204
+
+
+def test_an_active_phone_is_not_tidied_away(visitor, vapid, edition):
+    """update() zet auto_now niet; zonder eigen seen_at verdween elk abonnement
+    120 dagen na aanmelden, ook als de telefoon gisteren nog bijwerkte."""
+    subscribe(visitor, {"endpoint": FCM})
+    VisitorPush.objects.update(seen_at=timezone.now() - timedelta(days=200))
+    subscribe(visitor, {"endpoint": FCM, "days": []})
+    assert push.tidy() == 0 and VisitorPush.objects.exists()
+    VisitorPush.objects.update(seen_at=timezone.now() - timedelta(days=200))
+    assert push.tidy() == 1
 
 
 def test_one_ipv6_connection_counts_as_one_address(rf):
@@ -301,6 +323,62 @@ def test_a_new_message_is_in_the_feed_when_the_phones_wake(vapid, edition, visit
 def test_reminders_go_before_messages(vapid, edition, saturday, visitor, monkeypatch):
     order = []
     monkeypatch.setattr(push, "due_reminders", lambda edition, now=None: order.append("herinneringen") or [])
-    monkeypatch.setattr(push, "due_messages", lambda now=None: order.append("berichten") or [])
+    monkeypatch.setattr(push, "due_messages", lambda edition, now=None: order.append("berichten") or [])
     push.tick()
     assert order == ["herinneringen", "berichten"]
+
+
+# --- Na de review van 1 december 2026 ----------------------------------------------
+
+
+def test_the_feed_is_never_kept_anywhere(vapid, edition, visitor):
+    """Versturen gebeurt in een ander proces dan de webserver: een onthouden feed
+    (per proces of in een cache onderweg) mist dan het nieuwe bericht."""
+    first = visitor.get("/api/meldingen.json")
+    assert "no-store" in first["Cache-Control"]
+    VisitorMessage.objects.create(edition=edition, title="Onweer", body="x", send_at=timezone.now(), sent_at=timezone.now())
+    assert [m["title"] for m in json.loads(visitor.get("/api/meldingen.json").content)["messages"]] == ["Onweer"]
+
+
+def test_a_message_that_is_far_too_late_does_not_go_out(vapid, woken, edition, visitor):
+    VisitorPush.objects.create(edition=edition, endpoint=FCM)
+    old = VisitorMessage.objects.create(edition=edition, title="Gisteren", body="x", send_at=timezone.now() - timedelta(hours=2))
+    fresh = VisitorMessage.objects.create(edition=edition, title="Nu", body="x", send_at=timezone.now() - timedelta(minutes=5))
+    assert push.tick()["messages"] == [fresh.pk]
+    old.refresh_from_db()
+    assert old.sent_at is None and old.cancelled_at
+
+
+def test_messages_of_another_edition_stay(vapid, woken, edition, visitor):
+    from festival.models import Edition
+
+    other = Edition.objects.create(name="KOZ 2020")
+    VisitorMessage.objects.create(edition=other, title="Oud", body="x", send_at=timezone.now())
+    assert push.tick()["messages"] == [] and woken == []
+
+
+def test_a_moved_act_gets_one_new_reminder(vapid, woken, edition, saturday, visitor):
+    listing = publish(make_act(saturday, start=time(21, 30)))
+    VisitorPush.objects.create(edition=edition, endpoint=FCM + "fan", acts=[listing.act.pk])
+    start = timezone.make_aware(timezone.datetime(2027, 5, 8, 21, 30))
+    assert push.tick(now=start - push.REMIND_BEFORE)["reminders"] == ["De Dijk"]
+    # Uitgesteld naar 22:15: voor de nieuwe tijd nog één herinnering.
+    listing.act.start_time = time(22, 15)
+    listing.act.save()
+    from bezoekers import content
+
+    content.changed()
+    later = start + timedelta(minutes=45)
+    assert push.tick(now=later - push.REMIND_BEFORE)["reminders"] == ["De Dijk"]
+    assert push.tick(now=later - push.REMIND_BEFORE + timedelta(minutes=1))["reminders"] == []
+    assert woken == [FCM + "fan", FCM + "fan"]
+
+
+def test_a_message_that_just_went_out_cannot_be_cancelled(client, organiser, edition, vapid):
+    message = VisitorMessage.objects.create(edition=edition, title="Weg", body="x", send_at=timezone.now())
+    url = reverse("bezoekers_message_cancel", args=[message.pk])
+    # De verzender is net klaar terwijl het beheer de pagina nog open heeft.
+    VisitorMessage.objects.filter(pk=message.pk).update(sent_at=timezone.now())
+    assert client.post(url).status_code == 404
+    message.refresh_from_db()
+    assert message.cancelled_at is None

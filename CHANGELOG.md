@@ -1,5 +1,42 @@
 # Changelog
 
+## Bezoekersapp: review en security — 2026-12-01
+
+Drie reviews naast elkaar (security, app, server); alles wat klopte is
+opgelost. Migratie `bezoekers.0008`.
+
+- **Pushbericht kwam als "Er is nieuws in de app"**: de feed werd per proces
+  onthouden, en het versturen gebeurt in een ander proces dan de webserver.
+  `/api/meldingen.json` wordt nu nergens meer onthouden (`no-store`).
+- **Abonnementen verdwenen na 120 dagen**, ook als de telefoon net nog
+  bijwerkte (`update()` zet `auto_now` niet). Wie nu meldingen aanzet, was
+  ze eind maart kwijt geweest.
+- **Nep-aanmeldingen**: naast het plafond voor iedereen samen nu ook een
+  plafond per adres (100 nieuwe telefoons per uur); beide tellers staan in de
+  database en gelden voor alle processen samen
+  (`RATE_LIMIT_VISITOR_PUSH_NEW`, `RATE_LIMIT_VISITOR_PUSH_NEW_TOTAL`).
+- **Feedback**: een plafond van 10.000 antwoorden per dag voor alle adressen
+  samen; een antwoord weghalen kan alleen binnen de huidige editie.
+- **Berichten**: een bericht dat meer dan een half uur over tijd is (app dicht,
+  geen sleutel) gaat niet alsnog uit; alleen berichten van de huidige editie;
+  tegenhouden terwijl de verzender net bezig is geeft "te laat" in plaats van
+  een verkeerde status.
+- **Herinneringen**: een verschoven act krijgt voor de nieuwe tijd nog één
+  herinnering; het venster is 10 minuten, zodat een groot bericht ervoor ze
+  niet laat vervallen.
+- **Offline**: kaart, act-foto's en de stem van de robot staan in een eigen
+  cache die een nieuwe versie van de app overleeft.
+- **Speurtocht**: de camera blijft niet meer hangen na de app even weg te
+  hebben gehad, en gaat uit bij opnieuw tekenen; de app tekent de speurtocht
+  niet opnieuw bij nieuwe inhoud; de robot praat niet door op andere schermen
+  en valt op een iPhone buiten een tik terug op de stem van de telefoon.
+- **Verder**: een kapotte waarde in de opslag laat de app niet meer leeg; het
+  agendabestand vouwt op bytes (emoji en é blijven heel); het liedboek blijft
+  na middernacht tijdens de cantus; een onbekend lied houdt het scherm niet
+  aan; een melding opent ook het goede scherm in een venster dat de service
+  worker nog niet bedient; een act met een podium dat niet meer bestaat staat
+  onder Overig.
+
 ## Bezoekersapp: speurtocht leeft, liedboek, per podium, feedback — 2026-12-01
 
 - **Scannen op de iPhone**: de app gebruikt de scanner van de crew-app

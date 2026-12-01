@@ -9,6 +9,10 @@ const ICON = "{{ icon }}";
 // Gedeeld met push.js: dagen, favorieten en wat al getoond is.
 const STATE_CACHE = "koz-state";
 const STATE_URL = "/__koz_state";
+// Kaart, foto's en de stem van de robot: een eigen cache die een nieuwe versie
+// van de app overleeft, anders was na elke uitrol de kaart offline weg.
+const MEDIA_CACHE = "koz-media";
+const isMedia = path => path.startsWith("/media/") || path.startsWith("/static/bezoekers/stem/");
 // Op een vol festivalnetwerk hangt een verzoek soms lang. Na deze tijd toont de
 // app wat zij al heeft; het netwerkantwoord wordt daarna alsnog bewaard.
 const PATIENCE = 3500;
@@ -22,7 +26,7 @@ self.addEventListener("install", event => {
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(key => key !== VERSION && key !== STATE_CACHE).map(key => caches.delete(key))))
+      .then(keys => Promise.all(keys.filter(key => key !== VERSION && key !== STATE_CACHE && key !== MEDIA_CACHE).map(key => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
@@ -32,11 +36,11 @@ self.addEventListener("activate", event => {
 async function tidy(response) {
   try {
     const data = await response.clone().json();
-    const cache = await caches.open(VERSION);
+    const cache = await caches.open(MEDIA_CACHE);
     if (data.open === false) {
+      await (await caches.open(VERSION)).delete(CONTENT);
       for (const request of await cache.keys()) {
-        const path = new URL(request.url).pathname;
-        if (path === CONTENT || path.startsWith("/media/")) await cache.delete(request);
+        if (new URL(request.url).pathname.startsWith("/media/")) await cache.delete(request);
       }
       return;
     }
@@ -66,8 +70,8 @@ async function networkFirst(event, key, keep) {
   return Promise.race([network.catch(() => cached), slow]);
 }
 
-async function cacheFirst(request) {
-  const cache = await caches.open(VERSION);
+async function cacheFirst(request, name = VERSION) {
+  const cache = await caches.open(name);
   const cached = await cache.match(request);
   if (cached) return cached;
   const response = await fetch(request);
@@ -92,7 +96,8 @@ self.addEventListener("fetch", event => {
     // Met een hash in de naam (productie, en alle afbeeldingen) verandert een
     // bestand nooit; zonder hash (lokaal ontwikkelen) eerst het netwerk.
     const hashed = /[.-][0-9a-f]{12,16}\.[a-z0-9]+$/.test(url.pathname);
-    event.respondWith(hashed ? cacheFirst(request) : networkFirst(event, request, () => true));
+    if (hashed) event.respondWith(cacheFirst(request, isMedia(url.pathname) ? MEDIA_CACHE : VERSION));
+    else event.respondWith(networkFirst(event, request, () => true));
   }
 });
 
@@ -157,7 +162,12 @@ self.addEventListener("notificationclick", event => {
     for (const client of windows) {
       if (new URL(client.url).origin === self.location.origin) {
         await client.focus();
-        return client.navigate(url.href);
+        try {
+          return await client.navigate(url.href);
+        } catch (error) {
+          // Een venster dat deze worker (nog) niet bedient: een nieuw venster.
+          return self.clients.openWindow(url.href);
+        }
       }
     }
     return self.clients.openWindow(url.href);

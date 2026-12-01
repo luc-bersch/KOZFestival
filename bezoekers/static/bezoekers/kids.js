@@ -115,7 +115,11 @@
 
     function load() {
       const saved = store.get("robot", null);
-      if (saved && Array.isArray(saved.players)) return saved;
+      if (saved && Array.isArray(saved.players)) {
+        // Een kapotte speler (oude versie, met de hand veranderd) laat de rest staan.
+        saved.players = saved.players.filter(p => p && typeof p === "object" && !Array.isArray(p));
+        return saved;
+      }
       return { players: [], current: null };
     }
 
@@ -270,7 +274,9 @@
       const token = speakToken;
       clipBuffer(ctx, url).then(buffer => {
         if (token !== speakToken) return;
-        if (!buffer) {
+        // iOS laat een geluidscontext buiten een tik (na een scan) soms stil
+        // staan; dan liever de stem van de telefoon dan niets.
+        if (!buffer || ctx.state !== "running") {
           phoneVoice(text);
           return;
         }
@@ -408,7 +414,8 @@
       } catch (error) {
         /* kapot adres (%E0): behandelen als onbekende code */
       }
-      if (view !== "scan") stopScanner();
+      // Ook bij opnieuw tekenen van het scanscherm: de oude video hangt nergens meer.
+      stopScanner();
       const main = h("main", { class: "screen robot" });
       if (!hunt()) {
         main.append(empty("Speurtocht", "De speurtocht staat nog niet in de app."));
@@ -925,7 +932,8 @@
           },
           { preferredCamera: "environment", returnDetailedScanResult: true, maxScansPerSecond: 8 },
         );
-        scanner = { stop: () => qr.destroy() };
+        // Uit (app op de achtergrond, ander scherm): de knop komt terug.
+        scanner = { stop: () => { qr.destroy(); button.hidden = false; button.disabled = false; } };
         await qr.start();
         // Weggegaan terwijl de camera opstartte: meteen weer uit.
         if (!onScanScreen() || !video.isConnected) {
@@ -942,7 +950,11 @@
     }
 
     // De camera gaat uit zodra je ergens anders heen gaat of de app verlaat.
-    window.addEventListener("hashchange", () => { if (!onScanScreen()) stopScanner(); });
+    window.addEventListener("hashchange", () => {
+      if (!onScanScreen()) stopScanner();
+      // De robot praat niet door op andere schermen.
+      if (!/^#\/?robot\b/.test(location.hash)) hush();
+    });
     document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible") stopScanner(); });
 
     // --- De opdracht ----------------------------------------------------------

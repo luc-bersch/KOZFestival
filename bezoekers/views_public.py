@@ -219,6 +219,10 @@ def feedback_submit(request):
     if answer["day_id"] not in {day.pk for day in feedback.open_days(edition)}:
         # Een bestaande dag, maar (nog) niet open: de app zegt dat het formulier dicht is.
         return _no_store(HttpResponse(status=410))
+    if not feedback.room(edition, answer["day_id"]):
+        response = HttpResponse(status=429)
+        response["Retry-After"] = "3600"
+        return _no_store(response)
     feedback.add(edition, answer)
     return _no_store(HttpResponse(status=204))
 
@@ -349,7 +353,7 @@ def push_subscribe(request):
         endpoint, days, acts = push.clean(data, edition)
     except push.Invalid:
         return _no_store(HttpResponse(status=400))
-    if not push.subscribe(edition, endpoint, days, acts):
+    if not push.subscribe(edition, endpoint, days, acts, visitor_identity(request)):
         response = HttpResponse(status=429)
         response["Retry-After"] = "3600"
         return _no_store(response)
@@ -377,4 +381,5 @@ def push_feed(request):
         raise Http404
     response = JsonResponse(push.feed(edition))
     response["X-Robots-Tag"] = "noindex"
-    return _shared(response, "public, max-age=15")
+    # Nergens onthouden: na een wekker moet het nieuwste bericht erin staan.
+    return _no_store(response)

@@ -29,7 +29,7 @@ def feedback_page(request):
 @org_required
 def feedback_delete(request, feedback_id):
     """Een antwoord weghalen, bijvoorbeeld als er toch een naam in staat."""
-    answer = get_object_or_404(Feedback, pk=feedback_id)
+    answer = get_object_or_404(Feedback, pk=feedback_id, edition=Edition.current())
     record_event("bezoekers.feedback_deleted", target=answer.day, details={"score": answer.score})
     answer.delete()
     messages.success(request, "Het antwoord is weggehaald.")

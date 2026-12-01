@@ -26,11 +26,23 @@
 
   // --- Opslag op het toestel -----------------------------------------------
 
+  // Een waarde van het verkeerde soort (een oude versie, met de hand veranderd)
+  // telt als niet bewaard: anders liep de hele app vast op bijvoorbeeld
+  // new Set(5). De standaardwaarde zegt welk soort er hoort; bij null een object.
+  const plainObject = value => value !== null && typeof value === "object" && !Array.isArray(value);
+  function sameKind(value, fallback) {
+    if (Array.isArray(fallback)) return Array.isArray(value);
+    if (fallback === null || plainObject(fallback)) return plainObject(value);
+    return typeof value === typeof fallback;
+  }
+
   const store = {
     get(key, fallback) {
       try {
         const value = localStorage.getItem(PREFIX + key);
-        return value === null ? fallback : JSON.parse(value);
+        if (value === null) return fallback;
+        const parsed = JSON.parse(value);
+        return sameKind(parsed, fallback) ? parsed : fallback;
       } catch (error) {
         return fallback;
       }
@@ -368,11 +380,25 @@
     }
     lines.push("END:VCALENDAR");
     // Regels van hoogstens 75 bytes (RFC 5545): langer gaat verder op een
-    // nieuwe regel die met een spatie begint. 60 tekens is ook met é veilig.
+    // nieuwe regel die met een spatie begint. Geteld in UTF-8-bytes en per
+    // teken, zodat een é of emoji nooit doormidden gaat.
+    const encoder = new TextEncoder();
     const folded = lines.flatMap(line => {
       const parts = [];
-      for (let i = 0; i < line.length; i += 60) parts.push((i ? " " : "") + line.slice(i, i + 60));
-      return parts.length ? parts : [line];
+      let current = "";
+      let bytes = 0;
+      for (const char of line) {
+        const size = encoder.encode(char).length;
+        if (bytes + size > (parts.length ? 74 : 75)) {
+          parts.push(parts.length ? ` ${current}` : current);
+          current = "";
+          bytes = 0;
+        }
+        current += char;
+        bytes += size;
+      }
+      parts.push(parts.length ? ` ${current}` : current);
+      return parts;
     });
     const blob = new Blob([`${folded.join("\r\n")}\r\n`], { type: "text/calendar;charset=utf-8" });
     const link = h("a", { href: URL.createObjectURL(blob), download: `${name}.ics` });
@@ -406,7 +432,9 @@
         // Wie aan het typen is (zoeken, kind kwijt-kaartje, je gegevens), krijgt
         // het nieuwe pakket bij de volgende stap; anders was de invoer weg.
         const typing = document.activeElement && root.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
-        if (first || !typing) {
+        // In de speurtocht niet: daar zou de camera uitgaan of een spel opnieuw
+        // beginnen. Het nieuwe pakket geldt vanaf de volgende stap.
+        if (first || (!typing && route().name !== "robot")) {
           if (["kaart", "punt", "plek"].includes(route().name)) keepView = true; // de kaart houdt haar zoom
           keepScroll(render);
         }
@@ -658,7 +686,11 @@
 
   /** Is het vandaag een dag met "cantus" in de naam, en zijn er liederen? */
   function cantusDay(moment = now()) {
-    return info("liedboek").length > 0 && days().some(day => /cantus/i.test(day.name) && sameCalendarDay(dayDate(day), moment));
+    if (!info("liedboek").length) return false;
+    // Ook na middernacht: de cantus loopt door tot sluiten.
+    const live = liveDay(moment);
+    if (live && /cantus/i.test(live.name)) return true;
+    return days().some(day => /cantus/i.test(day.name) && sameCalendarDay(dayDate(day), moment));
   }
 
   // --- Liedboek (InfoBlock van de soort Liedboek) -------------------------------
@@ -695,7 +727,10 @@
       wakeRequest = null;
     }
   }
-  const onSong = () => /^#\/?liedboek\/\d+/.test(location.hash);
+  const onSong = () => {
+    const match = /^#\/?liedboek\/(\d+)/.exec(location.hash);
+    return Boolean(match) && info("liedboek").some(song => song.id === Number(match[1]));
+  };
   window.addEventListener("hashchange", () => keepScreenOn(onSong()));
   // Het systeem laat de vergrendeling los als je de app verlaat; terug: weer aan.
   document.addEventListener("visibilitychange", () => keepScreenOn(onSong()));
@@ -1076,7 +1111,7 @@
     const columns = stagesOf(chosen.id);
     if (!columns.some(column => stageKey(column.id) === ttState.stage)) ttState.stage = "";
     const pickedStages = ttState.stage ? columns.filter(column => stageKey(column.id) === ttState.stage) : columns;
-    const visible = list.filter(act => pickedStages.some(column => column.id === act.stage));
+    const visible = list.filter(act => pickedStages.some(column => column.id === stageOf(act)));
     const favCount = acts().filter(act => favourites.has(act.id)).length;
     const setView = view => {
       ttState.view = view;
@@ -1134,7 +1169,7 @@
         ? h("ul", { class: "list" }, visible.map(act => actRow(act)))
         : visible.length
         ? pickedStages.map(column => {
-            const own = visible.filter(act => act.stage === column.id);
+            const own = visible.filter(act => stageOf(act) === column.id);
             if (!own.length) return null;
             return h(
               "section",
@@ -1183,11 +1218,13 @@
 
   /** De podia van een dag, in de volgorde van het beheer; acts zonder podium onder "Overig". */
   function stagesOf(dayId) {
-    const stageIds = new Set(actsOf(dayId).map(act => act.stage));
+    const stageIds = new Set(actsOf(dayId).map(act => stageOf(act)));
     const stages = ((data && data.stages) || []).filter(item => stageIds.has(item.id));
     return stageIds.has(null) ? [...stages, { id: null, name: "Overig", color: "#B9B0D6" }] : stages;
   }
 
+  /** Het podium van een act; een podium dat niet (meer) in het pakket staat telt als geen. */
+  const stageOf = act => (stage(act.stage) ? act.stage : null);
   const stageKey = id => (id === null ? "overig" : String(id));
 
   // --- Blokkenschema ---------------------------------------------------------------
@@ -1197,7 +1234,8 @@
 
   /** De dag als blokkenschema: een kolom per podium, de tijd van boven naar beneden. */
   function gridView(day, onlyFavourites, columns = stagesOf(day.id)) {
-    const dayActs = actsOf(day.id).filter(act => columns.some(column => column.id === act.stage));
+    const dayActs = actsOf(day.id).filter(act => columns.some(column => column.id === stageOf(act)));
+    if (!dayActs.length) return empty("Line-up volgt", "Voor dit podium staan er nog geen acts.");
     const first = new Date(Math.min(...dayActs.map(act => at(act.start).getTime())));
     const last = new Date(Math.max(...dayActs.map(act => endOf(act).getTime())));
     // Op het hele uur beginnen en eindigen.
@@ -1222,7 +1260,7 @@
     columns.forEach((column, index) => {
       const lane = h("div", { class: "grid-lane" });
       lane.style.gridColumn = String(index + 1);
-      for (const act of dayActs.filter(item => item.stage === column.id)) {
+      for (const act of dayActs.filter(item => stageOf(item) === column.id)) {
         const fav = favourites.has(act.id);
         const block = h(
           "a",

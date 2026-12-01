@@ -346,10 +346,26 @@ Uit de beveiligingsreview van 28 november 2026; bewust nog niet opgelost.
   twijfel naar de robot op de telefoon of vraag de stempelkaart.
 - **Nep-aanmeldingen voor pushmeldingen.** Een verzonnen pushadres van Apple
   komt door de controle en blijft staan tot het 120 dagen stil is. Daarom
-  hoogstens 3000 nieuwe telefoons per uur en 30.000 in totaal
-  (`VISITOR_PUSH_NEW_PER_HOUR`, `VISITOR_PUSH_MAX`; een bestaande telefoon mag
-  altijd bijwerken), de limiet per adres telt een IPv6-aansluiting als één
-  /64-blok, en herinneringen gaan in een ronde vóór berichten. Abonnementen
+  hoogstens 100 nieuwe telefoons per adres per uur, 3000 voor alle adressen
+  samen en 30.000 in totaal (`RATE_LIMIT_VISITOR_PUSH_NEW`,
+  `RATE_LIMIT_VISITOR_PUSH_NEW_TOTAL`, `VISITOR_PUSH_MAX`; tellers in de
+  database; een bestaande telefoon mag altijd bijwerken), de limiet per adres
+  telt een IPv6-aansluiting als één /64-blok, en herinneringen gaan in een
+  ronde vóór berichten. Wie veel adressen heeft, kan het uurplafond nog steeds
+  vullen; dan komen echte bezoekers er dat uur niet bij.
+- **Feedback** heeft een plafond van 10.000 antwoorden per dag
+  (`VISITOR_FEEDBACK_MAX_PER_DAY`). Wie veel adressen heeft, kan dat vullen;
+  het beheer toont per dag de nieuwste 200 teksten.
+- **Codes van de speurtocht** staan als hash zonder sleutel in het pakket en
+  zijn kort, dus in seconden terug te rekenen; een woord- of keuzeantwoord
+  staat er gewoon in (offline nakijken en hints). Dat is bewust: het is een
+  kinderspel.
+- **Eenmalige startcommando's** kijken eerst naar hun auditregel en hebben
+  geen slot. Met meer dan één Railway-replica die tegelijk start kunnen ze
+  dubbel werk doen; zet dan een `pg_advisory_lock` om elk commando.
+- **De limieten per adres** kloppen alleen met `TRUST_PROXY_HEADERS=1` en
+  `TRUSTED_PROXY_IPS` op Railway (`docs/RAILWAY.md`); zonder die twee delen
+  alle bezoekers één adres. Abonnementen
   waar Apple "onbekend apparaat" (400) op zegt worden nog niet opgeruimd: dat
   zit in de gedeelde code van de crew-app, waar een 403 ook "verkeerde sleutel"
   kan betekenen.

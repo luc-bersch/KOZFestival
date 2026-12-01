@@ -55,6 +55,9 @@ EXPORT = RateLimit("export", "RATE_LIMIT_EXPORT", 60)
 VISITOR_COUNT = RateLimit("visitor_count", "RATE_LIMIT_VISITOR_COUNT", 3600)
 VISITOR_PUSH = RateLimit("visitor_push", "RATE_LIMIT_VISITOR_PUSH", 3600)
 VISITOR_FEEDBACK = RateLimit("visitor_feedback", "RATE_LIMIT_VISITOR_FEEDBACK", 3600)
+# Nieuwe pushabonnementen: per adres, en voor alle adressen samen (bezoekers/push.py).
+VISITOR_PUSH_NEW = RateLimit("visitor_push_new", "RATE_LIMIT_VISITOR_PUSH_NEW", 3600)
+VISITOR_PUSH_NEW_TOTAL = RateLimit("visitor_push_new_total", "RATE_LIMIT_VISITOR_PUSH_NEW_TOTAL", 3600)
 
 
 def _identity_hash(scope, identity):
