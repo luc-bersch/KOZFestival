@@ -152,7 +152,13 @@ def _feed(edition, now):
             soon.append({"id": act["id"], "name": act["name"], "stage": act["stage"], "start_label": act["start_label"]})
     return {
         "messages": [
-            {"id": message.pk, "title": message.title, "body": message.body, "day": message.day_id}
+            {
+                "id": message.pk,
+                "title": message.title,
+                "body": message.body,
+                "day": message.day_id,
+                "feedback": message.feedback_day_id,
+            }
             for message in messages
         ],
         "soon": soon,
@@ -247,12 +253,16 @@ def tick(now=None):
     if not push_available():
         return {"available": False}
     edition = Edition.current()
-    result = {"available": True, "messages": [], "reminders": [], "removed": tidy()}
+    from . import feedback
+
+    result = {"available": True, "messages": [], "reminders": [], "removed": tidy(), "feedback_removed": feedback.tidy()}
     # Zolang de app dicht is, wacht een bericht: de telefoons zouden het niet
     # kunnen ophalen.
     if edition and PublicApp.is_open_for(edition):
         # Herinneringen eerst: die hebben een venster van een paar minuten, een
         # bericht kan een ronde wachten.
         result["reminders"] = due_reminders(edition, now)
+        # De vraag na elke dag klaarzetten; verstuurd als een gewoon bericht.
+        feedback.schedule(edition, now)
         result["messages"] = [message.pk for message in due_messages(now)]
     return result

@@ -230,6 +230,7 @@ class InfoBlock(models.Model):
         INFO = "info", "Praktische info"
         FAQ = "vraag", "Veelgestelde vragen"
         PACKING = "paklijst", "Paklijst"
+        SONG = "liedboek", "Liedboek"
         HELP = "nood", "Hulp en nood"
 
     edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="info_blocks")
@@ -312,6 +313,11 @@ class VisitorMessage(models.Model):
         settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    # Gezet: de vraag "hoe vond je het?" na deze dag (bezoekers/feedback.py);
+    # een tik op de melding opent het formulier in de app.
+    feedback_day = models.ForeignKey(
+        EventDay, null=True, blank=True, on_delete=models.CASCADE, related_name="+", editable=False
+    )
 
     class Meta:
         ordering = ["-send_at", "-pk"]
@@ -344,3 +350,25 @@ class ActReminder(models.Model):
     recipients = models.PositiveIntegerField(default=0)
 # De speurtocht van KOZ Kids staat in een eigen bestand.
 from .models_hunt import Hunt, HuntPost, HuntReward, HuntTask  # noqa: E402, F401
+
+
+class Feedback(models.Model):
+    """Wat een bezoeker van een dag vond: een cijfer en twee korte teksten.
+
+    Anoniem: geen toestel, geen adres, geen tijd op de minuut nodig. Na
+    KEEP_FOR (bezoekers/feedback.py) gaat het weg.
+    """
+
+    edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="visitor_feedback")
+    day = models.ForeignKey(EventDay, on_delete=models.CASCADE, related_name="+")
+    score = models.PositiveSmallIntegerField("cijfer", validators=[MinValueValidator(1), MaxValueValidator(10)])
+    good = models.CharField("wat was vet", max_length=500, blank=True)
+    better = models.CharField("wat kan beter", max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        indexes = [models.Index(fields=["day", "created_at"], name="bezoekers_feedback_day_idx")]
+
+    def __str__(self):
+        return f"Feedback {self.pk}: {self.score}"

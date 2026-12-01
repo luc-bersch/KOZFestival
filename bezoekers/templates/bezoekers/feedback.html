@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Feedback · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'bezoekers/beheer.css' %}">{% endblock %}
+{% block page_title %}Bezoekersapp{% endblock %}
+{% block page_actions %}
+{% hulp "Een kwartier na het sluiten van elke dag vraagt de app wie die dag koos om een cijfer en twee korte teksten: wat was er vet en wat kan beter. Die vraag staat bij Meldingen klaar; daar kun je hem tegenhouden. Wie geen meldingen heeft, ziet de vraag drie dagen op Nu. Anoniem: er wordt niets over het toestel bewaard. Na een jaar gaat alles vanzelf weg." %}
+{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+{% include "bezoekers/_chips.html" with part="feedback" %}
+{% for row in days %}
+<section class="section">
+  <div class="section-head"><h2>{{ row.name }}</h2><span class="count">{{ row.count }}</span></div>
+  {% if row.count %}
+  <div class="card feedback-summary">
+    <p class="feedback-average"><strong>{{ row.average|floatformat:1 }}</strong> gemiddeld uit {{ row.count }} antwoord{{ row.count|pluralize:"en" }}</p>
+    <ul class="feedback-spread" aria-label="Hoe vaak elk cijfer">
+      {% for item in row.spread %}
+      <li><span class="feedback-score">{{ item.score }}</span><progress max="{{ row.count }}" value="{{ item.n }}" aria-label="{{ item.n }} keer een {{ item.score }}"></progress><span class="feedback-n">{{ item.n }}</span></li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% if row.texts %}
+  <ul class="list">
+    {% for answer in row.texts %}
+    <li>
+      <span class="item-lead icon-tile feedback-tile">{{ answer.score }}</span>
+      <div class="item-main">
+        {% if answer.good %}<span class="item-title">Vet: {{ answer.good }}</span>{% endif %}
+        {% if answer.better %}<span class="item-sub">Beter: {{ answer.better }}</span>{% endif %}
+        <span class="item-sub">{{ answer.created_at|date:"j M H:i" }}</span>
+      </div>
+      <form method="post" action="{% url 'bezoekers_feedback_delete' answer.pk %}" data-confirm="Dit antwoord weghalen?" data-confirm-label="Weghalen">
+        {% csrf_token %}
+        <button class="icon-button" type="submit" aria-label="Weghalen">{% icoon "kruis" %}</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% else %}
+  <div class="empty">{% icoon "info" %}<strong>Nog geen antwoorden</strong><span>Na afloop van de dag komen ze hier.</span></div>
+  {% endif %}
+</section>
+{% empty %}
+<div class="empty">{% icoon "info" %}<strong>Nog geen dagen zichtbaar in de app</strong></div>
+{% endfor %}
+<p class="muted small">Antwoorden blijven {{ keep_days }} dagen bewaard.</p>
+{% endblock %}

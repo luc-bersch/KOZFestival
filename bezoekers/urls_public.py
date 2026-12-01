@@ -25,6 +25,8 @@ urlpatterns = [
     path("api/push", views_public.push_subscribe, name="pub_push"),
     path("api/push/stop", views_public.push_unsubscribe, name="pub_push_stop"),
     path("api/meldingen.json", views_public.push_feed, name="pub_push_feed"),
+    # Na een dag: een cijfer en twee korte teksten, anoniem (bezoekers/feedback.py).
+    path("api/feedback", views_public.feedback_submit, name="pub_feedback"),
     path("sw.js", views_public.service_worker, name="pub_sw"),
     path("manifest.webmanifest", views_public.manifest, name="pub_manifest"),
     path("media/kaart-<str:image_hash>.jpg", views_public.map_image, name="pub_map_image"),

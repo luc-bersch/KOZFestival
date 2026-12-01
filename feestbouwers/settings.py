@@ -426,6 +426,9 @@ RATE_LIMIT_PUBLIC_FORM = int(os.environ.get("RATE_LIMIT_PUBLIC_FORM", "150"))
 RATE_LIMIT_VISITOR_COUNT = int(os.environ.get("RATE_LIMIT_VISITOR_COUNT", "300"))
 # Aan- en afmelden voor pushmeldingen; ook bij elke wijziging van favorieten.
 RATE_LIMIT_VISITOR_PUSH = int(os.environ.get("RATE_LIMIT_VISITOR_PUSH", "1200"))
+# Feedback na een dag: één keer per toestel per dag, maar een festivalnetwerk
+# deelt adressen.
+RATE_LIMIT_VISITOR_FEEDBACK = int(os.environ.get("RATE_LIMIT_VISITOR_FEEDBACK", "300"))
 RATE_LIMIT_PROOF_SCAN = int(os.environ.get("RATE_LIMIT_PROOF_SCAN", "600"))
 RATE_LIMIT_PROOF_SCAN_ACCOUNT = int(
     os.environ.get("RATE_LIMIT_PROOF_SCAN_ACCOUNT", "30")

@@ -28,3 +28,13 @@
 .count-list li { display: grid; grid-template-columns: minmax(5rem, 9rem) minmax(0, 1fr) 3rem; align-items: center; gap: 10px; }
 .count-list meter { width: 100%; height: 12px; }
 .count-list .count { text-align: right; }
+
+/* Feedback na een dag */
+.feedback-summary { display: flex; flex-direction: column; gap: 8px; }
+.feedback-average { margin: 0; }
+.feedback-average strong { font-size: 1.6rem; }
+.feedback-spread { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.feedback-spread li { display: grid; grid-template-columns: 2ch 1fr 4ch; align-items: center; gap: 8px; }
+.feedback-spread progress { width: 100%; height: 10px; }
+.feedback-score, .feedback-n { font-variant-numeric: tabular-nums; text-align: right; }
+.feedback-tile { font-weight: 800; }

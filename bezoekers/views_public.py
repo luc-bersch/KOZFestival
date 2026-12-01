@@ -19,9 +19,9 @@ from django.views.decorators.http import require_POST, require_safe
 
 from festival.models import Edition
 from uren.push import public_key_b64, push_available
-from uren.rate_limits import VISITOR_COUNT, VISITOR_PUSH, hit, ip_identity
+from uren.rate_limits import VISITOR_COUNT, VISITOR_FEEDBACK, VISITOR_PUSH, hit, ip_identity
 
-from . import content, counts, push
+from . import content, counts, feedback, push
 from .images import jpeg_response
 from .models import PublicApp
 
@@ -186,6 +186,37 @@ def count(request):
     except (ValueError, RecursionError, counts.Invalid):
         return _no_store(HttpResponse(status=400))
     counts.add(edition, answers)
+    return _no_store(HttpResponse(status=204))
+
+
+@csrf_exempt
+@require_POST
+def feedback_submit(request):
+    """Wat iemand van een dag vond (bezoekers/feedback.py). Anoniem: er wordt
+    niets over het toestel of het adres bewaard; het adres telt alleen even
+    mee voor de limiet. Alleen voor een zichtbare dag die open is."""
+    edition = Edition.current()
+    if not PublicApp.is_open_for(edition):
+        raise Http404
+    if request.content_type != "application/json":
+        return _no_store(HttpResponse(status=415))
+    try:
+        length = int(request.META.get("CONTENT_LENGTH") or 0)
+    except ValueError:
+        length = feedback.MAX_BODY + 1
+    if not 0 < length <= feedback.MAX_BODY:
+        return _no_store(HttpResponse(status=413 if length else 400))
+    allowed, retry_after = hit(VISITOR_FEEDBACK, visitor_identity(request))
+    if not allowed:
+        response = HttpResponse(status=429)
+        response["Retry-After"] = str(retry_after)
+        return _no_store(response)
+    try:
+        data = json.loads(request.body)
+        answer = feedback.clean(data, {day.pk for day in feedback.open_days(edition)})
+    except (ValueError, RecursionError):
+        return _no_store(HttpResponse(status=400))
+    feedback.add(edition, answer)
     return _no_store(HttpResponse(status=204))
 
 

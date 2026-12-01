@@ -138,7 +138,8 @@ def test_the_feed_has_only_recent_sent_messages(visitor, edition, saturday):
     response = visitor.get("/api/meldingen.json")
     data = json.loads(response.content)
     assert [(m["title"], m["day"]) for m in data["messages"]] == [("Regen", saturday.pk)]
-    assert set(data["messages"][0]) == {"id", "title", "body", "day"}
+    assert set(data["messages"][0]) == {"id", "title", "body", "day", "feedback"}
+    assert data["messages"][0]["feedback"] is None
     assert "public" in response["Cache-Control"] and not response.cookies
 
 

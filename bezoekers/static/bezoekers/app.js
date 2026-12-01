@@ -124,6 +124,7 @@
     vink: ["M5 12.5l4.5 4.5L19 7.5"],
     let: ["M12 3l10 18H2z", "M12 10v4M12 17.5v.5"],
     paklijst: ["rect:4,7,16,14,2", "M9 7V5a3 3 0 0 1 6 0v2", "M9 13l2 2 4-4"],
+    liedboek: ["M9 18V5l12-2v13", "circle:6,18,3", "circle:18,16,3"],
     bier: ["M6 9h9v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z", "M15 12h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2", "M6 9a3 3 0 0 1 4-3 3 3 0 0 1 5 1.5", "M9.5 13v4M12 13v4"],
     garderobe: ["M12 8a2 2 0 1 1 2-2", "M12 8v1.5L3 17h18l-9-7.5"],
     ingang: ["M14 3h5a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-5", "M3 12h11M10 8l4 4-4 4"],
@@ -541,6 +542,209 @@
     return (!kids.length || kids.some(day => sameCalendarDay(dayDate(day), moment))) && !huntOver(moment);
   }
 
+  // --- Hoe vond je het? (bezoekers/feedback.py) ---------------------------------
+  //
+  // Na een dag: een cijfer en twee korte teksten, anoniem naar /api/feedback.
+  // Op het toestel blijft alleen welke dagen al beantwoord zijn.
+
+  const FEEDBACK_URL = "/api/feedback";
+  const FEEDBACK_DAYS = 3 * 86400000;
+
+  function answered() {
+    return new Set(store.get("feedback", []));
+  }
+
+  /** Was deze bezoeker er waarschijnlijk? Gekozen dagen of een favoriet die dag. */
+  function attended(day) {
+    const chosen = store.get("dagen", []);
+    return !chosen.length || chosen.includes(day.id) || actsOf(day.id).some(act => favourites.has(act.id));
+  }
+
+  /** De dag om naar te vragen op Nu: net afgelopen, nog niet beantwoord. */
+  function feedbackDay(moment = now()) {
+    if (PREVIEW) return null;
+    const done = answered();
+    return days().filter(day => closesOf(day) <= moment && moment - closesOf(day) < FEEDBACK_DAYS && !done.has(day.id) && attended(day)).pop() || null;
+  }
+
+  function feedbackCard(moment) {
+    const day = feedbackDay(moment);
+    if (!day) return null;
+    return h(
+      "a",
+      { class: "card next-fav feedback-card", href: `#/feedback/${day.id}` },
+      h("span", { class: "next-fav-icon" }, icon("hart", 20)),
+      h("span", { class: "next-fav-main" }, h("span", { class: "label", text: "Even je mening" }), h("strong", { text: `Hoe vond je ${day.name}?` }), h("span", { class: "muted small", text: "Een cijfer en wat er vet was. Anoniem." })),
+      icon("verder", 18),
+    );
+  }
+
+  let feedbackDraft = { day: null, score: 0, good: "", better: "", state: "" };
+
+  function feedbackScreen(arg) {
+    const day = dayById(Number(arg));
+    const back = h("a", { class: "back", href: "#/nu" }, icon("terug", 18), "Nu");
+    if (!day) return h("main", { class: "screen" }, back, empty("Deze dag kennen we niet", ""));
+    if (feedbackDraft.day !== day.id) feedbackDraft = { day: day.id, score: 0, good: "", better: "", state: "" };
+    const draft = feedbackDraft;
+    if (answered().has(day.id) || draft.state === "sent") {
+      return h("main", { class: "screen" }, back, title("Dankjewel!", `Je mening over ${day.name} is binnen. Daar maken we volgend jaar iets moois van.`));
+    }
+    const moment = now();
+    if (moment < opensOf(day)) return h("main", { class: "screen" }, back, empty(`${day.name} moet nog beginnen`, "Na afloop vragen we je hoe het was."));
+    const scores = h(
+      "div",
+      { class: "score-grid", role: "radiogroup", "aria-label": "Je cijfer" },
+      [...Array(10).keys()].map(index => {
+        const score = index + 1;
+        return h("button", { type: "button", role: "radio", class: "score", "aria-checked": draft.score === score ? "true" : "false", onclick: () => { draft.score = score; keepScroll(render); } }, String(score));
+      }),
+    );
+    const good = h("textarea", { id: "fb-vet", rows: "3", maxlength: "500" });
+    good.value = draft.good;
+    good.addEventListener("input", () => { draft.good = good.value; });
+    const better = h("textarea", { id: "fb-beter", rows: "3", maxlength: "500" });
+    better.value = draft.better;
+    better.addEventListener("input", () => { draft.better = better.value; });
+    const status = h("p", { class: "muted small", role: "status", text: draft.state === "error" ? "Versturen lukte niet. Heb je netwerk? Probeer het zo nog eens." : draft.state === "late" ? "Het formulier voor deze dag is dicht." : "" });
+    return h(
+      "main",
+      { class: "screen" },
+      back,
+      title(`Hoe vond je ${day.name}?`, "Anoniem: we weten niet van wie het komt."),
+      h(
+        "form",
+        {
+          class: "card form feedback-form",
+          onsubmit: async event => {
+            event.preventDefault();
+            if (!draft.score) {
+              status.textContent = "Kies eerst een cijfer.";
+              return;
+            }
+            const submit = event.target.querySelector("button[type=submit]");
+            submit.disabled = true;
+            try {
+              const response = await fetch(FEEDBACK_URL, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ day: day.id, score: draft.score, good: draft.good.trim().slice(0, 500), better: draft.better.trim().slice(0, 500) }),
+                credentials: "omit",
+              });
+              if (response.status === 204) {
+                store.set("feedback", [...answered(), day.id].slice(-20));
+                draft.state = "sent";
+              } else {
+                draft.state = response.status === 400 || response.status === 404 ? "late" : "error";
+              }
+            } catch (error) {
+              draft.state = "error";
+            }
+            render();
+          },
+        },
+        h("p", { class: "label", text: "Je cijfer" }),
+        scores,
+        h("label", { for: "fb-vet", text: "Wat was er vet?" }),
+        good,
+        h("label", { for: "fb-beter", text: "Wat kan beter?" }),
+        better,
+        h("p", { class: "muted small", text: "Zet er geen namen of telefoonnummers in." }),
+        status,
+        h("button", { type: "submit", class: "button wide" }, "Versturen"),
+      ),
+    );
+  }
+
+  /** Is het vandaag een dag met "cantus" in de naam, en zijn er liederen? */
+  function cantusDay(moment = now()) {
+    return info("liedboek").length > 0 && days().some(day => /cantus/i.test(day.name) && sameCalendarDay(dayDate(day), moment));
+  }
+
+  // --- Liedboek (InfoBlock van de soort Liedboek) -------------------------------
+  //
+  // #/liedboek is de lijst met zoeken, #/liedboek/<id> één lied in grote
+  // letters. Zolang een lied open staat blijft het scherm aan (Wake Lock), zodat
+  // je midden in het refrein niet hoeft te ontgrendelen.
+
+  let wakeLock = null;
+  let songQuery = "";
+
+  async function keepScreenOn(on) {
+    if (!on) {
+      if (wakeLock) wakeLock.release().catch(() => {});
+      wakeLock = null;
+      return;
+    }
+    if (wakeLock || !("wakeLock" in navigator) || document.visibilityState !== "visible") return;
+    try {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => { wakeLock = null; });
+    } catch (error) {
+      wakeLock = null;
+    }
+  }
+  const onSong = () => /^#\/?liedboek\/\d+/.test(location.hash);
+  window.addEventListener("hashchange", () => keepScreenOn(onSong()));
+  // Het systeem laat de vergrendeling los als je de app verlaat; terug: weer aan.
+  document.addEventListener("visibilitychange", () => keepScreenOn(onSong()));
+
+  function songbookScreen(arg) {
+    const songs = info("liedboek");
+    if (arg) {
+      const index = songs.findIndex(song => song.id === Number(arg));
+      if (index >= 0) return songScreen(songs, index);
+    }
+    keepScreenOn(false);
+    const input = h("input", { id: "lied-zoek", type: "search", placeholder: "Titel, nummer of een stukje tekst", autocomplete: "off", value: songQuery, "aria-label": "Zoek een lied" });
+    const list = h("ul", { class: "list plain card song-list" });
+    const draw = () => {
+      const query = fold(input.value.trim());
+      songQuery = input.value;
+      const found = songs.filter(song => !query || fold(`${song.title} ${song.body}`).includes(query));
+      list.replaceChildren(
+        ...(found.length
+          ? found.map(song => h("li", {}, h("a", { href: `#/liedboek/${song.id}` }, icon("liedboek", 18), h("span", { text: song.title }))))
+          : [h("li", { class: "muted", text: "Geen lied gevonden." })]),
+      );
+    };
+    input.addEventListener("input", draw);
+    draw();
+    return h(
+      "main",
+      { class: "screen" },
+      h("a", { class: "back", href: "#/info" }, icon("terug", 18), "Info"),
+      title("Liedboek", songs.length ? "Zing mee met de cantus." : ""),
+      songs.length ? [input, list] : empty("Nog geen liederen", "Het liedboek komt hier voor de cantus."),
+    );
+  }
+
+  function songScreen(songs, index) {
+    const song = songs[index];
+    const size = Math.min(4, Math.max(1, Number(store.get("liedgrootte", 2)) || 2));
+    const setSize = value => { store.set("liedgrootte", Math.min(4, Math.max(1, value))); keepScroll(render); };
+    keepScreenOn(true);
+    const neighbour = (offset, label) => {
+      const other = songs[index + offset];
+      return other ? h("a", { class: "button ghost", href: `#/liedboek/${other.id}`, "aria-label": `${label}: ${other.title}` }, offset < 0 ? icon("terug", 18) : null, label, offset > 0 ? icon("verder", 18) : null) : h("span");
+    };
+    return h(
+      "main",
+      { class: "screen song" },
+      h("a", { class: "back", href: "#/liedboek" }, icon("terug", 18), "Liedboek"),
+      h("h1", { class: "song-title", text: song.title }),
+      h(
+        "div",
+        { class: "song-tools", role: "group", "aria-label": "Lettergrootte" },
+        h("button", { type: "button", class: "button ghost", "aria-label": "Kleinere letters", disabled: size <= 1 ? true : null, onclick: () => setSize(size - 1) }, "A−"),
+        h("button", { type: "button", class: "button ghost", "aria-label": "Grotere letters", disabled: size >= 4 ? true : null, onclick: () => setSize(size + 1) }, "A+"),
+        "wakeLock" in navigator ? h("span", { class: "muted small", text: "Scherm blijft aan" }) : null,
+      ),
+      h("div", { class: `song-text size-${size}` }, ...String(song.body).split(/\n\s*\n/).map(verse => h("p", { text: verse.trim() }))),
+      h("div", { class: "song-nav" }, neighbour(-1, "Vorige"), neighbour(1, "Volgende")),
+    );
+  }
+
   function tabbar(active) {
     // De Kids-tab alleen op de dag van KOZ Kids (of als je via een bord binnenkomt);
     // de rest van het festival staat de speurtocht onder Nu en Info.
@@ -577,7 +781,7 @@
 
   function render() {
     const { name, arg, rest } = route();
-    const active = { punt: "kaart", plek: "kaart", act: "timetable", schema: "timetable", hulp: "", zoek: "", mijn: "info" }[name] ?? name;
+    const active = { punt: "kaart", plek: "kaart", act: "timetable", schema: "timetable", hulp: "", zoek: "", mijn: "info", liedboek: "info", feedback: "nu" }[name] ?? name;
     let screen;
     if (closed) screen = h("main", { class: "screen" }, empty("KOZ Festival", "De app is even niet beschikbaar. Kijk later nog eens."));
     else if (!data) screen = h("main", { class: "screen" }, empty("Even geduld", "De app haalt de inhoud op. Zonder netwerk lukt dat de eerste keer niet."));
@@ -588,6 +792,8 @@
     else if (name === "plek") screen = mapScreen("", null, cleanPoint({ x: arg, y: rest[0] }));
     else if (name === "act") screen = actScreen(Number(arg));
     else if (name === "info") screen = infoScreen();
+    else if (name === "liedboek") screen = songbookScreen(arg);
+    else if (name === "feedback") screen = feedbackScreen(arg);
     else if (name === "hulp") screen = helpScreen();
     else if (name === "zoek") screen = searchScreen();
     else if (name === "mijn") screen = mineScreen();
@@ -661,7 +867,7 @@
       link("#/kaart/eten", "eten", "Eten"),
       link("#/schema", "hart", "Mijn schema"),
       data.map ? link(meetingPoint ? `#/plek/${meetingPoint.x}/${meetingPoint.y}` : "#/kaart", "plek", "Onze plek") : null,
-      hasPacking ? link("#/info/paklijst", "paklijst", "Paklijst") : link("#/info", "info", "Info"),
+      cantusDay() ? link("#/liedboek", "liedboek", "Liedboek") : hasPacking ? link("#/info/paklijst", "paklijst", "Paklijst") : link("#/info", "info", "Info"),
       // Zoeken staat ook bovenin; de speurtocht krijgt hier zijn vaste plek.
       hasHunt() && !huntOver() ? link("#/robot", "robot", "Speurtocht") : link("#/zoek", "zoek", "Zoeken"),
     );
@@ -675,6 +881,38 @@
     fill.style.width = `${share.toFixed(1)}%`;
     const left = Math.max(0, Math.round((endOf(act) - moment) / 60000));
     return h("div", { class: "progress", role: "img", "aria-label": `Nog ${left} minuten` }, fill);
+  }
+
+  /** Nu en straks per podium, op een dag met meer dan één podium: per podium
+   *  wat er nu speelt en wat erna komt. Een podium waar niets meer komt valt weg. */
+  function nowAndNext(today, moment) {
+    const ids = [...new Set(today.map(act => act.stage))];
+    if (ids.length < 2) return null;
+    const order = (data.stages || []).map(item => item.id);
+    ids.sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999));
+    const rows = [];
+    for (const id of ids) {
+      const acts = today.filter(act => act.stage === id).sort((a, b) => at(a.start) - at(b.start));
+      const playing = acts.find(act => at(act.start) <= moment && moment < endOf(act));
+      const next = acts.find(act => at(act.start) > moment);
+      if (!playing && !next) continue;
+      const place = stage(id);
+      const line = (act, label) =>
+        act
+          ? h("a", { class: "stage-line", href: `#/act/${act.id}` }, h("span", { class: label === "Nu" ? "now-badge" : "time", text: label === "Nu" ? "Nu" : act.start_label }), h("span", { class: "stage-act", text: act.name }), favourites.has(act.id) ? icon("hart", 16) : null)
+          : h("span", { class: "stage-line muted small" }, label === "Nu" ? "Nu even niets" : "Daarna niets meer");
+      rows.push(
+        h(
+          "li",
+          { class: "stage-card" },
+          h("p", { class: "label stage-name" }, place ? h("span", { class: "dot", dataset: { color: place.color } }) : null, place ? place.name : "Podium"),
+          line(playing, "Nu"),
+          line(next, "Straks"),
+        ),
+      );
+    }
+    if (!rows.length) return h("section", { class: "block" }, h("h2", { class: "label", text: "Straks" }), h("p", { class: "muted", text: "Dit was het voor vandaag." }));
+    return h("section", { class: "block" }, h("h2", { class: "label", text: "Per podium" }), h("ul", { class: "list stage-now" }, rows));
   }
 
   /** De eerstvolgende favoriet, als kaartje op Nu. */
@@ -719,6 +957,7 @@
     const live = liveDay(moment);
     const parts = [];
     if (profile.naam) parts.push(h("p", { class: "greeting", text: `Hoi ${profile.naam}!` }));
+    parts.push(feedbackCard(moment));
 
     if (live) {
       const today = actsOf(live.id);
@@ -741,15 +980,20 @@
         parts.push(h("section", { class: "hero" }, h("p", { class: "eyebrow", text: live.name }), h("p", { class: "hero-name", text: "Het terrein is open" }), h("p", { text: live.closes ? `Tot ${clock(at(live.closes))}` : "" })));
       }
       parts.push(nextFavouriteCard(moment));
-      const later = today.filter(act => at(act.start) > moment).slice(0, 4);
-      parts.push(
-        h(
-          "section",
-          { class: "block" },
-          h("h2", { class: "label", text: "Straks" }),
-          later.length ? h("ul", { class: "list" }, later.map(act => actRow(act))) : h("p", { class: "muted", text: "Dit was het voor vandaag." }),
-        ),
-      );
+      const perStage = nowAndNext(today, moment);
+      if (perStage) {
+        parts.push(perStage);
+      } else {
+        const later = today.filter(act => at(act.start) > moment).slice(0, 4);
+        parts.push(
+          h(
+            "section",
+            { class: "block" },
+            h("h2", { class: "label", text: "Straks" }),
+            later.length ? h("ul", { class: "list" }, later.map(act => actRow(act))) : h("p", { class: "muted", text: "Dit was het voor vandaag." }),
+          ),
+        );
+      }
     } else {
       const next = nextDay(moment);
       if (next) {
@@ -1507,6 +1751,15 @@
             icon("verder", 18),
           )
         : null,
+      info("liedboek").length
+        ? h(
+            "a",
+            { class: "card next-fav", href: "#/liedboek" },
+            h("span", { class: "next-fav-icon" }, icon("liedboek", 22)),
+            h("span", { class: "next-fav-main" }, h("span", { class: "label", text: "Cantus" }), h("strong", { text: "Liedboek" }), h("span", { class: "muted small", text: `${info("liedboek").length} liederen om mee te zingen` })),
+            icon("verder", 18),
+          )
+        : null,
       faqSection(),
       packingSection(),
       h("a", { class: "button ghost", href: "#/hulp" }, icon("hulp", 20), "Hulp en nood"),
@@ -1597,7 +1850,7 @@
       const foundActs = acts().filter(act => hit(act.name, act.description, (stage(act.stage) || {}).name));
       const foundPois = pois().filter(poi => hit(poi.name, poi.description, (category(poi.category) || {}).name));
       const foundInfo = ((data && data.info) || []).filter(block => hit(block.title, block.body));
-      const infoLink = block => (block.kind === "nood" ? "#/hulp" : block.kind === "paklijst" ? "#/info/paklijst" : block.kind === "vraag" ? "#/info/vragen" : "#/info");
+      const infoLink = block => (block.kind === "nood" ? "#/hulp" : block.kind === "paklijst" ? "#/info/paklijst" : block.kind === "vraag" ? "#/info/vragen" : block.kind === "liedboek" ? `#/liedboek/${block.id}` : "#/info");
       const groups = [
         foundActs.length ? h("section", { class: "block" }, h("h2", { class: "label", text: "Acts" }), h("ul", { class: "list" }, foundActs.slice(0, 20).map(act => actRow(act, { showDay: true })))) : null,
         foundPois.length

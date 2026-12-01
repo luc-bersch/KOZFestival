@@ -1,5 +1,34 @@
 # Changelog
 
+## Bezoekersapp: speurtocht leeft, liedboek, per podium, feedback — 2026-12-01
+
+- **Scannen op de iPhone**: de app gebruikt de scanner van de crew-app
+  (qr-scanner, MIT), met een eigen decoder in een worker waar Safari geen
+  BarcodeDetector heeft. Alleen de app-pagina krijgt `worker-src 'self' blob:`;
+  scanner en worker staan offline klaar.
+- **Robots meenemen**: Safari en de app op het beginscherm bewaren apart. Onder
+  Spelers kopieer of deel je je robots als code of link (`#/robot/mee/…`);
+  overnemen voegt alleen toe en controleert alles. Tip in Safari om eerst de
+  app op het beginscherm te zetten; `navigator.storage.persist()`.
+- **De robot komt tot leven**: per onderdeel een animatie (antenne, ogen, hart,
+  zwaaiende armen, dansen), een tekstballon bij start, onderdeel, fout, hint en
+  oplossing, en hij stelt zelf de opdracht. Ingesproken met Piper (stem "pim",
+  CC0) als mp3 in `bezoekers/static/bezoekers/stem/`, gemaakt met
+  `scripts/stem.mjs`; zonder bestand de stem van de telefoon. Stem aan/uit.
+  Woordantwoorden mogen één tikfout hebben.
+- **Liedboek**: nieuwe soort tekst onder Teksten; in de app onder Info en op
+  een cantusdag als snelknop, met zoeken, grote letters en het scherm aan
+  (Wake Lock). Migratie `bezoekers/0006`. Maximaal 150 teksten.
+- **Per podium op Nu**: op een dag met meer podia per podium wat nu speelt en
+  wat erna komt.
+- **Feedback na een dag**: een kwartier na sluiten een pushmelding "Hoe vond je
+  …?" (staat bij Meldingen, tegen te houden), en drie dagen een kaartje op Nu.
+  Cijfer en twee korte teksten, anoniem naar de nieuwe route
+  `POST /api/feedback` (limiet `RATE_LIMIT_VISITOR_FEEDBACK`). Beheer onder
+  Bezoekersapp, Feedback. Na 400 dagen weg. Migratie `bezoekers/0007`.
+- **Ontwikkelserver**: de logfilter liep vast op runserver (socket in plaats
+  van request).
+
 ## Bezoekersapp: hulpteksten ingevuld — 2026-12-01
 
 - **Geen [haken] meer**: EHBO, Hulp nodig?, Kind kwijt? en Is er een garderobe?

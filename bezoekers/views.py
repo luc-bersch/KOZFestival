@@ -41,7 +41,8 @@ from .views_live import AlertForm
 from .views_public import app_context
 
 MAX_STAGES = 30
-MAX_INFO_BLOCKS = 40
+# Ruim, want het liedboek van de cantus telt mee (een lied per tekst).
+MAX_INFO_BLOCKS = 150
 MAX_POIS = 300
 # Een act hier is ook een act bij Bands; dus hetzelfde plafond.
 MAX_ACTS = limits.MAX_ACTS_PER_EDITION

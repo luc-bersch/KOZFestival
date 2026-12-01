@@ -127,7 +127,8 @@ async function showNews() {
       if (shown.includes(message.id)) continue;
       if (message.day && days.length && !days.includes(message.day)) continue;
       shown.push(message.id);
-      items.push({ tag: "m" + message.id, title: message.title, body: message.body, url: "/#/nu" });
+      const url = Number.isInteger(message.feedback) ? "/#/feedback/" + message.feedback : "/#/nu";
+      items.push({ tag: "m" + message.id, title: message.title, body: message.body, url });
     }
     for (const act of feed.soon || []) {
       if (!acts.includes(act.id) || reminded.includes(act.id)) continue;

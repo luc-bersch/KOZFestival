@@ -3015,6 +3015,7 @@ class AuditEvent(models.Model):
         "bezoekers.auto_texts_2027": "Teksten van de bezoekersapp automatisch klaargezet",
         "bezoekers.auto_stages_2027": "Volgorde van de podia automatisch klaargezet",
         "bezoekers.auto_help_texts_2027": "Hulpteksten van de bezoekersapp automatisch ingevuld",
+        "bezoekers.feedback_deleted": "Feedback van een bezoeker weggehaald",
 
         "shift.imported": "Rooster geïmporteerd",
     }

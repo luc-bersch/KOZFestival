@@ -18,12 +18,14 @@ bestaan de publieke routes niet. Zonder `VISITOR_HOST` is de bezoekersapp niet
 bereikbaar. De crew-app blijft op haar eigen adres: passkeys, pushabonnementen
 en NFC-stickers hangen daaraan.
 
-Alles op het bezoekersadres is openbaar en, op één route na, alleen-lezen.
+Alles op het bezoekersadres is openbaar en, op vier routes na, alleen-lezen.
 De middleware dwingt dat af vóór de rest van de app een verzoek ziet:
 
 - alleen GET en HEAD; al het andere krijgt een kale 405 en komt dus niet bij
-  de CSRF-controle, de domeinlock of het inlezen van een upload. De enige
-  uitzondering is `POST /api/telling` (zie Tellingen hieronder);
+  de CSRF-controle, de domeinlock of het inlezen van een upload. De
+  uitzonderingen: `POST /api/telling` (zie Tellingen hieronder), `POST
+  /api/push` en `/api/push/stop` (Pushmeldingen) en `POST /api/feedback`
+  (Feedback na een dag), elk klein, zonder cookie en met een eigen limiet;
 - cookies worden genegeerd, dus er is nooit een ingelogde gebruiker en er
   wordt geen sessie opgezocht of gezet;
 - een antwoord mag alleen gedeeld worden (`Cache-Control: public`) als het
@@ -114,6 +116,32 @@ Zolang de app dicht is, gaat er niets weg. Een abonnement dat 120 dagen niets
 van zich liet horen, wordt opgeruimd; een pushdienst die zegt dat het adres
 niet meer bestaat, ook.
 
+## Feedback na een dag
+
+`bezoekers/feedback.py`. Voor elke zichtbare showdag zet de meldingenronde één
+bericht klaar voor een kwartier na sluiten: "Hoe vond je <dag>?", voor wie die
+dag koos (`VisitorMessage.feedback_day`). Het staat bij Meldingen en is daar
+tegen te houden; een tegengehouden vraag komt niet terug. Een tik op de melding
+opent `#/feedback/<dag>`: een cijfer van 1 tot 10 en twee korte teksten (wat
+was er vet, wat kan beter, elk hoogstens 500 tekens). Wie geen meldingen heeft,
+ziet de vraag drie dagen op Nu als hij die dag koos of er een favoriet had.
+`POST /api/feedback` neemt alleen een zichtbare dag aan, vanaf het openen tot
+zeven dagen na sluiten; er wordt niets over het toestel of het adres bewaard
+(het adres telt alleen mee voor `RATE_LIMIT_VISITOR_FEEDBACK`). Het beheer
+(Bezoekersapp, Feedback) toont per dag het gemiddelde, hoe vaak elk cijfer en
+de teksten, en kan een antwoord weghalen (audit
+`bezoekers.feedback_deleted`). Na 400 dagen gaat een antwoord vanzelf weg.
+
+## Liedboek
+
+Een tekst van de soort Liedboek (Bezoekersapp, Teksten) is een lied: de kop
+de titel met het nummer uit de codex ervoor, de tekst het lied met een witregel
+tussen de coupletten. In de app staat het onder Info en, op een dag met
+"cantus" in de naam, als snelknop op Nu (`#/liedboek`, zoeken op titel,
+nummer of tekst). Een lied staat in grote letters, in vier standen; zolang het
+open is blijft het scherm aan (Wake Lock). Alleen liederen die KOZ mag
+publiceren: traditionele, of met toestemming.
+
 ## De speurtocht "Bouw de robot"
 
 Het ontwerp staat in `Bezoekers app/02-KOZ-Kids-game.md`. Op het terrein
@@ -128,9 +156,30 @@ is er een opdracht voor drie niveaus (Robotje, Uitvinder, Meester-uitvinder).
   geen publieke route bij gekomen: alles werkt zonder netwerk.
 - **De QR-code** bevat `https://<VISITOR_HOST>/#/robot/bord/<code>`. Het deel
   achter het hekje komt nooit bij de server, en de app opent er ook offline op.
-  Onder de QR staat de code om in te typen. In de app scant de camera via
-  `BarcodeDetector` (Android Chrome); op een iPhone scan je met de gewone
-  camera of typ je de code.
+  Onder de QR staat de code om in te typen. In de app scant de camera met de
+  scanner van de crew-app (`static/uren/qr-scanner.umd.min.js`, MIT): die
+  gebruikt `BarcodeDetector` waar die bestaat (Android) en anders zijn eigen
+  decoder in een worker (iPhone). Alleen op de app-pagina staat daarvoor
+  `worker-src 'self' blob:` in de CSP; scanner en worker werken offline.
+- **Meenemen:** op een iPhone bewaren Safari en de app op het beginscherm de
+  robot apart. Onder Spelers kopieer je je robots als code (`KOZ1…`) of deel je
+  een link `#/robot/mee/<code>`; plakken of openen voegt ze toe, er gaat niets
+  verloren. Alles wordt gecontroleerd; een diploma telt alleen mee met een
+  geldige code en alle borden af. In Safari staat een tip om eerst de app op
+  het beginscherm te zetten. De app vraagt `navigator.storage.persist()`.
+- **De robot leeft:** elk onderdeel laat hem iets doen (antenne knippert, ogen
+  knipperen, hart klopt, armen zwaaien, met benen danst hij; klaar: hij danst
+  en glimt). Hij praat in een tekstballon: bij de start, bij elk onderdeel, bij
+  fout (hij schudt zijn hoofd), hint en oplossing, en hij stelt de opdracht.
+  Woordantwoorden van vijf letters of meer mogen één tikfout hebben.
+- **De stem:** de zinnen van de robot, de uitleg en de opdrachten zijn
+  ingesproken met Piper (stem "pim", nl_NL, CC0) en staan als mp3 in
+  `bezoekers/static/bezoekers/stem/` (`bezoekers/voice.py`). Het pakket noemt ze
+  onder `hunt.voice`; de app zoekt bij een tekst het bestand op
+  (sha256 van "koz-stem:" en de tekst). Een tekst zonder bestand leest de
+  telefoon zelf voor. **Na het wijzigen van opdrachten** of de zinnen in
+  kids.js: `node scripts/stem.mjs` (Docker), committen en uitrollen. De
+  robotstem staat aan; onder de robot zet je hem uit.
 - **Wat in het pakket staat** (`bezoekers/hunt.py`, elk veld bij naam): posten,
   opdrachten en hun antwoorden (de app moet zonder netwerk nakijken en na drie
   keer fout de oplossing tonen). De codes van de borden, van de verenigingen en
@@ -140,8 +189,7 @@ is er een opdracht voor drie niveaus (Robotje, Uitvinder, Meester-uitvinder).
 - **Opdrachten:** scannen, doe-opdracht (de ouder bevestigt), getal,
   meerkeuze, woord, schuifpuzzel, memory en vereniging-code. Na twee keer fout
   de hint, na drie keer de oplossing en toch het onderdeel; een
-  verenigingscode moet je echt bij de workshop halen. Elke opdracht heeft een
-  voorleesknop.
+  verenigingscode moet je echt bij de workshop halen.
 - **Beloning:** een complete robot geeft een diploma met een willekeurige code
   van zes tekens. De infostand typt die in (Speurtocht, Beloning uitgeven); een
   code krijgt maar één beloning (`HuntReward`, met audit
@@ -198,9 +246,10 @@ iedereen met de module Organisatie.
 |---|---|
 | Timetable | per showdag de acts, podia met kleur, openingstijden per dag, alles in één keer zichtbaar maken |
 | Plattegrond | kaart uploaden, punten erop zetten door op de kaart te tikken, of een lijst punten importeren |
-| Teksten | praktische info, veelgestelde vragen, paklijst en hulp en nood; de opzet klaarzetten (alleen wat er nog niet is, verborgen, met [haken] waar nog iets moet; `bezoekers/texts.py`) |
+| Teksten | praktische info, veelgestelde vragen, paklijst, liedboek en hulp en nood; de opzet klaarzetten (alleen wat er nog niet is, verborgen, met [haken] waar nog iets moet; `bezoekers/texts.py`) |
 | Drukte | per plek met één tik rustig, druk of heel druk; voor op de telefoon tijdens het festival |
 | Meldingen | pushberichten klaarzetten, inplannen of tegenhouden; hoeveel telefoons meldingen aan hebben |
+| Feedback | per dag het gemiddelde cijfer, hoe vaak elk cijfer en de teksten; een antwoord weghalen |
 | Speurtocht | posten en opdrachten per niveau, het voorbeeld uit het ontwerp klaarzetten, borden en stempelkaart afdrukken, beloning uitgeven |
 | App en tellingen | de schakelaar, de noodmelding, wat er zichtbaar staat, het voorbeeld en de tellingen |
 
@@ -308,13 +357,13 @@ Uit de beveiligingsreview van 28 november 2026; bewust nog niet opgelost.
 ## Nog te bouwen
 
 1. Speurtocht, later: het live-moment op het kinderpodium (een code op vaste
-   tijden), luisteropdrachten met geluid, plaatjes bij opdrachten, en
-   tellingen van hoeveel kinderen meedoen en klaar zijn.
+   tijden), stickers per onderdeel bij de verenigingen, plaatjes bij
+   opdrachten, en tellingen van hoeveel kinderen meedoen en klaar zijn.
 2. Drukte vanuit de crew-app: nu kan alleen wie de module Organisatie heeft
    het scherm Drukte gebruiken. Het ontwerp wil dat barcrew het met één tik
    doet.
 3. Sponsorplekken (logo en link op Nu, een sponsor per speurtochtbord) en
-   na afloop een enquête en de aftermovie (ontwerp, Plus).
+   na afloop de aftermovie (ontwerp, Plus).
 4. Vóór er bezoekersdata in komt: back-ups op Railway (`docs/RAILWAY.md`).
 5. Een verzender voor pushmeldingen die duizenden toestellen aankan blijft
    een punt voor de belastingtest in april.

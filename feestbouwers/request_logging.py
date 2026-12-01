@@ -27,7 +27,8 @@ class RequestLogFilter(logging.Filter):
         if request is not None:
             exception = record.exc_info[0].__name__ if record.exc_info else "none"
             record.msg = "method=%s route=%s status=%s exception=%s"
-            record.args = (safe_method(request.method), route_name(request.path_info),
+            # De ontwikkelserver (runserver) geeft hier de socket mee, geen request.
+            record.args = (safe_method(getattr(request, "method", None)), route_name(getattr(request, "path_info", "")),
                 getattr(record, "status_code", "unknown"), exception)
             # Traceback/exceptiontekst kan de ongeredigeerde URL bevatten.
             record.exc_info = None

@@ -338,3 +338,32 @@ input:not([type="checkbox"]) { min-height: 48px; padding: 0 14px; border-radius:
 @media (prefers-reduced-motion: reduce) {
   .live-dot { animation: none; }
 }
+
+/* Liedboek */
+.song-list a { display: flex; align-items: center; gap: 10px; min-height: 48px; color: var(--text); text-decoration: none; font-weight: 600; }
+.song-title { margin: 0; }
+.song-tools { display: flex; align-items: center; gap: 8px; }
+.song-tools .button { min-width: 56px; }
+.song-text { display: flex; flex-direction: column; gap: 1em; white-space: pre-line; line-height: 1.5; }
+.song-text p { margin: 0; }
+.song-text.size-1 { font-size: 1rem; }
+.song-text.size-2 { font-size: 1.25rem; }
+.song-text.size-3 { font-size: 1.6rem; }
+.song-text.size-4 { font-size: 2rem; }
+.song-nav { display: flex; justify-content: space-between; gap: 8px; padding-top: 8px; }
+
+/* Nu en straks per podium */
+.stage-now { gap: 8px; }
+.stage-card { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: var(--radius); background: var(--card); }
+.stage-name { display: flex; align-items: center; gap: 6px; margin: 0; }
+.stage-line { display: flex; align-items: center; gap: 10px; min-height: 40px; color: var(--text); text-decoration: none; }
+.stage-line .time { min-width: 52px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stage-line .now-badge { min-width: 52px; text-align: center; }
+.stage-act { flex: 1; font-weight: 700; }
+
+/* Hoe vond je het? */
+.feedback-form { display: flex; flex-direction: column; gap: 8px; }
+.feedback-form textarea { width: 100%; min-height: 84px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: inherit; font: inherit; resize: vertical; }
+.score-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.score { min-height: 52px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: 1.2rem; font-weight: 800; cursor: pointer; }
+.score[aria-checked="true"] { background: var(--pink); border-color: var(--pink); color: var(--ink); }

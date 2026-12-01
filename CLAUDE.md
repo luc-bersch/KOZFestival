@@ -106,8 +106,10 @@ decisions and build lists. Read `docs/KOZ.md` first. It runs on Railway
   there is a security bug, not a test to adjust.
 - `bezoekers/` is the visitor app on its own hostname (`docs/BEZOEKERS.md`).
   Everything in `bezoekers/urls_public.py` is open to the internet; data only
-  leaves through `bezoekers/content.py`, field by field. The only route there
-  that writes is `POST /api/telling` (anonymous counts, `bezoekers/counts.py`).
+  leaves through `bezoekers/content.py`, field by field. The only routes there
+  that write are `POST /api/telling` (anonymous counts, `bezoekers/counts.py`),
+  `POST /api/push` and `/api/push/stop` (push subscriptions, `bezoekers/push.py`)
+  and `POST /api/feedback` (anonymous rating after a day, `bezoekers/feedback.py`).
   `bezoekers/test_publiek.py` guards that, same rule as `test_beveiliging.py`.
 - New files and templates may not use inline styles or scripts (strict CSP).
 - The visible name is KOZ Festival; never reintroduce "FeestBouwers" in the UI.

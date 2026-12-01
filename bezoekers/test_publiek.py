@@ -27,6 +27,8 @@ PUBLIC_ROUTES = {
     "pub_sw", "pub_manifest", "pub_count",
     # Pushmeldingen (test_meldingen.py): aan- en afmelden en de berichten.
     "pub_push", "pub_push_stop", "pub_push_feed",
+    # Feedback na een dag (1 december 2026, test_feedback.py): anoniem, met limiet.
+    "pub_feedback",
 }
 ACT_FIELDS = {
     "id", "name", "day", "stage", "start", "end", "start_label", "end_label",
