@@ -62,15 +62,15 @@ class SecurityHeadersMiddleware:
         response = self.get_response(request)
         camera_allowed = _camera_scanner_allowed(request)
         content_security_policy = settings.CONTENT_SECURITY_POLICY
-        if camera_allowed:
-            content_security_policy = _allow_scanner_sources(content_security_policy)
-        response["Content-Security-Policy"] = content_security_policy
         # De bezoekersapp scant de QR-borden van de speurtocht met de camera
         # (bezoekers/static/bezoekers/kids.js); alleen op haar eigen pagina.
         match = getattr(request, "resolver_match", None)
         visitor_camera = bool(
             getattr(request, "is_visitor_host", False) and match and match.url_name == "pub_index"
         )
+        if camera_allowed or visitor_camera:
+            content_security_policy = _allow_scanner_sources(content_security_policy)
+        response["Content-Security-Policy"] = content_security_policy
         response["Permissions-Policy"] = (
             f"camera=({'self' if camera_allowed or visitor_camera else ''}), "
             "geolocation=(), microphone=(), payment=(), "

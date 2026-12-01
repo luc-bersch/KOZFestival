@@ -74,3 +74,51 @@
 .robot-colors { display: flex; flex-wrap: wrap; gap: 10px; }
 .robot-swatch { width: 48px; height: 48px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; }
 .robot-swatch[aria-checked="true"] { border-color: var(--text); }
+
+/* Meenemen naar de app op het beginscherm of een andere telefoon */
+.robot-move h2 { margin: 0 0 8px; }
+.robot-move-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.robot-move-buttons .button { flex: 1; }
+.robot-paste { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.robot-paste textarea { width: 100%; min-height: 72px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: inherit; resize: vertical; font: inherit; font-size: 1rem; word-break: break-all; }
+.robot-tip { border-left: 4px solid var(--yellow); }
+
+/* De robot komt tot leven: elk onderdeel laat hem iets doen (kids.js, ALIVE). */
+.robot-talk { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
+.robot-talk.small { flex-direction: row; align-items: flex-start; }
+.robot-talk.small .robot-art { width: 72px; flex: none; }
+.robot-bubble { position: relative; display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 12px 14px; border-radius: 16px; background: var(--card-2); color: var(--text); }
+.robot-bubble p { margin: 0; flex: 1; font-size: 1.1rem; font-weight: 700; line-height: 1.35; }
+.robot-talk.small .robot-bubble p { font-size: 1.2rem; }
+.robot-speaker { flex: none; min-width: 44px; min-height: 44px; border: 0; border-radius: 50%; background: var(--bg); font-size: 1.2rem; cursor: pointer; }
+.robot-earned .robot-bubble { text-align: left; }
+
+.robot-art .slot, .robot-art .face, .robot-art .robot-body, .robot-art .light, .robot-art .heart, .robot-art .eye { transform-box: fill-box; transform-origin: center; }
+.robot-art .light { fill: var(--yellow); }
+.robot-art .heart { fill: var(--pink); stroke: var(--text); stroke-width: 1; }
+.robot-art.has-antenne .light { animation: robot-blink-light 1.6s steps(2, jump-none) infinite; }
+.robot-art.has-kop .blink { animation: robot-blink 4s infinite; }
+.robot-art.has-lijf .heart { animation: robot-heart 1s ease-in-out infinite; }
+.robot-art.has-links .slot-3 { transform-origin: top center; animation: robot-wave-left 1.8s ease-in-out infinite; }
+.robot-art.has-rechts .slot-4 { transform-origin: top center; animation: robot-wave-right 1.8s ease-in-out infinite; }
+.robot-art.has-benen .robot-body { animation: robot-bounce 1.2s ease-in-out infinite; }
+.robot-art.is-klaar .robot-body { animation: robot-dance 1.4s ease-in-out infinite; }
+.robot-art.is-klaar { filter: drop-shadow(0 0 10px var(--yellow)); }
+.robot-art .slot.fresh { animation: robot-pop 0.7s cubic-bezier(.2, 1.6, .4, 1) both; }
+.robot-art.shake .face, .robot-art.shake .slot-1 { animation: robot-shake 0.5s ease-in-out 2; }
+.robot-art.cheer { animation: robot-cheer 0.8s ease-out 1; }
+
+@keyframes robot-blink-light { 0% { opacity: 1; } 100% { opacity: 0.2; } }
+@keyframes robot-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+@keyframes robot-heart { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.25); } }
+@keyframes robot-wave-left { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(18deg); } }
+@keyframes robot-wave-right { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-18deg); } }
+@keyframes robot-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes robot-dance { 0%, 100% { transform: translateY(0) rotate(0deg); } 25% { transform: translateY(-6px) rotate(-6deg); } 75% { transform: translateY(-6px) rotate(6deg); } }
+@keyframes robot-pop { 0% { transform: scale(0); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes robot-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@keyframes robot-cheer { 0% { transform: scale(0.9); } 50% { transform: scale(1.08); } 100% { transform: scale(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .robot-art *, .robot-art { animation: none !important; }
+}

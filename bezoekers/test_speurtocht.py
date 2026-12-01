@@ -33,7 +33,7 @@ pytestmark = pytest.mark.django_db
 POST_FIELDS = {"id", "number", "part", "place", "poi", "bonus", "code_hash", "tasks"}
 HUNT_FIELDS = {
     "title", "intro", "reward", "master_reward", "reward_place", "codeword_hash",
-    "codeword_length", "levels", "posts",
+    "codeword_length", "levels", "posts", "voice",
 }
 
 
@@ -126,6 +126,34 @@ def test_the_camera_is_allowed_only_on_the_app_page(visitor, client, hunt):
     assert "camera=(self)" in visitor.get("/").headers["Permissions-Policy"]
     assert "camera=()" in visitor.get("/api/inhoud.json").headers["Permissions-Policy"]
     assert "camera=()" in client.get(reverse("login")).headers["Permissions-Policy"]
+
+
+def test_the_iphone_scanner_is_self_hosted_and_offline(visitor, client, hunt):
+    """Safari heeft geen BarcodeDetector: de app laadt de scanner van de
+    crew-app, die zijn decoder in een worker (blob:) draait. Alleen de
+    app-pagina mag dat, en de scanner en zijn worker werken offline."""
+    page = visitor.get("/")
+    assert "/static/uren/qr-scanner.umd.min" in page.content.decode()
+    policy = page.headers["Content-Security-Policy"]
+    assert "worker-src 'self' blob:" in policy and "script-src 'self';" in policy
+    assert "unsafe" not in policy
+    assert "blob:" not in visitor.get("/api/inhoud.json").headers["Content-Security-Policy"]
+    assert "blob:" not in client.get(reverse("login")).headers["Content-Security-Policy"]
+    worker = visitor.get("/sw.js").content.decode()
+    assert "uren/qr-scanner.umd.min" in worker and "/static/uren/qr-scanner-worker.min.js" in worker
+
+
+def test_the_voice_list_only_points_to_own_sound_files(visitor, hunt):
+    from bezoekers import voice
+
+    voices = bundle(visitor)["hunt"]["voice"]
+    assert voices, "de ingesproken zinnen staan in het pakket"
+    for name, url in voices.items():
+        assert re.fullmatch(r"[0-9a-f]{16}", name)
+        assert url.startswith("/static/bezoekers/stem/") and url.endswith(".mp3")
+    # Zelfde sleutel als kids.js: sha256 van "koz-stem:" en de tekst.
+    assert voice.key(" Kijk eens omhoog. ") == voice.key("Kijk eens omhoog.")
+    assert voice.key("Kijk eens omhoog.") in voices
 
 
 def test_the_admin_warns_when_the_letters_cannot_form_the_code(client, organiser, hunt):

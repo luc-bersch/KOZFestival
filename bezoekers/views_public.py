@@ -9,6 +9,7 @@ import hashlib
 import ipaddress
 import json
 
+from django.conf import settings
 from django.http import Http404, HttpResponse, JsonResponse
 from django.template import loader
 from django.templatetags.static import static
@@ -31,12 +32,17 @@ APP_ASSETS = (
     "bezoekers/app.js",
     "bezoekers/kids.css",
     "bezoekers/kids.js",
+    "uren/qr-scanner.umd.min.js",
     "bezoekers/icon-192.png",
     "bezoekers/logo.png",
     "bezoekers/icon-512.png",
     "bezoekers/fonts/bricolage-grotesque-latin.woff2",
     "bezoekers/fonts/inter-latin.woff2",
 )
+
+# De scanner laadt zijn worker onder de vaste naam naast zichzelf
+# (import("./qr-scanner-worker.min.js")), dus zonder hash in de naam.
+QR_WORKER = settings.STATIC_URL + "uren/qr-scanner-worker.min.js"
 
 # Kort, zodat een gewijzigde tijd snel bij iedereen staat; een CDN vangt in
 # die minuut alle verzoeken op.
@@ -67,6 +73,9 @@ def app_context(**extra):
         "push_js": static("bezoekers/push.js"),
         "kids_css": static("bezoekers/kids.css"),
         "kids_js": static("bezoekers/kids.js"),
+        # De QR-scanner van de crew-app (MIT, static/uren/qr-scanner.LICENSE.txt);
+        # op een iPhone heeft Safari geen BarcodeDetector.
+        "qr_js": static("uren/qr-scanner.umd.min.js"),
         "icon": static("bezoekers/icon-192.png"),
         "logo": static("bezoekers/logo.png"),
         **extra,
@@ -103,7 +112,7 @@ def service_worker(request):
         "bezoekers/publiek/sw.js",
         {
             "version": version,
-            "assets": json.dumps(["/", "/manifest.webmanifest", *assets]),
+            "assets": json.dumps(["/", "/manifest.webmanifest", *assets, QR_WORKER]),
             "icon": static("bezoekers/icon-192.png"),
         },
     )

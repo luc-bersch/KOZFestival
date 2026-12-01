@@ -9,6 +9,7 @@ vereniging halen.
 
 from django.db import transaction
 
+from . import voice
 from .models import Poi
 from .models_hunt import Hunt, HuntPost, HuntTask, normalise, secret_hash
 
@@ -80,6 +81,8 @@ def bundle(hunt, poi_ids):
             {"id": level, "name": LEVEL_NAMES[level], "advice": LEVEL_ADVICE[level]} for level in LEVELS
         ],
         "posts": posts,
+        # Ingesproken zinnen: alleen sleutels en adressen van eigen bestanden.
+        "voice": voice.urls(),
     }
 
 

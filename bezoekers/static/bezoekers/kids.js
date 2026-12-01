@@ -24,6 +24,38 @@
   const SYMBOLS = ["🤖", "⚙️", "🔩", "🔋", "💡", "🚀", "📡", "🧲"];
   const SVG = "http://www.w3.org/2000/svg";
 
+  // Wat de robot zegt. Deze zinnen, de uitleg en de opdrachten staan ook als
+  // ingesproken geluid in bezoekers/static/bezoekers/stem/ (scripts/stem.sh);
+  // een tekst zonder geluid leest de telefoon zelf voor.
+  // STEM-BEGIN
+  const LINES = {
+    start: "Help! Ik ben uit elkaar gevallen bij het opbouwen van het festival. Mijn onderdelen liggen verstopt op het terrein. Wil jij mij weer in elkaar zetten?",
+    halfway: "Ik voel me al een stuk beter. Zoek je verder?",
+    almost: "Nog één onderdeel en dan ben ik helemaal heel!",
+    complete: "Ik ben helemaal heel! Dankjewel, uitvinder! Haal snel je diploma op.",
+    wrong: "Oeps, dat klopt nog niet. Probeer het nog eens!",
+    hint: "Bijna! Kijk eens naar de hint.",
+    solution: "Dat was een lastige. Je krijgt het onderdeel toch!",
+    part: "Joepie, weer een onderdeel erbij! Ik word steeds sterker.",
+    antenne: "Piep piep! Met mijn antenne hoor ik weer alles.",
+    kop: "Hé, ik kan weer zien! Hallo daar!",
+    lijf: "Mijn hart klopt weer. Boem, boem, boem!",
+    linkerarm: "Kijk eens, ik kan weer zwaaien!",
+    rechterarm: "Twee armen! Nu kan ik klappen.",
+    benen: "Ik kan weer staan. Tijd om te dansen!",
+    gouden: "Wauw, het gouden tandwiel! Daar glim ik helemaal van.",
+    code: "Gekraakt! De geheime code zet mij helemaal aan.",
+    diploma: "Wat ben jij een goede uitvinder. Laat dit diploma zien en haal je beloning op!",
+  };
+  // STEM-END
+
+  /** Zelfde sleutel als scripts/stem.mjs: de naam van het geluidsbestand. */
+  async function voiceKey(text) {
+    if (!(window.crypto && crypto.subtle)) return "";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`koz-stem:${String(text).trim()}`));
+    return [...new Uint8Array(digest)].slice(0, 8).map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+
   /** Zoals normalise() in bezoekers/models_hunt.py. */
   function normalise(text) {
     return String(text || "").normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
@@ -51,6 +83,12 @@
     return body + CODE_ALPHABET[sum % CODE_ALPHABET.length];
   }
 
+  function diplomaOk(code) {
+    if (typeof code !== "string" || !new RegExp(`^[${CODE_ALPHABET}]{6}$`).test(code)) return false;
+    const sum = [...code.slice(0, 5)].reduce((total, ch, i) => total + (i + 1) * CODE_ALPHABET.indexOf(ch), 0);
+    return code[5] === CODE_ALPHABET[sum % CODE_ALPHABET.length];
+  }
+
   function randomId() {
     return randomCode(10);
   }
@@ -68,8 +106,10 @@
     const { h, icon, store, empty } = app;
     let state = load();
     // Per opdracht: hoe vaak fout, en tijdelijke spelstand (puzzel, memory).
-    let attempt = { key: "", tries: 0, feedback: "", game: null };
+    let attempt = { key: "", tries: 0, feedback: "", game: null, mood: "" };
     let scanner = null;
+    // Het onderdeel dat net verdiend is: dat springt erin en de robot zegt iets.
+    let justEarned = null;
 
     // --- Opslag ---------------------------------------------------------------
 
@@ -119,23 +159,110 @@
 
     // --- Voorlezen ------------------------------------------------------------
 
+    // Een ingesproken zin (bezoekers/static/bezoekers/stem/) klinkt overal
+    // hetzelfde en werkt zonder netwerk zodra hij één keer gespeeld is; de
+    // stem van de telefoon is er alleen voor teksten zonder geluid. Het
+    // opzoeken gebeurt vooraf: Safari speelt alleen geluid binnen een tik, en
+    // een hash berekenen is asynchroon.
+    const voiceUrls = new Map();
+    let audio = null;
+
+    function prepareVoice() {
+      const hu = hunt();
+      const known = (hu && hu.voice) || {};
+      if (!Object.keys(known).length) return;
+      const texts = [...Object.values(LINES), hu.intro];
+      for (const post of hu.posts) for (const task of Object.values(post.tasks)) texts.push(task.prompt, task.hint);
+      for (const text of texts) {
+        if (!text || voiceUrls.has(text)) continue;
+        voiceUrls.set(text, "");
+        voiceKey(text).then(key => { if (known[key]) voiceUrls.set(text, known[key]); });
+      }
+    }
+
+    function voiceOn() {
+      return state.voice !== false;
+    }
+
+    function hush() {
+      if (audio) audio.pause();
+      if ("speechSynthesis" in window) speechSynthesis.cancel();
+    }
+
+    /** Laat de robot iets zeggen. ``force``: ook als de stem uit staat (de knop). */
+    function speak(text, { force = false } = {}) {
+      if (!text || (!force && !voiceOn())) return;
+      hush();
+      const url = voiceUrls.get(text);
+      if (url) {
+        audio = new Audio(url);
+        audio.play().catch(() => {});
+        return;
+      }
+      if (!("speechSynthesis" in window)) return;
+      const speech = new SpeechSynthesisUtterance(text);
+      speech.lang = "nl-NL";
+      speech.rate = 0.9;
+      speechSynthesis.speak(speech);
+    }
+
     function readAloud(text) {
-      if (!("speechSynthesis" in window) || !text) return null;
+      if (!text || !(voiceUrls.get(text) || "speechSynthesis" in window)) return null;
+      return h("button", { type: "button", class: "button ghost small robot-read", onclick: () => speak(text, { force: true }) }, "🔊 Voorlezen");
+    }
+
+    /** De robot met een tekstballon. */
+    function robotSays(p, text, { small = false, mood = "" } = {}) {
       return h(
-        "button",
-        {
-          type: "button",
-          class: "button ghost small robot-read",
-          onclick: () => {
-            speechSynthesis.cancel();
-            const speech = new SpeechSynthesisUtterance(text);
-            speech.lang = "nl-NL";
-            speech.rate = 0.9;
-            speechSynthesis.speak(speech);
-          },
-        },
-        "🔊 Voorlezen",
+        "div",
+        { class: `robot-talk${small ? " small" : ""}` },
+        robotDrawing(p, { big: !small, mood }),
+        h(
+          "div",
+          { class: "robot-bubble" },
+          h("p", { text }),
+          voiceUrls.get(text) || "speechSynthesis" in window
+            ? h("button", { type: "button", class: "robot-speaker", "aria-label": "Laat de robot het zeggen", onclick: () => speak(text, { force: true }) }, "🔊")
+            : null,
+        ),
       );
+    }
+
+    function progressLine(p) {
+      const posts = regularPosts();
+      const done = posts.filter(post => isDone(p, post)).length;
+      if (complete(p)) return p.master ? LINES.code : LINES.complete;
+      if (!done) return LINES.start;
+      if (done === posts.length - 1) return LINES.almost;
+      if (done * 2 >= posts.length) return LINES.halfway;
+      const last = posts.filter(post => isDone(p, post)).sort((a, b) => String(p.done[b.id].at).localeCompare(String(p.done[a.id].at)))[0];
+      return lineFor(last);
+    }
+
+    /** Typefouten mogen: bij een woord van vijf letters of meer telt één
+     *  letter verschil (verwisseld, vergeten of te veel) nog als goed. */
+    function closeEnough(given, answers) {
+      const word = normalise(given);
+      return answers.some(answer => answer === word || (answer.length >= 5 && distance(answer, word) <= 1));
+    }
+
+    /** Aantal tikfouten tussen twee woorden (Damerau-Levenshtein, beperkt). */
+    function distance(a, b) {
+      if (Math.abs(a.length - b.length) > 1) return 2;
+      const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+      for (let j = 1; j <= b.length; j += 1) d[0][j] = j;
+      for (let i = 1; i <= a.length; i += 1) {
+        for (let j = 1; j <= b.length; j += 1) {
+          d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+          if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+        }
+      }
+      return d[a.length][b.length];
+    }
+
+    function lineFor(post) {
+      if (post.bonus) return LINES.gouden;
+      return LINES[normalise(post.part)] || LINES.part;
     }
 
     // --- De robot -------------------------------------------------------------
@@ -151,37 +278,46 @@
       [["rect", { x: 36, y: 128, width: 18, height: 30, rx: 6 }], ["rect", { x: 66, y: 128, width: 18, height: 30, rx: 6 }]],
     ];
 
-    function robotDrawing(p, { big = false } = {}) {
+    function shape(tag, attrs) {
+      const element = document.createElementNS(SVG, tag);
+      Object.entries(attrs).forEach(([k, v]) => element.setAttribute(k, v));
+      return element;
+    }
+
+    // Wat een onderdeel de robot laat doen (kids.css): de antenne knippert, de
+    // kop knippert met zijn ogen, het lijf krijgt een kloppend hart, de armen
+    // zwaaien en met benen danst hij. Klaar: hij danst en glimt.
+    const ALIVE = ["has-antenne", "has-kop", "has-lijf", "has-links", "has-rechts", "has-benen"];
+
+    function robotDrawing(p, { big = false, mood = "" } = {}) {
       const svg = document.createElementNS(SVG, "svg");
       svg.setAttribute("viewBox", "0 0 120 162");
-      svg.setAttribute("class", big ? "robot-art big" : "robot-art");
-      svg.setAttribute("role", "img");
       const posts = regularPosts();
       const done = posts.filter(post => isDone(p, post)).length;
+      const classes = ["robot-art", big ? "big" : "", mood];
+      posts.forEach((post, index) => { if (isDone(p, post) && ALIVE[index]) classes.push(ALIVE[index]); });
+      if (complete(p)) classes.push("is-klaar");
+      svg.setAttribute("class", classes.filter(Boolean).join(" "));
+      svg.setAttribute("role", "img");
       svg.setAttribute("aria-label", `Robot: ${done} van de ${posts.length} onderdelen`);
+      const body = shape("g", { class: "robot-body" });
       posts.forEach((post, index) => {
         const parts = SLOTS[index] || [["circle", { cx: 40 + ((index - SLOTS.length) % 4) * 13, cy: 95 + Math.floor((index - SLOTS.length) / 4) * 13, r: 5 }]];
-        for (const [tag, attrs] of parts) {
-          const shape = document.createElementNS(SVG, tag);
-          Object.entries(attrs).forEach(([k, v]) => shape.setAttribute(k, v));
-          shape.setAttribute("class", isDone(p, post) ? "part on" : "part");
-          svg.append(shape);
-        }
+        const fresh = justEarned && justEarned.post === post.id && justEarned.player === (p && p.id);
+        const group = shape("g", { class: `slot slot-${index}${isDone(p, post) ? " on" : ""}${fresh ? " fresh" : ""}` });
+        for (const [tag, attrs] of parts) group.append(shape(tag, { ...attrs, class: isDone(p, post) ? "part on" : "part" }));
+        if (index === 0 && isDone(p, post)) group.append(shape("circle", { cx: 60, cy: 6, r: 3, class: "light" }));
+        if (index === 2 && isDone(p, post)) group.append(shape("path", { d: "M60 104 l-8 -8 a5 5 0 0 1 8 -6 a5 5 0 0 1 8 6 z", class: "heart" }));
+        body.append(group);
       });
       // Ogen en mond als de kop er is.
       if (posts[1] && isDone(p, posts[1])) {
-        for (const cx of [48, 72]) {
-          const eye = document.createElementNS(SVG, "circle");
-          eye.setAttribute("cx", cx);
-          eye.setAttribute("cy", 40);
-          eye.setAttribute("r", 5);
-          eye.setAttribute("class", "eye");
-          svg.append(eye);
-        }
-        const mouth = document.createElementNS(SVG, "rect");
-        Object.entries({ x: 48, y: 50, width: 24, height: 4, rx: 2, class: "eye" }).forEach(([k, v]) => mouth.setAttribute(k, v));
-        svg.append(mouth);
+        const face = shape("g", { class: "face" });
+        for (const cx of [48, 72]) face.append(shape("circle", { cx, cy: 40, r: 5, class: "eye blink" }));
+        face.append(shape("rect", { x: 48, y: 50, width: 24, height: 4, rx: 2, class: "eye mouth" }));
+        body.append(face);
       }
+      svg.append(body);
       if (p && p.color && /^#[0-9A-F]{6}$/i.test(p.color)) svg.style.setProperty("--robot", p.color);
       return svg;
     }
@@ -203,8 +339,10 @@
         main.append(empty("Speurtocht", "De speurtocht staat nog niet in de app."));
         return main;
       }
+      prepareVoice();
       let parts2;
       if (view === "bord") parts2 = boardScreen(arg);
+      else if (view === "mee") parts2 = moveScreen(arg);
       else if (view === "spelers" || !player()) parts2 = playersScreen();
       else if (view === "post") parts2 = postScreen(Number(arg));
       else if (view === "scan") parts2 = scanScreen();
@@ -235,7 +373,7 @@
       const out = [
         playerBar(),
         h("div", { class: "title" }, h("h1", { text: hu.title }), h("p", { class: "muted", text: `${done} van de ${posts.length} onderdelen` })),
-        h("div", { class: "robot-stage" }, robotDrawing(p, { big: true })),
+        h("div", { class: "robot-stage" }, robotSays(p, progressLine(p))),
       ];
       if (complete(p)) {
         out.push(h("a", { class: "button wide", href: "#/robot/diploma" }, "🎉 Je robot is klaar! Naar je diploma"));
@@ -251,6 +389,13 @@
         out.push(h("h2", { class: "label", text: "Bonus: het gouden tandwiel" }), h("ul", { class: "list robot-posts" }, bonus.map(post => postRow(p, post))));
       }
       if (hu.intro) out.push(h("details", { class: "card robot-intro" }, h("summary", { text: "Hoe werkt het?" }), h("p", { text: hu.intro }), readAloud(hu.intro)));
+      out.push(
+        h(
+          "button",
+          { type: "button", class: "button ghost wide", "aria-pressed": voiceOn() ? "true" : "false", onclick: () => { state.voice = !voiceOn(); if (!state.voice) hush(); save(); app.render(); } },
+          voiceOn() ? "🔊 Robotstem aan" : "🔇 Robotstem uit",
+        ),
+      );
       return out;
     }
 
@@ -326,6 +471,9 @@
     function playersScreen() {
       const hu = hunt();
       const out = [h("div", { class: "title" }, h("h1", { text: hu.title }), h("p", { class: "muted", text: "Wie gaat er spelen? Meerdere kinderen op één telefoon kan." }))];
+      if (!state.players.length && iphoneTab()) {
+        out.push(h("p", { class: "card robot-tip small", text: "Tip voor je iPhone: zet de app eerst op je beginscherm (Deel, Zet op beginscherm) en begin daar. Dan werkt hij ook zonder netwerk en blijft je robot bewaard." }));
+      }
       if (state.players.length) {
         out.push(
           h(
@@ -369,6 +517,7 @@
               state.players.push(p);
               state.current = p.id;
               save();
+              keepStorage();
               const pending = store.get("robot-bord", "");
               store.remove("robot-bord");
               go(pending ? `#/robot/bord/${pending}` : "#/robot");
@@ -384,8 +533,194 @@
           h("button", { type: "submit", class: "button wide" }, "Start"),
         ),
       );
+      if (state.players.length) out.push(moveCard());
+      out.push(pasteCard());
       if (state.players.length) out.push(h("a", { class: "button ghost wide", href: "#/robot" }, "Terug naar de robot"));
       return out;
+    }
+
+    // --- Meenemen naar de app op het beginscherm of een andere telefoon -------
+    //
+    // Op een iPhone zijn Safari en de app op het beginscherm twee aparte
+    // opslagplekken: wie halverwege de app installeert, ziet zijn robot daar
+    // niet. De voortgang gaat daarom mee als code (kopiëren en plakken) of als
+    // link (#/robot/mee/<code>, het deel achter het hekje komt nooit bij de
+    // server). Overnemen voegt alleen toe: niets op het toestel gaat verloren.
+
+    const MOVE_PREFIX = "KOZ1";
+    const MAX_PLAYERS = 10;
+
+    function keepStorage() {
+      // Vraag de browser de voortgang niet op te ruimen als de opslag vol raakt.
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    }
+
+    function iphoneTab() {
+      const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const installed = navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
+      return ios && !installed && !app.preview;
+    }
+
+    function toBase64Url(text) {
+      let binary = "";
+      new TextEncoder().encode(text).forEach(byte => { binary += String.fromCharCode(byte); });
+      return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+
+    function fromBase64Url(text) {
+      const binary = atob(text.replace(/-/g, "+").replace(/_/g, "/"));
+      return new TextDecoder().decode(Uint8Array.from(binary, ch => ch.charCodeAt(0)));
+    }
+
+    function moveCode() {
+      const players = state.players.map(p => ({
+        i: p.id,
+        n: p.name,
+        l: p.level,
+        c: p.color,
+        d: Object.keys(p.done || {}).map(Number),
+        s: Object.keys(p.scanned || {}).map(Number),
+        m: p.master ? 1 : 0,
+        k: p.diploma || "",
+        r: p.robotName || "",
+      }));
+      return MOVE_PREFIX + toBase64Url(JSON.stringify(players));
+    }
+
+    /** Leest een code of link; alles wordt gecontroleerd, want hij kan van
+     *  iedereen komen. Geeft een lijst spelers of null. */
+    function readMoveCode(text) {
+      const match = new RegExp(`${MOVE_PREFIX}([A-Za-z0-9_-]{4,6000})`).exec(String(text || "").replace(/\s+/g, ""));
+      if (!match) return null;
+      let raw;
+      try {
+        raw = JSON.parse(fromBase64Url(match[1]));
+      } catch (error) {
+        return null;
+      }
+      if (!Array.isArray(raw) || !raw.length) return null;
+      const postIds = new Set(hunt().posts.map(post => post.id));
+      const levels = new Set(hunt().levels.map(level => level.id));
+      const ids = list => (Array.isArray(list) ? list.filter(id => Number.isInteger(id) && postIds.has(id)) : []);
+      const text20 = value => (typeof value === "string" ? value.trim().slice(0, 20) : "");
+      const players = raw.slice(0, MAX_PLAYERS).filter(item => item && typeof item === "object").map(item => {
+        const marks = list => Object.fromEntries(ids(list).map(id => [id, true]));
+        const done = Object.fromEntries(ids(item.d).map(id => [id, { at: new Date().toISOString(), tries: 0 }]));
+        return {
+          id: typeof item.i === "string" && /^[A-Z0-9]{4,12}$/.test(item.i) ? item.i : randomId(),
+          name: text20(item.n) || "Uitvinder",
+          level: levels.has(item.l) ? item.l : "uitvinder",
+          color: COLORS.includes(item.c) ? item.c : COLORS[0],
+          done,
+          scanned: { ...marks(item.s), ...marks(item.d) },
+          master: item.m === 1,
+          // Een diploma telt alleen mee met een geldige code en alle borden af.
+          diploma: diplomaOk(item.k) && regularPosts().every(post => done[post.id]) ? item.k : undefined,
+          robotName: text20(item.r) || undefined,
+        };
+      });
+      return players.length ? players : null;
+    }
+
+    function takeOver(players) {
+      for (const incoming of players) {
+        const mine = state.players.find(p => p.id === incoming.id);
+        if (mine) {
+          mine.done = { ...incoming.done, ...(mine.done || {}) };
+          mine.scanned = { ...incoming.scanned, ...(mine.scanned || {}) };
+          mine.master = mine.master || incoming.master;
+          mine.diploma = mine.diploma || incoming.diploma;
+          mine.robotName = mine.robotName || incoming.robotName;
+        } else if (state.players.length < MAX_PLAYERS) {
+          state.players.push(incoming);
+        }
+      }
+      if (!player() || !state.players.some(p => p.id === state.current)) state.current = players[0].id;
+      save();
+      keepStorage();
+    }
+
+    function moveScreen(code) {
+      const players = readMoveCode(code);
+      const back = h("a", { class: "button ghost wide", href: "#/robot" }, "Naar de robot");
+      if (!players) return [empty("Deze code werkt niet", "Kopieer hem nog eens helemaal, of vraag een nieuwe link."), back];
+      const total = regularPosts().length;
+      return [
+        h("div", { class: "title" }, h("h1", { text: "Robots overnemen" }), h("p", { class: "muted", text: "Deze spelers komen op deze telefoon. Wat hier al staat, blijft staan." })),
+        h(
+          "ul",
+          { class: "list" },
+          players.map(p =>
+            h(
+              "li",
+              { class: "robot-post" },
+              h("span", { class: "robot-avatar", text: p.name.slice(0, 1).toUpperCase() }),
+              h("span", { class: "act-main" }, h("strong", { text: p.name }), h("span", { class: "muted small", text: `${levelName(p.level)} · ${regularPosts().filter(post => p.done[post.id]).length} van de ${total}` })),
+            ),
+          ),
+        ),
+        h("button", { type: "button", class: "button wide", onclick: () => { takeOver(players); location.replace("#/robot"); } }, "Overnemen"),
+        back,
+      ];
+    }
+
+    function moveCard() {
+      const feedback = h("p", { class: "muted small", "aria-live": "polite" });
+      const copy = h("button", {
+        type: "button",
+        class: "button ghost",
+        onclick: async () => {
+          try {
+            await navigator.clipboard.writeText(moveCode());
+            feedback.textContent = "Gekopieerd. Open de app op je beginscherm en plak hem bij Spelers.";
+          } catch (error) {
+            feedback.textContent = "Kopiëren lukt niet. Gebruik Delen.";
+          }
+        },
+      }, "Kopieer");
+      const share = navigator.share
+        ? h("button", {
+            type: "button",
+            class: "button ghost",
+            onclick: () => navigator.share({ title: "Mijn robot", text: "Mijn robot van de KOZ-speurtocht", url: `${location.origin}/#/robot/mee/${moveCode()}` }).catch(() => {}),
+          }, "Delen")
+        : null;
+      return h(
+        "section",
+        { class: "card robot-move" },
+        h("h2", { text: "Meenemen" }),
+        iphoneTab()
+          ? h("p", { class: "small", text: "Tip voor je iPhone: zet de app op je beginscherm (Deel, Zet op beginscherm) en speel daar verder. Safari en de app bewaren de robot apart, dus neem hem mee: kopieer hier en plak hem in de app." })
+          : h("p", { class: "muted small", text: "Naar de app op je beginscherm of een andere telefoon? Kopieer je robots en plak ze daar bij Spelers." }),
+        h("div", { class: "robot-move-buttons" }, copy, share),
+        feedback,
+      );
+    }
+
+    function pasteCard() {
+      const input = h("textarea", { id: "robot-mee", rows: "3", autocomplete: "off", autocapitalize: "none", spellcheck: "false", placeholder: "KOZ1…" });
+      const feedback = h("p", { class: "muted small", "aria-live": "polite" });
+      return h(
+        "details",
+        { class: "card robot-intro" },
+        h("summary", { text: "Al begonnen op een andere plek? Plak je robots" }),
+        h(
+          "form",
+          {
+            class: "robot-paste",
+            onsubmit: event => {
+              event.preventDefault();
+              const match = new RegExp(`${MOVE_PREFIX}[A-Za-z0-9_-]+`).exec(input.value.replace(/\s+/g, ""));
+              if (match && readMoveCode(match[0])) go(`#/robot/mee/${match[0]}`);
+              else feedback.textContent = "Dat is geen robotcode. Kopieer hem nog eens helemaal.";
+            },
+          },
+          h("label", { for: "robot-mee", text: "Je robotcode" }),
+          input,
+          h("button", { type: "submit", class: "button" }, "Overnemen"),
+        ),
+        feedback,
+      );
     }
 
     // --- Een bord scannen -----------------------------------------------------
@@ -429,7 +764,7 @@
       const input = h("input", { type: "text", id: "robot-bordcode", maxlength: "8", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", placeholder: "Bijvoorbeeld K7RT4" });
       const feedback = h("p", { class: "muted small", "aria-live": "polite" });
       const out = [playerBar(), h("div", { class: "title" }, h("h1", { text: "Scan een bord" }), h("p", { class: "muted", text: "Richt de camera op de QR-code van een robotbord." }))];
-      if ("BarcodeDetector" in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      if ((document.body.dataset.qr || "BarcodeDetector" in window) && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         const video = h("video", { class: "robot-video", playsinline: true, muted: true });
         const start = h("button", { type: "button", class: "button wide" }, "Camera aan");
         start.addEventListener("click", () => startScanner(video, start, feedback));
@@ -461,42 +796,67 @@
 
     const onScanScreen = () => /^#\/?robot\/scan\b/.test(location.hash);
 
+    /** De scanner van de crew-app (qr-scanner, MIT) laadt pas als iemand de
+     *  camera aanzet. Hij gebruikt BarcodeDetector waar die er is (Android) en
+     *  anders zijn eigen decoder in een worker (iPhone). */
+    let qrLoading = null;
+    function loadQr() {
+      if (window.QrScanner) return Promise.resolve(window.QrScanner);
+      const src = document.body.dataset.qr;
+      if (!src) return Promise.reject(new Error("geen scanner"));
+      if (!qrLoading) {
+        qrLoading = new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = src;
+          script.onload = () => (window.QrScanner ? resolve(window.QrScanner) : reject(new Error("geen scanner")));
+          script.onerror = () => { qrLoading = null; reject(new Error("scanner laadt niet")); };
+          document.head.append(script);
+        });
+      }
+      return qrLoading;
+    }
+
+    /** Wat een gescande code betekent: een bord, of voortgang van een ander toestel. */
+    function scanTarget(text) {
+      const board = /#\/robot\/bord\/([A-Z0-9]+)/i.exec(text || "");
+      if (board) return `#/robot/bord/${board[1].toUpperCase()}`;
+      const move = /#\/robot\/mee\/([A-Za-z0-9_-]+)/.exec(text || "");
+      if (move) return `#/robot/mee/${move[1]}`;
+      return "";
+    }
+
     async function startScanner(video, button, feedback) {
       // Nooit twee camera's tegelijk.
       stopScanner();
-      let stream = null;
+      button.disabled = true;
+      feedback.textContent = "Camera starten…";
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
-        const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
-        let running = true;
-        const own = stream;
-        scanner = { stop: () => { running = false; own.getTracks().forEach(track => track.stop()); } };
-        video.srcObject = stream;
-        await video.play();
+        const QrScanner = await loadQr();
+        if (!onScanScreen() || !video.isConnected) return;
+        let done = false;
+        const qr = new QrScanner(
+          video,
+          result => {
+            const target = scanTarget(result && result.data);
+            if (!target || done) return;
+            done = true;
+            stopScanner();
+            go(target);
+          },
+          { preferredCamera: "environment", returnDetailedScanResult: true, maxScansPerSecond: 8 },
+        );
+        scanner = { stop: () => qr.destroy() };
+        await qr.start();
+        // Weggegaan terwijl de camera opstartte: meteen weer uit.
+        if (!onScanScreen() || !video.isConnected) {
+          stopScanner();
+          return;
+        }
         button.hidden = true;
-        const tick = async () => {
-          // Weg van het scanscherm, of het scherm is opnieuw opgebouwd: camera uit.
-          if (!running || !onScanScreen() || !video.isConnected) {
-            if (running) stopScanner();
-            return;
-          }
-          try {
-            const codes = await detector.detect(video);
-            const match = codes.map(c => /#\/robot\/bord\/([A-Z0-9]+)/i.exec(c.rawValue || "")).find(Boolean);
-            if (match) {
-              stopScanner();
-              go(`#/robot/bord/${match[1].toUpperCase()}`);
-              return;
-            }
-          } catch (error) {
-            /* volgende beeld */
-          }
-          setTimeout(tick, 250);
-        };
-        tick();
+        feedback.textContent = "";
       } catch (error) {
-        if (stream && !scanner) stream.getTracks().forEach(track => track.stop());
         stopScanner();
+        button.disabled = false;
         feedback.textContent = "De camera mag niet of werkt niet. Typ de code van het bord in.";
       }
     }
@@ -517,7 +877,7 @@
       }
       const task = post.tasks[p.level] || { kind: "scan" };
       const key = `${p.id}:${post.id}`;
-      if (attempt.key !== key) attempt = { key, tries: (p.tries && p.tries[post.id]) || 0, feedback: "", game: null };
+      if (attempt.key !== key) attempt = { key, tries: (p.tries && p.tries[post.id]) || 0, feedback: "", game: null, mood: "" };
       const head = [
         playerBar(),
         h("div", { class: "title" }, h("p", { class: "eyebrow", text: post.bonus ? "Gouden tandwiel" : `Bord ${post.number}` }), h("h1", { text: post.part })),
@@ -530,8 +890,7 @@
       const card = h(
         "section",
         { class: "card robot-task" },
-        task.prompt ? h("p", { class: "robot-prompt", text: task.prompt }) : null,
-        task.prompt ? readAloud(task.prompt) : null,
+        task.prompt ? robotSays(p, task.prompt, { small: true, mood: attempt.mood }) : null,
         taskBody(p, post, task),
         attempt.feedback ? h("p", { class: "robot-feedback", role: "status", text: attempt.feedback }) : null,
         attempt.tries >= 2 && task.hint ? h("p", { class: "robot-hint" }, h("strong", { text: "Hint: " }), task.hint) : null,
@@ -543,16 +902,24 @@
       p.done = p.done || {};
       if (!p.done[post.id]) {
         p.done[post.id] = { at: new Date().toISOString(), tries: attempt.tries };
+        justEarned = { post: post.id, player: p.id, spoken: false };
         save();
       }
     }
 
     function earned(p, post, task) {
+      if (justEarned && justEarned.post === post.id && !justEarned.spoken) {
+        // Net verdiend (binnen de tik op het antwoord): de robot zegt het meteen.
+        justEarned.spoken = true;
+        const fresh = justEarned;
+        speak(complete(p) ? LINES.complete : lineFor(post));
+        setTimeout(() => { if (justEarned === fresh) justEarned = null; }, 1500);
+      }
       const letter = p.level === "meester" && task.letter ? task.letter : "";
       return h(
         "section",
         { class: "card robot-earned" },
-        robotDrawing(p),
+        robotSays(p, complete(p) ? LINES.complete : lineFor(post), { mood: "cheer" }),
         h("h2", { text: post.bonus ? "Je hebt het gouden tandwiel! ⭐" : `Je hebt ${post.part.toLowerCase().startsWith("de ") ? post.part : `de ${post.part.toLowerCase()}`}! 🎉` }),
         letter ? h("p", {}, "Je letter voor de geheime code: ", h("span", { class: "robot-letter big", text: letter })) : null,
         complete(p)
@@ -570,13 +937,21 @@
       // Bewaard, zodat herladen de hint en de oplossing niet terugdraait.
       p.tries = { ...(p.tries || {}), [post.id]: attempt.tries };
       save();
+      attempt.mood = "shake";
       if (attempt.tries >= 3 && solution !== undefined) {
         attempt.feedback = `Het goede antwoord was: ${solution}. Je krijgt het onderdeel toch!`;
         finish(p, post);
+        justEarned.spoken = true;
+        speak(LINES.solution);
+      } else if (attempt.tries >= 2 && task.hint) {
+        attempt.feedback = "Bijna! Kijk naar de hint.";
+        speak(LINES.hint);
       } else {
-        attempt.feedback = attempt.tries >= 2 && task.hint ? "Bijna! Kijk naar de hint." : "Nog niet goed, probeer het nog eens.";
+        attempt.feedback = "Nog niet goed, probeer het nog eens.";
+        speak(LINES.wrong);
       }
       app.render();
+      attempt.mood = "";
     }
 
     function right(p, post) {
@@ -607,7 +982,7 @@
         case "getal":
           return [answerForm({ type: "number", inputmode: "numeric", min: "0", max: "9999" }, value => (Number(value) === Number(task.answer) ? right(p, post) : wrong(p, post, task, task.answer)))];
         case "woord":
-          return [answerForm({ type: "text", maxlength: "40", autocapitalize: "none", spellcheck: "false" }, value => ((task.answers || []).includes(normalise(value)) ? right(p, post) : wrong(p, post, task, task.solution)))];
+          return [answerForm({ type: "text", maxlength: "40", autocapitalize: "none", spellcheck: "false" }, value => (closeEnough(value, task.answers || []) ? right(p, post) : wrong(p, post, task, task.solution)))];
         case "keuze":
           return [
             h(
