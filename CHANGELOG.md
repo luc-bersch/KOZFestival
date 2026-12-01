@@ -1,5 +1,15 @@
 # Changelog
 
+## Bezoekersapp: hulpteksten ingevuld — 2026-12-01
+
+- **Geen [haken] meer**: EHBO, Hulp nodig?, Kind kwijt? en Is er een garderobe?
+  noemen alleen wat zeker is (EHBO en garderobe staan op de kaart, bij nood een
+  medewerker of beveiliger, 112 bij levensgevaar, lockers via de ticketshop).
+  Een infostand of garderobeprijs staat nergens en wordt dus niet genoemd.
+  `koz_bezoekersapp_hulpteksten` (startscript, één keer: auditregel
+  `bezoekers.auto_help_texts_2027`) vult ze in productie in en maakt ze
+  zichtbaar, alleen waar nog haken stonden.
+
 ## Bezoekersapp: timetable per podium, kaart — 2026-12-01
 
 - **Timetable per podium**: op een dag met meer podia (vrijdag twee, zaterdag

@@ -217,9 +217,12 @@ www.koz-festival.nl (gelezen op 30 november 2026). `koz_bezoekersapp_teksten`
 klaar wat er nog niet was, maakte zichtbaar wat af is en zette de speeltijden
 van KOZ-Cantus en KOZ-Tribute als acts in de timetable (een act die er bij
 Bands al stond, bleef zoals hij was). Het adres is Walsbergseweg, Deurne
-(besluit van de eigenaar); zaterdag sluit om 01:00, ook al noemt de website
-01:30. Nog open, tussen [haken]: de plek en tijden van de EHBO, de infostand en
-de prijs van de garderobe.
+(besluit van de eigenaar); zaterdag sluit om 01:00 (ook op de website, sinds 1 december 2026).
+`koz_bezoekersapp_hulpteksten` (startscript, één keer: auditregel
+`bezoekers.auto_help_texts_2027`) vulde de laatste teksten met [haken] in: EHBO,
+hulp, kind kwijt en garderobe noemen alleen wat zeker is. De plek en tijden van
+de EHBO, een infostand en de garderobeprijs staan nergens; vult de organisatie
+die later in, dan in het beheer.
 
 `koz_bezoekersapp_podia` (ook in het startscript, één keer: auditregel
 `bezoekers.auto_stages_2027`) zette Mainstage vooraan, dan KOZ Harder en KOZ

@@ -169,7 +169,7 @@ def test_the_one_off_text_command_publishes_only_finished_texts_once(edition):
     assert blocks["KOZ Kids"].body == "Eigen tekst" and not blocks["KOZ Kids"].published
     assert blocks["Huisregels"].published and blocks["Niet vergeten"].published
     assert blocks["Bereikbaarheid"].published and "Walsbergseweg" in blocks["Bereikbaarheid"].body
-    assert not blocks["EHBO"].published
+    assert blocks["EHBO"].published
     assert not any(block.published for block in blocks.values() if "[" in block.body)
     # Eén keer: wat de organisatie daarna verandert, blijft staan.
     InfoBlock.objects.filter(title="Huisregels").update(published=False)
@@ -261,3 +261,33 @@ def test_the_real_logo_is_in_the_app_offline_and_on_the_closed_page(visitor, edi
     content.changed()
     closed = visitor.get("/").content.decode()
     assert "komt eraan" in closed and "/static/bezoekers/logo" in closed
+
+
+def test_the_help_text_command_fills_the_bracketed_texts_once(edition):
+    from bezoekers import texts
+
+    texts.seed_missing(edition)
+    InfoBlock.objects.filter(edition=edition, title="Kind kwijt?").update(body="Eigen tekst [nog doen]")
+    InfoBlock.objects.filter(edition=edition, title="EHBO").update(body="Zelf ingevuld.", published=False)
+    old = "Ja, de garderobe staat op de plattegrond. [Wat kost hij?]"
+    InfoBlock.objects.filter(edition=edition, title="Is er een garderobe?").update(body=old)
+    call_command("koz_bezoekersapp_hulpteksten")
+    kind = InfoBlock.objects.get(edition=edition, title="Kind kwijt?")
+    assert kind.published and "[" not in kind.body and "medewerker" in kind.body
+    garderobe = InfoBlock.objects.get(edition=edition, title="Is er een garderobe?")
+    assert garderobe.published and "locker" in garderobe.body
+    # Wie het al zelf invulde, houdt zijn tekst (en zijn keuze om hem te verbergen).
+    ehbo = InfoBlock.objects.get(edition=edition, title="EHBO")
+    assert ehbo.body == "Zelf ingevuld." and not ehbo.published
+    assert not InfoBlock.objects.filter(edition=edition, body__contains="[").exists()
+    # Eén keer: daarna blijft wat het beheer doet staan.
+    InfoBlock.objects.filter(edition=edition, title="Kind kwijt?").update(body="Weer [haken]", published=False)
+    call_command("koz_bezoekersapp_hulpteksten")
+    assert not InfoBlock.objects.get(edition=edition, title="Kind kwijt?").published
+    assert AuditEvent.objects.filter(action="bezoekers.auto_help_texts_2027").count() == 1
+
+
+def test_the_starter_texts_have_no_brackets_left():
+    from bezoekers import texts
+
+    assert not [title for _, title, body in texts.STARTER_TEXTS if "[" in title or "[" in body]

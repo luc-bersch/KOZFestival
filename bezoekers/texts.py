@@ -1,7 +1,9 @@
 """De opzet van de teksten voor Info, Veelgestelde vragen, Paklijst en Hulp.
 
 Wat tussen [haken] staat moet de organisatie nog invullen; zo'n tekst blijft
-verborgen tot dat gebeurd is. De rest komt uit het ontwerp (``Bezoekers app/``),
+verborgen tot dat gebeurd is. Sinds 1 december 2026 staat er niets meer tussen
+haken: de hulpteksten noemen alleen wat zeker is (EHBO en garderobe staan op de
+kaart, lockers via de ticketshop), niet de infostand of een prijs. De rest komt uit het ontwerp (``Bezoekers app/``),
 de plattegrond van 2027 en www.koz-festival.nl (home, plan je bezoek, FAQ,
 huisregels, KOZ Kids en KOZ-Festival, gelezen op 30 november 2026). Het adres
 (Walsbergseweg) bevestigde de eigenaar.
@@ -62,20 +64,23 @@ STARTER_TEXTS = [
     (
         HELP,
         "EHBO",
-        "De EHBO-post staat op de plattegrond.\n\n[Waar precies, en wanneer is hij bemand?]",
+        "De EHBO-post staat op de plattegrond: zoek op EHBO. Voel je je niet goed, of zie je iemand die hulp "
+        "nodig heeft? Ga naar de EHBO-post of spreek een medewerker of beveiliger aan.\n\n"
+        "Bij levensgevaar bel je meteen 112.",
     ),
     (
         HELP,
         "Hulp nodig?",
-        "Spreek een medewerker of beveiliger aan, of kom naar de infostand.\n\n[Waar is de infostand?]",
+        "Spreek een medewerker of beveiliger aan; zij helpen je verder. Gaat het om je gezondheid, ga dan naar "
+        "de EHBO-post (zie de plattegrond).\n\n"
+        "Bij levensgevaar bel je meteen 112.",
     ),
     (
         HELP,
         "Kind kwijt?",
-        "Blijf rustig en ga naar het meldpunt bij de infostand. Medewerkers helpen meteen zoeken.\n\n"
+        "Blijf rustig en spreek meteen een medewerker of beveiliger aan. Zij helpen zoeken.\n\n"
         "- Spreek vooraf met je kind een vaste plek af.\n"
-        "- Zet je telefoonnummer op een polsbandje of briefje.\n\n"
-        "[Controleer: is het meldpunt bij de infostand?]",
+        "- Zet je telefoonnummer op een polsbandje of briefje.",
     ),
     # --- Veelgestelde vragen: de kop is de vraag ---------------------------------
     (
@@ -155,7 +160,12 @@ STARTER_TEXTS = [
         "favoriete acts: zo weet de app voor wie de herinnering een kwartier vooraf is. Zet je meldingen uit, "
         "dan gaat dat weer weg.",
     ),
-    (FAQ, "Is er een garderobe?", "Ja, de garderobe staat op de plattegrond. [Wat kost hij?]"),
+    (
+        FAQ,
+        "Is er een garderobe?",
+        "Ja, de garderobe staat op de plattegrond. Liever een locker? Die huur je via de ticketshop, waar je "
+        "ook de prijs ziet. Bij een weekendlocker krijg je één dag gratis.",
+    ),
     # --- Paklijst: elke regel met "- " is in de app af te vinken ---------------------
     (
         PACKING,
