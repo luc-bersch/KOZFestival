@@ -58,6 +58,7 @@ Info blijft, zodat wie nog bezig is de speurtocht kan afmaken.
 | Onderdeel | Adres | Wat |
 |---|---|---|
 | Mijn schema | `#/schema` | favorieten over alle dagen met overlap; als .ics in de agenda (herinnering een kwartier vooraf); delen als `#/schema/12.15.20`, wie dat opent kan de acts overnemen |
+| Per podium | `#/timetable` | op een dag met meer podia een blok per podium in de lijst, en podiumknoppen om één podium te zien (ook in het blokkenschema); volgorde zoals bij Podia in het beheer |
 | Blokkenschema | `#/timetable` | een kolom per podium, streep op nu; keuze lijst of schema blijft bewaard |
 | Onze plek | `#/plek/x/y` | ontmoetingsplek op de kaart in procenten, te delen als link; geen live-locatie |
 | Zoeken | `#/zoek` | acts, plekken en teksten |
@@ -219,6 +220,10 @@ Bands al stond, bleef zoals hij was). Het adres is Walsbergseweg, Deurne
 (besluit van de eigenaar); zaterdag sluit om 01:00, ook al noemt de website
 01:30. Nog open, tussen [haken]: de plek en tijden van de EHBO, de infostand en
 de prijs van de garderobe.
+
+`koz_bezoekersapp_podia` (ook in het startscript, één keer: auditregel
+`bezoekers.auto_stages_2027`) zette Mainstage vooraan, dan KOZ Harder en KOZ
+Groove (besluit van de eigenaar, 1 december 2026).
 
 Naam, dag en tijden van een act zijn hier en bij Bands dezelfde. Een beheerder
 zet het programma van de editie (de vier onderdelen van 2027 met hun

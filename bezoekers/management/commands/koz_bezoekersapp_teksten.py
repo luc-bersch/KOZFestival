@@ -78,7 +78,7 @@ class Command(BaseCommand):
         if stage:
             return stage
         poi = Poi.objects.filter(edition=edition, name=name, category=Poi.Category.STAGE).first()
-        return Stage.objects.create(edition=edition, name=name, color=STAGES[name], poi=poi, position=len(STAGES))
+        return Stage.objects.create(edition=edition, name=name, color=STAGES[name], poi=poi, position=list(STAGES).index(name) + 1)
 
     def _acts(self, edition):
         added, listed = [], []

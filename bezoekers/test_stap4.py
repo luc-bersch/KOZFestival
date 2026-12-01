@@ -210,6 +210,36 @@ def test_the_text_command_puts_the_known_set_times_in_the_timetable(edition, vis
     assert "Straatwaarde" not in public
     assert public["Cantuccini"]["start_label"] == "20:00" and public["Cantuccini"]["description"] == "Cantusband"
     assert public["Jut & Jul"]["stage"] == groove.pk and public["Jut & Jul"]["end"].startswith("2027-05-08T01:00")
+    # Mainstage staat vooraan in de timetable.
+    assert [stage["name"] for stage in bundle(visitor)["stages"]] == ["Mainstage", "KOZ Groove"]
+
+
+def test_the_stage_command_puts_mainstage_first_once(edition, visitor):
+    from bezoekers.models import Stage
+
+    Stage.objects.create(edition=edition, name="Extra", position=1)
+    Stage.objects.create(edition=edition, name="KOZ Groove", position=2)
+    Stage.objects.create(edition=edition, name="Mainstage", position=2)
+    Stage.objects.create(edition=edition, name="KOZ Harder", position=5)
+    call_command("koz_bezoekersapp_podia")
+    order = list(Stage.objects.filter(edition=edition).values_list("name", flat=True))
+    assert order == ["Mainstage", "KOZ Harder", "KOZ Groove", "Extra"]
+    # Eén keer: wie daarna de volgorde in het beheer verandert, houdt die.
+    Stage.objects.filter(name="Extra").update(position=0)
+    call_command("koz_bezoekersapp_podia")
+    assert Stage.objects.filter(edition=edition).first().name == "Extra"
+    assert AuditEvent.objects.filter(action="bezoekers.auto_stages_2027").count() == 1
+
+
+def test_the_stage_command_does_nothing_for_another_edition(edition):
+    from bezoekers.models import Stage
+
+    Edition.objects.filter(pk=edition.pk).update(name="KOZ 2028")
+    Stage.objects.create(edition=edition, name="KOZ Groove", position=1)
+    Stage.objects.create(edition=edition, name="Mainstage", position=2)
+    call_command("koz_bezoekersapp_podia")
+    assert Stage.objects.get(name="Mainstage").position == 2
+    assert not AuditEvent.objects.filter(action="bezoekers.auto_stages_2027").exists()
 
 
 def test_the_text_command_does_nothing_for_another_edition(edition):

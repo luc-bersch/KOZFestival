@@ -1,5 +1,18 @@
 # Changelog
 
+## Bezoekersapp: timetable per podium, kaart — 2026-12-01
+
+- **Timetable per podium**: op een dag met meer podia (vrijdag twee, zaterdag
+  vier) staat de lijst per podium in een eigen blok, niet door elkaar. Een rij
+  podiumknoppen laat één podium zien, ook in het blokkenschema.
+- **Mainstage vooraan**: `koz_bezoekersapp_podia` (startscript, één keer:
+  auditregel `bezoekers.auto_stages_2027`) zet de volgorde Mainstage, KOZ
+  Harder, KOZ Groove; daarna geldt wat het beheer instelt. Nieuwe podia uit
+  `koz_bezoekersapp_teksten` krijgen meteen die volgorde.
+- **Kaart**: het kaartje van een aangetikte plek ligt nu onderin óp de kaart,
+  met een sluitknop. Eerst stond het onder de kaart en viel het op een telefoon
+  buiten beeld.
+
 ## Bezoekersapp, stap 4: meer te doen en te weten — 2026-11-30
 
 Uitgebreid op basis van wat festival-apps het vaakst tonen (timetable met

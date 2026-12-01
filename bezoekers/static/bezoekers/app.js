@@ -56,7 +56,7 @@
   let profile = store.get("profiel", {});
   let started = store.get("gestart", false);
   let mapState = { category: "", selected: null, picking: false };
-  let ttState = { day: null, onlyFavourites: false, view: store.get("weergave", "lijst") === "schema" ? "schema" : "lijst" };
+  let ttState = { day: null, stage: "", onlyFavourites: false, view: store.get("weergave", "lijst") === "schema" ? "schema" : "lijst" };
   // Jullie ontmoetingsplek op de kaart: {x, y} in procenten, alleen op dit toestel.
   let meetingPoint = cleanPoint(store.get("plek", null));
   let searchQuery = "";
@@ -817,6 +817,11 @@
     const chosen = dayById(Number(arg)) || dayById(ttState.day) || defaultDay();
     ttState.day = chosen.id;
     const list = actsOf(chosen.id).filter(act => !ttState.onlyFavourites || favourites.has(act.id));
+    // Elk podium apart, niet door elkaar: vrijdag twee, zaterdag vier.
+    const columns = stagesOf(chosen.id);
+    if (!columns.some(column => stageKey(column.id) === ttState.stage)) ttState.stage = "";
+    const pickedStages = ttState.stage ? columns.filter(column => stageKey(column.id) === ttState.stage) : columns;
+    const visible = list.filter(act => pickedStages.some(column => column.id === act.stage));
     const favCount = acts().filter(act => favourites.has(act.id)).length;
     const setView = view => {
       ttState.view = view;
@@ -853,10 +858,36 @@
         h("button", { type: "button", class: "chip", "aria-pressed": ttState.onlyFavourites ? "true" : "false", onclick: () => { ttState.onlyFavourites = true; render(); } }, `Mijn favorieten${favCount ? ` (${favCount})` : ""}`),
         favCount ? h("a", { class: "chip ghost", href: "#/schema" }, icon("hart", 16), "Mijn schema") : null,
       ),
+      columns.length > 1
+        ? h(
+            "div",
+            { class: "chips scroll", role: "group", "aria-label": "Podium" },
+            [{ id: "", name: "Alle podia" }, ...columns].map(column => {
+              const key = column.id === "" ? "" : stageKey(column.id);
+              return h(
+                "button",
+                { type: "button", class: "chip", "aria-pressed": ttState.stage === key ? "true" : "false", onclick: () => { ttState.stage = key; render(); } },
+                column.color ? h("span", { class: "dot", dataset: { color: column.color } }) : null,
+                column.name,
+              );
+            }),
+          )
+        : null,
       grid
-        ? gridView(chosen, ttState.onlyFavourites)
-        : list.length
-        ? h("ul", { class: "list" }, list.map(act => actRow(act)))
+        ? gridView(chosen, ttState.onlyFavourites, pickedStages)
+        : visible.length && pickedStages.length === 1
+        ? h("ul", { class: "list" }, visible.map(act => actRow(act)))
+        : visible.length
+        ? pickedStages.map(column => {
+            const own = visible.filter(act => act.stage === column.id);
+            if (!own.length) return null;
+            return h(
+              "section",
+              { class: "stage-block" },
+              h("h2", { class: "stage-title" }, h("span", { class: "dot", dataset: { color: column.color } }), column.name),
+              h("ul", { class: "list" }, own.map(act => actRow(act))),
+            );
+          })
         : ttState.onlyFavourites
           ? empty("Nog geen favorieten", "Tik op het hartje bij een act. Je favorieten blijven op je telefoon.")
           : empty("Line-up volgt", "Voor deze dag staan er nog geen acts."),
@@ -895,17 +926,23 @@
     return h("section", { class: "block" }, h("h2", { class: "label", text: heading }), h("ul", { class: "list" }, list.map(other => actRow(other))));
   }
 
+  /** De podia van een dag, in de volgorde van het beheer; acts zonder podium onder "Overig". */
+  function stagesOf(dayId) {
+    const stageIds = new Set(actsOf(dayId).map(act => act.stage));
+    const stages = ((data && data.stages) || []).filter(item => stageIds.has(item.id));
+    return stageIds.has(null) ? [...stages, { id: null, name: "Overig", color: "#B9B0D6" }] : stages;
+  }
+
+  const stageKey = id => (id === null ? "overig" : String(id));
+
   // --- Blokkenschema ---------------------------------------------------------------
 
   const PX_PER_MIN = 1.6;
   const GRID_PAD = 10; // ruimte boven en onder, zodat de eerste en laatste tijd heel blijven
 
   /** De dag als blokkenschema: een kolom per podium, de tijd van boven naar beneden. */
-  function gridView(day, onlyFavourites) {
-    const dayActs = actsOf(day.id);
-    const stageIds = [...new Set(dayActs.map(act => act.stage))];
-    const stages = ((data && data.stages) || []).filter(item => stageIds.includes(item.id));
-    const columns = stageIds.includes(null) ? [...stages, { id: null, name: "Overig", color: "#B9B0D6" }] : stages;
+  function gridView(day, onlyFavourites, columns = stagesOf(day.id)) {
+    const dayActs = actsOf(day.id).filter(act => columns.some(column => column.id === act.stage));
     const first = new Date(Math.min(...dayActs.map(act => at(act.start).getTime())));
     const last = new Date(Math.max(...dayActs.map(act => endOf(act).getTime())));
     // Op het hele uur beginnen en eindigen.
@@ -1101,6 +1138,38 @@
     const selected = shown.find(poi => poi.id === mapState.selected) || null;
     const chips = [["", "Alles"], ...((data.categories || []).filter(item => present.has(item.id)).map(item => [item.id, item.name]))];
     const viewer = mapViewer(data.map, shown, selected, poiId, sharedPoint);
+    // Het kaartje van de gekozen plek ligt óp de kaart, onderin: daaronder viel
+    // het op een telefoon buiten beeld.
+    if (selected && !mapState.picking) {
+      viewer.append(
+        h(
+          "section",
+          { class: "card poi-card", "aria-live": "polite" },
+          h("span", { class: "pin-badge", dataset: { cat: selected.category } }, icon(poiIcon(selected), 20)),
+          h(
+            "div",
+            { class: "poi-text" },
+            h("strong", {}, selected.name, crowdTag(selected)),
+            h("p", { class: "muted small", text: selected.description || (category(selected.category) || {}).name || "" }),
+          ),
+          h(
+            "button",
+            {
+              type: "button",
+              class: "poi-close",
+              "aria-label": "Sluiten",
+              onclick: () => {
+                mapState.selected = null;
+                keepView = true;
+                if (route().name === "punt") history.replaceState(null, "", mapState.category ? `#/kaart/${mapState.category}` : "#/kaart");
+                render();
+              },
+            },
+            icon("kruis", 20),
+          ),
+        ),
+      );
+    }
     const busy = shown.filter(poi => crowdOf(poi));
     return h(
       "main",
@@ -1112,19 +1181,6 @@
         chips.map(([id, label]) => h("a", { class: "chip", href: id ? `#/kaart/${id}` : "#/kaart", "aria-current": mapState.category === id ? "true" : null, text: label })),
       ),
       viewer,
-      selected && !mapState.picking
-        ? h(
-            "section",
-            { class: "card poi-card", "aria-live": "polite" },
-            h("span", { class: "pin-badge", dataset: { cat: selected.category } }, icon(poiIcon(selected), 20)),
-            h(
-              "div",
-              {},
-              h("strong", {}, selected.name, crowdTag(selected)),
-              h("p", { class: "muted small", text: selected.description || (category(selected.category) || {}).name || "" }),
-            ),
-          )
-        : null,
       meetingCard(sharedPoint),
       selected || mapState.picking ? null : h("p", { class: "muted small", text: "Tik op een punt voor meer informatie. Knijp of scroll om in te zoomen." }),
       busy.length
