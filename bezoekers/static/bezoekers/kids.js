@@ -164,8 +164,15 @@
     // stem van de telefoon is er alleen voor teksten zonder geluid. Het
     // opzoeken gebeurt vooraf: Safari speelt alleen geluid binnen een tik, en
     // een hash berekenen is asynchroon.
+    //
+    // Afspelen via Web Audio, niet via <audio>: een <audio> vraagt stukjes
+    // (Range) op, en die bewaart de service worker niet. Met fetch() komt het
+    // hele bestand in de cache en werkt het daarna ook zonder netwerk.
     const voiceUrls = new Map();
-    let audio = null;
+    const clips = new Map();
+    let audioCtx = null;
+    let source = null;
+    let speakToken = 0;
 
     function prepareVoice() {
       const hu = hunt();
@@ -176,7 +183,51 @@
       for (const text of texts) {
         if (!text || voiceUrls.has(text)) continue;
         voiceUrls.set(text, "");
-        voiceKey(text).then(key => { if (known[key]) voiceUrls.set(text, known[key]); });
+        voiceKey(text).then(key => {
+          if (!known[key]) return;
+          voiceUrls.set(text, known[key]);
+          // Alvast ophalen, zodat de robot op het terrein ook zonder netwerk praat.
+          clipData(known[key]);
+        });
+      }
+    }
+
+    function context() {
+      const Context = window.AudioContext || window.webkitAudioContext;
+      if (!Context) return null;
+      if (!audioCtx) {
+        audioCtx = new Context();
+        // iOS 17+: ook geluid met de stilknop aan, net als een video.
+        if (navigator.audioSession) {
+          try {
+            navigator.audioSession.type = "playback";
+          } catch (error) {
+            /* oudere iOS */
+          }
+        }
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+
+    function clipData(url) {
+      if (!clips.has(url)) {
+        clips.set(url, fetch(url).then(response => (response.ok ? response.arrayBuffer() : null)).catch(() => null));
+      }
+      return clips.get(url);
+    }
+
+    async function clipBuffer(ctx, url) {
+      const data = await clipData(url);
+      if (!data) {
+        clips.delete(url);
+        return null;
+      }
+      try {
+        // Een kopie: decodeAudioData maakt de buffer leeg.
+        return await new Promise((resolve, reject) => ctx.decodeAudioData(data.slice(0), resolve, reject));
+      } catch (error) {
+        return null;
       }
     }
 
@@ -185,8 +236,24 @@
     }
 
     function hush() {
-      if (audio) audio.pause();
+      speakToken += 1;
+      if (source) {
+        try {
+          source.stop();
+        } catch (error) {
+          /* al gestopt */
+        }
+        source = null;
+      }
       if ("speechSynthesis" in window) speechSynthesis.cancel();
+    }
+
+    function phoneVoice(text) {
+      if (!("speechSynthesis" in window)) return;
+      const speech = new SpeechSynthesisUtterance(text);
+      speech.lang = "nl-NL";
+      speech.rate = 0.9;
+      speechSynthesis.speak(speech);
     }
 
     /** Laat de robot iets zeggen. ``force``: ook als de stem uit staat (de knop). */
@@ -194,16 +261,24 @@
       if (!text || (!force && !voiceOn())) return;
       hush();
       const url = voiceUrls.get(text);
-      if (url) {
-        audio = new Audio(url);
-        audio.play().catch(() => {});
+      // De context binnen de tik maken of wekken; het afspelen mag daarna.
+      const ctx = url ? context() : null;
+      if (!ctx) {
+        phoneVoice(text);
         return;
       }
-      if (!("speechSynthesis" in window)) return;
-      const speech = new SpeechSynthesisUtterance(text);
-      speech.lang = "nl-NL";
-      speech.rate = 0.9;
-      speechSynthesis.speak(speech);
+      const token = speakToken;
+      clipBuffer(ctx, url).then(buffer => {
+        if (token !== speakToken) return;
+        if (!buffer) {
+          phoneVoice(text);
+          return;
+        }
+        source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(ctx.destination);
+        source.start();
+      });
     }
 
     function readAloud(text) {
@@ -572,17 +647,19 @@
       return new TextDecoder().decode(Uint8Array.from(binary, ch => ch.charCodeAt(0)));
     }
 
-    function moveCode() {
+    /** names: ook de bijnamen. Kopiëren (naar je eigen app) doet dat wel,
+     *  een gedeelde link (die in chats belandt) niet. */
+    function moveCode({ names = true } = {}) {
       const players = state.players.map(p => ({
         i: p.id,
-        n: p.name,
+        n: names ? p.name : "",
         l: p.level,
         c: p.color,
         d: Object.keys(p.done || {}).map(Number),
         s: Object.keys(p.scanned || {}).map(Number),
         m: p.master ? 1 : 0,
         k: p.diploma || "",
-        r: p.robotName || "",
+        r: names ? p.robotName || "" : "",
       }));
       return MOVE_PREFIX + toBase64Url(JSON.stringify(players));
     }
@@ -635,7 +712,10 @@
           state.players.push(incoming);
         }
       }
-      if (!player() || !state.players.some(p => p.id === state.current)) state.current = players[0].id;
+      if (!state.players.some(p => p.id === state.current)) {
+        const arrived = players.find(incoming => state.players.some(p => p.id === incoming.id));
+        if (arrived) state.current = arrived.id;
+      }
       save();
       keepStorage();
     }
@@ -682,7 +762,7 @@
         ? h("button", {
             type: "button",
             class: "button ghost",
-            onclick: () => navigator.share({ title: "Mijn robot", text: "Mijn robot van de KOZ-speurtocht", url: `${location.origin}/#/robot/mee/${moveCode()}` }).catch(() => {}),
+            onclick: () => navigator.share({ title: "Mijn robot", text: "Mijn robot van de KOZ-speurtocht", url: `${location.origin}/#/robot/mee/${moveCode({ names: false })}` }).catch(() => {}),
           }, "Delen")
         : null;
       return h(
@@ -941,7 +1021,7 @@
       if (attempt.tries >= 3 && solution !== undefined) {
         attempt.feedback = `Het goede antwoord was: ${solution}. Je krijgt het onderdeel toch!`;
         finish(p, post);
-        justEarned.spoken = true;
+        if (justEarned) justEarned.spoken = true;
         speak(LINES.solution);
       } else if (attempt.tries >= 2 && task.hint) {
         attempt.feedback = "Bijna! Kijk naar de hint.";

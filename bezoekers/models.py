@@ -321,6 +321,14 @@ class VisitorMessage(models.Model):
 
     class Meta:
         ordering = ["-send_at", "-pk"]
+        constraints = [
+            # Eén vraag per dag, ook als twee rondes tegelijk lopen.
+            models.UniqueConstraint(
+                fields=["feedback_day"],
+                condition=models.Q(feedback_day__isnull=False),
+                name="bezoekers_one_feedback_question_per_day",
+            )
+        ]
 
     def __str__(self):
         return self.title

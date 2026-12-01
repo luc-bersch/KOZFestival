@@ -250,12 +250,14 @@ def tick(now=None):
 
     from .models import PublicApp
 
-    if not push_available():
-        return {"available": False}
-    edition = Edition.current()
     from . import feedback
 
-    result = {"available": True, "messages": [], "reminders": [], "removed": tidy(), "feedback_removed": feedback.tidy()}
+    # Feedback opruimen hoort er altijd bij, ook zonder pushsleutel.
+    feedback_removed = feedback.tidy()
+    if not push_available():
+        return {"available": False, "feedback_removed": feedback_removed}
+    edition = Edition.current()
+    result = {"available": True, "messages": [], "reminders": [], "removed": tidy(), "feedback_removed": feedback_removed}
     # Zolang de app dicht is, wacht een bericht: de telefoons zouden het niet
     # kunnen ophalen.
     if edition and PublicApp.is_open_for(edition):

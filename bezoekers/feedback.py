@@ -13,10 +13,13 @@ beheer ziet hem bij Meldingen staan en kan hem daar tegenhouden.
 import re
 from datetime import datetime, time, timedelta
 
+from django.db import IntegrityError, transaction
 from django.db.models import Avg, Count
 from django.utils import timezone
 
 from . import content
+from festival.models import Act, EventDay
+
 from .models import Feedback, VisitorMessage
 
 MAX_BODY = 2048
@@ -43,14 +46,19 @@ def opens_at(day):
 
 
 def closes_at(day):
-    """Sluitingstijd; zonder opgegeven tijd het einde van de festivalnacht."""
-    return _aware(day, day.visitor_info.closes) or timezone.make_aware(
-        datetime.combine(day.date + timedelta(days=1), time(4, 59))
-    )
+    """Sluitingstijd; zonder opgegeven tijd het einde van de laatste act, en
+    anders het einde van de festivalnacht (dezelfde regel als de app)."""
+    closes = _aware(day, day.visitor_info.closes)
+    if closes:
+        return closes
+    ends = [_aware(day, act.end_time or act.start_time) for act in Act.objects.filter(event_day=day)]
+    ends = [moment for moment in ends if moment]
+    return max(ends) if ends else timezone.make_aware(datetime.combine(day.date + timedelta(days=1), time(5, 0)))
 
 
 def day_name(day):
-    return day.visitor_info.title or day.name
+    info = getattr(day, "visitor_info", None)
+    return (info and info.title) or day.name
 
 
 def open_days(edition, now=None):
@@ -92,23 +100,36 @@ def schedule(edition, now=None):
     keer. Een tegengehouden vraag komt niet terug. Geeft de nieuwe berichten."""
     now = now or timezone.now()
     created = []
-    asked = set(
-        VisitorMessage.objects.filter(edition=edition, feedback_day__isnull=False).values_list("feedback_day_id", flat=True)
-    )
+    asked = {
+        message.feedback_day_id: message
+        for message in VisitorMessage.objects.filter(edition=edition, feedback_day__isnull=False)
+    }
     for day in content.visible_days(edition):
         send_at = closes_at(day) + ASK_AFTER
-        if day.pk in asked or send_at <= now:
+        message = asked.get(day.pk)
+        if message:
+            # Sluitingstijd veranderd: een vraag die nog wacht schuift mee.
+            waiting = message.sent_at is None and message.cancelled_at is None
+            if waiting and message.send_at != send_at and send_at > now:
+                message.send_at = send_at
+                message.save(update_fields=["send_at"])
             continue
-        created.append(
-            VisitorMessage.objects.create(
-                edition=edition,
-                title=f"Hoe vond je {day_name(day)}?"[:60],
-                body="Geef een cijfer en vertel wat er vet was en wat beter kan. Anoniem, in een halve minuut.",
-                day=day,
-                send_at=send_at,
-                feedback_day=day,
-            )
-        )
+        if send_at <= now:
+            continue
+        try:
+            with transaction.atomic():
+                created.append(
+                    VisitorMessage.objects.create(
+                        edition=edition,
+                        title=f"Hoe vond je {day_name(day)}?"[:60],
+                        body="Geef een cijfer en vertel wat er vet was en wat beter kan. Anoniem, in een halve minuut.",
+                        day=day,
+                        send_at=send_at,
+                        feedback_day=day,
+                    )
+                )
+        except IntegrityError:
+            continue  # een andere ronde was net eerder
     return created
 
 
@@ -120,21 +141,21 @@ def tidy():
 def summary(edition):
     """Per dag: aantal, gemiddelde en hoe vaak elk cijfer."""
     rows = []
-    for day in content.visible_days(edition):
+    # Ook een dag die later verborgen werd, zolang er antwoorden van zijn.
+    answered = set(Feedback.objects.filter(edition=edition).values_list("day_id", flat=True))
+    visible = list(content.visible_days(edition))
+    hidden = EventDay.objects.filter(pk__in=answered - {day.pk for day in visible}).select_related("visitor_info")
+    for day in [*visible, *hidden]:
         answers = Feedback.objects.filter(edition=edition, day=day)
         stats = answers.aggregate(count=Count("pk"), average=Avg("score"))
         spread = dict(answers.values_list("score").annotate(n=Count("pk")).values_list("score", "n"))
-        top = max(spread.values(), default=0)
         rows.append(
             {
                 "day": day,
                 "name": day_name(day),
                 "count": stats["count"],
                 "average": stats["average"],
-                "spread": [
-                    {"score": score, "n": spread.get(score, 0), "share": round(100 * spread.get(score, 0) / top) if top else 0}
-                    for score in range(1, 11)
-                ],
+                "spread": [{"score": score, "n": spread.get(score, 0)} for score in range(1, 11)],
                 "texts": list(answers.exclude(good="", better="")[:200]),
             }
         )

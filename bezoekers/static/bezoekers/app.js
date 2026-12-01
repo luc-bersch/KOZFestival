@@ -635,7 +635,7 @@
                 store.set("feedback", [...answered(), day.id].slice(-20));
                 draft.state = "sent";
               } else {
-                draft.state = response.status === 400 || response.status === 404 ? "late" : "error";
+                draft.state = response.status === 410 || response.status === 404 ? "late" : "error";
               }
             } catch (error) {
               draft.state = "error";
@@ -668,6 +668,7 @@
   // je midden in het refrein niet hoeft te ontgrendelen.
 
   let wakeLock = null;
+  let wakeRequest = null;
   let songQuery = "";
 
   async function keepScreenOn(on) {
@@ -676,12 +677,22 @@
       wakeLock = null;
       return;
     }
-    if (wakeLock || !("wakeLock" in navigator) || document.visibilityState !== "visible") return;
+    // Nooit twee tegelijk aanvragen (hashchange en render komen allebei hier).
+    if (wakeLock || wakeRequest || !("wakeLock" in navigator) || document.visibilityState !== "visible") return;
     try {
-      wakeLock = await navigator.wakeLock.request("screen");
-      wakeLock.addEventListener("release", () => { wakeLock = null; });
+      wakeRequest = navigator.wakeLock.request("screen");
+      const lock = await wakeRequest;
+      // Intussen weg van het lied: meteen weer los.
+      if (!onSong()) {
+        lock.release().catch(() => {});
+        return;
+      }
+      wakeLock = lock;
+      lock.addEventListener("release", () => { if (wakeLock === lock) wakeLock = null; });
     } catch (error) {
-      wakeLock = null;
+      /* niet toegestaan of niet ondersteund */
+    } finally {
+      wakeRequest = null;
     }
   }
   const onSong = () => /^#\/?liedboek\/\d+/.test(location.hash);

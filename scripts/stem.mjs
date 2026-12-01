@@ -27,7 +27,9 @@ const lines = Function(`"use strict"; return (${block[1]});`)();
 
 const texts = new Set(Object.values(lines));
 const data = await (await fetch(SOURCE)).json();
-if (data.hunt) {
+// Zonder speurtocht in het pakket (app dicht, niet zichtbaar) niets weggooien.
+if (!data.hunt) throw new Error("Geen speurtocht in " + SOURCE + "; niets gedaan.");
+{
   texts.add(data.hunt.intro);
   for (const post of data.hunt.posts) for (const task of Object.values(post.tasks)) { texts.add(task.prompt); texts.add(task.hint); }
 }

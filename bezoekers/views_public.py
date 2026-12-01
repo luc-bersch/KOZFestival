@@ -213,9 +213,12 @@ def feedback_submit(request):
         return _no_store(response)
     try:
         data = json.loads(request.body)
-        answer = feedback.clean(data, {day.pk for day in feedback.open_days(edition)})
+        answer = feedback.clean(data, set(content.visible_days(edition).values_list("pk", flat=True)))
     except (ValueError, RecursionError):
         return _no_store(HttpResponse(status=400))
+    if answer["day_id"] not in {day.pk for day in feedback.open_days(edition)}:
+        # Een bestaande dag, maar (nog) niet open: de app zegt dat het formulier dicht is.
+        return _no_store(HttpResponse(status=410))
     feedback.add(edition, answer)
     return _no_store(HttpResponse(status=204))
 

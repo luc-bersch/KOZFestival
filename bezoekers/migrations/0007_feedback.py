@@ -22,6 +22,14 @@ class Migration(migrations.Migration):
                 to="festival.eventday",
             ),
         ),
+        migrations.AddConstraint(
+            model_name="visitormessage",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(feedback_day__isnull=False),
+                fields=("feedback_day",),
+                name="bezoekers_one_feedback_question_per_day",
+            ),
+        ),
         migrations.CreateModel(
             name="Feedback",
             fields=[

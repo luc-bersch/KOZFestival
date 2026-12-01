@@ -204,7 +204,7 @@ def test_without_a_key_nothing_is_sent(settings, woken, edition, visitor):
     settings.VAPID_PRIVATE_KEY = ""
     settings.VAPID_PRIVATE_KEY_FILE = "/bestaat/niet"
     VisitorMessage.objects.create(edition=edition, title="x", body="x", send_at=timezone.now())
-    assert push.tick() == {"available": False}
+    assert push.tick() == {"available": False, "feedback_removed": 0}
 
 
 # --- Beheer ----------------------------------------------------------------------------

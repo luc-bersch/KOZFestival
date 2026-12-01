@@ -87,11 +87,11 @@ def test_only_json_small_and_with_the_app_open(visitor, saturday, clock, edition
 def test_only_a_day_that_has_started_and_is_not_long_over(visitor, saturday, clock):
     payload = {"day": saturday.pk, "score": 9}
     clock(DURING - timedelta(hours=8))
-    assert send(visitor, payload).status_code == 400
+    assert send(visitor, payload).status_code == 410
     clock(DURING)
     assert send(visitor, payload).status_code == 204
     clock(AFTER + feedback.OPEN_FOR)
-    assert send(visitor, payload).status_code == 400
+    assert send(visitor, payload).status_code == 410
     assert Feedback.objects.count() == 1
 
 
@@ -115,6 +115,26 @@ def test_the_question_is_scheduled_once_per_day(saturday, edition):
     message.save()
     assert feedback.schedule(edition, before) == []
     assert VisitorMessage.objects.count() == 1
+
+
+def test_a_waiting_question_moves_with_the_closing_time(saturday, edition):
+    from datetime import time
+
+    before = timezone.make_aware(datetime(2027, 5, 1, 12, 0))
+    message = feedback.schedule(edition, before)[0]
+    saturday.visitor_info.closes = time(2, 0)
+    saturday.visitor_info.save()
+    assert feedback.schedule(edition, before) == []
+    message.refresh_from_db()
+    assert timezone.localtime(message.send_at).replace(tzinfo=None) == datetime(2027, 5, 9, 2, 15)
+
+
+def test_one_question_per_day_even_when_two_rounds_race(saturday, edition):
+    from django.db import IntegrityError, transaction
+
+    feedback.schedule(edition, timezone.make_aware(datetime(2027, 5, 1)))
+    with pytest.raises(IntegrityError), transaction.atomic():
+        VisitorMessage.objects.create(edition=edition, title="x", body="x", send_at=AFTER, feedback_day=saturday)
 
 
 def test_no_question_for_a_day_that_is_already_over(saturday, edition):
@@ -152,7 +172,11 @@ def test_the_admin_shows_the_average_and_can_remove_an_answer(client, organiser,
 
 
 def test_the_admin_needs_the_organisation_module(client, saturday, edition):
+    from festival.conftest import make_user
+
     answer = Feedback.objects.create(edition=edition, day=saturday, score=6)
+    assert client.get(reverse("bezoekers_feedback")).status_code in (302, 403)
+    client.force_login(make_user("vrijwilliger"))
     assert client.get(reverse("bezoekers_feedback")).status_code in (302, 403)
     assert client.post(reverse("bezoekers_feedback_delete", args=[answer.pk])).status_code in (302, 403)
     assert Feedback.objects.filter(pk=answer.pk).exists()
