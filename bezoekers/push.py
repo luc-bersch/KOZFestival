@@ -156,6 +156,7 @@ def _feed(edition, now):
                 "body": message.body,
                 "day": message.day_id,
                 "feedback": message.feedback_day_id,
+                "survey": message.survey,
             }
             for message in messages
         ],
@@ -262,10 +263,10 @@ def tick(now=None):
 
     from .models import PublicApp
 
-    from . import feedback
+    from . import feedback, survey
 
     # Feedback opruimen hoort er altijd bij, ook zonder pushsleutel.
-    feedback_removed = feedback.tidy()
+    feedback_removed = feedback.tidy() + survey.tidy()
     if not push_available():
         return {"available": False, "feedback_removed": feedback_removed}
     edition = Edition.current()
@@ -278,5 +279,7 @@ def tick(now=None):
         result["reminders"] = due_reminders(edition, now)
         # De vraag na elke dag klaarzetten; verstuurd als een gewoon bericht.
         feedback.schedule(edition, now)
+        # En de dag na de laatste dag de mini-enquête over het hele festival.
+        survey.schedule(edition, now)
         result["messages"] = [message.pk for message in due_messages(edition, now)]
     return result

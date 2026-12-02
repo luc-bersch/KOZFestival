@@ -71,6 +71,8 @@
   let ttState = { day: null, stage: "", onlyFavourites: false, view: store.get("weergave", "lijst") === "schema" ? "schema" : "lijst" };
   // Jullie ontmoetingsplek op de kaart: {x, y} in procenten, alleen op dit toestel.
   let meetingPoint = cleanPoint(store.get("plek", null));
+  // Waar je fiets of auto staat: {kind, x, y} in procenten, alleen op dit toestel.
+  let parked = cleanParked(store.get("parkeer", null));
   let searchQuery = "";
   let renderedHash = null;
   // Welke veelgestelde vragen open staan, zodat opnieuw tekenen ze niet dichtklapt.
@@ -143,6 +145,11 @@
     foto: ["rect:3,7,18,13,2", "circle:12,13.5,3.5", "M8 7l1.5-3h5L16 7"],
     rad: ["circle:12,10,7", "M12 3v14M5 10h14M7.1 5.1l9.8 9.8M16.9 5.1l-9.8 9.8", "M8 21l4-4 4 4"],
     hangmat: ["M3 9c3 6 15 6 18 0", "M3 5v15M21 5v15"],
+    fiets: ["circle:6,16,4", "circle:18,16,4", "M6 16l4-8h5l3 8M9 8h3M15 8l1-3h2"],
+    auto: ["M4 16v-3l2-5a2 2 0 0 1 2-1h8a2 2 0 0 1 2 1l2 5v3z", "M4 13h16", "circle:8,17,2", "circle:16,17,2"],
+    trein: ["rect:6,3,12,14,3", "M6 11h12", "circle:9,14,1", "circle:15,14,1", "M8 21l2-4M16 21l-2-4"],
+    route: ["M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z", "M10 9.5h4M12.5 7.5l2 2-2 2"],
+    ster: ["M12 3l2.6 5.6 6 .7-4.5 4 1.3 6-5.4-3.1-5.4 3.1 1.3-6-4.5-4 6-.7z"],
   };
 
   /** Een icoon per soort plek, en binnen een soort op naam: een bar is geen
@@ -325,6 +332,14 @@
     const y = Number(value.y);
     if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 100 || y < 0 || y > 100) return null;
     return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
+  }
+
+  const VEHICLES = { fiets: "Je fiets", auto: "Je auto" };
+
+  function cleanParked(value) {
+    if (!value || typeof value !== "object" || !Object.hasOwn(VEHICLES, value.kind)) return null;
+    const point = cleanPoint(value);
+    return point ? { kind: value.kind, ...point } : null;
   }
 
   /** Het adres om iets uit de app te delen: dezelfde app, met het hekje erachter. */
@@ -684,6 +699,178 @@
     );
   }
 
+  // --- Na het festival: bedankt en de mini-enquête (bezoekers/survey.py) ---------
+  //
+  // Na de laatste dag: foto, tekst, knoppen (voorverkoop, vrijwilliger,
+  // nieuwsbrief), aftellen naar volgend jaar, en een cijfer met een paar tikjes:
+  // wat was top, wat miste je. Op het toestel blijft alleen dat je meedeed.
+
+  const SURVEY_URL = "/api/enquete";
+  const SURVEY_DAYS = 30 * 86400000;
+
+  /** Het einde van de laatste dag, of null zonder dagen. */
+  function festivalEnd() {
+    const ends = days().map(day => closesOf(day).getTime());
+    return ends.length ? new Date(Math.max(...ends)) : null;
+  }
+
+  const festivalOver = (moment = now()) => Boolean(festivalEnd()) && festivalEnd() <= moment;
+
+  function surveyOpen(moment = now()) {
+    const farewell = data.farewell || {};
+    return Boolean(farewell.survey) && festivalOver(moment) && moment - festivalEnd() < SURVEY_DAYS && !PREVIEW;
+  }
+
+  const surveyDone = () => store.get("enquete", "") === (data.edition || "");
+
+  let surveyDraft = { score: 0, top: new Set(), missed: new Set(), state: "" };
+
+  function surveyCard() {
+    const farewell = data.farewell || {};
+    if (surveyDone() || surveyDraft.state === "sent") {
+      return h("section", { class: "card survey-done" }, h("h2", {}, icon("vink", 20), "Dankjewel!"), h("p", { class: "muted", text: "Je antwoord is binnen. Daar maken we volgend jaar iets moois van." }));
+    }
+    const draft = surveyDraft;
+    const toggles = (heading, list, picked) =>
+      list.length
+        ? [
+            h("p", { class: "label", text: heading }),
+            h(
+              "div",
+              { class: "chips wrap survey-chips", role: "group", "aria-label": heading },
+              list.map(item =>
+                h("button", { type: "button", class: "chip", "aria-pressed": picked.has(item) ? "true" : "false", onclick: () => { if (picked.has(item)) picked.delete(item); else picked.add(item); keepScroll(render); } }, item),
+              ),
+            ),
+          ]
+        : null;
+    const status = h("p", { class: "muted small", role: "status", text: draft.state === "error" ? "Versturen lukte niet. Heb je netwerk? Probeer het zo nog eens." : draft.state === "late" ? "De enquête is dicht." : "" });
+    return h(
+      "form",
+      {
+        class: "card form feedback-form survey",
+        id: "enquete",
+        onsubmit: async event => {
+          event.preventDefault();
+          if (!draft.score) {
+            status.textContent = "Kies eerst een cijfer.";
+            return;
+          }
+          event.target.querySelector("button[type=submit]").disabled = true;
+          try {
+            const response = await fetch(SURVEY_URL, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ score: draft.score, top: [...draft.top], missed: [...draft.missed] }),
+              credentials: "omit",
+            });
+            if (response.status === 204) {
+              store.set("enquete", data.edition || "");
+              draft.state = "sent";
+            } else {
+              draft.state = response.status === 410 || response.status === 404 ? "late" : "error";
+            }
+          } catch (error) {
+            draft.state = "error";
+          }
+          keepScroll(render);
+        },
+      },
+      h("h2", { text: `Hoe was ${data.edition || "KOZ"}?` }),
+      h("p", { class: "muted small", text: "Tien seconden, anoniem." }),
+      h("p", { class: "label", text: "Je cijfer voor het hele festival" }),
+      h(
+        "div",
+        { class: "score-grid", role: "radiogroup", "aria-label": "Je cijfer" },
+        [...Array(10).keys()].map(index => {
+          const score = index + 1;
+          return h("button", { type: "button", role: "radio", class: "score", "aria-checked": draft.score === score ? "true" : "false", onclick: () => { draft.score = score; keepScroll(render); } }, String(score));
+        }),
+      ),
+      toggles("Wat was top?", farewell.survey.top || [], draft.top),
+      toggles("Wat miste je?", farewell.survey.missed || [], draft.missed),
+      status,
+      h("button", { type: "submit", class: "button wide" }, "Versturen"),
+    );
+  }
+
+  /** Partners, klein met logo; een tik opent hun website. */
+  function sponsorStrip() {
+    const list = (data.sponsors || []).filter(item => item.logo || item.name);
+    if (!list.length) return null;
+    return h(
+      "section",
+      { class: "sponsors" },
+      h("h2", { class: "label", text: "Met dank aan" }),
+      h(
+        "ul",
+        { class: "sponsor-grid" },
+        list.map(item => {
+          const face = item.logo ? h("img", { src: item.logo, alt: item.name, loading: "lazy" }) : h("span", { text: item.name });
+          return h("li", {}, item.url ? h("a", { href: item.url, target: "_blank", rel: "noopener noreferrer", "aria-label": item.name }, face) : face);
+        }),
+      ),
+    );
+  }
+
+  const LINK_ICONS = { voorverkoop: "ster", vrijwilliger: "hart", nieuwsbrief: "info" };
+
+  /** Het bedankscherm: op Nu na de laatste dag, en onder #/bedankt. */
+  function farewellParts(moment) {
+    const farewell = data.farewell || {};
+    const parts = [];
+    const next = farewell.next ? amsterdam(`${farewell.next}T12:00`) : null;
+    parts.push(
+      h(
+        "section",
+        { class: "hero farewell" },
+        farewell.photo ? h("img", { class: "farewell-photo", src: farewell.photo, alt: "Een foto van dit jaar", loading: "lazy" }) : null,
+        h("p", { class: "eyebrow", text: data.edition || "KOZ" }),
+        h("p", { class: "hero-name", text: farewell.title || "Bedankt en tot volgend jaar!" }),
+        farewell.body ? h("p", { text: farewell.body }) : null,
+        next && next > moment
+          ? [
+              h("p", { class: "label farewell-next", text: `Volgende editie: ${capital(fmt({ weekday: "long", day: "numeric", month: "long", year: "numeric" }, next))}` }),
+              // Ver weg alleen de dagen; binnen een maand tot op de minuut.
+              next - moment < 31 * 86400000 ? countdown(next, moment) : h("p", { class: "farewell-days" }, h("strong", { text: String(Math.ceil((next - moment) / 86400000)) }), " dagen te gaan"),
+            ]
+          : null,
+      ),
+    );
+    if ((farewell.links || []).length) {
+      parts.push(
+        h(
+          "div",
+          { class: "farewell-links" },
+          farewell.links.map((link, index) => h("a", { class: `button ${index ? "ghost" : ""}`, href: link.url, target: "_blank", rel: "noopener noreferrer" }, icon(LINK_ICONS[link.kind] || "verder", 20), link.label)),
+        ),
+      );
+    }
+    if (surveyOpen(moment)) parts.push(surveyCard());
+    parts.push(sponsorStrip());
+    return parts;
+  }
+
+  function farewellScreen() {
+    const back = h("a", { class: "back", href: "#/nu" }, icon("terug", 18), "Nu");
+    if (!festivalOver()) return h("main", { class: "screen" }, back, empty("Het festival moet nog komen", "Na de laatste dag vragen we je hier hoe het was."));
+    return h("main", { class: "screen" }, back, farewellParts(now()));
+  }
+
+  /** Net na sluiten: loop terug naar je fiets of auto. */
+  function parkedCard(moment) {
+    if (!parked || !data.map) return null;
+    const closed = days().map(closesOf).filter(end => end <= moment && moment - end < 4 * 3600000);
+    if (!closed.length) return null;
+    return h(
+      "a",
+      { class: "card next-fav", href: "#/kaart" },
+      h("span", { class: "next-fav-icon" }, icon(parked.kind, 20)),
+      h("span", { class: "next-fav-main" }, h("span", { class: "label", text: "Op weg naar huis" }), h("strong", { text: `${VEHICLES[parked.kind]} staat op de kaart` }), h("span", { class: "muted small", text: "Tik om de plek te zien." })),
+      icon("verder", 18),
+    );
+  }
+
   /** Is het vandaag een dag met "cantus" in de naam, en zijn er liederen? */
   function cantusDay(moment = now()) {
     if (!info("liedboek").length) return false;
@@ -827,7 +1014,7 @@
 
   function render() {
     const { name, arg, rest } = route();
-    const active = { punt: "kaart", plek: "kaart", act: "timetable", schema: "timetable", hulp: "", zoek: "", mijn: "info", liedboek: "info", feedback: "nu" }[name] ?? name;
+    const active = { punt: "kaart", plek: "kaart", act: "timetable", schema: "timetable", hulp: "", zoek: "", mijn: "info", liedboek: "info", feedback: "nu", bedankt: "nu" }[name] ?? name;
     let screen;
     if (closed) screen = h("main", { class: "screen" }, empty("KOZ Festival", "De app is even niet beschikbaar. Kijk later nog eens."));
     else if (!data) screen = h("main", { class: "screen" }, empty("Even geduld", "De app haalt de inhoud op. Zonder netwerk lukt dat de eerste keer niet."));
@@ -840,6 +1027,7 @@
     else if (name === "info") screen = infoScreen();
     else if (name === "liedboek") screen = songbookScreen(arg);
     else if (name === "feedback") screen = feedbackScreen(arg);
+    else if (name === "bedankt") screen = farewellScreen();
     else if (name === "hulp") screen = helpScreen();
     else if (name === "zoek") screen = searchScreen();
     else if (name === "mijn") screen = mineScreen();
@@ -1004,6 +1192,7 @@
     const parts = [];
     if (profile.naam) parts.push(h("p", { class: "greeting", text: `Hoi ${profile.naam}!` }));
     parts.push(feedbackCard(moment));
+    parts.push(parkedCard(moment));
 
     if (live) {
       const today = actsOf(live.id);
@@ -1079,7 +1268,7 @@
           );
         }
       } else if (days().length) {
-        parts.push(h("section", { class: "hero" }, h("p", { class: "eyebrow", text: data.edition || "KOZ" }), h("p", { class: "hero-name", text: "Bedankt en tot volgend jaar!" })));
+        parts.push(farewellParts(moment));
       } else {
         parts.push(empty("Het programma volgt", "Zodra de dagen en tijden bekend zijn, staan ze hier."));
       }
@@ -1374,14 +1563,48 @@
     else store.remove("plek");
   }
 
+  function setParked(value) {
+    parked = cleanParked(value);
+    if (parked) store.set("parkeer", parked);
+    else store.remove("parkeer");
+  }
+
+  const pick = kind => () => { mapState.picking = kind; keepView = true; render(); };
+
+  /** Het kaartje voor je fiets of auto: waar hij staat, of de knoppen om hem neer te zetten. */
+  function parkCard() {
+    if (mapState.picking) return null;
+    if (parked) {
+      return h(
+        "section",
+        { class: "card meet-card" },
+        h("span", { class: "pin-badge park" }, icon(parked.kind, 20)),
+        h("div", {}, h("strong", { text: `${VEHICLES[parked.kind]} staat hier` }), h("p", { class: "muted small", text: "Zie de pin op de kaart. Alleen op deze telefoon." })),
+        h(
+          "div",
+          { class: "meet-actions" },
+          h("button", { type: "button", class: "button ghost", onclick: pick(parked.kind) }, "Verplaats"),
+          h("button", { type: "button", class: "button ghost danger", "aria-label": `${VEHICLES[parked.kind]} weghalen`, onclick: () => { setParked(null); render(); } }, icon("kruis", 18)),
+        ),
+      );
+    }
+    return h(
+      "div",
+      { class: "park-start" },
+      h("button", { type: "button", class: "button ghost", onclick: pick("fiets") }, icon("fiets", 20), "Mijn fiets staat…"),
+      h("button", { type: "button", class: "button ghost", onclick: pick("auto") }, icon("auto", 20), "Mijn auto staat…"),
+    );
+  }
+
   /** Het kaartje onder de kaart voor jullie ontmoetingsplek, of een gedeelde plek. */
   function meetingCard(sharedPoint) {
     if (mapState.picking) {
+      const vehicle = VEHICLES[mapState.picking];
       return h(
         "section",
         { class: "card meet-card picking", "aria-live": "polite" },
-        h("span", { class: "pin-badge meet" }, icon("plek", 20)),
-        h("div", {}, h("strong", { text: "Tik op de kaart" }), h("p", { class: "muted small", text: "Waar spreken jullie af? Tik op die plek op de kaart." })),
+        h("span", { class: `pin-badge ${vehicle ? "park" : "meet"}` }, icon(vehicle ? mapState.picking : "plek", 20)),
+        h("div", {}, h("strong", { text: "Tik op de kaart" }), h("p", { class: "muted small", text: vehicle ? `Waar staat ${vehicle.toLowerCase()}? Tik op die plek op de kaart.` : "Waar spreken jullie af? Tik op die plek op de kaart." })),
         h("button", { type: "button", class: "button ghost", onclick: () => { mapState.picking = false; keepView = true; render(); } }, "Stop"),
       );
     }
@@ -1405,14 +1628,14 @@
           "div",
           { class: "meet-actions" },
           h("button", { type: "button", class: "button", "aria-label": "Onze plek delen", onclick: event => share("Onze plek op KOZ", "Hier spreken we af op KOZ Festival:", shareUrl(`#/plek/${meetingPoint.x}/${meetingPoint.y}`), event.currentTarget) }, icon("delen", 18), h("span", { text: "Delen" })),
-          h("button", { type: "button", class: "button ghost", onclick: () => { mapState.picking = true; keepView = true; render(); } }, "Verplaats"),
+          h("button", { type: "button", class: "button ghost", onclick: () => { mapState.picking = "meet"; keepView = true; render(); } }, "Verplaats"),
           h("button", { type: "button", class: "button ghost danger", "aria-label": "Onze plek weghalen", onclick: () => { setMeetingPoint(null); if (route().name === "plek") location.hash = "#/kaart"; else render(); } }, icon("kruis", 18)),
         ),
       );
     }
     return h(
       "button",
-      { type: "button", class: "button ghost meet-start", onclick: () => { mapState.picking = true; keepView = true; render(); } },
+      { type: "button", class: "button ghost meet-start", onclick: () => { mapState.picking = "meet"; keepView = true; render(); } },
       icon("plek", 20),
       "Zet jullie ontmoetingsplek",
     );
@@ -1475,6 +1698,7 @@
       ),
       viewer,
       meetingCard(sharedPoint),
+      parkCard(),
       selected || mapState.picking ? null : h("p", { class: "muted small", text: "Tik op een punt voor meer informatie. Knijp of scroll om in te zoomen." }),
       busy.length
         ? h("p", { class: "muted small crowd-legend" }, "Drukte nu: ", busy.map(poi => h("span", {}, `${poi.name} `, crowdTag(poi))))
@@ -1506,7 +1730,7 @@
           dataset: { cat: poi.category, crowd: crowdOf(poi) || null },
           "aria-label": crowdOf(poi) ? `${poi.name}, ${CROWD_LABELS[crowdOf(poi)].toLowerCase()}` : poi.name,
           onclick: event => {
-            if (mapState.picking) return; // de tik is voor de ontmoetingsplek (hieronder)
+            if (mapState.picking) return; // de tik is voor de ontmoetingsplek of je fiets (hieronder)
             event.stopPropagation();
             if (moved) return;
             mapState.selected = poi.id;
@@ -1532,11 +1756,20 @@
       pin.style.top = `${point.y}%`;
       canvas.append(pin);
     }
+    // Je fiets of auto.
+    if (parked) {
+      const pin = h("span", { class: "pin own park", role: "img", "aria-label": `${VEHICLES[parked.kind]} staat hier` }, icon(parked.kind, 18));
+      pin.style.left = `${parked.x}%`;
+      pin.style.top = `${parked.y}%`;
+      canvas.append(pin);
+    }
     if (mapState.picking) view.classList.add("picking");
     canvas.addEventListener("click", event => {
       if (!mapState.picking || moved) return;
       const box = canvas.getBoundingClientRect();
-      setMeetingPoint({ x: ((event.clientX - box.left) / box.width) * 100, y: ((event.clientY - box.top) / box.height) * 100 });
+      const point = { x: ((event.clientX - box.left) / box.width) * 100, y: ((event.clientY - box.top) / box.height) * 100 };
+      if (VEHICLES[mapState.picking]) setParked({ kind: mapState.picking, ...point });
+      else setMeetingPoint(point);
       mapState.picking = false;
       keepView = true;
       if (route().name === "plek") history.replaceState(null, "", "#/kaart");
@@ -1679,8 +1912,24 @@
     return box;
   }
 
+  const isTravel = block => block.kind === "info" && /bereikba/i.test(block.title);
+
   function blocks(kind) {
-    return info(kind).map(block => h("section", { class: "card info-block" }, h("h2", { text: block.title }), paragraphs(block.body)));
+    return info(kind).map(block => h("section", { class: "card info-block", id: isTravel(block) ? "bereikbaarheid" : null }, h("h2", { text: block.title }), paragraphs(block.body), isTravel(block) ? routeButtons() : null));
+  }
+
+  /** Route naar het terrein (de kaartenapp van de telefoon) en het OV via 9292. */
+  function routeButtons() {
+    if (!data.route) return null;
+    const apple = /iphone|ipad|ipod|macintosh/i.test(navigator.userAgent);
+    const destination = encodeURIComponent(data.route);
+    const maps = apple ? `https://maps.apple.com/?daddr=${destination}` : `https://www.google.com/maps/dir/?api=1&destination=${destination}`;
+    return h(
+      "div",
+      { class: "route-buttons" },
+      h("a", { class: "button", href: maps, target: "_blank", rel: "noopener noreferrer" }, icon("route", 20), "Route"),
+      h("a", { class: "button ghost", href: "https://9292.nl/", target: "_blank", rel: "noopener noreferrer" }, icon("trein", 20), "OV-reisplanner (9292)"),
+    );
   }
 
   function installCard() {
@@ -1791,6 +2040,10 @@
           )
         : null,
       blocks("info"),
+      // Zonder tekst Bereikbaarheid toch de routeknop.
+      data.route && !info("info").some(isTravel)
+        ? h("section", { class: "card info-block", id: "bereikbaarheid" }, h("h2", { text: "Bereikbaarheid" }), h("p", { class: "muted", text: data.route }), routeButtons())
+        : null,
       hasHunt()
         ? h(
             "a",
@@ -1815,6 +2068,7 @@
       pushCard(),
       installCard(),
       h("a", { class: "button ghost", href: "#/mijn" }, "Jouw gegevens in deze app"),
+      sponsorStrip(),
     );
   }
 
@@ -1946,18 +2200,19 @@
         age,
         h("button", { type: "submit", class: "button", text: "Bewaren" }),
       ),
-      h("p", { class: "muted small", text: `Favorieten: ${favourites.size}. Ontmoetingsplek: ${meetingPoint ? "ja" : "nee"}. Kind kwijt-kaartje: ${store.get("kindkaart", null) ? "ja" : "nee"}.` }),
+      h("p", { class: "muted small", text: `Favorieten: ${favourites.size}. Ontmoetingsplek: ${meetingPoint ? "ja" : "nee"}. Fiets of auto: ${parked ? "ja" : "nee"}. Kind kwijt-kaartje: ${store.get("kindkaart", null) ? "ja" : "nee"}.` }),
       h(
         "button",
         {
           type: "button",
           class: "button ghost danger",
           onclick: () => {
-            if (!window.confirm("Je naam, leeftijd, favorieten, ontmoetingsplek, paklijst en kind kwijt-kaartje van deze telefoon wissen?")) return;
+            if (!window.confirm("Je naam, leeftijd, favorieten, ontmoetingsplek, fiets of auto, paklijst en kind kwijt-kaartje van deze telefoon wissen?")) return;
             favourites = new Set();
             profile = {};
             meetingPoint = null;
-            ["favorieten", "profiel", "plek", "paklijst", "kindkaart"].forEach(key => store.remove(key));
+            parked = null;
+            ["favorieten", "profiel", "plek", "parkeer", "paklijst", "kindkaart"].forEach(key => store.remove(key));
             syncPush();
             render();
           },

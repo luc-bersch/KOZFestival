@@ -19,11 +19,11 @@ from django.views.decorators.http import require_POST, require_safe
 
 from festival.models import Edition
 from uren.push import public_key_b64, push_available
-from uren.rate_limits import VISITOR_COUNT, VISITOR_FEEDBACK, VISITOR_PUSH, hit, ip_identity
+from uren.rate_limits import VISITOR_COUNT, VISITOR_FEEDBACK, VISITOR_PUSH, VISITOR_SURVEY, hit, ip_identity
 
-from . import content, counts, feedback, push
+from . import content, counts, feedback, push, survey
 from .images import jpeg_response
-from .models import PublicApp
+from .models import Farewell, PublicApp
 
 # De bestanden die de telefoon bij de eerste keer bewaart, zodat de app daarna
 # zonder netwerk opent (zie sw.js). Allemaal met een hash in de naam.
@@ -227,6 +227,42 @@ def feedback_submit(request):
     return _no_store(HttpResponse(status=204))
 
 
+@csrf_exempt
+@require_POST
+def survey_submit(request):
+    """De mini-enquête over het hele festival (bezoekers/survey.py): een
+    cijfer en keuzes, anoniem. Alleen na de laatste dag, zolang hij open is."""
+    edition = Edition.current()
+    if not PublicApp.is_open_for(edition):
+        raise Http404
+    if request.content_type != "application/json":
+        return _no_store(HttpResponse(status=415))
+    try:
+        length = int(request.META.get("CONTENT_LENGTH") or 0)
+    except ValueError:
+        length = survey.MAX_BODY + 1
+    if not 0 < length <= survey.MAX_BODY:
+        return _no_store(HttpResponse(status=413 if length else 400))
+    allowed, retry_after = hit(VISITOR_SURVEY, visitor_identity(request))
+    if not allowed:
+        response = HttpResponse(status=429)
+        response["Retry-After"] = str(retry_after)
+        return _no_store(response)
+    try:
+        answer = survey.clean(json.loads(request.body), survey.farewell(edition))
+    except (ValueError, RecursionError):
+        return _no_store(HttpResponse(status=400))
+    if not survey.is_open(edition):
+        # Nog niet (of niet meer) open: de app zegt dat de enquête dicht is.
+        return _no_store(HttpResponse(status=410))
+    if not survey.room(edition):
+        response = HttpResponse(status=429)
+        response["Retry-After"] = "3600"
+        return _no_store(response)
+    survey.add(edition, answer)
+    return _no_store(HttpResponse(status=204))
+
+
 @require_safe
 def content_json(request):
     body, etag, _open = content.current()
@@ -263,6 +299,20 @@ def map_image(request, image_hash):
         content.visible_map(Edition.current()).filter(image_hash=image_hash)
     )
     return jpeg_response(site_map.image, public=True)
+
+
+@require_safe
+def farewell_image(request, image_hash):
+    form = _first_or_404(Farewell.objects.filter(edition=_open_edition(), photo_hash=image_hash))
+    return jpeg_response(form.photo, public=True)
+
+
+@require_safe
+def sponsor_image(request, sponsor_id, image_hash):
+    sponsor = _first_or_404(
+        content.visible_sponsors(_open_edition()).filter(pk=sponsor_id, logo_hash=image_hash)
+    )
+    return jpeg_response(sponsor.logo, public=True)
 
 
 @require_safe

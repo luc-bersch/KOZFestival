@@ -367,3 +367,35 @@ input:not([type="checkbox"]) { min-height: 48px; padding: 0 14px; border-radius:
 .score-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 .score { min-height: 52px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: 1.2rem; font-weight: 800; cursor: pointer; }
 .score[aria-checked="true"] { background: var(--pink); border-color: var(--pink); color: var(--ink); }
+
+/* Fiets of auto op de kaart */
+.pin.own.park { background: var(--pink); }
+.pin.own.park .icon { fill: none; stroke: var(--ink); }
+.pin-badge.park { background: var(--pink); color: var(--ink); }
+.park-start { display: flex; gap: 8px; }
+.park-start .button { flex: 1 1 0; min-width: 0; padding: 0 12px; gap: 6px; }
+
+/* Bereikbaarheid */
+.route-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.route-buttons .button { flex: 1 1 140px; gap: 8px; }
+
+/* Na het festival */
+.hero.farewell { overflow: hidden; }
+.farewell-photo { display: block; width: calc(100% + 40px); max-height: 240px; margin: -20px -20px 8px; object-fit: cover; }
+.farewell-links { display: flex; flex-direction: column; gap: 8px; }
+.farewell-links .button { gap: 8px; }
+.survey h2 { margin: 0; }
+.survey-chips { gap: 6px; }
+.survey-chips .chip { min-height: 40px; padding: 0 14px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+.survey-chips .chip[aria-pressed="true"] { background: var(--pink); color: var(--ink); box-shadow: none; }
+.survey-done h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; }
+
+/* Partners */
+.sponsors { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.sponsor-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.sponsor-grid li > a, .sponsor-grid li > img, .sponsor-grid li > span { display: grid; place-items: center; height: 64px; padding: 8px; border-radius: 12px; background: #fff; color: #111; font-size: 0.8rem; font-weight: 700; text-align: center; text-decoration: none; }
+.sponsor-grid img { max-width: 100%; max-height: 48px; object-fit: contain; }
+.sponsor-grid li > a > img { padding: 0; height: auto; }
+.hero.farewell .farewell-next { color: var(--ink); opacity: 0.75; margin-top: 6px; }
+.farewell-days { margin: 0; font-weight: 700; }
+.farewell-days strong { font-size: 2rem; font-weight: 800; margin-right: 4px; }

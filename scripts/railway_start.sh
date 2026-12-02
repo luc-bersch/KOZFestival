@@ -29,6 +29,7 @@ python manage.py koz_bezoekersapp_teksten || echo "koz_bezoekersapp_teksten misl
 python manage.py koz_bezoekersapp_podia || echo "koz_bezoekersapp_podia mislukt; de app start gewoon."
 # Eén keer: de teksten met [haken] (EHBO, hulp, kind kwijt, garderobe) invullen.
 python manage.py koz_bezoekersapp_hulpteksten || echo "koz_bezoekersapp_hulpteksten mislukt; de app start gewoon."
+python manage.py koz_bezoekersapp_bereikbaarheid || echo "koz_bezoekersapp_bereikbaarheid mislukt; de app start gewoon."
 
 # Het ankerpunt van de auditketen; /tmp is hier de enige schrijfbare plek en
 # overleeft een herstart niet. Een vaste plek vraagt een Railway-volume.

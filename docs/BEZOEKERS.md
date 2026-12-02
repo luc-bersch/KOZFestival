@@ -142,6 +142,39 @@ nummer of tekst). Een lied staat in grote letters, in vier standen; zolang het
 open is blijft het scherm aan (Wake Lock). Alleen liederen die KOZ mag
 publiceren: traditionele, of met toestemming.
 
+## Na het festival
+
+`bezoekers/survey.py`, scherm **Na afloop** (`Farewell`). Na het sluiten van de
+laatste zichtbare dag laat Nu (en `#/bedankt`) het bedankscherm zien: een foto,
+een kop en tekst, knoppen voor voorverkoop, vrijwilliger worden en de
+nieuwsbrief (alleen die met een adres; alleen `https://` of `http://` gaat naar
+buiten), en het aftellen naar de eerste dag van de volgende editie (ver weg in
+dagen, binnen een maand tot op de minuut).
+
+Daaronder de **mini-enquête**: een cijfer voor het hele festival en tikken wat
+er top was en wat je miste, uit hooguit twaalf keuzes per vraag (in te stellen
+op Na afloop). Geen vrije tekst, dus de uitkomst is alleen cijfers en aantallen
+(`FestivalRating`: cijfer en keuzes, geen toestel of adres). `POST /api/enquete`
+neemt alleen keuzes uit de lijst aan, vanaf het sluiten van de laatste dag tot
+30 dagen daarna, met `RATE_LIMIT_VISITOR_SURVEY` per adres en een plafond van
+20.000 antwoorden. De dag na de laatste dag om 12:00 zet de meldingenronde één
+vraag klaar (`VisitorMessage.survey`); een tik opent `#/bedankt`. Hij staat bij
+Meldingen en is daar tegen te houden. De uitkomst staat onder Feedback, *Het
+hele festival*: gemiddelde, hoe vaak elk cijfer en per keuze hoe vaak. Na 400
+dagen gaat een antwoord vanzelf weg.
+
+## Partners, routeknop, fiets of auto
+
+- **Partners** (scherm Partners, `Sponsor`): naam, website en logo, klein
+  onderaan Info en op het bedankscherm. Een verborgen partner en zijn logo
+  bestaan niet voor het publiek.
+- **Routeknop** (Teksten, onderaan): het adres achter de knop Route bij
+  Bereikbaarheid (Apple Kaarten op een iPhone of Mac, anders Google Maps), met
+  een knop naar 9292. Leeg: geen knop. Standaard Walsbergseweg, Deurne.
+- **Fiets of auto**: op de kaart tik je aan waar je fiets of auto staat
+  (`koz.parkeer`, alleen op de telefoon). Tot vier uur na het sluiten van een
+  dag staat op Nu een kaartje dat ernaar wijst.
+
 ## De speurtocht "Bouw de robot"
 
 Het ontwerp staat in `Bezoekers app/02-KOZ-Kids-game.md`. Op het terrein
@@ -211,6 +244,8 @@ plek waar gegevens naar het publiek gaan; elk veld staat daar bij naam.
 | podium | er een zichtbare act op staat |
 | plattegrond en punten | de kaart zichtbaar is gemaakt; een nieuwe upload begint weer verborgen |
 | tekst (info, hulp) | `InfoBlock` met het vinkje aan |
+| partner en logo | `Sponsor` met het vinkje aan |
+| bedankscherm, foto, keuzes van de enquête | altijd (de app toont het pas na de laatste dag) |
 | alles hierboven | bovendien alleen als de app open is |
 | foto van een act, kaartbeeld | hetzelfde als hierboven (`visible_listings`, `visible_map`) |
 
@@ -246,10 +281,12 @@ iedereen met de module Organisatie.
 |---|---|
 | Timetable | per showdag de acts, podia met kleur, openingstijden per dag, alles in één keer zichtbaar maken |
 | Plattegrond | kaart uploaden, punten erop zetten door op de kaart te tikken, of een lijst punten importeren |
-| Teksten | praktische info, veelgestelde vragen, paklijst, liedboek en hulp en nood; de opzet klaarzetten (alleen wat er nog niet is, verborgen, met [haken] waar nog iets moet; `bezoekers/texts.py`) |
+| Teksten | praktische info, veelgestelde vragen, paklijst, liedboek en hulp en nood; het adres van de routeknop; de opzet klaarzetten (alleen wat er nog niet is, verborgen, met [haken] waar nog iets moet; `bezoekers/texts.py`) |
 | Drukte | per plek met één tik rustig, druk of heel druk; voor op de telefoon tijdens het festival |
 | Meldingen | pushberichten klaarzetten, inplannen of tegenhouden; hoeveel telefoons meldingen aan hebben |
-| Feedback | per dag het gemiddelde cijfer, hoe vaak elk cijfer en de teksten; een antwoord weghalen |
+| Feedback | per dag het gemiddelde cijfer, hoe vaak elk cijfer en de teksten; een antwoord weghalen; de uitkomst van de mini-enquête |
+| Na afloop | het bedankscherm (foto, tekst, knoppen, volgende editie) en de keuzes van de mini-enquête |
+| Partners | partners met logo en website |
 | Speurtocht | posten en opdrachten per niveau, het voorbeeld uit het ontwerp klaarzetten, borden en stempelkaart afdrukken, beloning uitgeven |
 | App en tellingen | de schakelaar, de noodmelding, wat er zichtbaar staat, het voorbeeld en de tellingen |
 
@@ -276,6 +313,11 @@ die later in, dan in het beheer.
 `koz_bezoekersapp_podia` (ook in het startscript, één keer: auditregel
 `bezoekers.auto_stages_2027`) zette Mainstage vooraan, dan KOZ Harder en KOZ
 Groove (besluit van de eigenaar, 1 december 2026).
+
+`koz_bezoekersapp_bereikbaarheid` (startscript, één keer: auditregel
+`bezoekers.auto_travel_text_2027`) vulde de tekst Bereikbaarheid aan met fiets en
+trein (station Deurne), alleen als hij nog de oude opzet was. Een buslijn naar
+het terrein noemen we niet: die is niet zeker.
 
 Naam, dag en tijden van een act zijn hier en bij Bands dezelfde. Een beheerder
 zet het programma van de editie (de vier onderdelen van 2027 met hun
@@ -378,8 +420,8 @@ Uit de beveiligingsreview van 28 november 2026; bewust nog niet opgelost.
 2. Drukte vanuit de crew-app: nu kan alleen wie de module Organisatie heeft
    het scherm Drukte gebruiken. Het ontwerp wil dat barcrew het met één tik
    doet.
-3. Sponsorplekken (logo en link op Nu, een sponsor per speurtochtbord) en
-   na afloop de aftermovie (ontwerp, Plus).
+3. Een sponsor per speurtochtbord, partners als punt op de kaart, en de
+   aftermovie op het bedankscherm zodra die er is (ontwerp, Plus).
 4. Vóór er bezoekersdata in komt: back-ups op Railway (`docs/RAILWAY.md`).
 5. Een verzender voor pushmeldingen die duizenden toestellen aankan blijft
    een punt voor de belastingtest in april.

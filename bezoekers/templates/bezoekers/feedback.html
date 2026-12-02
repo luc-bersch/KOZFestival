@@ -46,5 +46,36 @@
 {% empty %}
 <div class="empty">{% icoon "info" %}<strong>Nog geen dagen zichtbaar in de app</strong></div>
 {% endfor %}
+<section class="section" id="festival">
+  <div class="section-head"><h2>Het hele festival</h2><span class="count">{{ festival.count }}</span></div>
+  {% if festival.count %}
+  <div class="card feedback-summary">
+    <p class="feedback-average"><strong>{{ festival.average|floatformat:1 }}</strong> gemiddeld uit {{ festival.count }} antwoord{{ festival.count|pluralize:"en" }}</p>
+    <ul class="feedback-spread" aria-label="Hoe vaak elk cijfer">
+      {% for item in festival.spread %}
+      <li><span class="feedback-score">{{ item.score }}</span><progress max="{{ festival.count }}" value="{{ item.n }}" aria-label="{{ item.n }} keer een {{ item.score }}"></progress><span class="feedback-n">{{ item.n }}</span></li>
+      {% endfor %}
+    </ul>
+  </div>
+  <div class="card feedback-summary">
+    <h3>Wat was top?</h3>
+    <ul class="feedback-spread survey-spread">
+      {% for row in festival.top %}
+      <li><span class="feedback-option">{{ row.name }}</span><progress max="{{ festival.count }}" value="{{ row.n }}" aria-label="{{ row.n }} keer"></progress><span class="feedback-n">{{ row.n }}</span></li>
+      {% endfor %}
+    </ul>
+  </div>
+  <div class="card feedback-summary">
+    <h3>Wat miste je?</h3>
+    <ul class="feedback-spread survey-spread">
+      {% for row in festival.missed %}
+      <li><span class="feedback-option">{{ row.name }}</span><progress max="{{ festival.count }}" value="{{ row.n }}" aria-label="{{ row.n }} keer"></progress><span class="feedback-n">{{ row.n }}</span></li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% else %}
+  <div class="empty">{% icoon "info" %}<strong>Nog geen antwoorden</strong><span>De mini-enquête staat na de laatste dag in de app (zie Na afloop).</span></div>
+  {% endif %}
+</section>
 <p class="muted small">Antwoorden blijven {{ keep_days }} dagen bewaard.</p>
 {% endblock %}

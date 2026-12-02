@@ -6,7 +6,7 @@ from festival.forms import TIME
 from festival.limits import MAX_TEXT
 from festival.models import EventDay
 
-from .models import ActListing, DayInfo, InfoBlock, Poi, Stage
+from .models import ActListing, DayInfo, Farewell, InfoBlock, Poi, Sponsor, Stage
 
 IMAGE_ACCEPT = "image/jpeg,image/png,image/webp"
 
@@ -277,3 +277,95 @@ class MessageForm(forms.Form):
         if value and value < timezone.now() - timezone.timedelta(minutes=1):
             raise forms.ValidationError("Dat tijdstip is al voorbij.")
         return value
+
+
+def _https(form):
+    """Een adres zonder https:// ervoor krijgt https://, niet http://."""
+    for field in form.fields.values():
+        if isinstance(field, forms.URLField):
+            field.assume_scheme = "https"
+
+
+class FarewellForm(forms.ModelForm):
+    """Het bedankscherm na het festival en de mini-enquête (bezoekers/survey.py)."""
+
+    picture = forms.FileField(
+        label="Foto",
+        required=False,
+        widget=forms.ClearableFileInput(attrs={"accept": IMAGE_ACCEPT}),
+        help_text="Een vette foto van dit jaar. JPG, PNG of WebP; wordt verkleind opgeslagen.",
+    )
+    remove_picture = forms.BooleanField(label="Foto weghalen", required=False)
+
+    class Meta:
+        model = Farewell
+        fields = [
+            "title", "body", "picture", "remove_picture", "presale_url", "volunteer_url", "newsletter_url",
+            "next_date", "survey_open", "survey_top", "survey_missed",
+        ]
+        widgets = {
+            "body": forms.Textarea(attrs={"rows": 3}),
+            "next_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "survey_top": forms.Textarea(attrs={"rows": 7}),
+            "survey_missed": forms.Textarea(attrs={"rows": 7}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _https(self)
+        if not self.instance.photo_hash:
+            del self.fields["remove_picture"]
+
+    def _web(self, name):
+        url = self.cleaned_data.get(name, "")
+        if url and not url.startswith(("https://", "http://")):
+            raise forms.ValidationError("Geef een webadres dat met https:// begint.")
+        return url
+
+    def clean_presale_url(self):
+        return self._web("presale_url")
+
+    def clean_volunteer_url(self):
+        return self._web("volunteer_url")
+
+    def clean_newsletter_url(self):
+        return self._web("newsletter_url")
+
+    def _options(self, name):
+        from .survey import MAX_OPTIONS, options
+
+        text = self.cleaned_data.get(name, "")
+        if len([line for line in text.splitlines() if line.strip()]) > MAX_OPTIONS:
+            raise forms.ValidationError(f"Hooguit {MAX_OPTIONS} keuzes.")
+        if self.cleaned_data.get("survey_open", True) and not options(text):
+            raise forms.ValidationError("Zet er minstens één keuze in.")
+        return "\n".join(options(text))
+
+    def clean_survey_top(self):
+        return self._options("survey_top")
+
+    def clean_survey_missed(self):
+        return self._options("survey_missed")
+
+
+class SponsorForm(forms.ModelForm):
+    picture = forms.FileField(
+        label="Logo",
+        required=False,
+        widget=forms.ClearableFileInput(attrs={"accept": IMAGE_ACCEPT}),
+        help_text="JPG, PNG of WebP. Een doorzichtige achtergrond wordt wit.",
+    )
+
+    class Meta:
+        model = Sponsor
+        fields = ["name", "url", "picture", "position", "active"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _https(self)
+
+    def clean_url(self):
+        url = self.cleaned_data.get("url", "")
+        if url and not url.startswith(("https://", "http://")):
+            raise forms.ValidationError("Geef een webadres dat met https:// begint.")
+        return url

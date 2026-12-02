@@ -1,5 +1,25 @@
 # Changelog
 
+## Bezoekersapp: na afloop, partners, route, fiets of auto — 2026-12-02
+
+Op verzoek van de eigenaar. Migratie `bezoekers.0009`.
+
+- **Bedankscherm na het festival** (Nu en `#/bedankt`, scherm *Na afloop*):
+  een foto, tekst, knoppen voor voorverkoop, vrijwilliger worden en de
+  nieuwsbrief (alleen die met een adres) en aftellen naar de volgende editie.
+- **Mini-enquête over het hele festival**: een cijfer en tikken wat er top
+  was en wat je miste; geen vrije tekst, dus alleen cijfers. Anoniem via
+  `POST /api/enquete` (nieuwe schrijfroute, met limiet en plafond), 30 dagen
+  open. De dag na de laatste dag om 12:00 één pushvraag, tegen te houden bij
+  Meldingen. Uitkomst onder Feedback, *Het hele festival*.
+- **Partners**: logo en website, klein onderaan Info en op het bedankscherm.
+- **Bereikbaarheid**: knoppen Route (kaartenapp, adres in te stellen onder
+  Teksten) en 9292; de tekst kreeg fiets en trein erbij
+  (`koz_bezoekersapp_bereikbaarheid`, één keer, alleen als hij nog de oude
+  opzet was).
+- **Fiets of auto op de kaart**: tik aan waar hij staat (alleen op de
+  telefoon); na sluiten wijst Nu ernaar.
+
 ## Bezoekersapp: review en security — 2026-12-01
 
 Drie reviews naast elkaar (security, app, server); alles wat klopte is

@@ -27,7 +27,7 @@ from festival.models import Edition, EventDay
 from festival.views_runsheet import DAY_STARTS
 
 from . import hunt as hunt_content
-from .models import CROWD_MINUTES, ActListing, InfoBlock, Poi, PublicApp, SiteMap, Stage
+from .models import CROWD_MINUTES, ActListing, Farewell, InfoBlock, Poi, PublicApp, SiteMap, Sponsor, Stage
 
 CACHE_KEY = "bezoekers:inhoud"
 # Hoe lang een webproces het pakket onthoudt. Een wijziging in het beheer is
@@ -95,7 +95,54 @@ def public_map_image(image_hash):
     return f"/media/kaart-{image_hash}.jpg"
 
 
-def build(edition, act_image=public_act_image, map_image=public_map_image):
+def public_farewell_image(image_hash):
+    return f"/media/bedankt-{image_hash}.jpg"
+
+
+def public_sponsor_image(sponsor_id, image_hash):
+    return f"/media/partner/{sponsor_id}-{image_hash}.jpg"
+
+
+def visible_sponsors(edition):
+    return Sponsor.objects.filter(edition=edition, active=True)
+
+
+def _link(url):
+    """Alleen gewone webadressen naar buiten (geen javascript: of ftp:)."""
+    return url if url.startswith(("https://", "http://")) else None
+
+
+def _farewell(edition, image):
+    from .survey import options
+
+    form = Farewell.objects.filter(edition=edition).defer("photo").first() or Farewell(edition=edition)
+    links = [
+        {"kind": kind, "label": label, "url": _link(url)}
+        for kind, label, url in (
+            ("voorverkoop", "Tickets volgend jaar", form.presale_url),
+            ("vrijwilliger", "Word vrijwilliger", form.volunteer_url),
+            ("nieuwsbrief", "Schrijf je in voor de nieuwsbrief", form.newsletter_url),
+        )
+    ]
+    return {
+        "title": form.title,
+        "body": form.body,
+        "photo": image(form.photo_hash) if form.photo_hash else None,
+        "links": [link for link in links if link["url"]],
+        "next": form.next_date.isoformat() if form.next_date else None,
+        "survey": (
+            {"top": options(form.survey_top), "missed": options(form.survey_missed)} if form.survey_open else None
+        ),
+    }
+
+
+def build(
+    edition,
+    act_image=public_act_image,
+    map_image=public_map_image,
+    farewell_image=public_farewell_image,
+    sponsor_image=public_sponsor_image,
+):
     """Het pakket voor één editie, als gewone dict.
 
     De adressen van de afbeeldingen zijn die van het bezoekersadres; het
@@ -205,6 +252,20 @@ def build(edition, act_image=public_act_image, map_image=public_map_image):
         ],
         # De speurtocht van KOZ Kids (bezoekers/hunt.py), als hij zichtbaar is.
         "hunt": hunt_content.bundle(hunt, poi_ids) if hunt else None,
+        # Waar de routeknop heen wijst (Info, Bereikbaarheid).
+        "route": (public_app.address if public_app else "") or None,
+        # Het bedankscherm na het festival (bezoekers/survey.py).
+        "farewell": _farewell(edition, farewell_image),
+        # Partners, klein met logo.
+        "sponsors": [
+            {
+                "id": sponsor.pk,
+                "name": sponsor.name,
+                "url": _link(sponsor.url),
+                "logo": sponsor_image(sponsor.pk, sponsor.logo_hash) if sponsor.logo_hash else None,
+            }
+            for sponsor in visible_sponsors(edition).defer("logo")
+        ],
         # De noodmelding bovenaan elk scherm. "id" verandert bij elke nieuwe
         # melding, zodat wie de vorige wegtikte de nieuwe wel ziet.
         "alert": (

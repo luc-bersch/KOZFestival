@@ -638,7 +638,13 @@ def preview_content(request):
     edition = Edition.current()
     if edition is None:
         return no_edition(request)
-    data = content.build(edition, act_image=_preview_act_image, map_image=_preview_map_image)
+    data = content.build(
+        edition,
+        act_image=_preview_act_image,
+        map_image=_preview_map_image,
+        farewell_image=lambda image_hash: reverse("bezoekers_farewell_photo", args=[image_hash]),
+        sponsor_image=lambda sponsor_id, image_hash: reverse("bezoekers_sponsor_logo", args=[sponsor_id, image_hash]),
+    )
     data["version"] = "voorbeeld"
     response = JsonResponse(data)
     response["Cache-Control"] = "private, no-store"
@@ -646,6 +652,12 @@ def preview_content(request):
 
 
 # --- Teksten: praktische info en hulp ---------------------------------------------
+
+
+def _route_form(edition):
+    from .views_extra import RouteForm
+
+    return RouteForm(instance=PublicApp.objects.filter(edition=edition).first() or PublicApp(edition=edition))
 
 
 @org_required
@@ -691,6 +703,7 @@ def info_list(request):
             "form": form,
             "open_form": request.method == "POST",
             "can_seed": bool(texts.missing(edition)),
+            "route_form": _route_form(edition),
         },
     )
 

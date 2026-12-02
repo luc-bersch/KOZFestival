@@ -30,7 +30,7 @@ SAFE_METHODS = ("GET", "HEAD")
 COUNT_PATH = "/api/telling"
 # De enige routes waar een POST mag: de tellingen, het aan- en afmelden voor
 # pushmeldingen en de feedback na een dag. Allemaal klein, zonder cookie en met een eigen limiet.
-WRITE_PATHS = frozenset({COUNT_PATH, "/api/push", "/api/push/stop", "/api/feedback"})
+WRITE_PATHS = frozenset({COUNT_PATH, "/api/push", "/api/push/stop", "/api/feedback", "/api/enquete"})
 
 
 def is_visitor_host(request):

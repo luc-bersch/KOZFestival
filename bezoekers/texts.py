@@ -6,10 +6,19 @@ haken: de hulpteksten noemen alleen wat zeker is (EHBO en garderobe staan op de
 kaart, lockers via de ticketshop), niet de infostand of een prijs. De rest komt uit het ontwerp (``Bezoekers app/``),
 de plattegrond van 2027 en www.koz-festival.nl (home, plan je bezoek, FAQ,
 huisregels, KOZ Kids en KOZ-Festival, gelezen op 30 november 2026). Het adres
-(Walsbergseweg) bevestigde de eigenaar.
+(Walsbergseweg) bevestigde de eigenaar. Bereikbaarheid kreeg op 2 december 2026 de
+trein erbij (station Deurne, festivalinfo.nl); een buslijn naar het terrein noemen we
+niet, want die is niet zeker.
 """
 
 from .models import InfoBlock
+
+# De tekst Bereikbaarheid van vóór 2 december 2026 (koz_bezoekersapp_bereikbaarheid).
+OLD_TRAVEL = (
+    "KOZ Festival is aan de Walsbergseweg in Deurne, vlak bij Helmond en een halfuur rijden van Eindhoven.\n\n"
+    "Parkeren is gratis en er is genoeg plek; verkeersregelaars wijzen je de weg. Je fiets stal je bij het "
+    "terrein."
+)
 
 INFO = InfoBlock.Kind.INFO
 FAQ = InfoBlock.Kind.FAQ
@@ -46,8 +55,11 @@ STARTER_TEXTS = [
         INFO,
         "Bereikbaarheid",
         "KOZ Festival is aan de Walsbergseweg in Deurne, vlak bij Helmond en een halfuur rijden van Eindhoven.\n\n"
-        "Parkeren is gratis en er is genoeg plek; verkeersregelaars wijzen je de weg. Je fiets stal je bij het "
-        "terrein.",
+        "- Met de auto: parkeren is gratis en er is genoeg plek; verkeersregelaars wijzen je de weg.\n"
+        "- Met de fiets: je stalt je fiets bij het terrein.\n"
+        "- Met de trein: stap uit op station Deurne (tussen Eindhoven en Venlo). Plan het laatste stuk met de "
+        "OV-reisplanner hieronder.\n\n"
+        "Tip: zet op de kaart waar je fiets of auto staat. Dan vind je hem 's nachts zo terug.",
     ),
     (
         INFO,

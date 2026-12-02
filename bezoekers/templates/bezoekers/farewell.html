@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Na afloop · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'bezoekers/beheer.css' %}">{% endblock %}
+{% block page_title %}Bezoekersapp{% endblock %}
+{% block page_actions %}
+{% hulp "Na de laatste dag laat de app op Nu een bedankscherm zien: je foto, je tekst, de knoppen voor voorverkoop, vrijwilligers en de nieuwsbrief (alleen die met een adres) en het aftellen naar de volgende editie. Daaronder de mini-enquête: een cijfer voor het hele festival en tikken wat er top was en wat je miste. Geen vrije tekst, dus alleen cijfers. De dag na de laatste dag om 12:00 gaat er één melding uit; die staat bij Meldingen en kun je daar tegenhouden. De uitkomst staat onder Feedback." %}
+{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+{% include "bezoekers/_chips.html" with part="na-afloop" %}
+{% if last_day %}
+<div class="banner info"><span>Het bedankscherm komt na het sluiten van <strong>{{ last_day.visitor_info.title|default:last_day.name }}</strong>. {% if farewell.survey_open %}De vraag om de enquête gaat uit op {{ ask_at|date:"l j F H:i" }}; de enquête blijft {{ open_days }} dagen open.{% else %}De mini-enquête staat uit.{% endif %}</span></div>
+{% else %}
+<div class="banner info"><span>Er is nog geen dag zichtbaar in de app; het bedankscherm komt na de laatste dag.</span></div>
+{% endif %}
+{% if farewell.photo_hash %}
+<figure class="farewell-photo"><img src="{% url 'bezoekers_farewell_photo' farewell.photo_hash %}" alt="De foto op het bedankscherm"></figure>
+{% endif %}
+<form method="post" enctype="multipart/form-data" class="form-card">
+  {% csrf_token %}
+  {% include "uren/partials/form_fields.html" %}
+  <div class="form-actions">
+    <span class="inline-feedback" aria-live="polite"></span>
+    <a class="button text" href="{% url 'bezoekers_feedback' %}#festival">Uitkomst enquête</a>
+    <button class="button filled" type="submit">Opslaan</button>
+  </div>
+</form>
+{% endblock %}

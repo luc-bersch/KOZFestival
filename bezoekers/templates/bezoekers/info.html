@@ -49,4 +49,13 @@
   {% endif %}
 </section>
 {% endfor %}
+<section class="section" id="routeknop">
+  <div class="section-head"><h2>Routeknop</h2></div>
+  <form method="post" action="{% url 'bezoekers_route' %}" class="form-card">
+    {% csrf_token %}
+    {% include "uren/partials/form_fields.html" with form=route_form %}
+    <p class="muted small">In de app staat bij Bereikbaarheid een knop die de route naar dit adres opent, en een link naar 9292 voor het openbaar vervoer.</p>
+    <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Opslaan</button></div>
+  </form>
+</section>
 {% endblock %}

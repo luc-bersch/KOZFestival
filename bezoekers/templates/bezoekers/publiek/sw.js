@@ -132,7 +132,7 @@ async function showNews() {
       if (shown.includes(message.id)) continue;
       if (message.day && days.length && !days.includes(message.day)) continue;
       shown.push(message.id);
-      const url = Number.isInteger(message.feedback) ? "/#/feedback/" + message.feedback : "/#/nu";
+      const url = Number.isInteger(message.feedback) ? "/#/feedback/" + message.feedback : message.survey === true ? "/#/bedankt" : "/#/nu";
       items.push({ tag: "m" + message.id, title: message.title, body: message.body, url });
     }
     for (const act of feed.soon || []) {

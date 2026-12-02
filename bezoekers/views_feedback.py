@@ -9,7 +9,7 @@ from festival.models import Edition
 from festival.shortcuts import no_edition
 from uren.audit import record_event
 
-from . import feedback
+from . import feedback, survey
 from .models import Feedback
 
 
@@ -21,7 +21,12 @@ def feedback_page(request):
     return render(
         request,
         "bezoekers/feedback.html",
-        {"edition": edition, "days": feedback.summary(edition), "keep_days": feedback.KEEP_FOR.days},
+        {
+            "edition": edition,
+            "days": feedback.summary(edition),
+            "festival": survey.summary(edition),
+            "keep_days": feedback.KEEP_FOR.days,
+        },
     )
 
 

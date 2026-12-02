@@ -147,7 +147,7 @@ def test_the_push_opens_the_form(saturday, edition):
     message.save()
     items = push.feed(edition, message.send_at + timedelta(minutes=1))["messages"]
     assert items == [
-        {"id": message.pk, "title": message.title, "body": message.body, "day": saturday.pk, "feedback": saturday.pk}
+        {"id": message.pk, "title": message.title, "body": message.body, "day": saturday.pk, "feedback": saturday.pk, "survey": False}
     ]
 
 

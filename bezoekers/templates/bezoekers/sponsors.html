@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Partners · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'bezoekers/beheer.css' %}">{% endblock %}
+{% block page_title %}Bezoekersapp{% endblock %}
+{% block page_actions %}
+{% hulp "Partners staan klein met hun logo onderaan Info en op het bedankscherm na het festival. Een tik op het logo opent hun website. Volgorde: laag eerst." %}
+<details class="sheet"{% if open_form %} open{% endif %}>
+  <summary class="fab">{% icoon "plus" %}Partner</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Partner toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" enctype="multipart/form-data" class="dialog-body">
+      {% csrf_token %}
+      {% include "uren/partials/form_fields.html" with form=form %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+    </form>
+  </div>
+</details>
+{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+{% include "bezoekers/_chips.html" with part="partners" %}
+<section class="section">
+  <div class="section-head"><h2>Partners</h2><span class="count">{{ sponsors|length }}</span></div>
+  {% if sponsors %}
+  <ul class="list">
+    {% for sponsor in sponsors %}
+    <li>
+      <span class="item-lead sponsor-logo">{% if sponsor.logo_hash %}<img src="{% url 'bezoekers_sponsor_logo' sponsor.pk sponsor.logo_hash %}" alt="">{% else %}{% icoon "info" %}{% endif %}</span>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'bezoekers_sponsor_edit' sponsor.pk %}">{{ sponsor.name }}</a>{% if not sponsor.active %}<span class="tag neutral">Verborgen</span>{% endif %}{% if not sponsor.logo_hash %}<span class="tag warning">Geen logo</span>{% endif %}</span>
+        <span class="item-sub">{{ sponsor.url|default:"Geen website" }}</span>
+      </div>
+      {% icoon "verder" "chevron" %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">{% icoon "info" %}<strong>Nog geen partners</strong><span>Voeg er een toe met de knop Partner.</span></div>
+  {% endif %}
+</section>
+{% endblock %}

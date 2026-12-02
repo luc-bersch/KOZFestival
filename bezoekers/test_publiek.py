@@ -29,6 +29,9 @@ PUBLIC_ROUTES = {
     "pub_push", "pub_push_stop", "pub_push_feed",
     # Feedback na een dag (1 december 2026, test_feedback.py): anoniem, met limiet.
     "pub_feedback",
+    # Na het festival (2 december 2026, test_na_afloop.py): de mini-enquête
+    # (anoniem, met limiet), de foto van het bedankscherm en de partnerlogo's.
+    "pub_survey", "pub_farewell_image", "pub_sponsor_image",
 }
 ACT_FIELDS = {
     "id", "name", "day", "stage", "start", "end", "start_label", "end_label",
@@ -230,6 +233,9 @@ def test_the_bundle_has_exactly_the_known_sections(visitor, saturday):
         "hunt",
         # De noodmelding (30 november 2026); de velden bewaakt test_stap4.py.
         "alert",
+        # Routeknop, bedankscherm en partners (2 december 2026); de velden
+        # bewaakt test_na_afloop.py.
+        "route", "farewell", "sponsors",
     }
 
 

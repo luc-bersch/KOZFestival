@@ -432,6 +432,7 @@ RATE_LIMIT_VISITOR_PUSH_NEW_TOTAL = int(os.environ.get("RATE_LIMIT_VISITOR_PUSH_
 # Feedback na een dag: één keer per toestel per dag, maar een festivalnetwerk
 # deelt adressen.
 RATE_LIMIT_VISITOR_FEEDBACK = int(os.environ.get("RATE_LIMIT_VISITOR_FEEDBACK", "300"))
+RATE_LIMIT_VISITOR_SURVEY = int(os.environ.get("RATE_LIMIT_VISITOR_SURVEY", "300"))
 RATE_LIMIT_PROOF_SCAN = int(os.environ.get("RATE_LIMIT_PROOF_SCAN", "600"))
 RATE_LIMIT_PROOF_SCAN_ACCOUNT = int(
     os.environ.get("RATE_LIMIT_PROOF_SCAN_ACCOUNT", "30")

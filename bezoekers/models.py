@@ -207,6 +207,10 @@ class PublicApp(models.Model):
     alert_body = models.CharField("tekst", max_length=300, blank=True)
     alert_active = models.BooleanField("noodmelding aan", default=False)
     alert_at = models.DateTimeField(null=True, blank=True, editable=False)
+    # Waar de routeknop in de app heen wijst (Google of Apple Kaarten).
+    address = models.CharField(
+        "adres voor de routeknop", max_length=120, blank=True, default="Walsbergseweg, Deurne"
+    )
 
     def __str__(self):
         return f"Bezoekersapp {self.edition}"
@@ -318,6 +322,9 @@ class VisitorMessage(models.Model):
     feedback_day = models.ForeignKey(
         EventDay, null=True, blank=True, on_delete=models.CASCADE, related_name="+", editable=False
     )
+    # Gezet: de vraag over het hele festival, de dag na de laatste dag
+    # (bezoekers/survey.py); een tik opent het bedankscherm.
+    survey = models.BooleanField(default=False, editable=False)
 
     class Meta:
         ordering = ["-send_at", "-pk"]
@@ -327,7 +334,12 @@ class VisitorMessage(models.Model):
                 fields=["feedback_day"],
                 condition=models.Q(feedback_day__isnull=False),
                 name="bezoekers_one_feedback_question_per_day",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["edition"],
+                condition=models.Q(survey=True),
+                name="bezoekers_one_survey_question_per_edition",
+            ),
         ]
 
     def __str__(self):
@@ -383,3 +395,91 @@ class Feedback(models.Model):
 
     def __str__(self):
         return f"Feedback {self.pk}: {self.score}"
+
+
+TOP_OPTIONS = "\n".join(
+    [
+        "De line-up",
+        "De sfeer",
+        "Eten en drinken",
+        "De bars",
+        "Het terrein en de aankleding",
+        "De crew en beveiliging",
+        "Prijs en kwaliteit",
+    ]
+)
+MISSED_OPTIONS = "\n".join(
+    [
+        "Meer bekende acts",
+        "Kortere rijen bij de bar",
+        "Meer keuze in eten",
+        "Meer toiletten",
+        "Meer plekken om te zitten",
+        "Meer overdekking",
+        "Niets, het was top",
+    ]
+)
+
+
+class Farewell(models.Model):
+    """Het bedankscherm na het festival: een foto, een paar knoppen
+    (voorverkoop, vrijwilliger worden, nieuwsbrief), aftellen naar de volgende
+    editie en de mini-enquête over het hele festival (bezoekers/survey.py).
+    Een knop zonder adres staat er niet."""
+
+    edition = models.OneToOneField(Edition, on_delete=models.CASCADE, related_name="farewell")
+    title = models.CharField("kop", max_length=60, default="Bedankt en tot volgend jaar!")
+    body = models.CharField("tekst", max_length=300, blank=True)
+    photo = models.BinaryField(blank=True, default=bytes, editable=False)
+    photo_hash = models.CharField(max_length=16, blank=True, editable=False)
+    presale_url = models.URLField("voorverkoop", max_length=300, blank=True, help_text="Leeg: geen knop.")
+    volunteer_url = models.URLField("vrijwilliger worden", max_length=300, blank=True, help_text="Leeg: geen knop.")
+    newsletter_url = models.URLField("nieuwsbrief", max_length=300, blank=True, help_text="Leeg: geen knop.")
+    next_date = models.DateField(
+        "eerste dag volgende editie", null=True, blank=True, help_text="Ingevuld: de app telt af."
+    )
+    survey_open = models.BooleanField(
+        "mini-enquête", default=True, help_text="Een cijfer voor het hele festival, wat was top en wat miste je."
+    )
+    survey_top = models.TextField(
+        "keuzes bij 'wat was top?'", max_length=1000, default=TOP_OPTIONS, help_text="Eén per regel, hooguit 12."
+    )
+    survey_missed = models.TextField(
+        "keuzes bij 'wat miste je?'", max_length=1000, default=MISSED_OPTIONS, help_text="Eén per regel, hooguit 12."
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Na afloop {self.edition}"
+
+
+class FestivalRating(models.Model):
+    """Eén antwoord op de mini-enquête: een cijfer en welke keuzes. Anoniem:
+    geen toestel, geen adres."""
+
+    edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="visitor_ratings")
+    score = models.PositiveSmallIntegerField("cijfer", validators=[MinValueValidator(1), MaxValueValidator(10)])
+    top = models.JSONField(default=list, blank=True)
+    missed = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["edition", "created_at"], name="bezoekers_rating_idx")]
+
+
+class Sponsor(models.Model):
+    """Een partner: klein, met logo, onderaan Info en op het bedankscherm."""
+
+    edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="sponsors")
+    name = models.CharField("naam", max_length=60)
+    url = models.URLField("website", max_length=300, blank=True)
+    logo = models.BinaryField(blank=True, default=bytes, editable=False)
+    logo_hash = models.CharField(max_length=16, blank=True, editable=False)
+    position = models.PositiveIntegerField("volgorde", default=0)
+    active = models.BooleanField("zichtbaar in de app", default=True)
+
+    class Meta:
+        ordering = ["position", "name"]
+
+    def __str__(self):
+        return self.name
