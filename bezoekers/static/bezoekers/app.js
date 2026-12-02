@@ -71,8 +71,12 @@
   let ttState = { day: null, stage: "", onlyFavourites: false, view: store.get("weergave", "lijst") === "schema" ? "schema" : "lijst" };
   // Jullie ontmoetingsplek op de kaart: {x, y} in procenten, alleen op dit toestel.
   let meetingPoint = cleanPoint(store.get("plek", null));
-  // Waar je fiets of auto staat: {kind, x, y} in procenten, alleen op dit toestel.
+  // Waar je fiets of auto staat: {kind, lat, lng, acc, at, note}, met de gps van
+  // de telefoon (de parkeerplaatsen liggen buiten de plattegrond). Alleen op dit
+  // toestel; de plek gaat pas naar Google of Apple als je op Loop erheen tikt.
+  const VEHICLES = { fiets: "Je fiets", auto: "Je auto" };
   let parked = cleanParked(store.get("parkeer", null));
+  let parkState = { busy: null, error: "" };
   let searchQuery = "";
   let renderedHash = null;
   // Welke veelgestelde vragen open staan, zodat opnieuw tekenen ze niet dichtklapt.
@@ -334,12 +338,33 @@
     return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
   }
 
-  const VEHICLES = { fiets: "Je fiets", auto: "Je auto" };
 
   function cleanParked(value) {
     if (!value || typeof value !== "object" || !Object.hasOwn(VEHICLES, value.kind)) return null;
-    const point = cleanPoint(value);
-    return point ? { kind: value.kind, ...point } : null;
+    // Van vóór de gps: een pin op de plattegrond (x, y). Die klopte niet, weg ermee.
+    if (value.x != null && value.lat == null) return null;
+    const lat = Number(value.lat);
+    const lng = Number(value.lng);
+    const spot = value.lat != null && value.lng != null && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+    const acc = Number(value.acc);
+    const at = Number(value.at);
+    const note = typeof value.note === "string" ? value.note.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "").slice(0, 80) : "";
+    return {
+      kind: value.kind,
+      lat: spot ? Math.round(lat * 1e6) / 1e6 : null,
+      lng: spot ? Math.round(lng * 1e6) / 1e6 : null,
+      acc: spot && value.acc != null && Number.isFinite(acc) && acc >= 0 ? Math.min(Math.round(acc), 9999) : null,
+      at: Number.isFinite(at) && at > 0 ? at : null,
+      note,
+    };
+  }
+
+  /** Looproute naar je fiets of auto in de kaarten-app van de telefoon. */
+  function walkTo(spot) {
+    const where = `${spot.lat},${spot.lng}`;
+    return /iphone|ipad|ipod|macintosh/i.test(navigator.userAgent)
+      ? `https://maps.apple.com/?daddr=${where}&dirflg=w`
+      : `https://www.google.com/maps/dir/?api=1&destination=${where}&travelmode=walking`;
   }
 
   /** Het adres om iets uit de app te delen: dezelfde app, met het hekje erachter. */
@@ -859,14 +884,24 @@
 
   /** Net na sluiten: loop terug naar je fiets of auto. */
   function parkedCard(moment) {
-    if (!parked || !data.map) return null;
+    if (!parked) return null;
     const closed = days().map(closesOf).filter(end => end <= moment && moment - end < 4 * 3600000);
     if (!closed.length) return null;
+    const spot = parked.lat != null;
+    const link = spot
+      ? { class: "card next-fav", href: walkTo(parked), target: "_blank", rel: "noopener noreferrer" }
+      : { class: "card next-fav", href: "#/info" };
     return h(
       "a",
-      { class: "card next-fav", href: "#/kaart" },
+      link,
       h("span", { class: "next-fav-icon" }, icon(parked.kind, 20)),
-      h("span", { class: "next-fav-main" }, h("span", { class: "label", text: "Op weg naar huis" }), h("strong", { text: `${VEHICLES[parked.kind]} staat op de kaart` }), h("span", { class: "muted small", text: "Tik om de plek te zien." })),
+      h(
+        "span",
+        { class: "next-fav-main" },
+        h("span", { class: "label", text: "Op weg naar huis" }),
+        h("strong", { text: spot ? `Loop naar ${VEHICLES[parked.kind].toLowerCase()}` : `${VEHICLES[parked.kind]}: ${parked.note || "plek niet bewaard"}` }),
+        h("span", { class: "muted small", text: spot ? parked.note || "Tik voor de looproute." : "Tik voor de route." }),
+      ),
       icon("verder", 18),
     );
   }
@@ -1569,42 +1604,105 @@
     else store.remove("parkeer");
   }
 
-  const pick = kind => () => { mapState.picking = kind; keepView = true; render(); };
+  const GPS_ERRORS = {
+    1: "Je gaf geen toestemming voor je locatie. Zet die aan in je instellingen, of schrijf hieronder op waar hij staat.",
+    2: "Je locatie lukte niet. Probeer het buiten nog eens, of schrijf hieronder op waar hij staat.",
+    3: "Je locatie duurde te lang. Probeer het nog eens, of schrijf hieronder op waar hij staat.",
+  };
 
-  /** Het kaartje voor je fiets of auto: waar hij staat, of de knoppen om hem neer te zetten. */
+  function redraw() {
+    keepView = true;
+    render();
+  }
+
+  /** Bewaar waar je nu staat als de plek van je fiets of auto. */
+  function parkHere(kind) {
+    const note = parked && parked.kind === kind ? parked.note : "";
+    if (!navigator.geolocation) {
+      setParked({ kind, note });
+      parkState = { busy: null, error: "Deze telefoon geeft geen locatie. Schrijf hieronder op waar hij staat." };
+      redraw();
+      return;
+    }
+    parkState = { busy: kind, error: "" };
+    redraw();
+    navigator.geolocation.getCurrentPosition(
+      position => {
+        setParked({ kind, lat: position.coords.latitude, lng: position.coords.longitude, acc: position.coords.accuracy, at: Date.now(), note });
+        parkState = { busy: null, error: "" };
+        redraw();
+      },
+      error => {
+        setParked({ kind, note });
+        parkState = { busy: null, error: GPS_ERRORS[error && error.code] || GPS_ERRORS[2] };
+        redraw();
+      },
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
+    );
+  }
+
+  /** Het kaartje voor je fiets of auto: waar hij staat, of de knoppen om hem te bewaren. */
   function parkCard() {
     if (mapState.picking) return null;
-    if (parked) {
+    if (parkState.busy) {
       return h(
         "section",
-        { class: "card meet-card" },
-        h("span", { class: "pin-badge park" }, icon(parked.kind, 20)),
-        h("div", {}, h("strong", { text: `${VEHICLES[parked.kind]} staat hier` }), h("p", { class: "muted small", text: "Zie de pin op de kaart. Alleen op deze telefoon." })),
+        { class: "card meet-card", "aria-live": "polite" },
+        h("span", { class: "pin-badge park" }, icon(parkState.busy, 20)),
+        h("div", {}, h("strong", { text: "Even je plek zoeken…" }), h("p", { class: "muted small", text: "Blijf bij je fiets of auto staan; dit duurt een paar tellen." })),
+      );
+    }
+    if (parked) {
+      const spot = parked.lat != null;
+      const when = parked.at ? fmt({ hour: "2-digit", minute: "2-digit" }, new Date(parked.at)) : null;
+      const detail = spot
+        ? `Bewaard${when ? ` om ${when}` : ""}${parked.acc != null ? `, tot op ${parked.acc} meter` : ""}. Alleen op deze telefoon.`
+        : parkState.error || "Zonder locatie: schrijf hieronder op waar hij staat.";
+      const note = h("input", { id: "park-note", type: "text", maxlength: "80", autocomplete: "off", enterkeyhint: "done", placeholder: "Bijvoorbeeld: rij C, bij de grote boom" });
+      note.value = parked.note;
+      note.addEventListener("change", () => setParked({ ...parked, note: note.value }));
+      return h(
+        "section",
+        { class: "card park-card" },
         h(
           "div",
-          { class: "meet-actions" },
-          h("button", { type: "button", class: "button ghost", onclick: pick(parked.kind) }, "Verplaats"),
-          h("button", { type: "button", class: "button ghost danger", "aria-label": `${VEHICLES[parked.kind]} weghalen`, onclick: () => { setParked(null); render(); } }, icon("kruis", 18)),
+          { class: "park-head" },
+          h("span", { class: "pin-badge park" }, icon(parked.kind, 20)),
+          h("div", {}, h("strong", { text: spot ? `${VEHICLES[parked.kind]} staat bewaard` : `${VEHICLES[parked.kind]}: plek niet bewaard` }), h("p", { class: "muted small", role: "status", text: detail })),
+          h("button", { type: "button", class: "button ghost danger", "aria-label": `${VEHICLES[parked.kind]} weghalen`, onclick: () => { setParked(null); parkState = { busy: null, error: "" }; redraw(); } }, icon("kruis", 18)),
+        ),
+        h("label", { for: "park-note", class: "small", text: "Notitie voor jezelf" }),
+        note,
+        h(
+          "div",
+          { class: "park-start" },
+          spot ? h("a", { class: "button", href: walkTo(parked), target: "_blank", rel: "noopener noreferrer" }, icon("route", 20), "Loop erheen") : null,
+          h("button", { type: "button", class: "button ghost", onclick: () => parkHere(parked.kind) }, spot ? "Opnieuw" : "Probeer locatie"),
         ),
       );
     }
     return h(
-      "div",
-      { class: "park-start" },
-      h("button", { type: "button", class: "button ghost", onclick: pick("fiets") }, icon("fiets", 20), "Mijn fiets staat…"),
-      h("button", { type: "button", class: "button ghost", onclick: pick("auto") }, icon("auto", 20), "Mijn auto staat…"),
+      "section",
+      { class: "card park-card" },
+      h("strong", { text: "Fiets of auto neergezet?" }),
+      h("p", { class: "muted small", text: "Sta erbij en tik. De app bewaart de plek op deze telefoon en wijst je na afloop de weg terug." }),
+      h(
+        "div",
+        { class: "park-start" },
+        h("button", { type: "button", class: "button ghost", onclick: () => parkHere("fiets") }, icon("fiets", 20), "Mijn fiets staat hier"),
+        h("button", { type: "button", class: "button ghost", onclick: () => parkHere("auto") }, icon("auto", 20), "Mijn auto staat hier"),
+      ),
     );
   }
 
   /** Het kaartje onder de kaart voor jullie ontmoetingsplek, of een gedeelde plek. */
   function meetingCard(sharedPoint) {
     if (mapState.picking) {
-      const vehicle = VEHICLES[mapState.picking];
       return h(
         "section",
         { class: "card meet-card picking", "aria-live": "polite" },
-        h("span", { class: `pin-badge ${vehicle ? "park" : "meet"}` }, icon(vehicle ? mapState.picking : "plek", 20)),
-        h("div", {}, h("strong", { text: "Tik op de kaart" }), h("p", { class: "muted small", text: vehicle ? `Waar staat ${vehicle.toLowerCase()}? Tik op die plek op de kaart.` : "Waar spreken jullie af? Tik op die plek op de kaart." })),
+        h("span", { class: "pin-badge meet" }, icon("plek", 20)),
+        h("div", {}, h("strong", { text: "Tik op de kaart" }), h("p", { class: "muted small", text: "Waar spreken jullie af? Tik op die plek op de kaart." })),
         h("button", { type: "button", class: "button ghost", onclick: () => { mapState.picking = false; keepView = true; render(); } }, "Stop"),
       );
     }
@@ -1730,7 +1828,7 @@
           dataset: { cat: poi.category, crowd: crowdOf(poi) || null },
           "aria-label": crowdOf(poi) ? `${poi.name}, ${CROWD_LABELS[crowdOf(poi)].toLowerCase()}` : poi.name,
           onclick: event => {
-            if (mapState.picking) return; // de tik is voor de ontmoetingsplek of je fiets (hieronder)
+            if (mapState.picking) return; // de tik is voor de ontmoetingsplek (hieronder)
             event.stopPropagation();
             if (moved) return;
             mapState.selected = poi.id;
@@ -1756,20 +1854,12 @@
       pin.style.top = `${point.y}%`;
       canvas.append(pin);
     }
-    // Je fiets of auto.
-    if (parked) {
-      const pin = h("span", { class: "pin own park", role: "img", "aria-label": `${VEHICLES[parked.kind]} staat hier` }, icon(parked.kind, 18));
-      pin.style.left = `${parked.x}%`;
-      pin.style.top = `${parked.y}%`;
-      canvas.append(pin);
-    }
     if (mapState.picking) view.classList.add("picking");
     canvas.addEventListener("click", event => {
       if (!mapState.picking || moved) return;
       const box = canvas.getBoundingClientRect();
       const point = { x: ((event.clientX - box.left) / box.width) * 100, y: ((event.clientY - box.top) / box.height) * 100 };
-      if (VEHICLES[mapState.picking]) setParked({ kind: mapState.picking, ...point });
-      else setMeetingPoint(point);
+      setMeetingPoint(point);
       mapState.picking = false;
       keepView = true;
       if (route().name === "plek") history.replaceState(null, "", "#/kaart");
@@ -1915,7 +2005,7 @@
   const isTravel = block => block.kind === "info" && /bereikba/i.test(block.title);
 
   function blocks(kind) {
-    return info(kind).map(block => h("section", { class: "card info-block", id: isTravel(block) ? "bereikbaarheid" : null }, h("h2", { text: block.title }), paragraphs(block.body), isTravel(block) ? routeButtons() : null));
+    return info(kind).map(block => h("section", { class: "card info-block", id: isTravel(block) ? "bereikbaarheid" : null }, h("h2", { text: block.title }), paragraphs(block.body), isTravel(block) ? [routeButtons(), parkCard()] : null));
   }
 
   /** Route naar het terrein (de kaartenapp van de telefoon) en het OV via 9292. */
@@ -2042,7 +2132,7 @@
       blocks("info"),
       // Zonder tekst Bereikbaarheid toch de routeknop.
       data.route && !info("info").some(isTravel)
-        ? h("section", { class: "card info-block", id: "bereikbaarheid" }, h("h2", { text: "Bereikbaarheid" }), h("p", { class: "muted", text: data.route }), routeButtons())
+        ? h("section", { class: "card info-block", id: "bereikbaarheid" }, h("h2", { text: "Bereikbaarheid" }), h("p", { class: "muted", text: data.route }), routeButtons(), parkCard())
         : null,
       hasHunt()
         ? h(

@@ -13,6 +13,11 @@ niet, want die is niet zeker.
 
 from .models import InfoBlock
 
+# De tip onder Bereikbaarheid. Tot 2 december 2026 stond hier "zet op de kaart";
+# de parkeerplaatsen liggen buiten de plattegrond, dus nu met de gps.
+OLD_TRAVEL_TIP = "Tip: zet op de kaart waar je fiets of auto staat. Dan vind je hem 's nachts zo terug."
+TRAVEL_TIP = "Tip: tik hieronder op Mijn fiets staat hier of Mijn auto staat hier als je hem neerzet. Dan wijst de app je 's nachts de weg terug."
+
 # De tekst Bereikbaarheid van vóór 2 december 2026 (koz_bezoekersapp_bereikbaarheid).
 OLD_TRAVEL = (
     "KOZ Festival is aan de Walsbergseweg in Deurne, vlak bij Helmond en een halfuur rijden van Eindhoven.\n\n"
@@ -58,8 +63,7 @@ STARTER_TEXTS = [
         "- Met de auto: parkeren is gratis en er is genoeg plek; verkeersregelaars wijzen je de weg.\n"
         "- Met de fiets: je stalt je fiets bij het terrein.\n"
         "- Met de trein: stap uit op station Deurne (tussen Eindhoven en Venlo). Plan het laatste stuk met de "
-        "OV-reisplanner hieronder.\n\n"
-        "Tip: zet op de kaart waar je fiets of auto staat. Dan vind je hem 's nachts zo terug.",
+        "OV-reisplanner hieronder.\n\n" + TRAVEL_TIP,
     ),
     (
         INFO,

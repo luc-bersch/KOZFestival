@@ -323,3 +323,21 @@ def test_the_travel_text_is_completed_once_and_only_if_untouched(edition):
     old.refresh_from_db()
     assert old.body == "Eigen tekst"
     assert AuditEvent.objects.filter(action="bezoekers.auto_travel_text_2027").count() == 1
+
+
+def test_the_old_parking_tip_is_replaced_where_it_still_stands(edition):
+    """De plek van je fiets gaat nu met de gps, niet meer op de kaart."""
+    from uren.audit import record_event
+
+    record_event("bezoekers.auto_travel_text_2027", target=edition, details={})
+    before = f"Met de auto: parkeren aan de weg.\n\n{texts.OLD_TRAVEL_TIP}"
+    untouched = InfoBlock.objects.create(edition=edition, kind="info", title="Bereikbaarheid", body=before, published=True)
+    own = InfoBlock.objects.create(edition=edition, kind="info", title="Bereikbaarheid", body="Eigen tekst", published=False)
+    call_command("koz_bezoekersapp_bereikbaarheid")
+    untouched.refresh_from_db()
+    own.refresh_from_db()
+    assert untouched.body == f"Met de auto: parkeren aan de weg.\n\n{texts.TRAVEL_TIP}"
+    assert own.body == "Eigen tekst" and not own.published
+    call_command("koz_bezoekersapp_bereikbaarheid")
+    untouched.refresh_from_db()
+    assert untouched.body.count("Mijn fiets staat hier") == 1

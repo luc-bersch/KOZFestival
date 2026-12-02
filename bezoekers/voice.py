@@ -1,6 +1,6 @@
 """De ingesproken zinnen van de speurtocht (bezoekers/static/bezoekers/stem/).
 
-Elk bestand heet naar de eerste 16 tekens van sha256("koz-stem:" + tekst), dus
+Elk bestand heet naar de eerste 16 tekens van sha256("koz-stem2:" + tekst), dus
 de app vindt bij een tekst zelf het geluid (kids.js, voiceKey). Gemaakt met
 scripts/stem.mjs (Piper, stem "pim", CC0). Een tekst zonder bestand leest de
 telefoon zelf voor; na het wijzigen van opdrachten het script opnieuw draaien.
@@ -17,7 +17,7 @@ STEM_DIR = Path(__file__).resolve().parent / "static" / "bezoekers" / "stem"
 
 
 def key(text):
-    return hashlib.sha256(f"koz-stem:{text.strip()}".encode()).hexdigest()[:16]
+    return hashlib.sha256(f"koz-stem2:{text.strip()}".encode()).hexdigest()[:16]
 
 
 @lru_cache(maxsize=1)

@@ -18,7 +18,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, "bezoekers", "static", "bezoekers", "stem");
 const SOURCE = process.argv[2] || "https://app.koz-festival.nl/api/inhoud.json";
 
-const key = text => createHash("sha256").update(`koz-stem:${text.trim()}`).digest("hex").slice(0, 16);
+const key = text => createHash("sha256").update(`koz-stem2:${text.trim()}`).digest("hex").slice(0, 16);
 
 const kids = fs.readFileSync(path.join(ROOT, "bezoekers", "static", "bezoekers", "kids.js"), "utf8");
 const block = /\/\/ STEM-BEGIN\s*const LINES = (\{[\s\S]*?\});\s*\/\/ STEM-END/.exec(kids);

@@ -52,7 +52,7 @@
   /** Zelfde sleutel als scripts/stem.mjs: de naam van het geluidsbestand. */
   async function voiceKey(text) {
     if (!(window.crypto && crypto.subtle)) return "";
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`koz-stem:${String(text).trim()}`));
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`koz-stem2:${String(text).trim()}`));
     return [...new Uint8Array(digest)].slice(0, 8).map(b => b.toString(16).padStart(2, "0")).join("");
   }
 

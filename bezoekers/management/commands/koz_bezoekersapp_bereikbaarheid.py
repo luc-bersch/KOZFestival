@@ -9,6 +9,11 @@ Alleen een tekst die nog precies de oude opzet is wordt vervangen; wie hem al
 zelf aanpaste, houdt zijn tekst. De zichtbaarheid blijft zoals hij was. Draait
 bij elke start (scripts/railway_start.sh), maar doet alleen iets zolang er geen
 regel ``bezoekers.auto_travel_text_2027`` in het auditlog staat.
+
+Daarnaast (later op 2 december 2026): de tip "zet op de kaart waar je fiets of
+auto staat" werd "tik hieronder op Mijn fiets staat hier", want de app bewaart
+die plek nu met de gps. Alleen waar de oude tipregel letterlijk nog staat; wie
+hem aanpaste of weghaalde, houdt zijn tekst. Doet daarna niets meer.
 """
 
 from django.core.management.base import BaseCommand
@@ -31,6 +36,7 @@ class Command(BaseCommand):
         edition = Edition.current()
         if edition is None or edition.name != "KOZ 2027":
             return
+        self.update_tip(edition)
         if AuditEvent.objects.filter(action=MARKER).exists():
             return
         new_body = next(body for _, title, body in texts.STARTER_TEXTS if title == TITLE)
@@ -45,3 +51,13 @@ class Command(BaseCommand):
             record_event(MARKER, target=edition, details={"updated": updated})
         content.changed()
         self.stdout.write(f"Bereikbaarheid aangevuld: {updated}")
+
+    def update_tip(self, edition):
+        updated = 0
+        for block in InfoBlock.objects.filter(edition=edition, title=TITLE, body__contains=texts.OLD_TRAVEL_TIP):
+            block.body = block.body.replace(texts.OLD_TRAVEL_TIP, texts.TRAVEL_TIP)
+            block.save(update_fields=["body"])
+            updated += 1
+        if updated:
+            content.changed()
+            self.stdout.write(f"Tip bij Bereikbaarheid bijgewerkt: {updated}")

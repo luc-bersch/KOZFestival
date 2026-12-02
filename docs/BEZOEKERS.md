@@ -171,9 +171,13 @@ dagen gaat een antwoord vanzelf weg.
 - **Routeknop** (Teksten, onderaan): het adres achter de knop Route bij
   Bereikbaarheid (Apple Kaarten op een iPhone of Mac, anders Google Maps), met
   een knop naar 9292. Leeg: geen knop. Standaard Walsbergseweg, Deurne.
-- **Fiets of auto**: op de kaart tik je aan waar je fiets of auto staat
-  (`koz.parkeer`, alleen op de telefoon). Tot vier uur na het sluiten van een
-  dag staat op Nu een kaartje dat ernaar wijst.
+- **Fiets of auto**: de parkeerplaatsen liggen buiten de plattegrond, dus de
+  app gebruikt de gps. Bij Bereikbaarheid (Info) en onder de kaart tik je op
+  "Mijn fiets staat hier" of "Mijn auto staat hier"; de plek (en een notitie
+  zoals "rij C") blijft op de telefoon (`koz.parkeer`). "Loop erheen" opent de
+  looproute in Apple Kaarten of Google Maps; pas dan gaat de plek naar hen.
+  Zonder toestemming voor de locatie blijft alleen de notitie. Tot vier uur na
+  het sluiten van een dag staat op Nu een kaartje met de looproute.
 
 ## De speurtocht "Bouw de robot"
 
@@ -206,10 +210,10 @@ is er een opdracht voor drie niveaus (Robotje, Uitvinder, Meester-uitvinder).
   fout (hij schudt zijn hoofd), hint en oplossing, en hij stelt de opdracht.
   Woordantwoorden van vijf letters of meer mogen één tikfout hebben.
 - **De stem:** de zinnen van de robot, de uitleg en de opdrachten zijn
-  ingesproken met Piper (stem "pim", nl_NL, CC0) en staan als mp3 in
+  ingesproken met Piper (stem "pim", nl_NL, CC0) door een vocoder (`scripts/stem_piper.py`, mix "vocoder-dik") en staan als mp3 in
   `bezoekers/static/bezoekers/stem/` (`bezoekers/voice.py`). Het pakket noemt ze
   onder `hunt.voice`; de app zoekt bij een tekst het bestand op
-  (sha256 van "koz-stem:" en de tekst). Een tekst zonder bestand leest de
+  (sha256 van "koz-stem2:" en de tekst). Een tekst zonder bestand leest de
   telefoon zelf voor. **Na het wijzigen van opdrachten** of de zinnen in
   kids.js: `node scripts/stem.mjs` (Docker), committen en uitrollen. De
   robotstem staat aan; onder de robot zet je hem uit.
@@ -374,12 +378,11 @@ Uit de beveiligingsreview van 28 november 2026; bewust nog niet opgelost.
   bij Bands.
 - **Oplopende nummers** in het pakket verraden hoeveel acts er nog niet zijn
   aangekondigd.
-- De koppen `Cross-Origin-Resource-Policy: same-origin` en
-  `Permissions-Policy: geolocation=()` gelden ook hier: act-foto's zijn niet
-  in te sluiten op de website, en "waar ben ik" op de kaart kan pas als die
-  kop voor het bezoekersadres wordt verruimd. De camera mag wel, alleen op de
-  app-pagina zelf (`camera=(self)`), voor het scannen van de speurtocht
-  (`uren/middleware.py`).
+- De kop `Cross-Origin-Resource-Policy: same-origin` geldt ook hier: act-foto's
+  zijn niet in te sluiten op de website. Camera en locatie mogen alleen op de
+  app-pagina zelf (`camera=(self)`, `geolocation=(self)`): de camera voor het
+  scannen van de speurtocht, de locatie voor "Mijn fiets staat hier"
+  (`uren/middleware.py`). Elders op beide adressen staan ze uit.
 
 - **Een diploma is na te maken.** Het spel kijkt offline na, dus de antwoorden
   en de (korte) codes zitten in het pakket en de diplomacode wordt op de

@@ -1,5 +1,20 @@
 # Changelog
 
+## Bezoekersapp: fiets of auto met gps, robotstem — 2026-12-02
+
+- **Fiets of auto met de gps** in plaats van een pin op de plattegrond (de
+  parkeerplaatsen liggen erbuiten): "Mijn fiets staat hier" bij
+  Bereikbaarheid en onder de kaart, met een notitie en "Loop erheen" naar
+  Apple Kaarten of Google Maps. De plek blijft op de telefoon.
+  `Permissions-Policy` staat de locatie alleen op de app-pagina toe. De tip
+  in de tekst Bereikbaarheid is mee veranderd (alleen waar hij nog letterlijk
+  stond).
+- **Fix**: met een bewaarde fiets of auto startte de app niet meer
+  (`VEHICLES` werd gebruikt voor het bestond). Een oude kaartpin vervalt.
+- **Robotstem**: de zinnen van de speurtocht zijn opnieuw ingesproken door een
+  vocoder (mix "vocoder-dik", `scripts/stem_piper.py`); nieuwe sleutel
+  `koz-stem2:` zodat telefoons de nieuwe bestanden halen.
+
 ## Bezoekersapp: na afloop, partners, route, fiets of auto — 2026-12-02
 
 Op verzoek van de eigenaar. Migratie `bezoekers.0009`.

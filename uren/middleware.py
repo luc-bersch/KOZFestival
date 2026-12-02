@@ -71,9 +71,11 @@ class SecurityHeadersMiddleware:
         if camera_allowed or visitor_camera:
             content_security_policy = _allow_scanner_sources(content_security_policy)
         response["Content-Security-Policy"] = content_security_policy
+        # Ook de locatie, alleen op die pagina: "Mijn fiets staat hier" bewaart
+        # de plek op de telefoon (bezoekers/static/bezoekers/app.js, parkHere).
         response["Permissions-Policy"] = (
             f"camera=({'self' if camera_allowed or visitor_camera else ''}), "
-            "geolocation=(), microphone=(), payment=(), "
+            f"geolocation=({'self' if visitor_camera else ''}), microphone=(), payment=(), "
             "usb=(), interest-cohort=()"
         )
         response["Cross-Origin-Resource-Policy"] = "same-origin"

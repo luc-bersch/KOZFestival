@@ -128,6 +128,13 @@ def test_the_camera_is_allowed_only_on_the_app_page(visitor, client, hunt):
     assert "camera=()" in client.get(reverse("login")).headers["Permissions-Policy"]
 
 
+def test_the_location_is_allowed_only_on_the_app_page(visitor, client):
+    # "Mijn fiets staat hier" bewaart de gps-plek op de telefoon; nergens anders.
+    assert "geolocation=(self)" in visitor.get("/").headers["Permissions-Policy"]
+    assert "geolocation=()" in visitor.get("/api/inhoud.json").headers["Permissions-Policy"]
+    assert "geolocation=()" in client.get(reverse("login")).headers["Permissions-Policy"]
+
+
 def test_the_iphone_scanner_is_self_hosted_and_offline(visitor, client, hunt):
     """Safari heeft geen BarcodeDetector: de app laadt de scanner van de
     crew-app, die zijn decoder in een worker (blob:) draait. Alleen de
@@ -151,7 +158,7 @@ def test_the_voice_list_only_points_to_own_sound_files(visitor, hunt):
     for name, url in voices.items():
         assert re.fullmatch(r"[0-9a-f]{16}", name)
         assert url.startswith("/static/bezoekers/stem/") and url.endswith(".mp3")
-    # Zelfde sleutel als kids.js: sha256 van "koz-stem:" en de tekst.
+    # Zelfde sleutel als kids.js: sha256 van "koz-stem2:" en de tekst.
     assert voice.key(" Kijk eens omhoog. ") == voice.key("Kijk eens omhoog.")
     assert voice.key("Kijk eens omhoog.") in voices
 
