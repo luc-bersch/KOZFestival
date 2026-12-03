@@ -21,28 +21,36 @@
 {% endblock %}
 {% block content %}
 {% include "festival/_tabs.html" %}
-<div class="chips" role="group" aria-label="Lijst">
-  {% for chip in list_chips %}<a class="chip" href="{{ chip.url }}"{% if chip.current %} aria-current="true"{% endif %}>{{ chip.label }}{% if chip.count %} ({{ chip.count }}){% endif %}</a>{% endfor %}
-  <a class="chip chip-action" href="{% url 'festival_task_lists' %}">{% icoon "potlood" %}Lijsten</a>
-</div>
-{% if current_list.description %}<p class="intro">{{ current_list.description }}</p>{% endif %}
-{% if category_chips %}
-<div class="chips" role="group" aria-label="Categorie">
-  {% for chip in category_chips %}<a class="chip" href="{{ chip.url }}"{% if chip.current %} aria-current="true"{% endif %}>{{ chip.label }}</a>{% endfor %}
-</div>
-{% endif %}
+{# Wat je het vaakst kiest staat bovenaan: van wie. Daarna de lijst. De #}
+{# categorieën krijgen alleen een eigen rij binnen een lijst (het bord); in #}
+{# de algemene weergave staan ze in het menu, zodat de taken hoger beginnen. #}
 <div class="task-bar">
   <div class="chips" role="group" aria-label="Welke taken">
     {% for chip in scope_chips %}<a class="chip" href="{{ chip.url }}"{% if chip.current %} aria-current="true"{% endif %}>{{ chip.label }} ({{ chip.count }})</a>{% endfor %}
   </div>
   <details class="menu" data-dismiss-on-outside>
-    <summary class="button text">Per {{ grouping_label|lower }}{% icoon "omlaag" %}</summary>
+    <summary class="button text">{% if category_chips and not current_list and not loose and current_category_label %}{{ current_category_label }}{% else %}Per {{ grouping_label|lower }}{% endif %}{% icoon "omlaag" %}</summary>
     <div class="menu-panel">
       <span class="menu-label">Indelen</span>
       {% for link in grouping_links %}<a class="menu-item" href="{{ link.url }}"{% if link.current %} aria-current="true"{% endif %}>{% if link.current %}{% icoon "vink" %}{% else %}{% icoon "vakje" "ghost" %}{% endif %}{{ link.label }}</a>{% endfor %}
+      {% if category_chips and not current_list and not loose %}
+      <hr>
+      <span class="menu-label">Categorie</span>
+      {% for chip in category_chips %}<a class="menu-item" href="{{ chip.url }}"{% if chip.current %} aria-current="true"{% endif %}>{% if chip.current %}{% icoon "vink" %}{% else %}{% icoon "vakje" "ghost" %}{% endif %}{{ chip.label }}</a>{% endfor %}
+      {% endif %}
     </div>
   </details>
 </div>
+<div class="chips" role="group" aria-label="Lijst">
+  {% for chip in list_chips %}<a class="chip" href="{{ chip.url }}"{% if chip.current %} aria-current="true"{% endif %}>{{ chip.label }}{% if chip.count %} ({{ chip.count }}){% endif %}</a>{% endfor %}
+  <a class="chip chip-action" href="{% url 'festival_task_lists' %}">{% icoon "potlood" %}Lijsten</a>
+</div>
+{% if current_list.description %}<p class="intro">{{ current_list.description }}</p>{% endif %}
+{% if category_chips and current_list or category_chips and loose %}
+<div class="chips" role="group" aria-label="Categorie">
+  {% for chip in category_chips %}<a class="chip" href="{{ chip.url }}"{% if chip.current %} aria-current="true"{% endif %}>{{ chip.label }}</a>{% endfor %}
+</div>
+{% endif %}
 <form method="get" class="search-form" role="search">
   {% for key, value in hidden.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
   <div class="field"><label class="visually-hidden" for="taak-zoek">Zoeken in taken</label><input id="taak-zoek" type="search" name="q" value="{{ query }}" placeholder="Zoeken in {% if current_list %}{{ current_list.name }}{% else %}taken{% endif %}"></div>
@@ -51,7 +59,7 @@
 <form class="inline-add alone quick-add" method="post" action="{% url 'festival_task_quick_add' %}">
   {% csrf_token %}
   <input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="lijst" value="{{ quick.list }}"><input type="hidden" name="cat" value="{{ quick.cat }}"><input type="hidden" name="toon" value="{{ quick.scope }}">
-  <div class="field"><label class="visually-hidden" for="snel-taak">Nieuwe taak</label><input id="snel-taak" type="text" name="title" maxlength="160" placeholder="Typ een taak en druk op Enter" required></div>
+  <div class="field"><label class="visually-hidden" for="snel-taak">Nieuwe taak</label><input id="snel-taak" type="text" name="title" maxlength="160" placeholder="Nieuwe taak" enterkeyhint="done" required></div>
   <button class="button tonal" type="submit">{% icoon "plus" %}Taak</button>
 </form>
 {% endif %}

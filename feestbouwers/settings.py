@@ -315,6 +315,21 @@ MANUAL_ENTRY_WARN_HOURS = float(os.environ.get("MANUAL_ENTRY_WARN_HOURS", "12"))
 # Een bewezen registratie die langer duurt dan dit keurt niet vanzelf goed maar
 # krijgt het aandachtspunt "langer dan een normale dienst".
 AUTO_APPROVE_MAX_HOURS = float(os.environ.get("AUTO_APPROVE_MAX_HOURS", "12"))
+# Uitzonderingen bij één-tik-klokken (services.manual_clock_approval): wie met
+# de grote knop klokt, keurt vanzelf goed, behalve wie duidelijk uit de pas
+# loopt met de rest van de crew. Vergeleken wordt alleen met minstens
+# PEER_MIN_PEOPLE anderen; daaronder zegt een gemiddelde niets en blijft alles
+# staan voor beoordeling. Een uitschieter ligt boven factor × de mediaan én
+# boven de mediaan plus de marge, zodat een paar uur extra op een rustige dag
+# geen alarm geeft.
+RISK_PEER_MIN_PEOPLE = int(os.environ.get("RISK_PEER_MIN_PEOPLE", "5"))
+RISK_PEER_DAY_FACTOR = float(os.environ.get("RISK_PEER_DAY_FACTOR", "2"))
+RISK_PEER_DAY_MARGIN_HOURS = float(os.environ.get("RISK_PEER_DAY_MARGIN_HOURS", "3"))
+RISK_PEER_WEEK_FACTOR = float(os.environ.get("RISK_PEER_WEEK_FACTOR", "2"))
+RISK_PEER_WEEK_MARGIN_HOURS = float(os.environ.get("RISK_PEER_WEEK_MARGIN_HOURS", "12"))
+# Wie in deze periode een afgewezen registratie had, krijgt geen automatische
+# goedkeuring op de knop.
+RISK_REJECTED_LOOKBACK_DAYS = int(os.environ.get("RISK_REJECTED_LOOKBACK_DAYS", "30"))
 # Een uitklokscan binnen zoveel seconden na het inklokken is een dubbele scan:
 # de registratie blijft lopen in plaats van als 0 minuten te eindigen.
 DOUBLE_SCAN_SECONDS = int(os.environ.get("DOUBLE_SCAN_SECONDS", "60"))

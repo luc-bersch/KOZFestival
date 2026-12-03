@@ -24,7 +24,7 @@
     <span class="item-lead icon-tile">{% icoon "vink" %}</span>
     <div class="item-main">
       <a class="item-link item-title" href="{% url 'season_close' %}#instellingen">Seizoen en goedkeuren</a>
-      <span class="item-sub">{% if platform.auto_approve_proven %}Bewezen uren automatisch goedgekeurd{% else %}Alle uren handmatig beoordelen{% endif %}{% if platform.season_ends_on %} · tot {{ platform.season_ends_on|datum }}{% endif %}</span>
+      <span class="item-sub">{% if platform.auto_approve_proven and platform.auto_approve_manual_clock %}Alleen uitzonderingen beoordelen{% elif platform.auto_approve_proven %}Bewezen uren automatisch goedgekeurd{% elif platform.auto_approve_manual_clock %}Klokknop-uren automatisch goedgekeurd{% else %}Alle uren handmatig beoordelen{% endif %}{% if platform.season_ends_on %} · tot {{ platform.season_ends_on|datum }}{% endif %}</span>
     </div>
     {% icoon "verder" "chevron" %}
   </li>

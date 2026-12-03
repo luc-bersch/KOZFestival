@@ -8,11 +8,16 @@ Voor productie: [DEPLOY.md](DEPLOY.md).
 Onderin staat een menubalk: **Klokken**, **Mijn uren**, en (afhankelijk van je
 rol) **Check** en **Beheer**, en **Ik**.
 
+- **Start**: bovenaan de grote knop *Inklokken* / *Uitklokken*. Eén tik en je
+  bent in- of uitgeklokt; een beheerder kijkt die uren nog na. Daaronder je
+  taken (met afvinken en *Nieuwe taak voor mij*) en tegels naar alles wat je
+  vaak gebruikt.
 - **Klokken**: je volgende dienst, of de lopende tijd als je aan het werk bent,
-  met onderin de grote knop *Scan om in te klokken* / *uit te klokken*. Na het
-  uitklokken staat er *Uitgeklokt om 17:02*. Geen QR-scherm in de buurt? Klap
-  *Geen QR-scherm in de buurt?* open voor handmatig klokken of uren achteraf
-  doorgeven. Op Start staan ook je seizoenstotaal, je komende bouwdagen en —
+  met dezelfde grote knop en daaronder *Scan om in te klokken* / *uit te
+  klokken*. Scannen bij een klokpunt (QR-code of NFC-sticker) gaat zonder
+  extra tik als er geen vingerafdruk nodig is, en die uren worden meestal
+  meteen goedgekeurd. Na het uitklokken staat er *Uitgeklokt om 17:02*. Uren
+  vergeten? *Uren achteraf doorgeven*. Op Start staan ook je seizoenstotaal, je komende bouwdagen en —
   als de organisatie met tegoeden werkt — hoeveel uur je nog nodig hebt voor
   de volgende munt of het volgende ticket. Geld staat alleen op Tegoeden.
 - **Mijn uren**: goedgekeurd en nog te bekijken in het huidige **seizoen**
@@ -431,6 +436,32 @@ meer accounts zitten dan één scherm kan bedienen (*meerdere accounts op
 dezelfde QR-code*). De automatische goedkeuring staat aan; onder **Beheer →
 Seizoen** zet je haar uit. Automatisch goedgekeurde uren kun je achteraf
 gewoon **afwijzen** (⋯ → *Afwijzen*); de vrijwilliger krijgt dan een melding.
+
+**Klokknop-uren: alleen de uitzonderingen.** Uren die met de grote klokknop
+(Start of Klokken) in én uit zijn geklokt, keurt de app bij het uitklokken
+ook zelf goed, tenzij er iets opvalt. Dan blijft de registratie staan met het
+aandachtspunt erbij:
+
+- *langer dan een normale dienst*: meer dan `AUTO_APPROVE_MAX_HOURS` (12) uur
+  in één keer, of meer dan `RISK_MAX_DAILY_HOURS` (16) op één dag;
+- *veel meer uren dan de rest van de crew die dag*: het dagtotaal ligt boven
+  twee keer de mediaan van de anderen die dag én boven die mediaan plus 3 uur;
+- *veel meer uren dan de rest van de crew deze week*: hetzelfde over de
+  afgelopen zeven dagen, met een marge van 12 uur;
+- *kort geleden uren afgewezen*: deze persoon had de afgelopen 30 dagen een
+  afgewezen registratie.
+
+Vergeleken wordt alleen met minstens vijf anderen; met minder (begin van het
+seizoen, een rustige dag) tellen alleen de vaste grenzen. Een registratie die
+al een ander aandachtspunt had, zoals *niet gevonden bij aanwezigheidscheck*,
+gaat altijd naar beoordeling. De drempels staan in `RISK_PEER_*` en
+`RISK_REJECTED_LOOKBACK_DAYS` (omgevingsvariabelen). Het zijn vaste, na te
+rekenen regels, geen AI-model: elke beslissing staat in het auditlog
+(`entry.auto_approved` met regel `handmatig_zonder_uitzondering` en de
+mediaan van de crew; bij een uitzondering de reden in `clock.manual_out`), en
+er gaan geen gegevens van vrijwilligers de app uit. Aan of uit onder
+**Tegoeden → Seizoensinstellingen** (*Klokknop-uren automatisch goedkeuren*).
+Een nieuwe installatie begint uit; KOZ staat aan.
 
 Per registratie zie je de periode (met einddatum als zij over middernacht
 loopt), de opmerking van de vrijwilliger, bij een aanpassing de tijden van

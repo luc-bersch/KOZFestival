@@ -119,3 +119,111 @@ def test_invitation_can_carry_the_organisation_module(client):
     assert invitation.roles == ["organisatie"]
     assert invitation.role_labels == ["taken en besluiten"]
     assert User.objects.count() == 1
+
+
+# --- Eén tik klokken en taken op Start -------------------------------------
+
+
+def _optional_passkeys():
+    from uren.models import PlatformSettings
+
+    platform, _ = PlatformSettings.objects.get_or_create(pk=1)
+    platform.passkey_policy = PlatformSettings.PasskeyPolicy.OPTIONAL
+    platform.save(update_fields=("passkey_policy",))
+
+
+def _clock_form(page):
+    import re
+
+    action = re.search(r'name="action" value="(in|out)"', page).group(1)
+    key = re.search(r'name="idempotency_key" value="([^"]+)"', page).group(1)
+    return {"action": action, "idempotency_key": key, "next": "/"}
+
+
+def test_one_tap_on_start_clocks_in_and_out_and_stays_on_start(client):
+    _optional_passkeys()
+    user = make_user("vera")
+    client.force_login(user)
+    page = start_page(client)
+    # Zonder vingerafdruk een gewone POST: geen omweg via de passkey-API en
+    # geen bevestigingsvenster.
+    assert "clock-tap" in page and "data-requires-passkey" not in page
+    assert "data-confirm" not in page.split('class="clock-panel', 1)[1].split("</section>", 1)[0]
+
+    response = client.post(reverse("manual_clock_action"), _clock_form(page))
+    assert response.status_code == 302 and response["Location"] == "/"
+    entry = TimeEntry.objects.get(volunteer=user)
+    assert entry.ended_at is None and entry.risks == ["handmatig_geklokt"]
+
+    page = start_page(client)
+    assert "Aan het werk" in page and "Uitklokken" in page and "live-duration" in page
+    response = client.post(reverse("manual_clock_action"), _clock_form(page))
+    assert response["Location"] == "/"
+    entry.refresh_from_db()
+    # Handmatig blijft handmatig: een beheerder kijkt het na.
+    assert entry.ended_at and entry.status == TimeEntry.Status.PENDING
+    assert "Uitgeklokt om" in start_page(client)
+
+
+def test_one_tap_ignores_a_double_tap_and_a_foreign_next(client):
+    _optional_passkeys()
+    user = make_user("vera")
+    client.force_login(user)
+    form = _clock_form(start_page(client))
+    client.post(reverse("manual_clock_action"), form)
+    client.post(reverse("manual_clock_action"), form)  # dubbele tik, zelfde sleutel
+    assert TimeEntry.objects.filter(volunteer=user).count() == 1
+
+    form = _clock_form(start_page(client))
+    form["next"] = "https://aanvaller.example/"
+    response = client.post(reverse("manual_clock_action"), form)
+    assert response["Location"] == reverse("dashboard")
+
+
+def test_start_button_still_asks_for_the_phone_when_the_policy_requires_it(client):
+    from uren.models import PlatformSettings
+
+    platform, _ = PlatformSettings.objects.get_or_create(pk=1)
+    platform.passkey_policy = PlatformSettings.PasskeyPolicy.REQUIRED
+    platform.save(update_fields=("passkey_policy",))
+    user = make_user("vera")
+    client.force_login(user)
+    page = start_page(client)
+    assert 'data-passkey-purpose="manual_clock:in"' in page
+    response = client.post(reverse("manual_clock_action"), _clock_form(page))
+    assert response["Location"] == "/"
+    assert not TimeEntry.objects.filter(volunteer=user).exists()
+
+
+def test_scanning_at_a_clock_point_needs_no_extra_tap_without_passkey(client):
+    from uren.models import Kiosk, Location
+    from uren.security import issue_qr_payload
+
+    _optional_passkeys()
+    user = make_user("vera")
+    client.force_login(user)
+    kiosk = Kiosk.objects.create(name="Ingang", location=Location.objects.create(name="Poort"))
+    token, _ = issue_qr_payload(kiosk)
+    client.get(reverse("qr_scan"), {"code": token})
+    page = client.get(reverse("clock_confirm")).content.decode()
+    assert "data-auto-submit" in page and "data-requires-passkey" not in page
+
+
+def test_start_shows_task_counts_and_adds_a_task_for_me(client, edition):
+    user = make_user("orga", is_volunteer=False)
+    give(user)
+    client.force_login(user)
+    today = timezone.localdate()
+    Task.objects.create(edition=edition, title="Al te laat", assignee=user, due_date=today - timedelta(days=1))
+    Task.objects.create(edition=edition, title="Morgen af", assignee=user, due_date=today + timedelta(days=1))
+    page = start_page(client)
+    assert "te laat" in page and "deze week" in page
+    assert reverse("festival_tasks") in page and reverse("festival_home") in page
+
+    response = client.post(
+        reverse("festival_task_quick_add"), {"title": "Pallets halen", "toon": "mij", "next": "/"}
+    )
+    assert response["Location"] == "/"
+    task = Task.objects.get(title="Pallets halen")
+    assert task.assignee == user
+    assert "Toegevoegd: Pallets halen" in start_page(client)

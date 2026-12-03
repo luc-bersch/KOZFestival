@@ -324,7 +324,7 @@ def test_without_lists_the_screen_points_the_way(client, organiser, edition):
     html = page(client)
     assert "Losse taak" in html and "lijsten en categorieën" in html
     assert "Zonder lijst" not in html  # zonder lijsten is dat geen zinnige keuze
-    assert 'placeholder="Typ een taak en druk op Enter"' in html
+    assert 'placeholder="Nieuwe taak"' in html
     assert "Nog geen lijsten" in client.get(reverse(LISTS)).content.decode()
 
 

@@ -35,6 +35,62 @@ Op verzoek van de eigenaar. Migratie `bezoekers.0009`.
 - **Fiets of auto op de kaart**: tik aan waar hij staat (alleen op de
   telefoon); na sluiten wijst Nu ernaar.
 
+## Klokknop-uren: alleen uitzonderingen beoordelen — 2026-12-02
+
+Met de grote klokknop klokt straks bijna iedereen; elke registratie langs een
+beheerder sturen werd bij honderd vrijwilligers een dagtaak. Migratie `0063`.
+
+- **Vanzelf goedgekeurd**: uren die met de klokknop in én uit zijn geklokt,
+  keurt de app bij het uitklokken goed (`services.manual_clock_approval`).
+  Goedkeurder is geen mens: `approved_by` blijft leeg en het auditlog krijgt
+  `entry.auto_approved` met regel `handmatig_zonder_uitzondering`. FB-002
+  (niemand keurt zijn eigen uren goed) blijft dus gelden.
+- **Uitzonderingen blijven staan**, met het aandachtspunt erbij in *Te
+  beoordelen*: een dienst boven 12 uur of een dag boven 16 uur, veel meer uren
+  dan de rest van de crew die dag (boven 2× de mediaan én mediaan + 3 u) of
+  die week (2× én + 12 u), en wie de afgelopen 30 dagen afgewezen uren had.
+  Een vergelijking telt pas vanaf vijf anderen. Een bestaand aandachtspunt
+  (bijvoorbeeld niet aangetroffen) gaat altijd naar beoordeling. Drempels in
+  `RISK_PEER_*` en `RISK_REJECTED_LOOKBACK_DAYS`.
+- **Instelling** *Klokknop-uren automatisch goedkeuren* onder Tegoeden →
+  Seizoensinstellingen. Standaard uit; de migratie zet haar aan voor de
+  bestaande installatie (KOZ).
+- **Meldingen**: na inklokken alleen *Je bent ingeklokt.*; na uitklokken
+  *… staat erbij.* als het is goedgekeurd, anders *klaar voor beoordeling*. De
+  uitleg achter de ? op Klokken volgt de instelling.
+- Nieuwe tests in `uren/tests/test_klokknop_uitzonderingen.py`; die en twee
+  bestaande klok-tests draaien nu mee in `scripts\koz_check.ps1`.
+
+## Start: klokken in één tik, taken direct bij de hand — 2026-12-01
+
+Inklokken vanaf Start ging via vijf stappen (Start, Inklokken, Klokken,
+Scannen, camera, Bevestigen). Geen migratie.
+
+- **Grote klokknop op Start**: één tik klokt in of uit, je blijft op Start.
+  Ingeklokt wordt het blok donker met de lopende teller. Het gaat via
+  `manual_clock_action`, dus de uren zijn handmatig en gaan zoals altijd naar
+  beoordeling; scannen bij een klokpunt kan nog via *Liever scannen bij een
+  klokpunt*. Zonder vingerafdruk (KOZ: passkeys optioneel) is het een gewone
+  POST zonder omweg; vraagt het beleid er wel een, dan blijft die vraag.
+  `manual_clock_action` gaat terug naar een meegestuurde `next` op deze site.
+- **Klokken**: dezelfde grote knop bovenaan in plaats van de uitklapper *Geen
+  QR-scherm in de buurt?* met een bevestigingsvenster; *Scan om in te klokken*
+  staat eronder, *Uren achteraf doorgeven* ernaast, uitleg achter de ?.
+- **NFC-sticker en QR-code**: zonder vingerafdruk verstuurt de bevestigpagina
+  zichzelf, dus tikken of scannen is genoeg. De knop blijft staan als
+  terugval zonder JavaScript; met vingerafdruk blijft de tik nodig.
+- **Mijn taken op Start**: tellers *te laat*, *deze week* en *mee bezig*,
+  afvinken met een duidelijke knop, een rode streep bij wat te laat is, en een
+  veld *Nieuwe taak voor mij*. Snel toevoegen meldt nu *Toegevoegd: …*, ook
+  op het takenscherm.
+- **Snel naar**: de losse linklijsten op Start zijn tegels geworden (Mijn
+  week, Alle taken, Draaiboek, Contacten, Besluiten, Mijn uren,
+  Beschikbaarheid, Tegoeden, Check, Beheer). De kop is lager, zodat de
+  klokknop zonder scrollen in beeld staat.
+- **Takenscherm**: *Van mij / Iedereen / Klaar* staat bovenaan; in de
+  algemene weergave staan de categorieën in het menu naast *Indelen* (binnen
+  een lijst houden ze hun eigen rij). De taken beginnen een rij hoger.
+
 ## Bezoekersapp: review en security — 2026-12-01
 
 Drie reviews naast elkaar (security, app, server); alles wat klopte is

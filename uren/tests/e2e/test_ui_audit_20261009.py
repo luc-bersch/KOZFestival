@@ -627,7 +627,7 @@ def test_round_heading_keeps_its_width_on_a_phone(live_server):
 @pytest.mark.django_db(transaction=True)
 def test_clock_button_is_above_the_fold_on_a_phone(live_server):
     """W-FB-07: de klokknop stond op 390×844 op y = 817–861."""
-    from uren.models import Kiosk, Location, PlatformSettings
+    from uren.models import Kiosk, Location, PlatformSettings, TimeEntry
     from uren.security import issue_qr_payload
 
     PlatformSettings.objects.update_or_create(
@@ -647,12 +647,17 @@ def test_clock_button_is_above_the_fold_on_a_phone(live_server):
         page = browser.new_context(viewport={"width": 390, "height": 844}).new_page()
         sign_in(page, live_server, volunteer.username)
         token, _ = issue_qr_payload(kiosk)
+        # Zonder vingerafdruk verstuurt de bevestigpagina zichzelf: scannen of
+        # tikken is genoeg. Klokken staat dan meteen op het scherm, met de
+        # grote knop boven de vouw.
         page.goto(f"{live_server.url}/bewijs/qr/?code={token}")
-        page.get_by_role("heading", name="Inklokken").wait_for()
-        button = page.locator("main form[data-requires-passkey] button[type=submit]").bounding_box()
+        page.wait_for_url(f"{live_server.url}/klokken/")
+        page.locator(".snackbar").filter(has_text="Je bent ingeklokt.").wait_for()
+        button = page.locator("main .clock-tap").bounding_box()
         # Ruimte laten voor de browserbalken van een echte telefoon.
         assert button["y"] + button["height"] <= 844 - 120, button
         browser.close()
+    assert TimeEntry.objects.filter(volunteer=volunteer, ended_at__isnull=True).exists()
 
 
 @pytest.mark.e2e

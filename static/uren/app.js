@@ -525,6 +525,23 @@
     }
   }, true);
 
+  // Na een tik op een NFC-sticker of een QR-scan: direct klokken, zonder nog
+  // een keer op de knop te drukken. Alleen als er geen vingerafdruk nodig is
+  // (de server zet het attribuut dan niet); de knop blijft staan als
+  // terugval zonder JavaScript. Een pagina uit de terug-cache wordt niet
+  // opnieuw verstuurd: DOMContentLoaded vuurt dan niet.
+  document.querySelectorAll("form[data-auto-submit]").forEach(form => {
+    const button = form.querySelector("button[type=submit]");
+    if (button) {
+      button.disabled = true;
+      feedback(button, "Bezig…");
+    }
+    window.setTimeout(() => {
+      if (button) button.disabled = false;
+      form.requestSubmit(button || undefined);
+    }, 150);
+  });
+
   document.addEventListener("click", async event => {
     const copyButton = event.target.closest("[data-copy-link]");
     const shareButton = event.target.closest("[data-share-link]");

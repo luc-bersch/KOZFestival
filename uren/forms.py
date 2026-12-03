@@ -1789,11 +1789,17 @@ class SeasonSettingsForm(forms.ModelForm):
 
     class Meta:
         model = PlatformSettings
-        fields = ("season_name", "season_ends_on", "auto_approve_proven")
+        fields = (
+            "season_name",
+            "season_ends_on",
+            "auto_approve_proven",
+            "auto_approve_manual_clock",
+        )
         labels = {
             "season_name": "Naam van het huidige seizoen",
             "season_ends_on": "Seizoen loopt tot",
             "auto_approve_proven": "Bewezen uren automatisch goedkeuren",
+            "auto_approve_manual_clock": "Klokknop-uren automatisch goedkeuren, behalve uitzonderingen",
         }
         help_texts = {
             "season_name": "Bijvoorbeeld ‘Seizoen 2026’. Leeg: het jaartal van de start.",

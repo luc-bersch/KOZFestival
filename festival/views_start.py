@@ -1,13 +1,14 @@
 """Het startscherm: de voordeur van de app.
 
 Iedereen komt hier binnen en ziet een blok per module waar zijn account bij
-mag: Uren (snel naar klokken), Organisatie (taken van deze week), Opbouw,
-Bands, Check en Beheer. Welke modules dat zijn, stelt een beheerder in onder
-Crew.
+mag: Uren (in één tik in- of uitklokken), Organisatie (taken van deze week,
+afvinken en snel toevoegen), Opbouw, Bands, en tegels naar de rest. Welke
+modules dat zijn, stelt een beheerder in onder Crew.
 """
 
 import os
-from datetime import timedelta
+import secrets
+from datetime import datetime, time, timedelta
 
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, F, Q
@@ -16,6 +17,7 @@ from django.shortcuts import render
 from django.utils import timezone
 
 from uren.models import CreditsPage, TimeEntry
+from uren.security import passkey_required
 from uren.timeutils import format_time
 
 from .access import can_see_bands, can_see_build, is_org_member
@@ -28,18 +30,47 @@ START_TASK_LIMIT = 5
 
 
 def _clock(user):
-    """De kloktoestand in één zin, voor het blok Uren."""
+    """De kloktoestand voor de grote klokknop op Start.
+
+    De knop klokt in één tik in of uit (``manual_clock_action``); daarvoor
+    gaan de verwachte actie en een eenmalige sleutel mee, zodat een dubbele
+    tik of een verouderd scherm niets dubbel doet.
+    """
     open_entry = (
         TimeEntry.objects.filter(volunteer=user, ended_at__isnull=True)
+        .select_related("start_location")
         .order_by("-started_at")
         .first()
     )
+    action = "out" if open_entry else "in"
+    clock = {
+        "action": action,
+        "idempotency_key": secrets.token_urlsafe(18),
+        "entry": open_entry,
+        # Zonder vingerafdruk is het een gewone POST: één tik, geen omweg
+        # langs de passkey-API. De server controleert het opnieuw.
+        "passkey_required": passkey_required(user, purpose=f"manual_clock:{action}"),
+    }
     if open_entry:
-        return {
-            "working": True,
-            "text": f"Ingeklokt sinds {format_time(open_entry.started_at)}",
-        }
-    return {"working": False, "text": "Je bent niet ingeklokt"}
+        clock.update(
+            working=True,
+            text=f"Ingeklokt sinds {format_time(open_entry.started_at)}",
+        )
+        return clock
+    day_start = timezone.make_aware(datetime.combine(timezone.localdate(), time.min))
+    last_end = (
+        TimeEntry.objects.filter(volunteer=user, ended_at__gte=day_start)
+        .order_by("-ended_at")
+        .values_list("ended_at", flat=True)
+        .first()
+    )
+    clock.update(
+        working=False,
+        text=(
+            f"Uitgeklokt om {format_time(last_end)}" if last_end else "Je bent niet ingeklokt"
+        ),
+    )
+    return clock
 
 
 def _tasks(user, edition, today):
@@ -51,15 +82,23 @@ def _tasks(user, edition, today):
         .order_by(F("due_date").asc(nulls_last=True), PRIORITY_RANK, "title")
     )
     week_end = today + timedelta(days=7)
+    mine = list(mine)
     urgent = [
         task
         for task in mine
         if (task.due_date and task.due_date <= week_end) or task.status == Task.Status.BUSY
     ]
+    late = sum(1 for task in urgent if task.due_date and task.due_date < today)
     return {
         "items": urgent[:START_TASK_LIMIT],
         "more": max(0, len(urgent) - START_TASK_LIMIT),
         "open_total": len(mine),
+        "late": late,
+        "this_week": sum(
+            1 for task in urgent if task.due_date and today <= task.due_date <= week_end
+        ),
+        "busy": sum(1 for task in urgent if task.status == Task.Status.BUSY),
+        "later": len(mine) - len(urgent),
     }
 
 

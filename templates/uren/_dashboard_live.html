@@ -18,24 +18,28 @@
   {% endif %}
   {% endwith %}
 
-  <button class="button {% if open_entry or scan_prominent %}filled large{% else %}tonal large{% endif %} block qr-scan-trigger" type="button" data-qr-scanner-open>
+  {# Eén tik klokt in of uit, zonder bevestigingsvenster. De app keurt die #}
+  {# uren goed tenzij er iets opvalt (services.manual_clock_approval). #}
+  <form method="post" action="{% url 'manual_clock_action' %}" class="stack manual-clock-form"{% if manual_clock_passkey_required %} data-requires-passkey data-passkey-purpose="manual_clock:{{ manual_clock_action }}"{% endif %}>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="{{ manual_clock_action }}">
+    <input type="hidden" name="idempotency_key" value="{{ manual_clock_idempotency_key }}">
+    <button class="button filled large block clock-tap" type="submit">{% icoon "klok" %}{{ manual_clock_label }}</button>
+    <span class="inline-feedback" aria-live="polite"></span>
+  </form>
+
+  <button class="button tonal large block qr-scan-trigger" type="button" data-qr-scanner-open>
     {% icoon "scan" %}{% if open_entry %}Scan om uit te klokken{% else %}Scan om in te klokken{% endif %}
   </button>
-
-  <details class="expand card outlined manual-clock">
-    <summary>Geen QR-scherm in de buurt?{% icoon "omlaag" "expand-icon" %}</summary>
-    <div class="expand-body stack">
-      <p class="small">Een handmatige start of stop wordt altijd door een beheerder bekeken.</p>
-      <form method="post" action="{% url 'manual_clock_action' %}" class="row manual-clock-form" data-requires-passkey data-passkey-purpose="manual_clock:{{ manual_clock_action }}" data-confirm="{{ manual_clock_label }}?&#10;Een beheerder bekijkt deze registratie." data-confirm-label="{{ manual_clock_label }}" data-confirm-danger="false">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="{{ manual_clock_action }}">
-        <input type="hidden" name="idempotency_key" value="{{ manual_clock_idempotency_key }}">
-        <button class="button" type="submit">{{ manual_clock_label }}</button>
-        <span class="inline-feedback" aria-live="polite"></span>
-      </form>
-      <a class="button text" href="{% url 'manual_entry' %}">Uren achteraf doorgeven</a>
-    </div>
-  </details>
+  <div class="row manual-clock-extra">
+    <a class="button text" href="{% url 'manual_entry' %}">Uren achteraf doorgeven</a>
+    <span class="spacer"></span>
+    {% if manual_clock_auto_approve %}
+    {% hulp "Met de grote knop klok je direct in of uit, en je uren worden meteen goedgekeurd. Alleen als er iets opvalt, zoals een heel lange dienst of veel meer uren dan de rest van de crew, kijkt een beheerder ze eerst na." %}
+    {% else %}
+    {% hulp "Met de grote knop klok je direct in of uit; een beheerder kijkt die uren nog na. Scan je de QR-code of tik je je telefoon tegen de sticker bij een klokpunt, dan worden je uren meestal meteen goedgekeurd." %}
+    {% endif %}
+  </div>
 {% endif %}
 
 {% if admin_stats and not user.is_volunteer %}

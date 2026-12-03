@@ -1750,6 +1750,19 @@ class PlatformSettings(models.Model):
             "altijd beoordeeld."
         ),
     )
+    # Eén-tik-klokken (de grote knop, zonder klokpunt) keurt vanzelf goed,
+    # behalve bij een uitzondering (services.manual_clock_approval). Uit
+    # betekent: handmatig geklokte uren gaan allemaal naar beoordeling.
+    auto_approve_manual_clock = models.BooleanField(
+        "handmatig geklokte uren automatisch goedkeuren",
+        default=False,
+        db_default=False,
+        help_text=(
+            "Met de grote klokknop in- en uitgeklokt. Uitzonderingen blijven "
+            "staan voor beoordeling: veel meer uren dan de rest van de crew, "
+            "een te lange dienst, of eerder afgewezen uren."
+        ),
+    )
     # Het seizoen is de urenperiode zoals vrijwilligers die kennen: de
     # opbouw van drie à vier maanden. Leeg = "Seizoen <jaartal van de start>".
     season_name = models.CharField(
@@ -2317,6 +2330,9 @@ class TimeEntry(models.Model):
             "langer_dan_normaal": "langer dan een normale dienst",
             "gedeelde_qr_code": "meerdere accounts op dezelfde QR-code",
             "door_beheer_aangepast": "tijden aangepast door beheer",
+            "meer_dan_crew_vandaag": "veel meer uren dan de rest van de crew die dag",
+            "meer_dan_crew_deze_week": "veel meer uren dan de rest van de crew deze week",
+            "eerder_afgewezen": "kort geleden uren afgewezen",
         }
         return [labels.get(risk, risk.replace("_", " ")) for risk in self.risks]
 

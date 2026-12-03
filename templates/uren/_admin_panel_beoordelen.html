@@ -1,6 +1,6 @@
 <section class="section">
   <div class="section-head">
-    <h2>Te beoordelen <span class="count">{{ pending_count }}</span> {% hulp "Hier staan uren die zelf zijn ingevoerd, zijn aangepast of een aandachtspunt hebben. Uren die in én uit bij een klokpunt zijn geregistreerd zonder bijzonderheden, worden automatisch goedgekeurd." %}</h2>
+    <h2>Te beoordelen <span class="count">{{ pending_count }}</span> {% hulp "Hier staan alleen de uitzonderingen: uren die zelf zijn ingevoerd, zijn aangepast of een aandachtspunt hebben, zoals veel meer uren dan de rest van de crew. Gewone uren, bij een klokpunt of met de klokknop, keurt de app zelf goed (aan of uit onder Tegoeden → Seizoensinstellingen)." %}</h2>
     {% if clean_pending_count %}
     <form method="post" action="{% url 'entries_approve_clean' %}" data-requires-passkey data-confirm="{{ clean_pending_count }} bewezen registratie{{ clean_pending_count|pluralize:'s' }} goedkeuren?&#10;Gestart bij een klokpunt en door een controleur uitgeklokt, of in én uit op een sticker." data-confirm-label="Goedkeuren" data-confirm-danger="false">
       {% csrf_token %}<button class="button tonal" type="submit">{% icoon "vink" %}{{ clean_pending_count }} bewezen goedkeuren</button><span class="inline-feedback" aria-live="polite"></span>

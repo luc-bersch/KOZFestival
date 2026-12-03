@@ -172,6 +172,130 @@ def _record_auto_approval(entry, end_proof):
     )
 
 
+def _median(values):
+    ordered = sorted(values)
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[middle]
+    return (ordered[middle - 1] + ordered[middle]) / 2
+
+
+def _crew_comparison(entry, start, end, *, factor, margin_hours):
+    """Hoe verhoudt het totaal van deze persoon zich tot de rest van de crew?
+
+    Telt per persoon de afgesloten, niet-afgewezen minuten die in
+    ``[start, end)`` begonnen. Geeft ``None`` als er te weinig anderen zijn om
+    iets over "normaal" te zeggen, anders een dict met het eigen totaal, de
+    mediaan van de anderen, de drempel en of dit een uitschieter is.
+    """
+    base = (
+        TimeEntry.objects.filter(
+            started_at__gte=start, started_at__lt=end, ended_at__isnull=False
+        )
+        .exclude(status=TimeEntry.Status.REJECTED)
+        .exclude(pk=entry.pk)
+    )
+    crew = [
+        row["total"]
+        for row in base.exclude(volunteer_id=entry.volunteer_id)
+        .values("volunteer_id")
+        .annotate(total=Sum("stored_duration_minutes"))
+        if row["total"]
+    ]
+    if len(crew) < settings.RISK_PEER_MIN_PEOPLE:
+        return None
+    own = (
+        base.filter(volunteer_id=entry.volunteer_id).aggregate(
+            total=Sum("stored_duration_minutes")
+        )["total"]
+        or 0
+    ) + entry.duration_minutes
+    median = _median(crew)
+    threshold = max(median * factor, median + margin_hours * 60)
+    return {
+        "own": own,
+        "median": round(median),
+        "threshold": round(threshold),
+        "outlier": own > threshold,
+    }
+
+
+def manual_clock_approval(entry):
+    """Mag een met de grote knop afgesloten registratie vanzelf goedkeuren?
+
+    Management by exception: wie gewoon zijn dienst draait, hoeft niet op een
+    beheerder te wachten. Een registratie blijft alleen staan als ze opvalt,
+    en krijgt dan een aandachtspunt dat zegt waarom:
+
+    - ``langer_dan_normaal``: één dienst boven ``AUTO_APPROVE_MAX_HOURS`` of
+      een dagtotaal boven ``RISK_MAX_DAILY_HOURS``;
+    - ``meer_dan_crew_vandaag``: het dagtotaal is een uitschieter tegenover de
+      rest van de crew die dag;
+    - ``meer_dan_crew_deze_week``: idem over de afgelopen zeven dagen;
+    - ``eerder_afgewezen``: deze persoon had kort geleden afgewezen uren.
+
+    Bewust uitlegbare regels in plaats van een model: elke beslissing is na te
+    rekenen, staat in de auditlog en vraagt geen gegevens van vrijwilligers
+    buiten de app. Met te weinig anderen om mee te vergelijken (begin van het
+    seizoen, een rustige dag) tellen alleen de vaste grenzen.
+
+    Blijft ook staan zonder nieuw aandachtspunt: de platforminstelling uit, een
+    ander aandachtspunt dan alleen "handmatig geklokt" (bijvoorbeeld niet
+    aangetroffen bij een check), of automatisch gestopt. Geeft
+    ``(goedkeuren, nieuwe_aandachtspunten, vergelijking)`` terug.
+    """
+    from .models import PlatformSettings
+
+    extra = []
+    if (
+        entry.gross_duration_minutes > settings.AUTO_APPROVE_MAX_HOURS * 60
+        or _day_total_too_long(entry)
+    ):
+        extra.append("langer_dan_normaal")
+
+    day = timezone.localtime(entry.started_at).date()
+    day_start = timezone.make_aware(datetime.combine(day, time.min))
+    today = _crew_comparison(
+        entry,
+        day_start,
+        day_start + timedelta(days=1),
+        factor=settings.RISK_PEER_DAY_FACTOR,
+        margin_hours=settings.RISK_PEER_DAY_MARGIN_HOURS,
+    )
+    if today and today["outlier"]:
+        extra.append("meer_dan_crew_vandaag")
+    end = entry.ended_at or timezone.now()
+    week = _crew_comparison(
+        entry,
+        end - timedelta(days=7),
+        end,
+        factor=settings.RISK_PEER_WEEK_FACTOR,
+        margin_hours=settings.RISK_PEER_WEEK_MARGIN_HOURS,
+    )
+    if week and week["outlier"]:
+        extra.append("meer_dan_crew_deze_week")
+
+    if (
+        TimeEntry.objects.filter(
+            volunteer_id=entry.volunteer_id,
+            status=TimeEntry.Status.REJECTED,
+            started_at__gte=end - timedelta(days=settings.RISK_REJECTED_LOOKBACK_DAYS),
+        )
+        .exclude(pk=entry.pk)
+        .exists()
+    ):
+        extra.append("eerder_afgewezen")
+
+    extra = [risk for risk in extra if risk not in entry.risks]
+    approve = bool(
+        PlatformSettings.current().auto_approve_manual_clock
+        and set(entry.risks) <= {"handmatig_geklokt"}
+        and not entry.auto_closed
+        and not extra
+    )
+    return approve, extra, {"vandaag": today, "week": week}
+
+
 def _is_double_scan(open_entry, now):
     """Een uitklokscan vlak na het inklokken is bijna altijd een dubbele scan."""
     return bool(
@@ -903,9 +1027,13 @@ def clock_manually(
                 "Je klokstatus is intussen gewijzigd. Vernieuw het overzicht en probeer opnieuw."
             )
 
-        # Handmatig geklokte uren gaan altijd naar beoordeling, ook die van een
-        # beheerder: niemand keurt zijn eigen uren goed (FB-002).
+        # Niemand keurt zijn eigen uren goed, ook een beheerder niet (FB-002).
+        # Wel kan de app ze goedkeuren als niets opvalt
+        # (manual_clock_approval): dan staat er geen mens als goedkeurder,
+        # maar een systeemregel in de auditlog.
         direct_approval = False
+        exceptions = []
+        comparison = {}
         if action == "in":
             entry = TimeEntry.objects.create(
                 volunteer=user,
@@ -924,6 +1052,8 @@ def clock_manually(
             entry.ended_at = now
             entry.risks = risks
             apply_automatic_break(entry)
+            direct_approval, exceptions, comparison = manual_clock_approval(entry)
+            entry.risks = [*entry.risks, *exceptions]
             entry.status = (
                 TimeEntry.Status.APPROVED
                 if direct_approval
@@ -932,7 +1062,7 @@ def clock_manually(
             if passkey is None:
                 entry.assurance = TimeEntry.Assurance.SESSION
             entry.submitted_by_passkey = passkey
-            entry.approved_by = user if direct_approval else None
+            entry.approved_by = None
             entry.approved_at = now if direct_approval else None
             entry.rejection_reason = ""
             entry.save(
@@ -963,8 +1093,21 @@ def clock_manually(
                 "passkey": _passkey_id(passkey),
                 "assurance": entry.assurance,
                 "approved_directly": bool(action == "out" and direct_approval),
+                "exceptions": exceptions,
             },
         )
+        if direct_approval:
+            record_event(
+                "entry.auto_approved",
+                target=entry,
+                system=True,
+                details={
+                    "rule": "handmatig_zonder_uitzondering",
+                    "minutes": entry.duration_minutes,
+                    "crew_median_day": (comparison.get("vandaag") or {}).get("median"),
+                    "crew_median_week": (comparison.get("week") or {}).get("median"),
+                },
+            )
         return entry, action
 
 

@@ -250,9 +250,8 @@ def test_personal_passkey_exception_skips_browser_ceremony(live_server):
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
         page.get_by_role("button", name="Inloggen").click()
         open_manual_clock(page)
-        page.get_by_role("button", name="Handmatig inklokken").click()
-        accept_confirm(page)
-        page.locator(".snackbar").filter(has_text="Je bent handmatig ingeklokt.").wait_for()
+        page.get_by_role("button", name="Inklokken", exact=True).click()
+        page.locator(".snackbar").filter(has_text="Je bent ingeklokt.").wait_for()
 
         assert page.evaluate("window.deviceConfirmationCalls") == 0
         browser.close()
@@ -325,10 +324,11 @@ def install_device_confirmation(
 
 
 def open_manual_clock(page):
-    """Handmatig klokken staat achter de uitklapper "Geen QR-scherm in de buurt?"."""
-    details = page.locator("details.manual-clock")
-    if not details.evaluate("node => node.open"):
-        details.locator("summary").click()
+    """Handmatig klokken is de grote knop Inklokken/Uitklokken op Klokken (en
+    op Start): één tik, zonder uitklapper en zonder bevestigingsvenster."""
+    if "/klokken/" not in page.url:
+        origin = page.evaluate("location.origin")
+        page.goto(f"{origin}/klokken/")
 
 
 def accept_confirm(page):
@@ -808,12 +808,12 @@ def test_volunteer_can_clock_manually_on_mobile_and_entry_needs_review(live_serv
             return_value=SimpleNamespace(new_sign_count=1),
         ):
             open_manual_clock(page)
-            page.get_by_role("button", name="Handmatig inklokken").click()
-            accept_confirm(page)
+            page.get_by_role("button", name="Inklokken", exact=True).click()
             page.wait_for_timeout(6000)
             assert page.get_by_role(
                 "button",
-                name="Handmatig inklokken",
+                name="Inklokken",
+                exact=True,
             ).is_visible()
             page.get_by_text("Je bent aan het werk").wait_for()
         assert page.evaluate("window.deviceConfirmationCalls") == 1
@@ -829,8 +829,7 @@ def test_volunteer_can_clock_manually_on_mobile_and_entry_needs_review(live_serv
                 )
             ) as response_info:
                 open_manual_clock(page)
-                page.get_by_role("button", name="Handmatig uitklokken").click()
-                accept_confirm(page)
+                page.get_by_role("button", name="Uitklokken", exact=True).click()
             assert response_info.value.ok
             page.get_by_text("Scan om in te klokken").wait_for()
             page.goto(f"{live_server.url}/mijn-uren/")

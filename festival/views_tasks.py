@@ -394,6 +394,11 @@ def tasks(request):
                 for key, label in (("mij", "Van mij"), ("alle", "Iedereen"), ("klaar", "Klaar"))
             ],
             "grouping_label": GROUPINGS[grouping],
+            # In de algemene weergave staat de categorie in het menu; de knop
+            # noemt hem dan, anders zie je niet dat er gefilterd wordt.
+            "current_category_label": (
+                category.name if category else ("Zonder categorie" if cat == "geen" else "")
+            ),
             "grouping_links": [
                 {"label": f"Per {label.lower()}", "url": _link(params, per=key), "current": grouping == key}
                 for key, label in GROUPINGS.items()
@@ -438,6 +443,9 @@ def task_quick_add(request):
             created_by=request.user,
         )
         log(task, request.user, "Taak aangemaakt")
+        # Op Start staat alleen wat deze week af moet; zonder melding leek
+        # een taak zonder datum daar in het niets te verdwijnen.
+        messages.success(request, f"Toegevoegd: {task.title}")
     return back(request, "festival_tasks")
 
 

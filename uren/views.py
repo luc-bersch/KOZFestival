@@ -2156,9 +2156,8 @@ def _volunteer_page(request, page):
         ],
         "period_minutes": approved_minutes + pending_minutes,
         "manual_clock_action": "out" if open_entry else "in",
-        "manual_clock_label": (
-            "Handmatig uitklokken" if open_entry else "Handmatig inklokken"
-        ),
+        "manual_clock_label": "Uitklokken" if open_entry else "Inklokken",
+        "manual_clock_auto_approve": PlatformSettings.current().auto_approve_manual_clock,
         "manual_clock_passkey_required": passkey_required(
             request.user,
             purpose=f"manual_clock:{'out' if open_entry else 'in'}",
@@ -2379,24 +2378,27 @@ def clock_action(request):
 @require_POST
 @volunteer_required
 def manual_clock_action(request):
+    # De grote klokknop op Start stuurt mee waar hij vandaan komt, zodat je
+    # na de tik gewoon op Start blijft. Alleen een adres op deze site.
+    back_to = _safe_next(request) or reverse("dashboard")
     expected_action = request.POST.get("action", "")
     idempotency_key = request.POST.get("idempotency_key", "")
     if expected_action not in {"in", "out"} or not idempotency_key:
         messages.error(request, "De handmatige klokactie kon niet worden uitgevoerd.")
-        return redirect("dashboard")
+        return redirect(back_to)
     prior = ActionIdempotency.objects.filter(
         user=request.user,
         key=idempotency_key,
     ).first()
     if prior:
-        return redirect("dashboard")
+        return redirect(back_to)
     try:
         passkey = require_recent_passkey(
             request,
             purpose=f"manual_clock:{expected_action}",
             consume=True,
         )
-        _, action = clock_manually(
+        entry, action = clock_manually(
             user=request.user,
             passkey=passkey,
             expected_action=expected_action,
@@ -2404,20 +2406,22 @@ def manual_clock_action(request):
         )
     except (PermissionDenied, ValidationError) as exc:
         messages.error(request, str(exc))
-        return redirect("dashboard")
-    # Ook bij een beheerder: handmatige uren gaan sinds FB-002 altijd naar
-    # beoordeling. De oude melding zei "direct goedgekeurd" (W-FB-04).
+        return redirect(back_to)
+    # De melding zegt wat er echt gebeurde: goedgekeurd door de app, of
+    # klaar voor beoordeling (nooit "direct goedgekeurd" als dat niet zo is,
+    # W-FB-04).
     if action == "in":
+        messages.success(request, "Je bent ingeklokt.")
+    elif entry.status == TimeEntry.Status.APPROVED:
         messages.success(
-            request,
-            "Je bent handmatig ingeklokt. Na het uitklokken wordt de registratie beoordeeld.",
+            request, f"Je bent uitgeklokt. {entry.duration_label} staat erbij."
         )
     else:
         messages.success(
             request,
-            "Je bent handmatig uitgeklokt. De registratie staat klaar voor beoordeling.",
+            "Je bent uitgeklokt. Je uren staan klaar voor beoordeling.",
         )
-    return redirect("dashboard")
+    return redirect(back_to)
 
 
 @volunteer_required
@@ -4662,6 +4666,7 @@ def season_close(request):
                 "season_name": platform.season_name,
                 "season_ends_on": platform.season_ends_on.isoformat() if platform.season_ends_on else None,
                 "auto_approve_proven": platform.auto_approve_proven,
+                "auto_approve_manual_clock": platform.auto_approve_manual_clock,
             }
             platform = settings_form.save(commit=False)
             platform.updated_by = request.user
@@ -4674,6 +4679,7 @@ def season_close(request):
                     "season_name": platform.season_name,
                     "season_ends_on": platform.season_ends_on.isoformat() if platform.season_ends_on else None,
                     "auto_approve_proven": platform.auto_approve_proven,
+                    "auto_approve_manual_clock": platform.auto_approve_manual_clock,
                 },
             )
             messages.success(request, "De seizoensinstellingen zijn opgeslagen.")

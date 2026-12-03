@@ -12,7 +12,8 @@
   <p class="hero-title">{{ proof.location.name }}</p>
   <p class="muted">{% if workplace and workplace.pk != proof.location_id %}Rooster: {{ workplace.name }} · {% endif %}{% if proof.source == "nfc" %}Sticker{% else %}QR-code{% endif %} gescand om {{ proof.created_at|tijd }}</p>
 </section>
-<form method="post" action="{% url 'clock_action' %}" class="stack" data-requires-passkey data-passkey-purpose="{{ passkey_purpose }}">
+{# Tikken of scannen is de bedoeling al: zonder vingerafdruk gaat het formulier vanzelf. Met vingerafdruk vraagt de browser een tik van de gebruiker. #}
+<form method="post" action="{% url 'clock_action' %}" class="stack"{% if passkey_required %} data-requires-passkey data-passkey-purpose="{{ passkey_purpose }}"{% else %} data-auto-submit{% endif %}>
   {% csrf_token %}
   <input type="hidden" name="proof_id" value="{{ proof.pk }}">
   <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">

@@ -43,9 +43,50 @@
 .task-progress { margin-top: 6px; max-width: 220px; }
 
 /* Startscherm */
-.start-clock { display: grid; gap: 12px; }
-.start-clock-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-weight: 500; }
-.start-links { margin-top: 8px; }
+/* De kop is lager dan voorheen: de klokknop moet zonder scrollen in beeld
+   staan, ook op een dichtgeklapte telefoon. */
+.koz-hero.is-compact { margin-bottom: 12px; padding-top: 56px; }
+@media (min-width: 640px) { .koz-hero.is-compact { padding-top: 88px; } }
+/* De klokknop: groot, bovenaan, één tik. Ingeklokt wordt het paneel donker
+   met de lopende teller, zodat je in een oogopslag ziet dat de klok loopt. */
+.clock-panel { display: grid; gap: 12px; margin-block: 8px 24px; padding: 16px; border-radius: var(--r-l); background: var(--card); }
+.clock-panel-state { display: grid; gap: 4px; }
+.clock-panel-eyebrow { display: flex; }
+.clock-panel-sub { font-weight: 500; }
+.clock-panel-form { display: grid; gap: 4px; }
+.clock-panel-form .inline-feedback:empty { display: none; }
+.clock-panel-scan { justify-self: center; }
+.clock-panel.is-working { background: var(--inverse-surface); color: var(--inverse-on-surface); }
+.clock-panel.is-working .clock-panel-sub { color: color-mix(in srgb, var(--inverse-on-surface) 78%, transparent); font-weight: 400; }
+.clock-panel.is-working .clock-panel-scan { color: inherit; }
+.clock-panel.is-working .clock-tap { background: var(--surface); color: var(--on-surface); }
+@media (prefers-color-scheme: dark) {
+  .clock-panel.is-working { background: #2C2450; color: var(--on-surface); }
+  .clock-panel.is-working .clock-panel-sub { color: var(--on-surface-variant); }
+}
+
+/* Taken op Start: tellers bovenaan, de rij is de link, het vinkje rondt af. */
+.task-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.task-summary-item { display: grid; gap: 0; min-height: 64px; padding: 10px 14px; border-radius: var(--r-m); background: var(--card); color: var(--on-surface); text-decoration: none; }
+.task-summary-item:hover { background: var(--state-hover); }
+.task-summary-item strong { font-family: var(--font-display); font-weight: 400; font-size: 2rem; line-height: 2rem; font-variant-numeric: tabular-nums; }
+.task-summary-item span { color: var(--on-surface-variant); font-size: .875rem; }
+.task-summary-item.is-late { background: var(--error-container); color: var(--on-error-container); }
+.task-summary-item.is-late span { color: inherit; }
+.start-tasks li.is-late { box-shadow: inset 4px 0 0 var(--error); }
+.task-done { border: 2px solid var(--outline); }
+.task-done:hover { background: var(--secondary-container); color: var(--on-secondary-container); border-color: transparent; }
+.start-quick-add { margin-top: 8px; }
+.empty.compact { padding-block: 16px; }
+
+/* Snel naar: tegels van gelijke grootte, twee naast elkaar op een dichte
+   telefoon, meer op een breder scherm. */
+.quick-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.quick-tile { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 10px; min-height: 84px; padding: 12px 14px; border-radius: var(--r-m); background: var(--card); color: var(--on-surface); font-weight: 500; text-decoration: none; overflow-wrap: anywhere; }
+.quick-tile:hover { background: var(--state-hover); }
+.quick-tile:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.quick-tile > .icon { width: 24px; height: 24px; color: var(--primary); }
+.quick-tile .tag { position: absolute; top: 10px; right: 10px; }
 
 /* Opbouwlijsten: de hele regel is de knop. Groot genoeg voor een duim met een
    werkhandschoen, en in een oogopslag te zien wat af is. */
@@ -110,6 +151,9 @@
 .task-bar .menu { flex-shrink: 0; }
 .task-bar .menu summary { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; padding-inline: 8px; }
 .task-bar .menu summary .icon { width: 18px; height: 18px; }
+.task-bar .menu summary { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
+.task-bar .menu-panel { max-height: min(70vh, 32rem); overflow-y: auto; }
+.task-bar + .chips { margin-top: 4px; }
 .chip-action { gap: 6px; border-style: dashed; }
 .chip-action .icon { width: 16px; height: 16px; }
 .task-group { margin-block: 16px; }
