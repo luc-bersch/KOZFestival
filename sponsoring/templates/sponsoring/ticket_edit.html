@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Vrijkaarten aanpassen · {{ platform_name }}{% endblock %}
+{% block back %}{% terug 'sponsoring_tickets' 'Vrijkaarten' %}{% endblock %}
+{% block page_title %}Vrijkaarten aanpassen{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block content %}
+{% if row.deal_id %}<p class="intro">{{ row.name }} · {{ row.count }} vrijkaart{{ row.count|pluralize:"en" }} uit de sponsordeal. Het aantal pas je aan bij <a href="{% url 'sponsoring_deal' row.deal_id %}">de deal</a>; hier verdeel je ze over de dagen.</p>{% endif %}
+<form method="post" class="form-card">
+  {% csrf_token %}
+  {% include "uren/partials/form_fields.html" %}
+  <div class="form-actions">
+    <span class="inline-feedback" aria-live="polite"></span>
+    <a class="button text" href="{% url 'sponsoring_tickets' %}" data-dialog-close>Annuleren</a>
+    <button class="button filled" type="submit">Opslaan</button>
+  </div>
+</form>
+{% if not row.deal_id %}
+<form method="post" action="{% url 'sponsoring_ticket_delete' row.pk %}" class="form-card" data-confirm="Regel verwijderen?&#10;{{ row.count }} voor {{ row.name }}" data-confirm-label="Verwijderen">
+  {% csrf_token %}
+  <div class="form-actions"><button class="button danger" type="submit">Verwijderen</button></div>
+</form>
+{% endif %}
+{% endblock %}

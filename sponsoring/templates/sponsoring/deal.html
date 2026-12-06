@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% load static festival_modules %}
+{% block title %}{{ deal.relation.name }} · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'sponsoring/sponsoring.css' %}">{% endblock %}
+{% block back %}{% terug 'sponsoring_deals' 'Deals' %}{% endblock %}
+{% block page_title %}{{ deal.relation.name }}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block page_actions %}
+<details class="menu" data-dismiss-on-outside>
+  <summary class="icon-button" aria-label="Meer voor deze deal">{% icoon "meer" %}</summary>
+  <div class="menu-panel">
+    <a class="menu-item" href="{% url 'sponsoring_relation_edit' deal.relation.pk %}">{% icoon "potlood" %}Relatie bekijken</a>
+    <hr>
+    <form method="post" action="{% url 'sponsoring_deal_delete' deal.pk %}" data-confirm="Deal verwijderen?&#10;Ook de regels en de vrijkaarten van {{ deal.relation.name }} verdwijnen." data-confirm-label="Verwijderen">{% csrf_token %}<button class="menu-item danger" type="submit">{% icoon "prullenbak" %}Verwijderen</button></form>
+  </div>
+</details>
+{% endblock %}
+{% block content %}
+<div class="task-card">
+  <div class="task-tags"><span class="tag {{ tag }}">{{ deal.get_status_display }}</span>{% if deal.confirmed and not deal.logo_received %}<span class="tag warning">Logo nog niet binnen</span>{% endif %}{% if not deal.relation.linked %}<span class="tag warning">Niet gekoppeld aan WeFact</span>{% endif %}</div>
+  <dl class="meta-list">
+    <dt>Editie</dt><dd>{{ deal.edition }}</dd>
+    {% if deal.relation.contact_person %}<dt>Contact</dt><dd>{{ deal.relation.contact_person }}</dd>{% endif %}
+    {% if deal.relation.email %}<dt>E-mail</dt><dd><a href="mailto:{{ deal.relation.email }}">{{ deal.relation.email }}</a></dd>{% endif %}
+    {% if deal.relation.debtor_code %}<dt>Debiteur</dt><dd>{{ deal.relation.debtor_code }}</dd>{% endif %}
+    {% if deal.agreed_on %}<dt>Toegezegd</dt><dd>{{ deal.agreed_on|datum }}</dd>{% endif %}
+    <dt>Vrijkaarten</dt><dd>{{ total.tickets }}{% if deal.free_tickets_override is not None %} <span class="muted">(zelf bepaald; uit de pakketten: {{ total.tickets_from_lines }})</span>{% endif %}{% if ticket_row %} · <a href="{% url 'sponsoring_ticket_edit' ticket_row.pk %}">verdelen over de dagen</a>{% endif %}</dd>
+  </dl>
+  {% if deal.note %}<p class="task-description event-text">{{ deal.note }}</p>{% endif %}
+  <div class="status-row" role="group" aria-label="Status van de deal">
+    {% for item in statuses %}
+    {% if item.current %}<span class="chip is-selected" aria-current="true">{{ item.label }}</span>
+    {% else %}<form method="post" action="{% url 'sponsoring_deal_status' deal.pk %}"{% if item.key == "toegezegd" and deal.status == "voorgesteld" and wefact_ready and invoice_mode == "versturen" %} data-confirm="Deal op Toegezegd zetten?&#10;De factuur wordt meteen gemaakt en naar de sponsor verstuurd." data-confirm-label="Toezeggen en factureren" data-confirm-danger="false"{% elif item.key == "toegezegd" and deal.status == "voorgesteld" and wefact_ready and invoice_mode == "concept" %} data-confirm="Deal op Toegezegd zetten?&#10;Er komt een conceptfactuur in WeFact." data-confirm-label="Toezeggen" data-confirm-danger="false"{% endif %}>{% csrf_token %}<input type="hidden" name="status" value="{{ item.key }}"><button class="chip" type="submit">{{ item.label }}</button></form>{% endif %}
+    {% endfor %}
+  </div>
+</div>
+
+<section class="section" id="regels">
+  <div class="section-head"><h2>Wat de sponsor doet <span class="count">{{ lines|length }}</span></h2>{% hulp "Een pakket neemt zijn bedrag en vrijkaarten mee; je past ze per regel aan, bijvoorbeeld voor een combinatiedeal. Maatwerk is alles wat niet in een pakket past. Bijgekochte tickets komen op de factuur tegen 9% btw en zijn geen vrijkaarten." %}</div>
+  {% if lines %}
+  <ul class="list">
+    {% for line in lines %}
+    <li>
+      <div class="item-main">
+        <span class="item-title">{% if can_change_lines %}<a class="item-link" href="{% url 'sponsoring_line_edit' line.pk %}" data-dialog>{{ line.description }}</a>{% else %}{{ line.description }}{% endif %}{% if line.kind == "maatwerk" %}<span class="tag neutral">Maatwerk</span>{% elif line.kind == "tickets" %}<span class="tag neutral">Tickets · 9% btw</span>{% endif %}{% if line.over %}<span class="tag error">Pakket te vaak verkocht</span>{% endif %}</span>
+        <span class="item-sub">{% if line.quantity != 1 %}{{ line.quantity }} × {{ line.unit_price|euro }}{% endif %}{% if line.quantity != 1 and line.free_tickets %} · {% endif %}{% if line.free_tickets %}{{ line.free_tickets }} vrijkaart{{ line.free_tickets|pluralize:"en" }}{% endif %}{% if line.package and line.unit_price != line.package.price %}{% if line.quantity != 1 or line.free_tickets %} · {% endif %}pakketprijs {{ line.package.price|euro }}{% endif %}</span>
+      </div>
+      <div class="item-trail"><span class="money">{{ line.amount|euro }}</span>
+        {% if can_change_lines %}<form method="post" action="{% url 'sponsoring_line_delete' line.pk %}" data-confirm="Regel weghalen?&#10;{{ line.description }}" data-confirm-label="Weghalen">{% csrf_token %}<button class="icon-button" type="submit" aria-label="Haal weg: {{ line.description }}">{% icoon "prullenbak" %}</button></form>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  <dl class="deal-totals">
+    <dt>Exclusief btw</dt><dd>{{ total.excl|euro }}</dd>
+    {% for item in total.vat %}<dt>Btw {{ item.rate|floatformat:0 }}%</dt><dd>{{ item.amount|euro }}</dd>{% endfor %}
+    <dt class="is-total">Inclusief btw</dt><dd class="is-total">{{ total.incl|euro }}</dd>
+  </dl>
+  {% else %}
+  <div class="empty">{% icoon "geld" %}<strong>Nog geen pakket of maatwerk</strong><p>Voeg hieronder toe wat de sponsor doet.</p></div>
+  {% endif %}
+  {% if can_change_lines %}
+  <div class="deal-actions">
+    <details class="sheet"{% if open_form == "pakket" %} open{% endif %}>
+      <summary class="button tonal">{% icoon "plus" %}Pakket</summary>
+      <div class="sheet-panel">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <header class="dialog-head"><h2>Pakket toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+        <form method="post" action="{% url 'sponsoring_line_add' deal.pk %}" class="dialog-body">
+          {% csrf_token %}<input type="hidden" name="kind" value="pakket">
+          {% include "uren/partials/form_fields.html" with form=package_form %}
+          <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+        </form>
+      </div>
+    </details>
+    <details class="sheet"{% if open_form == "maatwerk" %} open{% endif %}>
+      <summary class="button tonal">{% icoon "plus" %}Maatwerk</summary>
+      <div class="sheet-panel">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <header class="dialog-head"><h2>Maatwerk toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+        <form method="post" action="{% url 'sponsoring_line_add' deal.pk %}" class="dialog-body">
+          {% csrf_token %}<input type="hidden" name="kind" value="maatwerk">
+          {% include "uren/partials/form_fields.html" with form=custom_form %}
+          <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+        </form>
+      </div>
+    </details>
+    <details class="sheet"{% if open_form == "tickets" %} open{% endif %}>
+      <summary class="button tonal">{% icoon "plus" %}Tickets erbij</summary>
+      <div class="sheet-panel">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <header class="dialog-head"><h2>Bijgekochte tickets</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+        <form method="post" action="{% url 'sponsoring_line_add' deal.pk %}" class="dialog-body">
+          {% csrf_token %}<input type="hidden" name="kind" value="tickets">
+          {% include "uren/partials/form_fields.html" with form=ticket_form %}
+          <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+        </form>
+      </div>
+    </details>
+  </div>
+  {% else %}
+  <p class="muted small">Er is een factuur gemaakt; de regels liggen vast. Klopt er iets niet, pas dan de factuur aan in WeFact.</p>
+  {% endif %}
+</section>
+
+<section class="section" id="factuur">
+  <div class="section-head"><h2>Factuur</h2>{% hulp "De factuur ontstaat in WeFact. Een concept kun je daar nog nakijken en aanpassen; versturen gaat per e-mail naar het adres dat in WeFact bij de relatie staat. Of er betaald is haalt de app elk uur op." %}</div>
+  {% if deal.invoice_error %}<p class="form-error" role="alert">{{ deal.invoice_error }}</p>{% endif %}
+  {% if deal.has_invoice %}
+  <div class="task-card">
+    <dl class="meta-list">
+      <dt>Nummer</dt><dd>{{ deal.invoice_code|default:"(concept)" }}</dd>
+      <dt>Stand</dt><dd>{{ deal.invoice_label }}</dd>
+      {% if deal.invoice_amount is not None %}<dt>Bedrag</dt><dd>{{ deal.invoice_amount|euro }} incl. btw</dd>{% endif %}
+      {% if deal.invoice_outstanding %}<dt>Openstaand</dt><dd>{{ deal.invoice_outstanding|euro }}</dd>{% endif %}
+      {% if deal.invoice_checked_at %}<dt>Bijgewerkt</dt><dd>{{ deal.invoice_checked_at|moment }}</dd>{% endif %}
+    </dl>
+  </div>
+  {% if wefact_ready %}
+  <div class="deal-actions">
+    {% if deal.invoice_is_concept and deal.confirmed %}<form method="post" action="{% url 'sponsoring_deal_invoice' deal.pk %}" data-confirm="Factuur versturen?&#10;{{ deal.relation.name }} krijgt de factuur van {% if deal.invoice_amount is not None %}{{ deal.invoice_amount|euro }}{% else %}{{ total.incl|euro }}{% endif %} per e-mail." data-confirm-label="Versturen" data-confirm-danger="false">{% csrf_token %}<input type="hidden" name="action" value="verstuur"><button class="button filled" type="submit">{% icoon "mail" %}Versturen</button></form>{% endif %}
+    <form method="post" action="{% url 'sponsoring_deal_invoice' deal.pk %}">{% csrf_token %}<input type="hidden" name="action" value="ververs"><button class="button" type="submit">Stand ophalen</button></form>
+  </div>
+  {% endif %}
+  {% elif not wefact_ready %}
+  <p class="muted">WeFact is nog niet gekoppeld. Tot die tijd maak je de factuur in WeFact zelf en zet je hier de status met de hand.</p>
+  {% elif not deal.relation.linked %}
+  <p class="muted">Deze sponsor is nog niet gekoppeld aan een relatie in WeFact. <a href="{% url 'sponsoring_relation_edit' deal.relation.pk %}">Koppel hem eerst.</a></p>
+  {% elif not deal.confirmed %}
+  <p class="muted">Zodra de deal is toegezegd, kun je hier de factuur laten maken.</p>
+  {% elif not lines %}
+  <p class="muted">Voeg eerst toe wat de sponsor doet.</p>
+  {% else %}
+  <p class="muted">Nog geen factuur. Het bedrag wordt {{ total.incl|euro }} inclusief btw.</p>
+  <div class="deal-actions">
+    <form method="post" action="{% url 'sponsoring_deal_invoice' deal.pk %}" data-confirm="Conceptfactuur maken in WeFact?&#10;{{ deal.relation.name }} · {{ total.incl|euro }} incl. btw. Er wordt nog niets verstuurd." data-confirm-label="Concept maken" data-confirm-danger="false">{% csrf_token %}<input type="hidden" name="action" value="concept"><button class="button tonal" type="submit">Concept maken</button></form>
+    <form method="post" action="{% url 'sponsoring_deal_invoice' deal.pk %}" data-confirm="Factuur maken en versturen?&#10;{{ deal.relation.name }} krijgt de factuur van {{ total.incl|euro }} per e-mail." data-confirm-label="Maken en versturen" data-confirm-danger="false">{% csrf_token %}<input type="hidden" name="action" value="maak-en-verstuur"><button class="button filled" type="submit">{% icoon "mail" %}Maken en versturen</button></form>
+  </div>
+  {% endif %}
+</section>
+
+<section class="section" id="gegevens">
+  <div class="section-head"><h2>Gegevens</h2></div>
+  <form method="post" class="form-card">
+    {% csrf_token %}
+    {% include "uren/partials/form_fields.html" with form=edit_form %}
+    <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Opslaan</button></div>
+  </form>
+</section>
+{% endblock %}

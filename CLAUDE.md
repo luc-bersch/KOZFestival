@@ -112,5 +112,10 @@ decisions and build lists. Read `docs/KOZ.md` first. It runs on Railway
   `POST /api/feedback` (anonymous rating after a day, `bezoekers/feedback.py`)
   and `POST /api/enquete` (anonymous festival survey, `bezoekers/survey.py`).
   `bezoekers/test_publiek.py` guards that, same rule as `test_beveiliging.py`.
+- `sponsoring/` holds sponsor packages, deals, the WeFact invoicing link and
+  the free-ticket list (`docs/SPONSORING.md`), organisation only.
+  `WEFACT_API_KEY` is a secret: only in the Railway environment, never in a
+  message, log line or audit event. No test may reach the real WeFact
+  (`sponsoring/conftest.py`).
 - New files and templates may not use inline styles or scripts (strict CSP).
 - The visible name is KOZ Festival; never reintroduce "FeestBouwers" in the UI.

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Relaties · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'sponsoring/sponsoring.css' %}">{% endblock %}
+{% block page_title %}Sponsoring{% endblock %}
+{% block page_actions %}{% hulp "Relaties komen uit WeFact: alle debiteuren. Een nieuwe sponsor maak je aan in WeFact en haal je daarna hier op. Naam en debiteurnummer beheer je in WeFact; contactpersoon, e-mail en notitie kun je hier aanvullen. Alleen de organisatie ziet deze gegevens." %}{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+{% include "sponsoring/_nav.html" with part="relaties" %}
+{% if wefact_ready %}
+<form method="post" action="{% url 'sponsoring_relations_sync' %}" class="form-actions">
+  {% csrf_token %}
+  <span class="muted small">{% if config.relations_synced_at %}Laatst opgehaald: {{ config.relations_synced_at|moment }}{% else %}Nog niet opgehaald{% endif %}</span>
+  <span class="spacer"></span>
+  <button class="button tonal" type="submit">{% icoon "downloaden" %}Ophalen uit WeFact</button>
+</form>
+{% else %}
+<p class="banner info"><span>WeFact is nog niet gekoppeld. Zet de sleutel in Railway (zie Facturen); daarna haal je hier alle relaties op.</span><a class="button text" href="{% url 'sponsoring_settings' %}">Uitleg</a></p>
+{% endif %}
+{% if total %}
+<div class="chips" role="group" aria-label="Welke relaties">
+  <a class="chip" href="?{% if query %}q={{ query|urlencode }}{% endif %}"{% if not only %} aria-current="true"{% endif %}>Alles ({{ total }})</a>
+  <a class="chip" href="?toon=sponsoren{% if query %}&amp;q={{ query|urlencode }}{% endif %}"{% if only == "sponsoren" %} aria-current="true"{% endif %}>Sponsor in {{ edition.name|default:"deze editie" }}</a>
+  {% if unlinked %}<a class="chip" href="?toon=los{% if query %}&amp;q={{ query|urlencode }}{% endif %}"{% if only == "los" %} aria-current="true"{% endif %}>Niet gekoppeld ({{ unlinked }})</a>{% endif %}
+</div>
+<form method="get" class="search-form" role="search">
+  {% if only %}<input type="hidden" name="toon" value="{{ only }}">{% endif %}
+  <div class="field"><label for="relatie-zoek">Zoeken in relaties</label><input id="relatie-zoek" type="search" name="q" value="{{ query }}"></div>
+</form>
+{% endif %}
+{% if items %}
+<ul class="list dense">
+  {% for item in items %}
+  <li id="relatie-{{ item.pk }}">
+    <div class="item-main">
+      <span class="item-title"><a class="item-link" href="{% url 'sponsoring_relation_edit' item.pk %}">{{ item.name }}</a>{% if item.current %}<span class="tag success">Sponsor</span>{% endif %}{% if not item.debtor_code %}<span class="tag warning">Niet gekoppeld</span>{% endif %}</span>
+      <span class="item-sub">{% if item.debtor_code %}{{ item.debtor_code }}{% endif %}{% if item.debtor_code and item.contact_person %} · {% endif %}{{ item.contact_person }}{% if item.email %}{% if item.debtor_code or item.contact_person %} · {% endif %}{{ item.email }}{% endif %}</span>
+    </div>
+    {% icoon "verder" "chevron" %}
+  </li>
+  {% endfor %}
+</ul>
+{% if items|length >= shown_limit %}<p class="muted small">Hier staan de eerste {{ shown_limit }}. Zoek op naam om de rest te vinden.</p>{% endif %}
+{% else %}
+<div class="empty">{% icoon "crew" %}<strong>{% if query %}Geen relatie gevonden voor "{{ query }}"{% elif only %}Hier staat niemand{% else %}Nog geen relaties{% endif %}</strong>{% if not total %}<p>Haal ze op uit WeFact, of lees de sponsoradministratie uit Excel in.</p>{% endif %}</div>
+{% endif %}
+{% endblock %}

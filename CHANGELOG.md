@@ -1,5 +1,44 @@
 # Changelog
 
+## Sponsoring en vrijkaarten, lijst Na het festival — 2026-12-06
+
+Op verzoek van de eigenaar: de sponsoradministratie uit Excel de app in.
+Nieuwe Django-app `sponsoring/`, migratie `sponsoring.0001`; zie
+`docs/SPONSORING.md`. Alleen voor de organisatie (module Organisatie).
+
+- **Pakketten** per editie (nummer, groep, bedrag, tegenprestaties,
+  vrijkaarten, aantal beschikbaar), over te nemen van een vorige editie. De
+  twintig pakketten uit de brochure van 2027 staan klaar
+  (`koz_sponsorpakketten_2027`, één keer).
+- **Relaties** uit WeFact (alle debiteuren); een relatie uit de Excel wordt op
+  naam gekoppeld als dat eenduidig is, anders met de hand.
+- **Sponsordeals**: een sponsor met een of meer pakketten, maatwerk en
+  bijgekochte tickets. Bedrag en vrijkaarten komen uit het pakket en zijn per
+  regel aan te passen. Exclusief btw: 21%, tickets 9%. Status voorgesteld,
+  toegezegd, factuur verstuurd, betaald of afgevallen.
+- **Factuur in WeFact** vanaf toegezegd: met de knop (concept, of maken en
+  versturen) of vanzelf bij de toezegging (instelling onder Facturen,
+  standaard handmatig). Elk uur haalt `sponsoring_facturen` op of een factuur
+  verstuurd of betaald is. Sleutel in `WEFACT_API_KEY`; zonder sleutel werkt
+  de rest gewoon. Nog niet tegen het echte WeFact gedraaid.
+- **Overzicht**: toegezegd, betaald, openstaand, nog te factureren,
+  voorgesteld, en per pakket verkocht, in voorstel en nog vrij.
+- **Vrijkaarten** (eigen tab): lijst per categorie (algemeen, sponsoring,
+  vrijwilligers), te verdelen over de showdagen en af te vinken. Een
+  toegezegde deal met vrijkaarten staat er vanzelf op. Alleen registratie.
+- **Inlezen uit Excel**: het oude sponsoroverzicht in twee stappen (bekijken,
+  bevestigen); twee keer inlezen geeft geen dubbelen, er komt geen factuur.
+- **Takenlijst Na het festival** met als eerste punt foto's delen met ASML
+  (`koz_na_het_festival`, één keer); deadline twee weken na de laatste showdag.
+- **Review vóór de uitrol** (zie `docs/SPONSORING.md`, Veilig factureren): een
+  verloren antwoord van WeFact verstuurt een factuur niet twee keer; vanzelf
+  versturen alleen als het totaal in WeFact klopt met de deal; geen factuur
+  voor een deal die afviel of die je nieuw aanmaakt; de uurlijkse controle
+  draait een handmatige status niet terug en stopt na vijf fouten; minder
+  vrijkaarten dan verdeeld zet de verdeling terug; een pakket van € 0 in de
+  Excel blijft € 0.
+- Rooktest en poort kennen de nieuwe routes en tests.
+
 ## Bezoekersapp: fiets of auto met gps, robotstem — 2026-12-02
 
 - **Fiets of auto met de gps** in plaats van een pin op de plattegrond (de

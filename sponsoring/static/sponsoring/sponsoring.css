@@ -1,0 +1,29 @@
+/* Sponsoring en vrijkaarten. Gebruikt alleen de kleurrollen en maten uit
+   static/uren/app.css; hier staan geen losse kleurcodes. */
+
+.page > .tabs + .chips { margin-bottom: 16px; }
+.money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.item-trail .money { font-weight: 600; }
+.stat-value.is-money { font-size: 1.625rem; line-height: 2.5rem; }
+
+/* Een pakket met wat er nog van vrij is. */
+.package-left { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.package-left .small { color: var(--on-surface-variant); }
+.package-benefits { margin: 4px 0 0; padding-left: 18px; color: var(--on-surface-variant); font-size: .875rem; line-height: 1.25rem; }
+
+/* De deal: regels met bedrag, en de optelling eronder. */
+.deal-totals { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; margin: 0; padding: 12px 16px; background: var(--card); border-radius: var(--r-m); }
+.list + .deal-totals { margin-top: 8px; }
+.deal-totals dt { color: var(--on-surface-variant); }
+.deal-totals dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.deal-totals .is-total { font-weight: 600; color: var(--on-surface); padding-top: 4px; border-top: 1px solid var(--outline-variant); }
+.deal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px; }
+.deal-actions > form { display: contents; }
+.status-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.status-row > form { display: contents; }
+
+/* Vrijkaarten: per regel de verdeling over de dagen. */
+.ticket-count { font-family: var(--font-display); font-size: 1.5rem; line-height: 2rem; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.ticket-done .item-title { color: var(--on-surface-variant); }
+.ticket-tick { flex: none; }
+.ticket-done .ticket-tick .icon-button { background: var(--secondary-container); color: var(--on-secondary-container); }

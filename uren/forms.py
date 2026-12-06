@@ -1753,6 +1753,7 @@ class AuditFilterForm(forms.Form):
         ("qr", "QR-scans"),
         ("security", "Beveiligingsbeleid"),
         ("shift", "Rooster"),
+        ("sponsoring", "Sponsoring en vrijkaarten"),
     )
 
     def __init__(self, *args, **kwargs):

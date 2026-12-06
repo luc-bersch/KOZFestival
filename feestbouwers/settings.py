@@ -119,6 +119,8 @@ INSTALLED_APPS = [
     "festival",
     # De bezoekersapp en het beheer daarvan. Zie docs/BEZOEKERS.md.
     "bezoekers",
+    # Sponsoring en vrijkaarten, met de koppeling naar WeFact. Zie docs/SPONSORING.md.
+    "sponsoring",
 ]
 MIDDLEWARE = [
     "uren.middleware.TrustedProxyHeadersMiddleware",
@@ -521,3 +523,13 @@ CONTENT_SECURITY_POLICY = os.environ.get(
         "connect-src 'self'; manifest-src 'self'; worker-src 'self'"
     ),
 )
+
+# De koppeling met WeFact (boekhouding) voor sponsoring: relaties ophalen en
+# facturen maken. Zonder sleutel werkt sponsoring gewoon, alleen zonder
+# koppeling. De sleutel is geheim en staat alleen in de omgeving. De btw-codes
+# zijn die uit WeFact: hoog voor pakketten en maatwerk, laag voor bijgekochte
+# tickets. Zie docs/SPONSORING.md.
+WEFACT_API_KEY = os.environ.get("WEFACT_API_KEY", "").strip()
+WEFACT_API_URL = os.environ.get("WEFACT_API_URL", "https://api.mijnwefact.nl/v2/").strip()
+WEFACT_TAX_HIGH = os.environ.get("WEFACT_TAX_HIGH", "V21").strip()
+WEFACT_TAX_LOW = os.environ.get("WEFACT_TAX_LOW", "V9").strip()

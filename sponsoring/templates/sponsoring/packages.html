@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% load static festival_modules %}
+{% block title %}Sponsorpakketten · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'sponsoring/sponsoring.css' %}">{% endblock %}
+{% block page_title %}Sponsoring{% endblock %}
+{% block page_actions %}
+{% hulp "De pakketten van deze editie, zoals ze in de sponsorbrochure staan. Het bedrag is exclusief btw. Bij 'aantal beschikbaar' zet je hoe vaak een pakket verkocht kan worden; leeg is onbeperkt. Elk jaar neem je de pakketten van het jaar ervoor over en pas je ze aan." %}
+<details class="sheet"{% if open_form %} open{% endif %}>
+  <summary class="fab">{% icoon "plus" %}Pakket</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Pakket toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body">
+      {% csrf_token %}
+      {% include "uren/partials/form_fields.html" %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+    </form>
+  </div>
+</details>
+{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+{% include "sponsoring/_nav.html" with part="pakketten" %}
+<datalist id="pakketgroepen">{% for group in groups %}<option value="{{ group }}">{% endfor %}</datalist>
+<section class="section">
+  <div class="section-head"><h2>Pakketten {{ edition.name }} <span class="count">{{ usage|length }}</span></h2></div>
+  {% if usage %}
+  <ul class="list">
+    {% for row in usage %}
+    {% ifchanged row.package.group %}<li class="list-group">{{ row.package.group|default:"Pakketten" }}</li>{% endifchanged %}
+    <li id="pakket-{{ row.package.pk }}">
+      <span class="item-lead small muted">{{ row.package.number|stringformat:"02d" }}</span>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'sponsoring_package_edit' row.package.pk %}" data-dialog>{{ row.package.name }}</a>{% if not row.package.active %}<span class="tag neutral">Niet te kiezen</span>{% endif %}{% if row.over %}<span class="tag error">Te veel verkocht</span>{% elif row.full %}<span class="tag success">Uitverkocht</span>{% endif %}</span>
+        <span class="item-sub">{{ row.package.price|euro }} · {{ row.package.free_tickets }} vrijkaart{{ row.package.free_tickets|pluralize:"en" }}{% if row.sold %} · {{ row.sold }} verkocht{% endif %}{% if row.proposed %} · {{ row.proposed }} in voorstel{% endif %}</span>
+        {% if row.package.note %}<span class="item-sub">{{ row.package.note }}</span>{% endif %}
+        {% if row.package.benefit_lines %}<ul class="package-benefits">{% for line in row.package.benefit_lines %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+      </div>
+      <div class="item-trail package-left">{% if row.left is None %}<span class="small">Onbeperkt</span>{% else %}<strong>{{ row.left }} van {{ row.package.available }}</strong><span class="small">nog vrij</span>{% endif %}</div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">{% icoon "geld" %}<strong>Nog geen pakketten voor {{ edition.name }}</strong>{% if previous %}<p>Neem de pakketten van {{ previous.name }} over en pas ze daarna aan, of voeg er zelf een toe met de knop Pakket.</p>{% else %}<p>Voeg het eerste pakket toe met de knop Pakket.</p>{% endif %}</div>
+  {% endif %}
+  {% if previous %}
+  <form method="post" action="{% url 'sponsoring_packages_copy' %}" class="form-actions" data-confirm="Pakketten van {{ previous.name }} overnemen?&#10;Nummers die hier al bestaan blijven zoals ze zijn." data-confirm-label="Overnemen" data-confirm-danger="false">
+    {% csrf_token %}
+    <button class="button tonal" type="submit">{% icoon "kopie" %}Pakketten van {{ previous.name }} overnemen</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

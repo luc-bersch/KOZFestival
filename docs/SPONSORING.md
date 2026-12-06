@@ -1,0 +1,158 @@
+# Sponsoring en vrijkaarten
+
+De sponsoradministratie van KOZ Festival: pakketten per editie, relaties,
+sponsordeals met hun factuur in WeFact, en de vrijkaartenlijst. Tot 2027 stond
+dit in een Excel-bestand. De code staat in de Django-app `sponsoring/`; de
+schermen hangen onder `/organisatie/sponsoring/` en `/organisatie/vrijkaarten/`.
+
+Alles is alleen voor de organisatie (module Organisatie of beheerder,
+`festival.access.org_required`). Wie alleen Bands of Opbouw heeft, ziet de
+tabs niet en krijgt de routes niet. `sponsoring/test_beveiliging.py` bewaakt
+dat op elke route.
+
+## De onderdelen
+
+| Onderdeel | Scherm | Wat |
+|---|---|---|
+| Overzicht | Sponsoring | toegezegd, betaald, factuur verstuurd, nog te factureren, voorgesteld; per pakket verkocht, in voorstel en nog vrij |
+| Deals | Sponsoring, Deals | een sponsor met een of meer pakketten, maatwerk en bijgekochte tickets; status en factuur |
+| Pakketten | Sponsoring, Pakketten | per editie: nummer, naam, groep, bedrag, tegenprestaties, vrijkaarten, aantal beschikbaar |
+| Relaties | Sponsoring, Relaties | de sponsoren; komen uit WeFact (alle debiteuren) |
+| Facturen | Sponsoring, Facturen | de koppeling met WeFact en wat er bij een toezegging vanzelf gebeurt |
+| Vrijkaarten | Vrijkaarten | de lijst per categorie: algemeen, sponsoring, vrijwilligers |
+
+**Pakketten** horen bij een editie. *Overnemen van vorig jaar* zet de
+pakketten van een andere editie erbij als basis voor het nieuwe jaar; nummers
+die er al staan blijven zoals ze zijn. De twintig pakketten uit de brochure van
+2027 zijn één keer klaargezet door `koz_sponsorpakketten_2027` (marker
+`sponsoring.auto_packages_2027` in het auditlog; wie ze daarna aanpast houdt
+zijn eigen versie). *Aantal beschikbaar* leeg betekent onbeperkt.
+
+**Een deal** hoort bij één relatie en één editie en heeft regels
+(`DealLine`). Een pakketregel neemt bedrag en vrijkaarten over van het pakket;
+beide zijn per regel aan te passen, bijvoorbeeld voor een combinatiedeal.
+Maatwerk is een vrije regel. Alle bedragen zijn **exclusief btw**: pakketten
+en maatwerk 21%, bijgekochte tickets 9% (`DealLine.vat_rate`). Het aantal
+vrijkaarten van de deal is de som van de regels, of het getal dat je er zelf
+neerzet.
+
+**Status**: voorgesteld, toegezegd, factuur verstuurd, betaald, afgevallen.
+Toegezegd, factuur verstuurd en betaald tellen als verkocht (`Deal.CONFIRMED`);
+een voorstel houdt geen pakket bezet maar staat er wel bij ("in voorstel").
+Een pakket met een vast aantal kan te vaak verkocht raken; het overzicht meldt
+dat, de app houdt het niet tegen.
+
+## Vrijkaarten
+
+Een lijst met een naam, een aantal en een categorie; per showdag kun je
+aangeven hoeveel ervan voor die dag zijn, en afvinken dat ze zijn uitgegeven.
+Alleen registratie: er worden geen tickets gemaakt of verstuurd.
+
+Een deal die is toegezegd (of verder) en vrijkaarten heeft, staat vanzelf op de
+lijst onder Sponsoring (`services.sync_free_tickets`). Het aantal volgt de
+deal; valt de deal af of gaat hij terug naar voorgesteld, dan verdwijnt de
+regel. Zo'n regel pas je aan bij de deal, niet op de lijst; verdelen over de
+dagen en afvinken doe je wel op de lijst.
+
+## WeFact
+
+`sponsoring/wefact.py`. WeFact heeft één adres (`WEFACT_API_URL`) waar elk
+verzoek naartoe gaat, met de sleutel, een `controller` en een `action`.
+
+| Variabele | Wat | Standaard |
+|---|---|---|
+| `WEFACT_API_KEY` | de sleutel; geheim, alleen als variabele in Railway | leeg = niet gekoppeld |
+| `WEFACT_API_URL` | het adres; moet met `https://` beginnen | `https://api.mijnwefact.nl/v2/` |
+| `WEFACT_TAX_HIGH` | de btw-code in WeFact voor 21% | `V21` |
+| `WEFACT_TAX_LOW` | de btw-code in WeFact voor 9% | `V9` |
+
+Koppelen: maak in WeFact (Instellingen, API) een sleutel, sta daar het adres
+`0.0.0.0/0` toe (Railway heeft geen vast adres) en zet de sleutel als
+variabele `WEFACT_API_KEY` bij de service in Railway. Zonder sleutel werkt
+alles behalve ophalen en factureren; de schermen zeggen dat dan.
+
+De sleutel komt nooit in een melding, het log of het auditlog. Wat WeFact
+terugstuurt wordt per veld gelezen, in lengte begrensd en als platte tekst
+getoond.
+
+- **Relaties ophalen** (Relaties, *Ophalen uit WeFact*): alle debiteuren.
+  Bestaande relaties worden bijgewerkt op debiteurnummer. Een relatie zonder
+  nummer (uit de Excel) wordt gekoppeld als precies één debiteur dezelfde naam
+  heeft (hoofdletters, leestekens en "bv"/"vof" tellen niet mee); anders
+  koppel je met de hand (bij de relatie, *Koppelen aan WeFact*). Een nieuwe sponsor maak je in WeFact
+  aan en haal je daarna op.
+- **Factuur**: vanaf toegezegd kan er een factuur komen. Onder Facturen kies
+  je wat er bij een toezegging gebeurt: niets (*handmatig*, de knoppen op de
+  deal), vanzelf een conceptfactuur, of vanzelf maken en versturen. Een deal
+  krijgt hoogstens één factuur; de regels van de deal worden de factuurregels.
+  Past er na het maken nog iets aan de deal, dan verandert de factuur in
+  WeFact niet mee.
+- **Stand**: WeFact kent geen webhooks. `sponsoring_facturen` vraagt elk uur
+  de open facturen op (`scripts/railway_start.sh`); de deal schuift mee naar
+  factuur verstuurd of betaald, nooit terug. *Stand ophalen* op de deal doet
+  hetzelfde direct. Een fout staat bij de deal.
+
+**Veilig factureren.** Een factuur die de deur uit is, haal je niet terug.
+Daarom:
+
+- Een deal krijgt hoogstens één factuur (de rij wordt vergrendeld), en alleen
+  als hij is toegezegd. Een deal die afviel, verstuurt niets meer.
+- Vóór versturen vraagt de app de stand op. Ging een eerder antwoord verloren
+  terwijl WeFact de factuur al had verstuurd, dan gaat hij niet nog een keer.
+- Komt het antwoord op *maken* niet (goed) aan, dan weet de app niet of de
+  factuur in WeFact staat. De melding zegt dat; kijk in WeFact bij de
+  concepten voor je het opnieuw probeert. In het kenmerk van de factuur staat
+  het nummer van de deal, zodat een dubbele terug te vinden is.
+- Vanzelf versturen (de instelling, en de knop *Maken en versturen*) gebeurt
+  alleen als het totaal in WeFact gelijk is aan dat van de deal (tot op tien
+  cent). Anders blijft het een concept met een melding: meestal een verkeerde
+  btw-code. Na nakijken kan *Versturen* gewoon.
+- Een nieuwe deal die je meteen op Toegezegd zet, krijgt nooit vanzelf een
+  factuur: dat formulier vraagt er geen bevestiging voor.
+- De uurlijkse controle stopt na vijf fouten achter elkaar (verkeerde sleutel,
+  WeFact plat) en zet een status die intussen met de hand is veranderd niet
+  terug.
+
+Nog niet tegen het echte WeFact gedraaid (er was bij het bouwen geen sleutel):
+de vorm van het verzoek, de namen van de btw-codes en of versturen een concept
+definitief maakt. Begin daarom op *handmatig*, maak één conceptfactuur met de
+knop en kijk hem in WeFact na voor je iets vanzelf laat versturen.
+
+## Inlezen uit Excel
+
+Deals, *Sponsoradministratie inlezen uit Excel* (`sponsoring/excel_import.py`).
+Het oude bestand (tabblad Sponsoroverzicht, één regel per sponsor) gaat in twee
+stappen de app in: uploaden en per regel zien wat ermee gebeurt, daarna
+bevestigen. Een regel wordt een relatie zonder debiteurnummer (als die er nog
+niet is) en een deal met de pakketten als regels en de vrijkaarten per dag.
+Wie in deze editie al een deal heeft, wordt overgeslagen: twee keer inlezen
+geeft geen dubbelen. Er wordt nooit een factuur gemaakt.
+
+Het bestand komt van buiten: de grenzen en het uitpakken zijn die van de
+contactenimport (`festival/contact_import.py`), hoogstens 300 regels, en de
+bevestiging is een ondertekende lijst die alleen voor dat account geldt en een
+uur geldig is.
+
+## Grenzen en audit
+
+`sponsoring/limits.py`: 100 pakketten en 500 deals per editie, 30 regels per
+deal, 1000 regels op de vrijkaartenlijst. Elke POST telt mee voor de limiet per
+account (in `org_required`).
+
+Elke wijziging komt in het auditlog (`sponsoring.*`, groep *Sponsoring en
+vrijkaarten*). Daar staan bedragen, aantallen en statussen in, geen namen,
+adressen of e-mailadressen.
+
+## Wat waar staat
+
+| Bestand | Inhoud |
+|---|---|
+| `sponsoring/models.py` | `Package`, `Relation`, `Deal`, `DealLine`, `FreeTicket`, `FreeTicketDay`, `Config` |
+| `sponsoring/services.py` | bedragen en btw, verkocht en vrij per pakket, het overzicht, status, factuur, vrijkaarten, relaties ophalen |
+| `sponsoring/wefact.py` | de koppeling |
+| `sponsoring/views.py`, `views_tickets.py` | de schermen |
+| `sponsoring/excel_import.py` | inlezen uit Excel |
+| `sponsoring/management/commands/` | `koz_sponsorpakketten_2027` (één keer), `sponsoring_facturen` (elk uur) |
+
+Tests staan naast de code (`sponsoring/test_*.py`); geen test praat met het
+echte WeFact (`conftest.py`, `_no_real_wefact`).

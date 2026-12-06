@@ -41,9 +41,22 @@ SECTIONS = {
     "bezoekers_messages": "bezoekers",
     "bezoekers_info": "bezoekers",
     "bezoekers_info_edit": "bezoekers",
+    "sponsoring_home": "sponsoring",
+    "sponsoring_deals": "sponsoring",
+    "sponsoring_deal": "sponsoring",
+    "sponsoring_line_edit": "sponsoring",
+    "sponsoring_packages": "sponsoring",
+    "sponsoring_package_edit": "sponsoring",
+    "sponsoring_relations": "sponsoring",
+    "sponsoring_relation_edit": "sponsoring",
+    "sponsoring_import": "sponsoring",
+    "sponsoring_settings": "sponsoring",
+    "sponsoring_tickets": "vrijkaarten",
+    "sponsoring_ticket_edit": "vrijkaarten",
 }
 ORGANISATION_SECTIONS = {
     "week", "taken", "draaiboek", "contacten", "besluiten", "inrichting", "bezoekers",
+    "sponsoring", "vrijkaarten",
 }
 
 

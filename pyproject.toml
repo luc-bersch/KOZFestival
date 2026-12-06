@@ -32,6 +32,8 @@ ignore = [
 ]
 "bezoekers/test_*.py" = ["S101", "S105", "S106"]
 "bezoekers/conftest.py" = ["S101", "S105", "S106"]
+"sponsoring/test_*.py" = ["S101", "S105", "S106"]
+"sponsoring/conftest.py" = ["S101", "S105", "S106"]
 "scripts/**" = [
     "S101",
     "S105",

@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ relation.name }} · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'sponsoring/sponsoring.css' %}">{% endblock %}
+{% block back %}{% terug 'sponsoring_relations' 'Relaties' %}{% endblock %}
+{% block page_title %}{{ relation.name }}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block content %}
+<div class="task-card">
+  <div class="task-tags">{% if relation.linked %}<span class="tag success">Gekoppeld aan WeFact</span>{% else %}<span class="tag warning">Niet gekoppeld aan WeFact</span>{% endif %}</div>
+  <dl class="meta-list">
+    <dt>Naam</dt><dd>{{ relation.name }}</dd>
+    {% if relation.debtor_code %}<dt>Debiteur</dt><dd>{{ relation.debtor_code }}</dd>{% endif %}
+    {% if relation.synced_at %}<dt>Opgehaald</dt><dd>{{ relation.synced_at|moment }}</dd>{% endif %}
+  </dl>
+</div>
+{% if merge_form %}
+<section class="section">
+  <div class="section-head"><h2>Koppelen aan WeFact</h2>{% hulp "Deze relatie komt uit de Excel en heeft nog geen debiteurnummer. Staat het bedrijf al in WeFact, kies het dan hier: de deals verhuizen mee en deze losse relatie verdwijnt. Staat het er nog niet, maak het dan eerst aan in WeFact en haal de relaties opnieuw op." %}</div>
+  <form method="post" action="{% url 'sponsoring_relation_merge' relation.pk %}" class="form-card" data-confirm="Koppelen aan de gekozen relatie uit WeFact?&#10;De deals van {{ relation.name }} verhuizen mee." data-confirm-label="Koppelen" data-confirm-danger="false">
+    {% csrf_token %}
+    {% include "uren/partials/form_fields.html" with form=merge_form %}
+    <div class="form-actions"><button class="button tonal" type="submit">{% icoon "link" %}Koppelen</button></div>
+  </form>
+</section>
+{% endif %}
+<section class="section">
+  <div class="section-head"><h2>Gegevens</h2></div>
+  <form method="post" class="form-card">
+    {% csrf_token %}
+    {% include "uren/partials/form_fields.html" %}
+    <div class="form-actions">
+      <span class="inline-feedback" aria-live="polite"></span>
+      <a class="button text" href="{% url 'sponsoring_relations' %}">Annuleren</a>
+      <button class="button filled" type="submit">Opslaan</button>
+    </div>
+  </form>
+</section>
+<section class="section">
+  <div class="section-head"><h2>Deals <span class="count">{{ deals|length }}</span></h2></div>
+  {% if deals %}
+  <ul class="list dense">
+    {% for deal in deals %}
+    <li><div class="item-main"><span class="item-title">{% if deal.edition.is_current %}<a class="item-link" href="{% url 'sponsoring_deal' deal.pk %}">{{ deal.edition.name }}</a>{% else %}{{ deal.edition.name }}{% endif %}<span class="tag neutral">{{ deal.get_status_display }}</span></span></div></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">Nog geen deals met deze relatie.</p>
+  <form method="post" action="{% url 'sponsoring_relation_delete' relation.pk %}" class="form-actions" data-confirm="Relatie weghalen?&#10;{{ relation.name }}" data-confirm-label="Weghalen">
+    {% csrf_token %}
+    <button class="button danger" type="submit">Weghalen uit de lijst</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

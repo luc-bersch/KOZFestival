@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% load static festival_modules %}
+{% block title %}Sponsordeals · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'sponsoring/sponsoring.css' %}">{% endblock %}
+{% block page_title %}Sponsoring{% endblock %}
+{% block page_actions %}
+{% hulp "Een deal is wat één sponsor deze editie doet: een of meer pakketten, maatwerk en eventueel bijgekochte tickets. Een nieuwe sponsor maak je eerst aan in WeFact; daarna haal je hem op bij Relaties." %}
+{% if has_relations %}
+<details class="sheet"{% if open_form %} open{% endif %}>
+  <summary class="fab">{% icoon "plus" %}Deal</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Deal toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body">
+      {% csrf_token %}
+      {% include "uren/partials/form_fields.html" %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+    </form>
+  </div>
+</details>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+{% include "sponsoring/_nav.html" with part="deals" %}
+{% if total %}
+<div class="chips" role="group" aria-label="Status">
+  <a class="chip" href="?{% if query %}q={{ query|urlencode }}{% endif %}"{% if not status %} aria-current="true"{% endif %}>Alles ({{ total }})</a>
+  {% for item in statuses %}<a class="chip" href="?status={{ item.key }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}"{% if status == item.key %} aria-current="true"{% endif %}>{{ item.label }} ({{ item.count }})</a>{% endfor %}
+</div>
+<form method="get" class="search-form" role="search">
+  {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+  <div class="field"><label for="deal-zoek">Zoeken in deals</label><input id="deal-zoek" type="search" name="q" value="{{ query }}"></div>
+</form>
+{% endif %}
+{% if rows %}
+<ul class="list">
+  {% for row in rows %}
+  <li id="deal-{{ row.deal.pk }}">
+    <div class="item-main">
+      <span class="item-title"><a class="item-link" href="{% url 'sponsoring_deal' row.deal.pk %}">{{ row.deal.relation.name }}</a><span class="tag {{ row.tag }}">{{ row.deal.get_status_display }}</span>{% if row.deal.invoice_error %}<span class="tag error">Factuur mislukt</span>{% endif %}</span>
+      <span class="item-sub">{{ row.summary|default:"Nog geen pakket" }}</span>
+      <span class="item-sub">{% if row.total.tickets %}{{ row.total.tickets }} vrijkaart{{ row.total.tickets|pluralize:"en" }}{% else %}Geen vrijkaarten{% endif %}{% if row.deal.confirmed and not row.deal.logo_received %} · logo nog niet binnen{% endif %}{% if row.deal.invoice_code %} · {{ row.deal.invoice_code }}{% endif %}</span>
+    </div>
+    <div class="item-trail"><span class="money">{{ row.total.excl|euro }}</span>{% icoon "verder" "chevron" %}</div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty">{% icoon "geld" %}<strong>{% if query %}Geen deal gevonden voor "{{ query }}"{% elif status %}Geen deals met deze status{% else %}Nog geen deals{% endif %}</strong>{% if not total %}{% if has_relations %}<p>Voeg de eerste toe met de knop Deal, of lees de sponsoradministratie uit Excel in.</p>{% else %}<p>Haal eerst de relaties op uit WeFact, of lees de sponsoradministratie uit Excel in.</p><a class="button tonal" href="{% url 'sponsoring_relations' %}">Naar relaties</a>{% endif %}{% endif %}</div>
+{% endif %}
+<p class="intro"><a href="{% url 'sponsoring_import' %}">Sponsoradministratie inlezen uit Excel</a></p>
+{% endblock %}

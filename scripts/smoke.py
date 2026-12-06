@@ -58,6 +58,18 @@ PROTECTED = [
     "/organisatie/bezoekers/feedback/",
     "/organisatie/bezoekers/na-afloop/",
     "/organisatie/bezoekers/partners/",
+    "/organisatie/sponsoring/",
+    "/organisatie/sponsoring/deals/",
+    "/organisatie/sponsoring/deals/1/",
+    "/organisatie/sponsoring/regels/1/",
+    "/organisatie/sponsoring/pakketten/",
+    "/organisatie/sponsoring/pakketten/1/",
+    "/organisatie/sponsoring/relaties/",
+    "/organisatie/sponsoring/relaties/1/",
+    "/organisatie/sponsoring/importeren/",
+    "/organisatie/sponsoring/instellingen/",
+    "/organisatie/vrijkaarten/",
+    "/organisatie/vrijkaarten/1/",
 ]
 PAGES_AFTER_LOGIN = [
     "/",
@@ -82,6 +94,13 @@ PAGES_AFTER_LOGIN = [
     "/organisatie/bezoekers/feedback/",
     "/organisatie/bezoekers/na-afloop/",
     "/organisatie/bezoekers/partners/",
+    "/organisatie/sponsoring/",
+    "/organisatie/sponsoring/deals/",
+    "/organisatie/sponsoring/pakketten/",
+    "/organisatie/sponsoring/relaties/",
+    "/organisatie/sponsoring/importeren/",
+    "/organisatie/sponsoring/instellingen/",
+    "/organisatie/vrijkaarten/",
 ]
 
 

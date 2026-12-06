@@ -30,6 +30,10 @@ python manage.py koz_bezoekersapp_podia || echo "koz_bezoekersapp_podia mislukt;
 # Eén keer: de teksten met [haken] (EHBO, hulp, kind kwijt, garderobe) invullen.
 python manage.py koz_bezoekersapp_hulpteksten || echo "koz_bezoekersapp_hulpteksten mislukt; de app start gewoon."
 python manage.py koz_bezoekersapp_bereikbaarheid || echo "koz_bezoekersapp_bereikbaarheid mislukt; de app start gewoon."
+# Eén keer: de takenlijst Na het festival, met het eerste punt (zie het commando).
+python manage.py koz_na_het_festival || echo "koz_na_het_festival mislukt; de app start gewoon."
+# Eén keer: de sponsorpakketten uit de brochure van 2027 (zie het commando).
+python manage.py koz_sponsorpakketten_2027 || echo "koz_sponsorpakketten_2027 mislukt; de app start gewoon."
 
 # Het ankerpunt van de auditketen; /tmp is hier de enige schrijfbare plek en
 # overleeft een herstart niet. Een vaste plek vraagt een Railway-volume.
@@ -38,6 +42,14 @@ export AUDIT_CHECKPOINT_PATH="${AUDIT_CHECKPOINT_PATH:-/tmp/audit-checkpoint.jso
 (
   while true; do
     python manage.py festival_herinneringen || true
+    sleep 3600
+  done
+) &
+
+# Elk uur: is een factuur van een sponsordeal verstuurd of betaald (WeFact)?
+(
+  while true; do
+    python manage.py sponsoring_facturen || true
     sleep 3600
   done
 ) &

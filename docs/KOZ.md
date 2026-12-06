@@ -11,6 +11,7 @@ daaraan toevoegt staat in de Django-app `festival/`.
 | Organisatie | taken, besluiten, Mijn week, draaiboek, contacten, opbouwlijsten en bands klaarzetten | module `organisatie` |
 | Opbouw | opbouwlijsten bekijken en afvinken | module `opbouw`, en de organisatie |
 | Bands | per act de rider afvinken in twee stappen: vooraf geregeld, op de dag klaar | module `bands`, en de organisatie |
+| Sponsoring en vrijkaarten | pakketten, relaties, sponsordeals met factuur in WeFact, vrijkaartenlijst (`sponsoring/`, `docs/SPONSORING.md`) | module `organisatie` |
 
 Beheerders mogen alles. Modules stel je in onder Beheer, Crew, bij het account
 of de uitnodiging (`festival/access.py`, tabel `ModuleAccess`). Een groepslink
@@ -21,6 +22,11 @@ artiesten). Iedereen komt binnen op het startscherm
 Een module toevoegen: een waarde in `ModuleAccess.Module`, een regel in
 `MODULE_HINTS`, een decorator in `access.py`, een blok op het startscherm en de
 routes in `festival/urls.py`. De vinkjes onder Crew verschijnen vanzelf.
+
+Sponsoring en vrijkaarten staan in de Django-app `sponsoring/`, onder dezelfde
+module Organisatie; zie `docs/SPONSORING.md`. De lijst *Na het festival* (wat
+er na afloop nog moet: verantwoorden, bedanken, afronden) is een gewone
+takenlijst, één keer klaargezet door `koz_na_het_festival`.
 
 De bezoekersapp (voor het publiek, op een eigen adres) en het beheer daarvan
 staan in de Django-app `bezoekers/`; zie `docs/BEZOEKERS.md`.

@@ -6,6 +6,8 @@
   <a href="{% url 'festival_acts' %}"{% if nav_festival_section == "bands" %} aria-current="page"{% endif %}>Bands</a>
   <a href="{% url 'festival_runsheet' %}"{% if nav_festival_section == "draaiboek" %} aria-current="page"{% endif %}>Draaiboek</a>
   <a href="{% url 'festival_contacts' %}"{% if nav_festival_section == "contacten" %} aria-current="page"{% endif %}>Contacten</a>
+  <a href="{% url 'sponsoring_home' %}"{% if nav_festival_section == "sponsoring" %} aria-current="page"{% endif %}>Sponsoring</a>
+  <a href="{% url 'sponsoring_tickets' %}"{% if nav_festival_section == "vrijkaarten" %} aria-current="page"{% endif %}>Vrijkaarten</a>
   <a href="{% url 'bezoekers_timetable' %}"{% if nav_festival_section == "bezoekers" %} aria-current="page"{% endif %}>Bezoekersapp</a>
   <a href="{% url 'festival_decisions' %}"{% if nav_festival_section == "besluiten" %} aria-current="page"{% endif %}>Besluiten</a>
   {% if nav_is_admin %}<a href="{% url 'festival_setup' %}"{% if nav_festival_section == "inrichting" %} aria-current="page"{% endif %}>Inrichting</a>{% endif %}

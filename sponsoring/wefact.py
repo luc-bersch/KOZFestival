@@ -1,0 +1,213 @@
+"""De koppeling met WeFact (boekhouding): relaties ophalen en facturen maken.
+
+WeFact kent één adres waar alles naartoe gaat (``WEFACT_API_URL``), met in elk
+verzoek de sleutel, een ``controller`` en een ``action``. De sleutel staat
+alleen in de omgeving (``WEFACT_API_KEY``) en komt nooit in een melding, het
+log of het auditlog. In WeFact moet bij de sleutel het adres van deze server
+zijn toegestaan; Railway heeft geen vast adres, dus daar staat ``0.0.0.0/0``.
+
+Er zijn geen webhooks: of een factuur betaald is, vraagt de app zelf op
+(``services.refresh_invoice``, elk uur via ``sponsoring_facturen``).
+
+Wat WeFact terugstuurt komt van buiten: velden worden bij naam gelezen, in
+lengte begrensd en nooit als opmaak vertrouwd.
+"""
+
+import http.client
+import json
+import urllib.error
+import urllib.parse
+import urllib.request
+from decimal import Decimal, InvalidOperation
+
+from django.conf import settings
+
+TIMEOUT = 15
+PAGE = 500
+MAX_DEBTORS = 5000
+MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+
+
+class WeFactError(Exception):
+    """WeFact weigerde of was onbereikbaar. De tekst mag aan de organisatie
+    getoond worden: er staat geen sleutel in."""
+
+
+class WeFactUncertain(WeFactError):
+    """Het antwoord kwam niet (goed) aan: onbekend of WeFact het verzoek heeft
+    uitgevoerd. Bij een factuur maken of versturen mag dat nooit blind opnieuw."""
+
+
+def configured():
+    return bool(settings.WEFACT_API_KEY)
+
+
+def _flatten(value, prefix, out):
+    """Zet geneste gegevens om naar de vorm die WeFact verwacht:
+    ``InvoiceLines[0][Description]=...`` (zoals PHP's http_build_query)."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            _flatten(item, f"{prefix}[{key}]" if prefix else str(key), out)
+    elif isinstance(value, (list, tuple)):
+        for index, item in enumerate(value):
+            _flatten(item, f"{prefix}[{index}]", out)
+    elif value is not None:
+        out.append((prefix, str(value)))
+
+
+def encode(params):
+    out = []
+    _flatten(params, "", out)
+    return urllib.parse.urlencode(out).encode()
+
+
+def _post(body):
+    """Het eigenlijke verzoek. Apart, zodat tests het vervangen."""
+    url = settings.WEFACT_API_URL
+    if not url.startswith("https://"):
+        raise WeFactError("Het adres van WeFact moet met https:// beginnen.")
+    request = urllib.request.Request(  # noqa: S310 — vast, geconfigureerd https-adres
+        url,
+        data=body,
+        headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310
+            return response.read(MAX_RESPONSE_BYTES + 1)
+    except urllib.error.HTTPError as error:
+        if error.code == 403:
+            raise WeFactError(
+                "WeFact weigert de toegang. Klopt de sleutel, en is bij de sleutel in WeFact "
+                "het adres 0.0.0.0/0 toegestaan?"
+            ) from error
+        kind = WeFactUncertain if error.code >= 500 else WeFactError
+        raise kind(f"WeFact gaf een fout terug (code {error.code}).") from error
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as error:
+        raise WeFactUncertain("WeFact is nu niet bereikbaar. Probeer het later opnieuw.") from error
+
+
+def call(controller, action, params=None):
+    """Eén aanroep. Geeft het antwoord terug als dict, of gooit ``WeFactError``."""
+    if not configured():
+        raise WeFactError("WeFact is nog niet gekoppeld: de sleutel ontbreekt.")
+    body = encode(
+        {"api_key": settings.WEFACT_API_KEY, "controller": controller, "action": action, **(params or {})}
+    )
+    raw = _post(body)
+    if len(raw) > MAX_RESPONSE_BYTES:
+        raise WeFactUncertain("Het antwoord van WeFact is te groot.")
+    try:
+        data = json.loads(raw)
+    except (ValueError, UnicodeDecodeError) as error:
+        raise WeFactUncertain("WeFact gaf een onleesbaar antwoord.") from error
+    if not isinstance(data, dict):
+        raise WeFactUncertain("WeFact gaf een onverwacht antwoord.")
+    if data.get("status") != "success":
+        errors = data.get("errors")
+        if isinstance(errors, (list, tuple)) and errors:
+            text = "; ".join(str(item) for item in errors[:3])
+        else:
+            text = "onbekende fout"
+        # WeFact hoort de sleutel niet terug te sturen; doet het dat toch, dan
+        # komt hij hier niet verder.
+        text = text.replace(settings.WEFACT_API_KEY, "[sleutel]")
+        raise WeFactError(f"WeFact: {text}"[:280])
+    return data
+
+
+def text(value, limit=160):
+    """Een veld uit WeFact als platte, begrensde tekst."""
+    if value is None or isinstance(value, (dict, list)):
+        return ""
+    return " ".join(str(value).split())[:limit]
+
+
+def amount(value):
+    try:
+        return Decimal(str(value)).quantize(Decimal("0.01"))
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+
+
+def debtors():
+    """Alle debiteuren: ``{id, code, name, person, email}`` per stuk."""
+    found, offset = [], 0
+    while offset < MAX_DEBTORS:
+        data = call(
+            "debtor", "list", {"offset": offset, "limit": PAGE, "sort": "DebtorCode", "order": "ASC"}
+        )
+        rows = data.get("debtors")
+        if not isinstance(rows, list) or not rows:
+            break
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            code = text(row.get("DebtorCode"), 40)
+            if not code:
+                continue
+            person = " ".join(
+                part for part in (text(row.get("Initials"), 40), text(row.get("SurName"), 80)) if part
+            )
+            found.append(
+                {
+                    "id": text(row.get("Identifier"), 40),
+                    "code": code,
+                    "name": text(row.get("CompanyName")) or person or code,
+                    "person": person,
+                    "email": text(row.get("EmailAddress"), 254).split(";")[0].strip(),
+                }
+            )
+        offset += len(rows)
+        if len(rows) < PAGE:
+            break
+    return found
+
+
+def _invoice(data):
+    row = data.get("invoice")
+    if not isinstance(row, dict):
+        raise WeFactError("WeFact gaf geen factuur terug.")
+    status = row.get("Status")
+    try:
+        status = int(status)
+    except (TypeError, ValueError):
+        status = None
+    return {
+        "id": text(row.get("Identifier"), 40),
+        "code": text(row.get("InvoiceCode"), 60),
+        "status": status,
+        "amount": amount(row.get("AmountIncl")),
+        "outstanding": amount(row.get("AmountOutstanding")),
+    }
+
+
+def create_invoice(debtor_code, lines, *, reference="", description=""):
+    """Maakt een conceptfactuur. ``lines``: dicts met ``description``,
+    ``quantity``, ``price`` (excl. btw) en ``tax_code``."""
+    params = {
+        "DebtorCode": debtor_code,
+        "InvoiceLines": [
+            {
+                "Number": line["quantity"],
+                "Description": line["description"],
+                "PriceExcl": f"{line['price']:.2f}",
+                "TaxCode": line["tax_code"],
+            }
+            for line in lines
+        ],
+    }
+    if reference:
+        params["ReferenceNumber"] = reference
+    if description:
+        params["Description"] = description
+    return _invoice(call("invoice", "add", params))
+
+
+def send_invoice(invoice_id):
+    """Verstuurt een (concept)factuur per e-mail; daarmee wordt hij definitief."""
+    return _invoice(call("invoice", "sendbyemail", {"Identifier": invoice_id}))
+
+
+def show_invoice(invoice_id):
+    return _invoice(call("invoice", "show", {"Identifier": invoice_id}))
