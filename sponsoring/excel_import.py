@@ -109,9 +109,20 @@ def _yes(value):
 def _number(value):
     try:
         number = int(float(str(value).replace(",", ".")))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        # Ook "nan" en "inf": een cel met een kapotte formule.
         return 0
     return number if 0 <= number <= 2000 else 0
+
+
+def _count(value):
+    """Een aantal, of ``None`` als de cel leeg is of er geen bruikbaar getal
+    in staat: dat is "onbekend", niet nul."""
+    try:
+        number = int(float(str(value).replace(",", ".")))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if 0 <= number <= 2000 else None
 
 
 def _money(value):
@@ -127,7 +138,7 @@ def _money(value):
         amount = Decimal(text).quantize(Decimal("0.01"))
     except (InvalidOperation, ValueError):
         return None
-    return amount if 0 <= amount <= MAX_AMOUNT else None
+    return amount if amount.is_finite() and 0 <= amount <= MAX_AMOUNT else None
 
 
 def _date(value):
@@ -214,7 +225,7 @@ def read(data, filename=""):
                     "email": email,
                     "date": _date(values.get("date")),
                     "packages": packages,
-                    "tickets": _number(values.get("tickets")),
+                    "tickets": _count(values.get("tickets")),
                     "friday": _number(values.get("friday")),
                     "saturday": _number(values.get("saturday")),
                     "logo": _yes(values.get("logo")),
@@ -228,24 +239,55 @@ def read(data, filename=""):
 
 def judge(rows, edition):
     """Zet bij elke regel of hij nieuw is, en welke pakketten erbij horen."""
+    # Vergeleken zonder leestekens en rechtsvorm: een sponsor die intussen aan
+    # WeFact is gekoppeld en daar "Bakkerij Jansen B.V." heet, is dezelfde.
     known = {
-        name.lower()
+        _name_key(name)
         for name in Deal.objects.filter(edition=edition).values_list("relation__name", flat=True)
     }
     packages = {package.number: package for package in Package.objects.filter(edition=edition)}
     seen = set()
     for row in rows:
-        key = row.data["name"].lower()
+        key = _name_key(row.data["name"])
         if key in known:
             row.state, row.reason = "overgeslagen", "heeft al een deal in deze editie"
         elif key in seen:
             row.state, row.reason = "overgeslagen", "staat twee keer in het bestand"
         seen.add(key)
         row.packages = [
-            {**item, "package": packages.get(item["number"]), "amount": _money(item["price"])}
+            {**item, "package": _same_package(packages.get(item["number"]), item), "amount": _money(item["price"])}
             for item in row.data["packages"]
         ]
     return rows
+
+
+def _name_key(name):
+    return services._key(str(name)) or str(name).strip().lower()
+
+
+def _same_package(package, item):
+    """Het pakket met dit nummer, als het ook zo heet. Zijn de nummers in de
+    app anders dan in de Excel, dan wordt de regel maatwerk met de naam en de
+    prijs uit de Excel in plaats van stil een ander pakket."""
+    if package is None:
+        return None
+    ours, theirs = services._key(package.name), services._key(str(item.get("name", "")))
+    if not ours or not theirs or ours in theirs or theirs in ours:
+        return package
+    return None
+
+
+def _relation_for(name):
+    """De bestaande relatie met deze naam. Bij meer dan één: die uit WeFact,
+    en anders de oudste."""
+    key = _name_key(name)
+    found = [
+        relation
+        for relation in Relation.objects.order_by("pk")
+        if _name_key(relation.name) == key
+    ]
+    linked = [relation for relation in found if relation.debtor_code]
+    return (linked or found or [None])[0]
 
 
 def load_payload(payload, user):
@@ -275,7 +317,7 @@ def save(rows, *, edition, actor):
             if row.state != "nieuw":
                 continue
             data = row.data
-            relation = Relation.objects.filter(name__iexact=data["name"]).first()
+            relation = _relation_for(data["name"])
             if relation is None:
                 relation = Relation.objects.create(
                     name=data["name"], contact_person=data["person"], email=data["email"]
@@ -318,8 +360,9 @@ def save(rows, *, edition, actor):
                     )
                 line.save()
                 from_lines += line.free_tickets
-            if data["tickets"] != from_lines:
-                deal.free_tickets_override = data["tickets"]
+            tickets = data.get("tickets")
+            if isinstance(tickets, int) and not isinstance(tickets, bool) and 0 <= tickets <= 2000 and tickets != from_lines:
+                deal.free_tickets_override = tickets
                 deal.save(update_fields=["free_tickets_override"])
             ticket_row = services.sync_free_tickets(deal)
             if ticket_row is not None:

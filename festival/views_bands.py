@@ -216,7 +216,7 @@ def act_attachment_add(request, act_id):
     # De uploadlimiet telt de toegangscontrole al (festival/access.py).
     added = store_uploads(
         request,
-        existing=act.attachments.count(),
+        existing=act.attachments.count,
         create=lambda **fields: ActAttachment.objects.create(act=act, **fields),
     )
     if added:

@@ -11,6 +11,8 @@ onder de geanonimiseerde naam: dat volgt vanzelf uit de koppeling met het
 account.
 """
 
+import re
+
 from django.contrib.auth import get_user_model
 from django.db.models.signals import pre_save
 from django.dispatch import receiver
@@ -36,9 +38,14 @@ def forget_account(user, old_name=""):
         events = TaskEvent.objects.filter(
             kind=TaskEvent.Kind.CHANGE, text__contains=old_name
         )
+        # Alleen de naam als geheel: "Jan" mag niet ook uit "Janssen" van een
+        # ander verdwijnen.
+        whole = re.compile(rf"(?<!\w){re.escape(old_name)}(?!\w)")
         for event in events:
-            event.text = event.text.replace(old_name, FORGOTTEN)
-            event.save(update_fields=["text"])
+            text = whole.sub(FORGOTTEN, event.text)
+            if text != event.text:
+                event.text = text
+                event.save(update_fields=["text"])
 
 
 @receiver(pre_save, sender=get_user_model(), dispatch_uid="festival_forget_deleted_account")

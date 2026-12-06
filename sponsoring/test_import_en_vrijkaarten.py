@@ -305,3 +305,99 @@ def test_fewer_tickets_than_were_split_resets_the_split(client, organiser, editi
     services.set_day_counts(row, {friday.pk: 1})
     client.post(reverse("sponsoring_deal", args=[deal.pk]), {"free_tickets_override": 6})
     assert row.days.count() == 1
+
+
+# --- Uit de review van 6 december 2026 (tweede ronde) ------------------------
+
+
+def test_an_empty_ticket_cell_means_what_the_packages_give(client, organiser, edition, gold):
+    html, payload = check(client, workbook(
+        sponsor("Leeg", tickets=None), sponsor("Tekst", tickets="vijf"), sponsor("Nul", tickets=0),
+    ))
+    assert "vrijkaarten volgens de pakketten" in html and "None" not in html
+    client.post(reverse("sponsoring_import"), {"action": "import", "payload": payload})
+    for name in ("Leeg", "Tekst"):
+        deal = Deal.objects.get(relation__name=name)
+        assert deal.free_tickets_override is None and deal.ticket_row.count == 5
+    # Een ingevulde nul is wel een nul.
+    assert Deal.objects.get(relation__name="Nul").free_tickets_override == 0
+
+
+def test_broken_numbers_in_a_cell_are_not_numbers():
+    from sponsoring import excel_import
+
+    for value in (float("nan"), float("inf"), "nan", "inf", "-inf", "1e999"):
+        assert excel_import._number(value) == 0
+        assert excel_import._count(value) is None
+        assert excel_import._money(value) is None
+
+
+def test_a_sponsor_renamed_by_wefact_is_not_imported_again(client, organiser, edition, gold):
+    _, payload = check(client, workbook(sponsor("Bakkerij Jansen")))
+    client.post(reverse("sponsoring_import"), {"action": "import", "payload": payload})
+    # Na het koppelen aan WeFact heet de relatie zoals daar.
+    Relation.objects.update(name="Bakkerij Jansen B.V.", debtor_code="DB0007")
+    html, payload = check(client, workbook(sponsor("Bakkerij Jansen"), sponsor("BAKKERIJ JANSEN BV")))
+    assert payload is None and "2 overgeslagen" in html
+    assert Deal.objects.count() == 1
+
+
+def test_with_two_relations_of_the_same_name_the_one_from_wefact_wins(client, organiser, edition, gold):
+    loose = Relation.objects.create(name="Bakkerij Jansen")
+    linked = Relation.objects.create(name="Bakkerij Jansen B.V.", debtor_code="DB0007")
+    _, payload = check(client, workbook(sponsor("Bakkerij Jansen")))
+    client.post(reverse("sponsoring_import"), {"action": "import", "payload": payload})
+    assert Deal.objects.get().relation == linked and not loose.deals.exists()
+    assert Relation.objects.count() == 2
+
+
+def test_a_package_number_that_means_something_else_here_becomes_custom_work(client, organiser, edition, gold):
+    # In de Excel is 03 Zilver; in de app is 03 Goud. Dan niet stil Goud boeken.
+    html, payload = check(client, workbook(sponsor("Schilder", p1="03 - Zilver", price1=500, tickets=2)))
+    assert "Zilver (maatwerk)" in html
+    client.post(reverse("sponsoring_import"), {"action": "import", "payload": payload})
+    line = Deal.objects.get().lines.get()
+    assert (line.kind, line.package, line.description, line.unit_price) == ("maatwerk", None, "Zilver", Decimal("500.00"))
+    assert Deal.objects.get().free_tickets_override == 2
+
+
+def test_a_wrong_tap_on_the_status_keeps_what_was_filled_in(client, organiser, edition, gold, bakery, days):
+    friday, saturday = days
+    deal = make_deal(edition, bakery, gold, status=Deal.Status.AGREED)
+    row = services.sync_free_tickets(deal)
+    services.set_day_counts(row, {friday.pk: 2, saturday.pk: 3})
+    FreeTicket.objects.filter(pk=row.pk).update(note="Ophalen bij de kassa", handed_out=True)
+    status = reverse("sponsoring_deal_status", args=[deal.pk])
+    client.post(status, {"status": "voorgesteld"})
+    # Van de lijst af, en niet te openen of af te vinken.
+    assert "Bakkerij Jansen" not in client.get(reverse("sponsoring_tickets")).content.decode()
+    assert services.ticket_overview(edition)["total"] == 0
+    assert client.get(reverse("sponsoring_ticket_edit", args=[row.pk])).status_code == 404
+    # Terug op Toegezegd staat alles er weer.
+    client.post(status, {"status": "toegezegd"})
+    row.refresh_from_db()
+    assert (row.count, row.note, row.handed_out) == (5, "Ophalen bij de kassa", True)
+    assert {d.day_id: d.count for d in row.days.all()} == {friday.pk: 2, saturday.pk: 3}
+    assert services.ticket_overview(edition)["total"] == 5
+
+
+def test_a_row_nobody_touched_goes_when_the_deal_is_no_longer_agreed(client, organiser, edition, gold, bakery):
+    deal = make_deal(edition, bakery, gold, status=Deal.Status.AGREED)
+    services.sync_free_tickets(deal)
+    client.post(reverse("sponsoring_deal_status", args=[deal.pk]), {"status": "afgevallen"})
+    assert not FreeTicket.objects.exists()
+
+
+def test_the_overview_counts_what_was_agreed_and_only_what_is_for_sale(edition, gold, stage, bakery):
+    # Goud met korting verkocht: de omzet is wat er is afgesproken.
+    deal = make_deal(edition, bakery, gold, stage, status=Deal.Status.AGREED)
+    DealLine.objects.filter(deal=deal, package=gold).update(unit_price=Decimal("500"))
+    usage = {row["package"].number: row for row in services.package_usage(edition)}
+    assert usage[3]["revenue"] == Decimal("500") and usage[20]["revenue"] == Decimal("5000")
+    # Een pakket met een vast aantal dat niet meer wordt aangeboden, telt niet als te verkopen.
+    old = Package.objects.create(edition=edition, number=30, name="Oud", price=Decimal("900"), available=4, active=False)
+    board = services.dashboard(edition)
+    assert board["open_value"] == Decimal("0") and board["open_packages"] == 0
+    Package.objects.filter(pk=old.pk).update(active=True)
+    board = services.dashboard(edition)
+    assert board["open_value"] == Decimal("3600") and board["open_packages"] == 4

@@ -2,13 +2,16 @@
 bijwerken. Geen test praat met het echte WeFact (``conftest._no_real_wefact``)."""
 
 import urllib.error
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
 
 from festival.conftest import PASSWORD
 from django.core.management import call_command
+from django.db import connection
 from django.urls import reverse
+from django.utils import timezone
 
 from sponsoring import services, wefact
 from sponsoring.conftest import make_deal
@@ -130,7 +133,9 @@ def test_many_debtors_are_fetched_in_pages(fake_wefact):
         {"Identifier": str(i), "DebtorCode": f"DB{i:04d}", "CompanyName": f"Bedrijf {i}"} for i in range(1, 621)
     ]
     assert len(wefact.debtors()) == 620
-    assert [c["offset"] for c in fake_wefact.of("debtor", "list")] == ["0", "500"]
+    # Door tot een lege pagina: zo valt er niets weg als WeFact minder per
+    # pagina geeft dan gevraagd.
+    assert [c["offset"] for c in fake_wefact.of("debtor", "list")] == ["0", "500", "620"]
 
 
 def test_merge_a_loose_relation_into_the_one_from_wefact(client, organiser, edition, gold, bakery):
@@ -218,11 +223,18 @@ def test_no_invoice_for_a_proposal_an_unlinked_sponsor_or_an_empty_deal(client, 
     proposal = make_deal(edition, bakery, gold)
     unlinked = make_deal(edition, Relation.objects.create(name="Los"), gold, status=Deal.Status.AGREED)
     empty = make_deal(edition, Relation.objects.create(name="Leeg", debtor_code="DB2"), status=Deal.Status.AGREED)
+    reasons = ("Zet de deal eerst op Toegezegd", "nog niet gekoppeld aan een relatie", "nog geen regels")
+    for deal, reason in zip((proposal, unlinked, empty), reasons, strict=True):
+        response = client.post(
+            reverse("sponsoring_deal_invoice", args=[deal.pk]), {"action": "concept"}, follow=True
+        )
+        assert reason in response.content.decode()
+    assert not fake_wefact.calls
+    # De weigering is een melding, geen fout van de factuur: er blijft niets
+    # bij de deal hangen en er is niets geclaimd.
     for deal in (proposal, unlinked, empty):
-        client.post(reverse("sponsoring_deal_invoice", args=[deal.pk]), {"action": "maak-en-verstuur"})
-    assert not fake_wefact.of("invoice", "add")
-    unlinked.refresh_from_db()
-    assert "gekoppeld" in unlinked.invoice_error
+        deal.refresh_from_db()
+        assert deal.invoice_error == "" and not deal.invoice_busy
 
 
 def test_a_failed_invoice_is_shown_at_the_deal(client, organiser, edition, gold, bakery, fake_wefact):
@@ -326,9 +338,15 @@ def test_a_lost_answer_never_sends_the_invoice_twice(client, organiser, edition,
     client.post(reverse("sponsoring_deal_invoice", args=[deal.pk]), {"action": "verstuur"})
     deal.refresh_from_db()
     assert deal.invoice_status == 0 and "niet zeker of de factuur is verstuurd" in deal.invoice_error
-    # De volgende tik vraagt eerst de stand op en verstuurt dus niet opnieuw.
+    # Meteen nog een tik: het eerste verzoek kan nog onderweg zijn, dus er gaat niets.
+    assert deal.invoice_busy
+    client.post(reverse("sponsoring_deal_invoice", args=[deal.pk]), {"action": "verstuur"})
+    assert len(fake_wefact.of("invoice", "sendbyemail")) == 1
+    # Later: de tik vraagt eerst de stand op en verstuurt dus niet opnieuw.
+    Deal.objects.filter(pk=deal.pk).update(invoice_busy_since=timezone.now() - timedelta(minutes=5))
     client.post(reverse("sponsoring_deal_invoice", args=[deal.pk]), {"action": "verstuur"})
     deal.refresh_from_db()
+    assert not deal.invoice_busy
     assert (deal.status, deal.invoice_status, deal.invoice_code) == ("gefactureerd", 2, "F2027-0001")
     assert len(fake_wefact.of("invoice", "sendbyemail")) == 1
     assert not AuditEvent.objects.filter(action="sponsoring.invoice_sent").exists()
@@ -513,3 +531,230 @@ def test_wefact_redirects_are_not_followed():
     handlers = [type(handler) for handler in wefact._opener.handlers]
     assert wefact._NoRedirect in handlers
     assert wefact._NoRedirect().redirect_request(None, None, 302, "Found", {}, "https://example.org/") is None
+
+
+# --- WeFact buiten de centrale vergrendeling, met een claim per deal ---------
+
+
+def test_wefact_is_called_without_any_lock_held(client, organiser, edition, gold, bakery, fake_wefact, monkeypatch):
+    """Een trage boekhouding mag het klokken niet ophouden: tijdens het verzoek
+    staat er geen transactie open (in een test alleen die van de test zelf)."""
+    depths = []
+    answer = wefact._post
+
+    def watched(body):
+        depths.append(list(connection.savepoint_ids))
+        return answer(body)
+
+    monkeypatch.setattr(wefact, "_post", watched)
+    Config.objects.update_or_create(pk=1, defaults={"invoice_mode": "versturen", "sending_enabled": True})
+    fake_wefact.debtors = [{"Identifier": "7", "DebtorCode": "DB0007", "CompanyName": "Bakkerij Jansen"}]
+    deal = make_deal(edition, bakery, gold)
+    client.post(reverse("sponsoring_deal_status", args=[deal.pk]), {"status": "toegezegd"})
+    client.post(reverse("sponsoring_deal_invoice", args=[deal.pk]), {"action": "ververs"})
+    client.post(reverse("sponsoring_relations_sync"))
+    other = agreed_deal(edition, Relation.objects.create(name="Tweede", debtor_code="DB2"), gold)
+    client.post(reverse("sponsoring_deal_invoice", args=[other.pk]), {"action": "maak-en-verstuur"})
+    Deal.objects.filter(pk=other.pk).update(invoice_status=0)
+    client.post(reverse("sponsoring_deal_invoice", args=[other.pk]), {"action": "loskoppelen"})
+    kinds = {(c["controller"], c["action"]) for c in fake_wefact.calls}
+    assert kinds == {("invoice", "add"), ("invoice", "show"), ("invoice", "sendbyemail"), ("debtor", "list")}
+    assert depths and all(depth == [] for depth in depths), depths
+
+
+def test_every_unlocked_view_exists():
+    from django.urls import get_resolver
+
+    from uren.locking import UNLOCKED_VIEWS
+
+    names = {key for key in get_resolver().reverse_dict if isinstance(key, str)}
+    from bezoekers import urls_public
+
+    names |= {pattern.name for pattern in urls_public.urlpatterns}
+    # Herstellen per e-mail staat alleen in de routes als er mail is ingesteld.
+    names |= {"password_reset", "password_reset_confirm"}
+    assert UNLOCKED_VIEWS <= names, sorted(UNLOCKED_VIEWS - names)
+
+
+def test_while_a_request_is_on_its_way_a_second_one_is_refused(client, organiser, edition, gold, bakery, fake_wefact):
+    deal = agreed_deal(edition, bakery, gold)
+    Deal.objects.filter(pk=deal.pk).update(invoice_busy_since=timezone.now())
+    response = client.post(reverse("sponsoring_deal_invoice", args=[deal.pk]), {"action": "concept"}, follow=True)
+    assert "Er wordt al aan de factuur van deze deal gewerkt" in response.content.decode()
+    assert not fake_wefact.calls
+    deal.refresh_from_db()
+    assert not deal.has_invoice and deal.invoice_error == ""
+
+
+def test_an_unknown_outcome_blocks_a_second_invoice_until_someone_looked(client, organiser, edition, gold, bakery, fake_wefact):
+    deal = agreed_deal(edition, bakery, gold)
+    url = reverse("sponsoring_deal_invoice", args=[deal.pk])
+    fake_wefact.answers = [wefact.WeFactUncertain("WeFact is nu niet bereikbaar.")]
+    client.post(url, {"action": "concept"})
+    deal.refresh_from_db()
+    assert deal.invoice_unknown and f" · {deal.pk}" in deal.invoice_error
+    # Ook veel later maakt de app geen tweede, met geen van de knoppen of de automaat.
+    Deal.objects.filter(pk=deal.pk).update(invoice_busy_since=timezone.now() - timedelta(days=3))
+    Config.objects.update_or_create(pk=1, defaults={"invoice_mode": "versturen", "sending_enabled": True})
+    for action in ("concept", "maak-en-verstuur", "verstuur", "ververs"):
+        client.post(url, {"action": action})
+    Deal.objects.filter(pk=deal.pk).update(status="voorgesteld")
+    client.post(reverse("sponsoring_deal_status", args=[deal.pk]), {"status": "toegezegd"})
+    assert len(fake_wefact.of("invoice", "add")) == 1 and len(fake_wefact.calls) == 1
+    # De regels liggen vast en de deal kan niet weg.
+    line = deal.lines.first()
+    client.post(reverse("sponsoring_line_delete", args=[line.pk]))
+    client.post(reverse("sponsoring_line_add", args=[deal.pk]), {"kind": "maatwerk", "maatwerk-description": "Extra", "maatwerk-unit_price": "5"})
+    client.post(reverse("sponsoring_deal_delete", args=[deal.pk]))
+    assert Deal.objects.get(pk=deal.pk).lines.count() == 2
+    html = client.get(reverse("sponsoring_deal", args=[deal.pk])).content.decode()
+    assert "niet zeker of WeFact hem heeft gemaakt" in html and "Concept maken" not in html
+    assert 'value="loskoppelen"' in html and "sponsoring_line" not in html
+    # Na nakijken in WeFact maakt iemand het weer mogelijk; dat staat in de activiteit.
+    response = client.post(url, {"action": "loskoppelen"}, follow=True)
+    assert "Je kunt weer een factuur maken" in response.content.decode()
+    deal.refresh_from_db()
+    assert not deal.invoice_busy and deal.invoice_error == ""
+    event = AuditEvent.objects.get(action="sponsoring.invoice_detached")
+    assert event.actor == organiser and event.details == {"invoice": "", "in_wefact": False}
+    client.post(url, {"action": "concept"})
+    deal.refresh_from_db()
+    assert deal.invoice_id == "55" and len(fake_wefact.of("invoice", "add")) == 2
+
+
+def test_a_plain_no_from_wefact_can_simply_be_tried_again(client, organiser, edition, gold, bakery, fake_wefact):
+    deal = agreed_deal(edition, bakery, gold)
+    url = reverse("sponsoring_deal_invoice", args=[deal.pk])
+    fake_wefact.answers = [{"status": "error", "errors": ["Btw-code V21 bestaat niet"]}]
+    client.post(url, {"action": "concept"})
+    deal.refresh_from_db()
+    assert not deal.invoice_busy and "V21" in deal.invoice_error
+    client.post(url, {"action": "concept"})
+    deal.refresh_from_db()
+    assert deal.invoice_id == "55" and deal.invoice_error == ""
+
+
+def test_an_invoice_that_could_not_be_stored_is_never_made_twice(client, organiser, edition, gold, bakery, fake_wefact, monkeypatch):
+    deal = agreed_deal(edition, bakery, gold)
+    url = reverse("sponsoring_deal_invoice", args=[deal.pk])
+    store = services._store_invoice
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("database weg")
+
+    monkeypatch.setattr(services, "_store_invoice", broken)
+    response = client.post(url, {"action": "concept"}, follow=True)
+    assert "is in WeFact gemaakt, maar vastleggen in de app lukte niet" in response.content.decode()
+    monkeypatch.setattr(services, "_store_invoice", store)
+    deal.refresh_from_db()
+    assert deal.invoice_unknown and "[concept]0001" in deal.invoice_error
+    client.post(url, {"action": "concept"})
+    assert len(fake_wefact.of("invoice", "add")) == 1
+    assert not AuditEvent.objects.filter(action="sponsoring.invoice_created").exists()
+
+
+def test_success_without_an_invoice_counts_as_unknown(edition, gold, bakery, fake_wefact):
+    deal = agreed_deal(edition, bakery, gold)
+    fake_wefact.answers = [{"status": "success"}]
+    with pytest.raises(wefact.WeFactUncertain):
+        services.create_invoice(deal)
+    assert Deal.objects.get(pk=deal.pk).invoice_unknown
+
+
+@pytest.mark.parametrize("answer, detached, text", [
+    ({"status": "error", "errors": ["Factuur niet gevonden"]}, True, "Je kunt weer een factuur maken"),
+    (None, True, "Het concept staat nog in WeFact"),
+    ({"status": "success", "invoice": {"Identifier": "55", "InvoiceCode": "F2027-0001", "Status": "2", "AmountIncl": "1065.00"}},
+     False, "intussen verstuurd"),
+    (wefact.WeFactUncertain("WeFact is nu niet bereikbaar."), False, "niet na te gaan"),
+])
+def test_a_concept_is_detached_only_when_that_is_safe(client, organiser, edition, gold, bakery, fake_wefact, answer, detached, text):
+    deal = agreed_deal(edition, bakery, gold)
+    services.create_invoice(deal)
+    if answer is not None:
+        fake_wefact.answers = [answer]
+    html = client.get(reverse("sponsoring_deal", args=[deal.pk])).content.decode()
+    assert 'value="loskoppelen"' in html
+    response = client.post(reverse("sponsoring_deal_invoice", args=[deal.pk]), {"action": "loskoppelen"}, follow=True)
+    assert text in response.content.decode()
+    deal.refresh_from_db()
+    assert deal.has_invoice is not detached
+    assert AuditEvent.objects.filter(action="sponsoring.invoice_detached").exists() is detached
+    if not detached and answer.__class__ is dict:
+        # Hij bleek verstuurd: de stand is bijgewerkt en de deal schuift mee.
+        assert (deal.status, deal.invoice_status) == ("gefactureerd", 2)
+
+
+def test_a_sent_invoice_is_never_detached(client, organiser, edition, gold, bakery, fake_wefact):
+    deal = agreed_deal(edition, bakery, gold)
+    services.create_invoice(deal)
+    services.send_invoice(deal)
+    before = len(fake_wefact.calls)
+    html = client.get(reverse("sponsoring_deal", args=[deal.pk])).content.decode()
+    assert 'value="loskoppelen"' not in html
+    client.post(reverse("sponsoring_deal_invoice", args=[deal.pk]), {"action": "loskoppelen"})
+    deal.refresh_from_db()
+    assert deal.invoice_id == "55" and len(fake_wefact.calls) == before
+    # Zonder koppeling is niets na te gaan, dus ook een concept blijft dan vast.
+    Deal.objects.filter(pk=deal.pk).update(invoice_status=0)
+
+
+def test_without_the_link_a_concept_stays_attached(client, organiser, edition, gold, bakery, fake_wefact, settings):
+    deal = agreed_deal(edition, bakery, gold)
+    services.create_invoice(deal)
+    settings.WEFACT_API_KEY = ""
+    client.post(reverse("sponsoring_deal_invoice", args=[deal.pk]), {"action": "loskoppelen"})
+    assert Deal.objects.get(pk=deal.pk).invoice_id == "55"
+
+
+def test_a_failed_check_moves_the_deal_to_the_back_of_the_round(edition, gold, bakery, fake_wefact):
+    deal = agreed_deal(edition, bakery, gold)
+    Deal.objects.filter(pk=deal.pk).update(invoice_id="1", invoice_status=2, status="gefactureerd")
+    fake_wefact.answers = [{"status": "error", "errors": ["Factuur niet gevonden"]}]
+    call_command("sponsoring_facturen")
+    deal.refresh_from_db()
+    assert deal.invoice_checked_at is not None and "niet gevonden" in deal.invoice_error
+    # Wie nog nooit is nagekeken, gaat voor.
+    other = agreed_deal(edition, Relation.objects.create(name="Tweede", debtor_code="DB2"), gold)
+    Deal.objects.filter(pk=other.pk).update(invoice_id="2", invoice_status=2, status="gefactureerd")
+    assert [d.pk for d in services.open_invoice_deals()] == [other.pk, deal.pk]
+
+
+def test_fetching_the_state_settles_an_old_claim_but_not_a_fresh_one(edition, gold, bakery, fake_wefact):
+    deal = agreed_deal(edition, bakery, gold)
+    services.create_invoice(deal)
+    Deal.objects.filter(pk=deal.pk).update(invoice_busy_since=timezone.now())
+    services.refresh_invoice(Deal.objects.get(pk=deal.pk))
+    assert Deal.objects.get(pk=deal.pk).invoice_busy
+    Deal.objects.filter(pk=deal.pk).update(invoice_busy_since=timezone.now() - timedelta(minutes=5))
+    services.refresh_invoice(Deal.objects.get(pk=deal.pk))
+    assert not Deal.objects.get(pk=deal.pk).invoice_busy
+
+
+def test_a_concept_with_a_different_total_keeps_its_warning(client, organiser, edition, gold, bakery, fake_wefact):
+    # Handmatig een concept: klopt het bedrag in WeFact niet, dan staat dat
+    # bij de deal en blijft het staan, ook na Stand ophalen.
+    deal = make_deal(edition, bakery, gold, status=Deal.Status.AGREED)
+    concept = {"Identifier": "55", "InvoiceCode": "[concept]0001", "Status": "0", "AmountIncl": "763.00"}
+    fake_wefact.answers = [{"status": "success", "invoice": concept}]
+    fake_wefact.invoice = concept
+    url = reverse("sponsoring_deal_invoice", args=[deal.pk])
+    client.post(url, {"action": "concept"})
+    client.post(url, {"action": "ververs"})
+    deal.refresh_from_db()
+    assert "is niet dat van de deal" in deal.invoice_error
+    # Zodra het bedrag klopt, is de waarschuwing weg.
+    fake_wefact.invoice = {**concept, "AmountIncl": "847.00"}
+    client.post(url, {"action": "ververs"})
+    deal.refresh_from_db()
+    assert deal.invoice_error == ""
+
+
+def test_an_amount_that_does_not_fit_is_left_empty(edition, gold, bakery, fake_wefact):
+    deal = agreed_deal(edition, bakery, gold)
+    fake_wefact.answers = [{"status": "success", "invoice": {
+        "Identifier": "55", "InvoiceCode": "[concept]0001", "Status": "0",
+        "AmountIncl": "123456789012.00", "AmountOutstanding": "NaN"}}]
+    services.create_invoice(deal)
+    deal.refresh_from_db()
+    assert deal.invoice_id == "55" and deal.invoice_amount is None and deal.invoice_outstanding is None

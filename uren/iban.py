@@ -82,7 +82,9 @@ def validate(value):
         )
     if not all(character.isalnum() for character in iban):
         raise IBANError("Een IBAN bevat alleen letters en cijfers.")
-    if _mod97(iban) != 1:
+    # De controlecijfers lopen van 02 tot en met 98. Met 00, 01 of 99 kan de
+    # rekensom toevallig toch uitkomen, maar zo'n nummer bestaat niet.
+    if iban[2:4] in ("00", "01", "99") or _mod97(iban) != 1:
         raise IBANError(
             "Dit rekeningnummer klopt niet. Controleer of er geen teken "
             "verkeerd staat."

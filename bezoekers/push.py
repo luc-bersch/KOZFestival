@@ -49,6 +49,9 @@ MESSAGE_LIFETIME = timedelta(hours=6)
 STALE_AFTER = timedelta(days=120)
 WORKERS = 24
 MAX_ACTS = 200
+# Dagen: een vaste grens, niet het aantal zichtbare dagen. Een telefoon die nog
+# een net verborgen dag meestuurt, werd anders in zijn geheel geweigerd.
+MAX_DAYS = 60
 # Een plafond tegen nep-aanmeldingen (security-reviews 30 november en
 # 1 december 2026): een verzonnen pushadres van Apple komt door de controle en
 # elk bericht wekt iedereen. Dus per adres hoogstens zoveel nieuwe telefoons per
@@ -77,7 +80,7 @@ def clean(data, edition):
         raise Invalid("pushadres") from exc
     day_ids = set(content.visible_days(edition).values_list("pk", flat=True))
     act_ids = set(content.visible_listings(edition).values_list("act_id", flat=True))
-    days = _ids(data.get("days", []), day_ids, len(day_ids))
+    days = _ids(data.get("days", []), day_ids, MAX_DAYS)
     acts = _ids(data.get("acts", []), act_ids, MAX_ACTS)
     return endpoint, days, acts
 

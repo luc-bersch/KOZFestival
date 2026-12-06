@@ -213,7 +213,7 @@ def planning_schedule(request):
     """
     build_day = None
     part = request.GET.get("deel", "")
-    if request.GET.get("dag", "").isdigit():
+    if request.GET.get("dag", "").isdecimal():
         build_day = BuildDay.objects.filter(pk=request.GET["dag"]).first()
     if request.method == "POST":
         form = ShiftForm(request.POST)
@@ -236,7 +236,7 @@ def planning_schedule(request):
             return redirect(_safe_back(request, fallback))
     else:
         volunteer = None
-        if request.GET.get("vrijwilliger", "").isdigit():
+        if request.GET.get("vrijwilliger", "").isdecimal():
             volunteer = (
                 User.objects.filter(pk=request.GET["vrijwilliger"], is_volunteer=True)
                 .exclude(status=User.Status.DELETED)
@@ -248,7 +248,7 @@ def planning_schedule(request):
         form = ShiftForm(initial=initial)
     availability = None
     volunteer_id = request.POST.get("volunteer") or request.GET.get("vrijwilliger", "")
-    if build_day and str(volunteer_id).isdigit():
+    if build_day and str(volunteer_id).isdecimal():
         availability = Availability.objects.filter(
             build_day=build_day, volunteer_id=volunteer_id
         ).first()

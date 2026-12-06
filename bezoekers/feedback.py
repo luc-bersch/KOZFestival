@@ -41,8 +41,8 @@ class Invalid(ValueError):
     pass
 
 
-def _aware(day, value):
-    moment = content._moment(day, value)
+def _aware(day, value, after=None):
+    moment = content._moment(day, value, after)
     return datetime.fromisoformat(moment) if moment else None
 
 
@@ -53,10 +53,13 @@ def opens_at(day):
 def closes_at(day):
     """Sluitingstijd; zonder opgegeven tijd het einde van de laatste act, en
     anders het einde van de festivalnacht (dezelfde regel als de app)."""
-    closes = _aware(day, day.visitor_info.closes)
+    closes = _aware(day, day.visitor_info.closes, day.visitor_info.opens)
     if closes:
         return closes
-    ends = [_aware(day, act.end_time or act.start_time) for act in Act.objects.filter(event_day=day)]
+    ends = [
+        _aware(day, act.end_time or act.start_time, act.start_time)
+        for act in Act.objects.filter(event_day=day)
+    ]
     ends = [moment for moment in ends if moment]
     return max(ends) if ends else timezone.make_aware(datetime.combine(day.date + timedelta(days=1), time(5, 0)))
 
@@ -78,6 +81,11 @@ def _text(value):
         return ""
     if not isinstance(value, str):
         raise Invalid("tekst")
+    try:
+        # Een half teken (losse surrogaat) kan de database niet opslaan.
+        value.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise Invalid("tekst") from exc
     value = CONTROL.sub("", value.replace("\r\n", "\n")).strip()
     if len(value) > MAX_TEXT:
         raise Invalid("te lang")

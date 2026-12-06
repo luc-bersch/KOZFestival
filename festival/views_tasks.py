@@ -514,6 +514,9 @@ def task_edit(request, task_id):
         for line in _describe_changes(old, task):
             log(task, request.user, line)
         if old["assignee_id"] != task.assignee_id:
+            # Een ander krijgt de taak: die is over deze deadline nog niet
+            # herinnerd.
+            Task.objects.filter(pk=task.pk).update(reminded_soon_for=None, reminded_late_for=None)
             notify.task_assigned(task, request.user)
         messages.success(request, "De taak is bijgewerkt.")
         return _to_task(task)
@@ -630,7 +633,7 @@ def attachment_add(request, task_id):
     # De uploadlimiet telt de toegangscontrole al (festival/access.py).
     added = store_uploads(
         request,
-        existing=task.attachments.count(),
+        existing=task.attachments.count,
         create=lambda **fields: TaskAttachment.objects.create(task=task, **fields),
     )
     if added:

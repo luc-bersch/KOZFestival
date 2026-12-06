@@ -181,16 +181,18 @@ def debtors():
                     "email": text(row.get("EmailAddress"), 254).split(";")[0].strip(),
                 }
             )
+        # Door tot een lege pagina: WeFact kan minder per pagina geven dan
+        # gevraagd, en dan zou de rest ongemerkt wegvallen.
         offset += len(rows)
-        if len(rows) < PAGE:
-            break
     return found
 
 
 def _invoice(data):
     row = data.get("invoice")
     if not isinstance(row, dict):
-        raise WeFactError("WeFact gaf geen factuur terug.")
+        # WeFact zei "gelukt" maar stuurde de factuur niet mee: dan is niet
+        # bekend wat er is gebeurd.
+        raise WeFactUncertain("WeFact gaf geen factuur terug.")
     status = row.get("Status")
     try:
         status = int(status)

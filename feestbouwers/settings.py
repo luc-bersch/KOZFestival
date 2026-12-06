@@ -285,19 +285,23 @@ X_FRAME_OPTIONS = "DENY"
 DATA_UPLOAD_MAX_MEMORY_SIZE = int(
     os.environ.get("DATA_UPLOAD_MAX_MEMORY_SIZE", str(1024 * 1024))
 )
-SECURE_SSL_REDIRECT = os.environ.get("SECURE_SSL_REDIRECT", "0") == "1"
+# Op Railway staan https en veilige cookies aan tenzij ze uitdrukkelijk zijn
+# uitgezet: een vergeten of weggehaalde variabele mag de app niet stil
+# onveilig maken. Lokaal (http) staan ze uit.
+_SECURE_DEFAULT = "1" if os.environ.get("RAILWAY_ENVIRONMENT") else "0"
+SECURE_SSL_REDIRECT = os.environ.get("SECURE_SSL_REDIRECT", _SECURE_DEFAULT) == "1"
 # De containerhealthcheck praat rechtstreeks HTTP met Gunicorn. Zonder deze
 # uitzondering zou zij altijd een 301 krijgen en dus nooit de echte
 # database- en workercontrole bereiken.
 SECURE_REDIRECT_EXEMPT = [r"^healthz$"]
-SESSION_COOKIE_SECURE = os.environ.get("SECURE_COOKIES", "0") == "1"
+SESSION_COOKIE_SECURE = os.environ.get("SECURE_COOKIES", _SECURE_DEFAULT) == "1"
 # Met het voorvoegsel __Host- neemt de browser het sessiecookie alleen aan van
 # dit adres zelf, over https. Een ander subdomein van koz-festival.nl (de
 # publiekssite) kan er dan geen voor de crew-app of Backstage klaarzetten. Kan
 # alleen met Secure, dus niet bij ontwikkelen over http.
 if SESSION_COOKIE_SECURE:
     SESSION_COOKIE_NAME = "__Host-sessionid"
-CSRF_COOKIE_SECURE = os.environ.get("SECURE_COOKIES", "0") == "1"
+CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
 SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "0"))
 SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_HSTS_SECONDS > 0
 SECURE_HSTS_PRELOAD = SECURE_HSTS_SECONDS > 0

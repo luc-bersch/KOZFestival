@@ -51,7 +51,10 @@ Alleen registratie: er worden geen tickets gemaakt of verstuurd.
 Een deal die is toegezegd (of verder) en vrijkaarten heeft, staat vanzelf op de
 lijst onder Sponsoring (`services.sync_free_tickets`). Het aantal volgt de
 deal; valt de deal af of gaat hij terug naar voorgesteld, dan verdwijnt de
-regel. Zo'n regel pas je aan bij de deal, niet op de lijst; verdelen over de
+regel. Is er op die regel al iets ingevuld (uitgegeven, een notitie, een
+verdeling over de dagen), dan blijft hij bewaard maar staat hij niet meer op
+de lijst en telt hij niet mee; wordt de deal weer toegezegd, dan is alles
+terug. Zo'n regel pas je aan bij de deal, niet op de lijst; verdelen over de
 dagen en afvinken doe je wel op de lijst.
 
 ## WeFact
@@ -106,14 +109,33 @@ Daarom:
 - De sleutel gaat alleen naar een adres van WeFact zelf (`https://`, een
   hostnaam onder `mijnwefact.nl`, `wefact.nl` of `wefact.com`), ook als iemand
   zich in `WEFACT_API_URL` vertypt. Doorverwijzingen worden niet gevolgd.
-- Een deal krijgt hoogstens één factuur (de rij wordt vergrendeld), en alleen
-  als hij is toegezegd. Een deal die afviel, verstuurt niets meer.
+- Een deal krijgt hoogstens één factuur, en alleen als hij is toegezegd. Een
+  deal die afviel, verstuurt niets meer.
+- **Eerst vastleggen, dan vragen.** Vóór een verzoek om te maken of te
+  versturen zet de app bij de deal dat er een verzoek loopt
+  (`Deal.invoice_busy_since`) en slaat dat op. Pas daarna gaat het verzoek
+  naar WeFact, zonder dat de app intussen iets vasthoudt: een trage
+  boekhouding houdt het klokken niet op. Een tweede tik, een tweede tabblad of
+  de uurlijkse taak ziet dat er al een verzoek loopt en doet niets. Lukt het
+  of weigert WeFact duidelijk, dan gaat de aantekening weg.
+- **Onbekende afloop.** Komt het antwoord op *maken* niet (goed) aan, of gaat
+  de app onderuit vlak na het verzoek, dan blijft de aantekening staan. De
+  deal zegt dan dat niet bekend is of de factuur in WeFact staat; er wordt
+  geen tweede gemaakt en de regels liggen vast. Kijk in WeFact bij de
+  concepten (het kenmerk is `Sponsoring <editie> · <nummer van de deal>`),
+  verwijder daar een eventuele dubbele en kies bij de deal *Opnieuw mogelijk
+  maken*. Dat staat in het auditlog (`sponsoring.invoice_detached`).
+- **Loskoppelen.** Een conceptfactuur die in WeFact is verwijderd of niet
+  klopt, koppel je bij de deal los; daarna kunnen de regels weer worden
+  aangepast en kan er een nieuwe komen. De app vraagt eerst de stand op: een
+  factuur die al is verstuurd, wordt nooit losgekoppeld, en zonder verbinding
+  met WeFact ook niet.
 - Vóór versturen vraagt de app de stand op. Ging een eerder antwoord verloren
   terwijl WeFact de factuur al had verstuurd, dan gaat hij niet nog een keer.
-- Komt het antwoord op *maken* niet (goed) aan, dan weet de app niet of de
-  factuur in WeFact staat. De melding zegt dat; kijk in WeFact bij de
-  concepten voor je het opnieuw probeert. In het kenmerk van de factuur staat
-  het nummer van de deal, zodat een dubbele terug te vinden is.
+- Zolang er een factuur is of een verzoek loopt, liggen de regels van de deal
+  vast en kan de deal niet worden verwijderd.
+- Een weigering van de app zelf (niet toegezegd, geen debiteur, geen regels)
+  is een melding op het scherm en blijft niet als fout bij de deal staan.
 - Vanzelf versturen (de instelling, en de knop *Maken en versturen*) gebeurt
   alleen als het totaal in WeFact gelijk is aan dat van de deal (tot op tien
   cent). Anders blijft het een concept met een melding: meestal een verkeerde
@@ -138,6 +160,12 @@ bevestigen. Een regel wordt een relatie zonder debiteurnummer (als die er nog
 niet is) en een deal met de pakketten als regels en de vrijkaarten per dag.
 Wie in deze editie al een deal heeft, wordt overgeslagen: twee keer inlezen
 geeft geen dubbelen. Er wordt nooit een factuur gemaakt.
+
+Namen worden vergeleken zonder hoofdletters, leestekens en rechtsvorm, zodat
+een sponsor die intussen aan WeFact is gekoppeld dezelfde blijft. Een pakket
+uit de Excel wordt alleen het pakket met dat nummer in de app als het ook zo
+heet; anders wordt het een maatwerkregel met de naam en de prijs uit de Excel.
+Een leeg of onleesbaar aantal vrijkaarten betekent: volgens de pakketten.
 
 Het bestand komt van buiten: de grenzen en het uitpakken zijn die van de
 contactenimport (`festival/contact_import.py`), hoogstens 300 regels, en de

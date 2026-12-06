@@ -44,7 +44,19 @@ async function tidy(response) {
       }
       return;
     }
-    const wanted = new Set([data.map && data.map.image, ...(data.acts || []).map(act => act.image)].filter(Boolean));
+    // Alles wat het pakket noemt blijft: kaart, foto's van acts, logo's van
+    // partners en de foto na afloop.
+    const wanted = new Set();
+    const collect = value => {
+      if (typeof value === "string") {
+        if (value.startsWith("/media/")) wanted.add(value);
+      } else if (Array.isArray(value)) {
+        value.forEach(collect);
+      } else if (value && typeof value === "object") {
+        Object.values(value).forEach(collect);
+      }
+    };
+    collect(data);
     for (const request of await cache.keys()) {
       const path = new URL(request.url).pathname;
       if (path.startsWith("/media/") && !wanted.has(path)) await cache.delete(request);
@@ -54,19 +66,39 @@ async function tidy(response) {
   }
 }
 
+/** Het netwerk was te laat en de app kreeg het bewaarde pakket. Is het nieuwe
+ *  anders (een noodmelding, een wijziging), dan hoort de app dat meteen en
+ *  wacht zij niet tot de volgende ronde. */
+async function announce(served, fresh) {
+  try {
+    if ((await served.text()) === (await fresh.clone().text())) return;
+    const windows = await self.clients.matchAll({ type: "window" });
+    windows.forEach(client => client.postMessage({ type: "koz-inhoud" }));
+  } catch (error) {
+    /* de app haalt het bij de volgende ronde zelf op */
+  }
+}
+
 async function networkFirst(event, key, keep) {
   const cache = await caches.open(VERSION);
+  let served = null;
   const network = fetch(event.request).then(async response => {
     if (response.ok && keep(response)) {
       await cache.put(key, response.clone());
-      if (key === CONTENT) await tidy(response);
+      if (key === CONTENT) {
+        await tidy(response);
+        if (served) await announce(served, response);
+      }
     }
     return response;
   });
   event.waitUntil(network.catch(() => null));
   const cached = await cache.match(key);
   if (!cached) return network;
-  const slow = new Promise(resolve => setTimeout(() => resolve(cached), PATIENCE));
+  const slow = new Promise(resolve => setTimeout(() => {
+    if (key === CONTENT) served = cached.clone();
+    resolve(cached);
+  }, PATIENCE));
   return Promise.race([network.catch(() => cached), slow]);
 }
 

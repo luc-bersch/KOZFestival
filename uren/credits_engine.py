@@ -33,7 +33,7 @@ from .models import (
     SpecialDay,
     TimeEntry,
 )
-from .locking import serialised
+from .locking import read_consistently, serialised
 from .timeutils import local_day_pieces, to_utc
 
 
@@ -794,7 +794,7 @@ def build_context(*, now=None, credit_types=None):
     )
 
 
-@serialised
+@read_consistently
 def summarise(user, *, now=None, credit_types=None, context=None, with_pending=True,
               cycle=None, ledger=True, historical=False, entry_filter=None):
     """Alle tegoeden van deze vrijwilliger in de huidige urenperiode."""

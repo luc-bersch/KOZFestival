@@ -124,6 +124,25 @@ def allowance_page(request):
                 )
             else:
                 row = AllowanceLimits.objects.filter(year=today.year).first() or AllowanceLimits(year=today.year)
+                if row.pk and row.is_confirmed:
+                    # Bevestigde bedragen blijven gelden tot een beheerder
+                    # andere bevestigt. Opnieuw ophalen haalt de bevestiging
+                    # dus niet weg: dan zouden stil de bedragen van vorig jaar
+                    # weer gelden.
+                    if all(getattr(row, name) == value for name, value in found.items()):
+                        AllowanceLimits.objects.filter(pk=row.pk).update(checked_at=timezone.now())
+                        messages.success(
+                            request, "De Belastingdienst noemt dezelfde bedragen als hier al bevestigd zijn."
+                        )
+                    else:
+                        messages.warning(
+                            request,
+                            "De Belastingdienst noemt nu andere bedragen: "
+                            f"{found['hourly']} per uur ({found['hourly_young']} onder de 21), "
+                            f"{found['monthly']} per maand en {found['yearly']} per jaar. "
+                            "De bevestigde bedragen blijven gelden; pas ze hieronder aan en bevestig ze.",
+                        )
+                    return redirect("festival_allowance")
                 for name, value in found.items():
                     setattr(row, name, value)
                 row.fetched, row.checked_at = True, timezone.now()
@@ -192,7 +211,7 @@ def allowance_page(request):
             # Na een fout blijft staan wie er was aangevinkt; bij een vers
             # scherm staat iedereen aan.
             "flat_chosen": (
-                {int(pk) for pk in request.POST.getlist("accounts") if pk.isdigit()}
+                {int(pk) for pk in request.POST.getlist("accounts") if pk.isdecimal()}
                 if action == "vast_bedrag"
                 else None
             ),

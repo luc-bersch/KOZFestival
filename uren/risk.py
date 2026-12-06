@@ -428,7 +428,12 @@ def payout_account_signals(since):
     )
     for account in accounts:
         per_iban[account.iban].append(account)
-        if account.check_status == PayoutAccount.Check.MISMATCH and account.filled_by_id:
+        if (
+            account.check_status == PayoutAccount.Check.MISMATCH
+            and account.filled_by_id
+            # Na blokkeren wacht er niets meer op een tweede beheerder.
+            and not account.checked_by_id
+        ):
             # Door een beheerder ingevuld: de naam kan best kloppen; het gaat
             # om het vier-ogenprincipe. Het oude signaal zei hier ten onrechte
             # dat de tenaamstelling afweek.

@@ -1,4 +1,4 @@
-<div id="dashboard-live" class="live-region stack" data-live-url="{{ dashboard_live_url }}">
+<div id="dashboard-live" class="live-region stack" data-live-url="{{ dashboard_live_url }}" data-live-interval="20000">
   <div class="chips" role="group" aria-label="Periode">
     {% for option in seasons %}
       <a class="chip" href="{{ option.url }}"{% if option.selected and hours_period != "month" and hours_period != "year" %} aria-current="true"{% endif %}>{{ option.name }}</a>

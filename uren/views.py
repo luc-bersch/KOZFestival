@@ -1130,11 +1130,12 @@ def credit_balance_detail(request, user_id):
         payout.check_status = (
             PayoutAccount.Check.VERIFIED if approved else PayoutAccount.Check.MISMATCH
         )
-        if not approved:
-            payout.filled_by = None
+        # ``filled_by`` blijft staan, ook bij blokkeren: anders kon de
+        # beheerder die het nummer zelf invulde het eerst blokkeren en daarna
+        # in zijn eentje goedkeuren, en was de tweede beheerder omzeild.
         payout.checked_by = request.user
         payout.checked_at = timezone.now()
-        payout.save(update_fields=("check_status", "checked_by", "checked_at", "filled_by", "updated_at"))
+        payout.save(update_fields=("check_status", "checked_by", "checked_at", "updated_at"))
         record_event(
             "account.payout_verified" if approved else "account.payout_rejected",
             target=account,
@@ -1329,6 +1330,12 @@ def credit_payout_file(request, batch_id):
     if limited:
         return limited
     batch = get_object_or_404(CreditPayoutBatch, pk=batch_id)
+    # Ophalen legt vast dat het bestand is gedownload. Dat mag alleen vanaf
+    # de eigen pagina (of het adres zelf intikken) gebeuren, niet via een link
+    # op een andere site waar een beheerder op klikt.
+    if request.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+        messages.error(request, "Haal het bankbestand op met de knop op deze pagina.")
+        return redirect("credit_payout_detail", batch_id=batch.pk)
     if batch.reversed:
         return _refuse_reversed_bank_file(request, batch)
     try:
@@ -1982,15 +1989,17 @@ def _volunteer_page(request, page):
     seasons = seasons_for(request.user) if page == "my_hours" else [current_season(request.user)]
     selected_season = seasons[0]
     requested_season = request.GET.get("seizoen", "")
-    if page == "my_hours" and requested_season.isdigit():
+    if page == "my_hours" and requested_season.isdecimal():
         selected_season = next(
             (season for season in seasons if season.cycle == int(requested_season)),
             seasons[0],
         )
     season_readonly = not selected_season.current
+    # De lijst toont de locatie en hoe er is uitgeklokt: in dezelfde query,
+    # niet twee extra per regel.
     user_entries = TimeEntry.objects.filter(
         volunteer=request.user, hours_cycle=selected_season.cycle
-    )
+    ).select_related("start_location", "end_proof")
     open_entry = _current_hours_entries(
         TimeEntry.objects.filter(volunteer=request.user, ended_at__isnull=True)
     ).first()
@@ -3556,11 +3565,12 @@ def _render_admin_dashboard(request, requested_panel, phase, *, export_form=None
     if panel == "signalen":
         context["signals"] = detect_signals()
     if not live_request and export_form is None:
-        context["overview"] = admin_overview(
-            request.user,
-            since=_overview_since(request, mark_seen),
-            signals=context.get("signals"),
-        )
+        # Het bezoek wordt bij elk paneel vastgelegd; het overzicht zelf (met
+        # alle signaalcontroles) staat alleen op het eerste paneel en wordt
+        # dus ook alleen daar berekend.
+        since = _overview_since(request, mark_seen)
+        if panel == "overzicht":
+            context["overview"] = admin_overview(request.user, since=since)
     if panel == "overzicht" and not live_request:
         context["checklist"] = _preparation_checklist()
         context["checklist_done"] = sum(1 for step in context["checklist"] if step["done"])
@@ -4712,7 +4722,8 @@ def season_close(request):
 @admin_required
 def admin_password_reset_create(request, user_id):
     require_recent_passkey(request)
-    user = get_object_or_404(User, pk=user_id)
+    # Een verwijderd account is geanonimiseerd en komt nooit meer tot leven.
+    user = get_object_or_404(User.objects.exclude(status=User.Status.DELETED), pk=user_id)
     raw = secrets.token_urlsafe(32)
     grant = PasswordResetGrant.objects.create(
         user=user,
@@ -5010,7 +5021,7 @@ def invitation_create(request):
     max_uses = None
     if multi_use:
         requested_max = (request.POST.get("max_uses") or "").strip()
-        if not requested_max.isdigit() or not 1 <= int(requested_max) <= 500:
+        if not requested_max.isdecimal() or not 1 <= int(requested_max) <= 500:
             messages.error(
                 request,
                 "Geef op hoeveel accounts deze link mag aanmaken: een getal van 1 tot en met 500.",
@@ -5731,7 +5742,11 @@ def account_activate(request, user_id):
             .order_by("pk")
             .values_list("pk", flat=True)
         )
-        user = get_object_or_404(User.objects.select_for_update(), pk=user_id)
+        # Een verwijderd account is geanonimiseerd: het krijgt geen rechten
+        # of status meer terug.
+        user = get_object_or_404(
+            User.objects.select_for_update().exclude(status=User.Status.DELETED), pk=user_id
+        )
         has_open_entry = TimeEntry.objects.select_for_update().filter(
             volunteer=user,
             ended_at__isnull=True,
@@ -6645,6 +6660,8 @@ def tag_provision_api(request):
     try:
         data = json.loads(request.body)
         raw_token = data["token"]
+        if not isinstance(raw_token, str):
+            raise ValueError
         uid = str(data["uid"]).upper()
         if len(uid) != 14:
             raise ValueError
@@ -6747,6 +6764,8 @@ def tag_validate_api(request):
     try:
         data = json.loads(request.body)
         token = data["token"]
+        if not isinstance(token, str):
+            raise ValueError
         uid = str(data["uid"]).upper()
         if len(uid) != 14:
             raise ValueError
@@ -6959,7 +6978,7 @@ def roster_copy(request):
     if not target_days:
         messages.error(request, "Kies minstens één dag om naartoe te kopiëren.")
         return redirect(back)
-    shift_ids = [value for value in request.POST.getlist("shift") if value.isdigit()]
+    shift_ids = [value for value in request.POST.getlist("shift") if value.isdecimal()]
     if shift_ids:
         shifts = list(
             Shift.objects.filter(pk__in=shift_ids, cancelled_at__isnull=True).select_related(

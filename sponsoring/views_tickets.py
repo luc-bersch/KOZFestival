@@ -63,7 +63,7 @@ def tickets(request):
 
 def _row(ticket_id):
     return get_object_or_404(
-        FreeTicket.objects.select_related("deal", "deal__relation"),
+        services.listed_tickets().select_related("deal", "deal__relation"),
         pk=ticket_id,
         edition=Edition.current(),
     )

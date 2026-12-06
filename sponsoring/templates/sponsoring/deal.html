@@ -99,14 +99,19 @@
     </details>
   </div>
   {% else %}
-  <p class="muted small">Er is een factuur gemaakt; de regels liggen vast. Klopt er iets niet, pas dan de factuur aan in WeFact.</p>
+  <p class="muted small">Er is een factuur gemaakt of gevraagd; de regels liggen vast. Klopt er iets niet, pas dan de factuur aan in WeFact.</p>
   {% endif %}
 </section>
 
 <section class="section" id="factuur">
   <div class="section-head"><h2>Factuur</h2>{% hulp "De factuur ontstaat in WeFact. Een concept kun je daar nog nakijken en aanpassen; versturen gaat per e-mail naar het adres dat in WeFact bij de relatie staat. Of er betaald is haalt de app elk uur op." %}</div>
   {% if deal.invoice_error %}<p class="form-error" role="alert">{{ deal.invoice_error }}</p>{% endif %}
-  {% if deal.has_invoice %}
+  {% if deal.invoice_unknown %}
+  <p class="form-error" role="alert">Er is een factuur gevraagd, maar het is niet zeker of WeFact hem heeft gemaakt. Kijk in WeFact bij de concepten (kenmerk Sponsoring {{ deal.edition.name }} · {{ deal.pk }}). De app maakt er geen tweede.</p>
+  <div class="deal-actions">
+    <form method="post" action="{% url 'sponsoring_deal_invoice' deal.pk %}" data-confirm="Opnieuw een factuur kunnen maken?&#10;Doe dit alleen als de factuur niet in WeFact staat. Staat hij er wel, dan krijgt {{ deal.relation.name }} er straks twee." data-confirm-label="Opnieuw mogelijk maken">{% csrf_token %}<input type="hidden" name="action" value="loskoppelen"><button class="button" type="submit">Opnieuw mogelijk maken</button></form>
+  </div>
+  {% elif deal.has_invoice %}
   <div class="task-card">
     <dl class="meta-list">
       <dt>Nummer</dt><dd>{{ deal.invoice_code|default:"(concept)" }}</dd>
@@ -120,6 +125,7 @@
   <div class="deal-actions">
     {% if deal.invoice_is_concept and deal.confirmed and sending_enabled %}<form method="post" action="{% url 'sponsoring_deal_invoice' deal.pk %}" data-confirm="Factuur versturen?&#10;{{ deal.relation.name }} krijgt de factuur van {% if deal.invoice_amount is not None %}{{ deal.invoice_amount|euro }}{% else %}{{ total.incl|euro }}{% endif %} per e-mail." data-confirm-label="Versturen" data-confirm-danger="false">{% csrf_token %}<input type="hidden" name="action" value="verstuur"><button class="button filled" type="submit">{% icoon "mail" %}Versturen</button></form>{% endif %}
     <form method="post" action="{% url 'sponsoring_deal_invoice' deal.pk %}">{% csrf_token %}<input type="hidden" name="action" value="ververs"><button class="button" type="submit">Stand ophalen</button></form>
+    {% if deal.invoice_is_concept or deal.invoice_status is None %}<form method="post" action="{% url 'sponsoring_deal_invoice' deal.pk %}" data-confirm="Factuur loskoppelen?&#10;Voor een concept dat in WeFact is weggegooid of opnieuw moet. De deal kan daarna een nieuwe factuur krijgen." data-confirm-label="Loskoppelen">{% csrf_token %}<input type="hidden" name="action" value="loskoppelen"><button class="button" type="submit">Loskoppelen</button></form>{% endif %}
   </div>
   {% if deal.invoice_is_concept and not sending_enabled %}<p class="muted small">Kijk het concept na in WeFact en verstuur het daar; de stand komt hier vanzelf bij. Versturen vanuit de app staat uit.</p>{% endif %}
   {% endif %}

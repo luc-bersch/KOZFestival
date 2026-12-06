@@ -17,6 +17,8 @@ from django.core.exceptions import ValidationError
 from django.http import HttpResponse
 from django.utils.http import content_disposition_header
 
+from uren.locking import domain_transaction
+
 from . import limits
 
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
@@ -108,9 +110,15 @@ def _as_jpegs(image):
 def store_uploads(request, existing, create):
     """Slaat de bestanden uit ``request.FILES["files"]`` op.
 
-    ``existing`` is het aantal bijlagen dat de eigenaar (taak of lijst) al
-    heeft; ``create(**velden)`` maakt één bijlage aan. Fouten gaan als melding
-    naar de gebruiker. Geeft het aantal toegevoegde bijlagen terug.
+    ``existing()`` geeft het aantal bijlagen dat de eigenaar (taak of lijst)
+    al heeft; ``create(**velden)`` maakt één bijlage aan. Fouten gaan als
+    melding naar de gebruiker. Geeft het aantal toegevoegde bijlagen terug.
+
+    Het verkleinen van foto's kost per stuk al gauw een seconde en gebeurt
+    daarom vóór de centrale vergrendeling (de views staan in
+    ``uren.locking.UNLOCKED_VIEWS``): het klokken wacht niet op iemand die
+    foto's toevoegt. Alleen het vastleggen zelf is vergrendeld, en daar worden
+    de grenzen opnieuw geteld.
     """
     uploads = request.FILES.getlist("files")
     if not uploads:
@@ -119,36 +127,42 @@ def store_uploads(request, existing, create):
     if len(uploads) > MAX_FILES_PER_UPLOAD:
         messages.error(request, f"Voeg hoogstens {MAX_FILES_PER_UPLOAD} bestanden tegelijk toe.")
         return 0
+    full = "De opslag voor foto's en pdf's is vol. Vraag een beheerder om oude bijlagen op te ruimen."
+    crowded = f"Hier passen hoogstens {MAX_FILES_PER_OWNER} bijlagen. Haal eerst iets weg."
+    # Eerst kijken of het zin heeft, zodat niemand voor niets staat te wachten.
     if stored_bytes() >= limits.MAX_STORED_BYTES:
-        messages.error(
-            request,
-            "De opslag voor foto's en pdf's is vol. Vraag een beheerder om oude bijlagen op te ruimen.",
-        )
+        messages.error(request, full)
         return 0
-    room = MAX_FILES_PER_OWNER - existing
-    if len(uploads) > room:
-        messages.error(
-            request,
-            f"Hier passen hoogstens {MAX_FILES_PER_OWNER} bijlagen. Haal eerst iets weg.",
-        )
+    if len(uploads) > MAX_FILES_PER_OWNER - existing():
+        messages.error(request, crowded)
         return 0
-    added = 0
+    ready = []
     for upload in uploads:
         try:
             kind, data, thumbnail = read_upload(upload)
         except ValidationError as exc:
             messages.error(request, exc.messages[0])
             continue
-        create(
-            kind=kind,
-            name=clean_name(upload.name),
-            data=data,
-            thumbnail=thumbnail,
-            size=len(data),
-            uploaded_by=request.user,
-        )
-        added += 1
-    return added
+        ready.append((kind, clean_name(upload.name), data, thumbnail))
+    if not ready:
+        return 0
+    with domain_transaction():
+        if stored_bytes() >= limits.MAX_STORED_BYTES:
+            messages.error(request, full)
+            return 0
+        if len(ready) > MAX_FILES_PER_OWNER - existing():
+            messages.error(request, crowded)
+            return 0
+        for kind, name, data, thumbnail in ready:
+            create(
+                kind=kind,
+                name=name,
+                data=data,
+                thumbnail=thumbnail,
+                size=len(data),
+                uploaded_by=request.user,
+            )
+    return len(ready)
 
 
 def stored_bytes():

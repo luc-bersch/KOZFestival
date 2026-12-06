@@ -42,7 +42,10 @@ gelijk aan het crew-adres: dan is de crew-app onbereikbaar.
 Timetable met favorieten, Plattegrond, Info en Hulp. Gewone JavaScript zonder
 bouwstap en zonder inline stijl of script (strikte CSP). De service worker
 (`/sw.js`) bewaart de app, het pakket en de afbeeldingen, zodat zij na de
-eerste keer zonder netwerk werkt; `/manifest.webmanifest` maakt haar
+eerste keer zonder netwerk werkt. Op een traag netwerk toont de app na 3,5
+seconde wat zij al had; komt het nieuwe pakket daarna toch binnen en is het
+anders (een noodmelding), dan meldt de service worker dat en leest de app het
+meteen in; `/manifest.webmanifest` maakt haar
 installeerbaar. `?nu=2027-05-08T21:00` achter het adres laat de app doen alsof
 het dan is, om het festival vooraf te bekijken.
 
@@ -367,9 +370,11 @@ Uit de beveiligingsreview van 28 november 2026; bewust nog niet opgelost.
   Railway-service uit dezelfde image draaien (met een databaserol die alleen
   de tabellen van `bezoekers` en de showdagen mag lezen), of een CDN ervoor.
   Beslissen bij de belastingtest.
-- **Afbeeldingen inlezen gebeurt binnen de domeinlock** (`uren/locking.py`),
-  net als de bijlagen van de crew-app: een kaart uploaden houdt het klokken
-  even op. Niet op een festivaldag doen.
+- **Afbeeldingen inlezen gebeurt binnen de domeinlock** (`uren/locking.py`):
+  een kaart, foto of logo uploaden in het beheer houdt het klokken even op.
+  Niet op een festivaldag doen. (De bijlagen van de crew-app en de publieke
+  routes voor feedback en de enquête wachten sinds december 2026 niet meer op
+  die lock, zie `UNLOCKED_VIEWS`.)
 - **Geen snelheidslimiet op de publieke routes.** Ze zijn goedkoop (pakket uit
   het geheugen, een verkeerd afbeeldingsadres raakt de bytes niet), maar een
   CDN is de echte bescherming.

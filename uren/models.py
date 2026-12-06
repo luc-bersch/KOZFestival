@@ -614,7 +614,7 @@ class SpecialDay(models.Model):
         numbers = set()
         for part in (self.weekdays or "").split(","):
             part = part.strip()
-            if part.isdigit() and int(part) < 7:
+            if part.isdecimal() and int(part) < 7:
                 numbers.add(int(part))
         return sorted(numbers)
 
@@ -1339,6 +1339,8 @@ class PayoutAccount(models.Model):
                 return "ingevuld door beheer"
             return "akkoord door beheer"
         if self.check_status == self.Check.MISMATCH and self.filled_by_id:
+            if self.checked_by_id:
+                return "geblokkeerd door beheer"
             return "wacht op een tweede beheerder"
         if self.check_status == self.Check.MISMATCH:
             return "naam wijkt af — beoordelen"
@@ -1363,6 +1365,8 @@ class PayoutAccount(models.Model):
         if not self.in_sepa:
             return "rekening buiten de SEPA-zone; handmatig overmaken"
         if self.check_status == self.Check.MISMATCH and self.filled_by_id:
+            if self.checked_by_id:
+                return "door een beheerder ingevuld en daarna geblokkeerd"
             return "door een beheerder ingevuld; wacht op akkoord van een andere beheerder"
         if self.check_status == self.Check.MISMATCH:
             return "tenaamstelling wijkt af van de accountnaam en is nog niet beoordeeld"
@@ -3051,6 +3055,7 @@ class AuditEvent(models.Model):
         "sponsoring.line_deleted": "Regel van een sponsordeal weggehaald",
         "sponsoring.invoice_created": "Factuur van een sponsordeal gemaakt in WeFact",
         "sponsoring.invoice_sent": "Factuur van een sponsordeal verstuurd",
+        "sponsoring.invoice_detached": "Factuur van een sponsordeal losgekoppeld",
         "sponsoring.package_created": "Sponsorpakket toegevoegd",
         "sponsoring.package_updated": "Sponsorpakket aangepast",
         "sponsoring.package_deleted": "Sponsorpakket verwijderd",

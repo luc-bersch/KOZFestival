@@ -35,16 +35,30 @@ CACHE_KEY = "bezoekers:inhoud"
 CACHE_SECONDS = 30
 
 
-def _moment(day, value):
-    """Datum en tijd van een optreden. Wat vóór 05:00 begint hoort bij de
-    nacht van de festivaldag en valt dus op de volgende kalenderdag."""
-    if value is None:
-        return None
+def _date(day, value):
     date = day.date
     if value.hour * 60 + value.minute < DAY_STARTS:
         date += timedelta(days=1)
-    moment = timezone.make_aware(datetime.combine(date, value))
-    return moment.isoformat(timespec="minutes")
+    return date
+
+
+def _moment(day, value, after=None):
+    """Datum en tijd van een optreden. Wat vóór 05:00 begint hoort bij de
+    nacht van de festivaldag en valt dus op de volgende kalenderdag.
+
+    ``after`` is het begin waar dit einde bij hoort. Begint iets 's middags,
+    's avonds of 's nachts en zou het einde in de ochtend vóór dat begin
+    vallen (begin 04:30, einde 05:15; open van 14:00 tot 05:30), dan is het
+    de ochtend erna. Al het andere blijft staan: dat is een tikfout, geen
+    nacht."""
+    if value is None:
+        return None
+    moment = datetime.combine(_date(day, value), value)
+    if after is not None and value.hour < 12:
+        begins_late = after.hour >= 12 or after.hour * 60 + after.minute < DAY_STARTS
+        if begins_late and moment < datetime.combine(_date(day, after), after):
+            moment += timedelta(days=1)
+    return timezone.make_aware(moment).isoformat(timespec="minutes")
 
 
 def _clock(value):
@@ -173,7 +187,7 @@ def build(
                 "day": day.pk,
                 "stage": listing.stage_id,
                 "start": _moment(day, act.start_time),
-                "end": _moment(day, act.end_time),
+                "end": _moment(day, act.end_time, act.start_time),
                 "start_label": _clock(act.start_time),
                 "end_label": _clock(act.end_time),
                 "description": listing.description,
@@ -200,7 +214,7 @@ def build(
                 "name": day.visitor_info.title or day.name,
                 "date": day.date.isoformat(),
                 "opens": _moment(day, day.visitor_info.opens),
-                "closes": _moment(day, day.visitor_info.closes),
+                "closes": _moment(day, day.visitor_info.closes, day.visitor_info.opens),
             }
             for day in days.values()
         ],

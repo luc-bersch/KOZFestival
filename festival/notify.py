@@ -70,14 +70,18 @@ def send_reminders(today=None):
     )
     late = soon = 0
     for task in open_tasks.filter(due_date__lt=today).exclude(reminded_late_for=F_DUE):
-        _send(task, task.assignee, "Taak is te laat", f"{task.title} had op {task.due_date:%d-%m-%Y} klaar moeten zijn.")
+        if not _send(task, task.assignee, "Taak is te laat", f"{task.title} had op {task.due_date:%d-%m-%Y} klaar moeten zijn."):
+            # Niets verstuurd (de persoon hoort niet meer bij de organisatie):
+            # dan is er ook niet herinnerd.
+            continue
         task.reminded_late_for = task.due_date
         task.save(update_fields=["reminded_late_for"])
         late += 1
     window = today + timedelta(days=SOON_DAYS)
     for task in open_tasks.filter(due_date__gte=today, due_date__lte=window).exclude(reminded_soon_for=F_DUE):
         when = "vandaag" if task.due_date == today else f"op {task.due_date:%d-%m-%Y}"
-        _send(task, task.assignee, "Taak moet bijna klaar zijn", f"{task.title} moet {when} klaar zijn.")
+        if not _send(task, task.assignee, "Taak moet bijna klaar zijn", f"{task.title} moet {when} klaar zijn."):
+            continue
         task.reminded_soon_for = task.due_date
         task.save(update_fields=["reminded_soon_for"])
         soon += 1

@@ -524,7 +524,11 @@ class AdminOverviewTests(_Base):
         _entry(self.volunteer, status=TimeEntry.Status.PENDING)
         client = self.admin_client()
         first = client.get(reverse("admin_dashboard")).context["overview"]
-        second = client.get(f"{reverse('admin_dashboard')}?deel=werk").context["overview"]
+        # Het overzicht staat alleen op zijn eigen tabblad en wordt alleen
+        # daar berekend; het bezoek loopt op de andere tabbladen wel door.
+        other = client.get(f"{reverse('admin_dashboard')}?deel=werk")
+        self.assertNotIn("overview", other.context)
+        second = client.get(reverse("admin_dashboard")).context["overview"]
         self.assertEqual(first["pending_review"]["new"], 1)
         self.assertEqual(second["pending_review"]["new"], 1)
 

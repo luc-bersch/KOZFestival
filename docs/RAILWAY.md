@@ -33,8 +33,8 @@ De deploy-log meldt bij elke start of de sleutels nog uit de database komen.
 | `TRUST_PROXY_HEADERS` | `1` |
 | `TRUSTED_PROXY_IPS` | `100.64.0.0/10` (het interne netwerk van Railway) |
 | `CLIENT_IP_HEADER` | hoeft niet: op Railway is `X-Real-IP` de standaard. Daaruit leest de app het adres van de bezoeker (voor limieten en het auditlog) |
-| `SECURE_COOKIES` | `1` |
-| `SECURE_SSL_REDIRECT` | `1` |
+| `SECURE_COOKIES` | `1`. Op Railway ook de standaard als de variabele ontbreekt; alleen `0` zet het uit |
+| `SECURE_SSL_REDIRECT` | `1`. Op Railway ook de standaard als de variabele ontbreekt |
 | `SECURE_HSTS_SECONDS` | `31536000` |
 | `VISITOR_HOST` | het adres van de bezoekersapp, bijvoorbeeld `app.koz-festival.nl` (zie `docs/BEZOEKERS.md`); leeg = uit |
 | `CREW_HOST` | het eigen adres van de crew-app, `crew.koz-festival.nl`; leeg = geen doorverwijzing |

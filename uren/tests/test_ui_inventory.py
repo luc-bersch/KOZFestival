@@ -240,11 +240,20 @@ class UIInventoryTests(TestCase):
         )
         NFCTag.objects.create(name="Sticker bar", location=cls.place)
         VolunteerBadge.objects.create(user=cls.volunteer, label="Pasje 1", created_by=cls.admin)
+        # The roster shows the current week. Late on a Sunday evening "in an
+        # hour" is next week, and the shift (with its actions) was not on the
+        # page: the inventory then failed between 23:00 and midnight.
+        shift_start = now + timedelta(hours=1)
+        if (
+            timezone.localtime(shift_start).isocalendar()[:2]
+            != timezone.localtime(now).isocalendar()[:2]
+        ):
+            shift_start = now - timedelta(hours=6)
         Shift.objects.create(
             volunteer=cls.volunteer,
             location=cls.place,
-            starts_at=now + timedelta(hours=1),
-            ends_at=now + timedelta(hours=5),
+            starts_at=shift_start,
+            ends_at=shift_start + timedelta(hours=4),
             created_by=cls.admin,
         )
         for person in (cls.volunteer, cls.admin):

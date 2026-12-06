@@ -32,6 +32,7 @@ APP_ASSETS = (
     "bezoekers/app.js",
     "bezoekers/kids.css",
     "bezoekers/kids.js",
+    "bezoekers/push.js",
     "uren/qr-scanner.umd.min.js",
     "bezoekers/icon-192.png",
     "bezoekers/logo.png",

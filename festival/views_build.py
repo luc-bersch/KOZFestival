@@ -237,7 +237,7 @@ def build_attachment_add(request, list_id):
     # De uploadlimiet telt de toegangscontrole al (festival/access.py).
     added = store_uploads(
         request,
-        existing=build_list.attachments.count(),
+        existing=build_list.attachments.count,
         create=lambda **fields: BuildAttachment.objects.create(
             build_list=build_list, **fields
         ),

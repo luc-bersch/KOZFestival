@@ -158,6 +158,11 @@ class Deal(models.Model):
     invoice_outstanding = models.DecimalField(**MONEY, null=True, blank=True, editable=False)
     invoice_checked_at = models.DateTimeField(null=True, blank=True, editable=False)
     invoice_error = models.CharField(max_length=300, blank=True, editable=False)
+    # Gezet vlak voordat de app WeFact vraagt een factuur te maken of te
+    # versturen, en weer leeg zodra de uitkomst vaststaat. Blijft het staan,
+    # dan is niet bekend of WeFact het verzoek heeft uitgevoerd: de app doet
+    # het dan niet nog een keer (``services.create_invoice``).
+    invoice_busy_since = models.DateTimeField(null=True, blank=True, editable=False)
 
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
@@ -183,6 +188,19 @@ class Deal(models.Model):
     @property
     def has_invoice(self):
         return bool(self.invoice_id)
+
+    @property
+    def invoice_busy(self):
+        return self.invoice_busy_since is not None
+
+    @property
+    def invoice_unknown(self):
+        """Er is een factuur gevraagd, maar onbekend of WeFact hem heeft gemaakt."""
+        return self.invoice_busy and not self.has_invoice
+
+    @property
+    def lines_locked(self):
+        return self.has_invoice or self.invoice_busy
 
     @property
     def invoice_is_concept(self):

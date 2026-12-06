@@ -64,4 +64,4 @@ def wanted(request, current):
 def as_id(value):
     """Een nummer uit een formulier of adres, of None als het er geen is."""
     value = (value or "").strip()
-    return int(value) if value.isdigit() and len(value) < 12 else None
+    return int(value) if value.isdecimal() and len(value) < 12 else None

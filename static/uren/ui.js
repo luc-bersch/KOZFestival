@@ -178,9 +178,16 @@
     if (event.defaultPrevented || form.method.toLowerCase() !== "post" || form.hasAttribute("data-no-dialog")) return;
     event.preventDefault();
     const submitter = event.submitter;
+    // Eerst de gegevens verzamelen, dan pas de knop uitzetten: de naam en
+    // waarde van een uitgeschakelde knop gaan niet mee.
+    let body;
+    try {
+      body = new FormData(form, submitter || undefined);
+    } catch (_) {
+      body = new FormData(form);
+    }
     if (submitter) submitter.disabled = true;
     try {
-      const body = new FormData(form, submitter || undefined);
       // form.action geeft bij een formulier zonder action-attribuut de URL
       // van de pagina eronder (de lijst); dan hoort het naar de bewerkpagina.
       const response = await fetch(form.getAttribute("action") || dialog.dataset.url, {
@@ -228,8 +235,13 @@
   });
 
   // Een link naar #id van een sheet opent die sheet.
+  // Een # met een los %-teken is geen geldige codering; dat is dan gewoon
+  // geen id, en mag de rest van het script niet stoppen.
+  const hashId = hash => {
+    try { return decodeURIComponent(hash.slice(1)); } catch (_) { return ""; }
+  };
   const openFromHash = () => {
-    const id = decodeURIComponent(location.hash.slice(1));
+    const id = hashId(location.hash);
     const target = id ? document.getElementById(id) : null;
     if (target && target.matches("details")) target.open = true;
   };
@@ -237,7 +249,7 @@
   window.addEventListener("hashchange", openFromHash);
   document.addEventListener("click", event => {
     const link = event.target.closest('a[href^="#"]');
-    const target = link && document.getElementById(decodeURIComponent(link.hash.slice(1)));
+    const target = link && document.getElementById(hashId(link.hash));
     if (target?.matches("details.sheet")) {
       event.preventDefault();
       link.closest("details[open]")?.removeAttribute("open");

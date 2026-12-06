@@ -100,7 +100,7 @@ def fetch(year):
     pagina het jaar nog niet noemt. Stuurt niets mee over deze installatie."""
     request = urllib.request.Request(SOURCE_URL, headers={"User-Agent": "Mozilla/5.0"})
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:  # noqa: S310 - vast https-adres
+        with urllib.request.urlopen(request, timeout=8) as response:  # noqa: S310 - vast https-adres
             page = response.read(2_000_000).decode("utf-8", "replace")
     except Exception:  # noqa: BLE001 - geen netwerk is geen fout van de app
         return None
@@ -249,7 +249,16 @@ def apply(limits, actor=None):
         )
         if not new_day and (special.starts_at, special.ends_at) != (start, end):
             continue  # door de beheerder aangepast venster: afblijven
-        if CreditRule.objects.filter(credit_type=kind, hours_special_day=special).exists():
+        existing = CreditRule.objects.filter(credit_type=kind, hours_special_day=special).order_by("pk").first()
+        if existing is not None:
+            if not existing.active:
+                # Uitgezet toen de afbraakdag hier wegging (hierboven), en nu
+                # staat de dag er weer: dan hoort het vaste bedrag er ook weer.
+                existing.active = True
+                existing.save(update_fields=["active"])
+                done.append(
+                    f"Vast bedrag voor {day.name} ({day.date:%d-%m-%Y}) weer aangezet."
+                )
             continue
         rule = CreditRule(
             credit_type=kind, name=f"Afbreekdag {day.name}"[:120], audience=Module.BUILD.value,
@@ -309,7 +318,10 @@ def status():
         if edition
         else []
     )
-    covered = {rule.hours_special_day.key for rule in rules if rule.hours_special_day_id}
+    # Een uitgezette regel betaalt niets uit en telt dus niet als ingericht.
+    covered = {
+        rule.hours_special_day.key for rule in rules if rule.hours_special_day_id and rule.active
+    }
     return {
         "type": kind,
         "rules": rules,

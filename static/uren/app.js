@@ -35,7 +35,16 @@
       headers: {"X-CSRFToken": csrf(), "Content-Type": "application/json"},
       body: JSON.stringify(body || {})
     });
-    const data = await response.json();
+    // Een foutpagina (te vaak geprobeerd, server even weg) is geen JSON; dan
+    // hoort de gebruiker een gewone zin te zien en geen "Unexpected token <".
+    let data;
+    try {
+      data = await response.json();
+    } catch (_) {
+      throw new Error(response.status === 429
+        ? "Te vaak geprobeerd. Wacht even en probeer het opnieuw."
+        : "Bevestigen is niet gelukt. Probeer het opnieuw.");
+    }
     if (!response.ok || data.ok === false) throw new Error(data.error || "Bevestigen is niet gelukt.");
     return data;
   };
@@ -871,16 +880,29 @@
         refreshing = false;
       }
     };
-    window.setInterval(refresh, 5000);
+    // Standaard elke vijf seconden; een scherm dat minder haast heeft (het
+    // eigen saldo) zegt dat met data-live-interval. Wie terugkomt naar het
+    // tabblad ziet meteen de stand van nu.
+    const interval = Math.max(2000, Number(initialRegion.dataset.liveInterval) || 5000);
+    window.setInterval(refresh, interval);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
     // Na een actie in de lijst (goedkeuren) meteen verversen, niet pas na vijf seconden.
     document.body.addEventListener("uren-gewijzigd", () => window.setTimeout(refresh, 100));
   });
 
   document.body.addEventListener("htmx:responseError", event => {
     const form = event.detail.elt?.closest?.("form");
-    const target = form?.querySelector(".inline-feedback");
-    if (!target) return;
-    target.textContent = event.detail.xhr.responseText || "Opslaan is niet gelukt. Probeer het opnieuw.";
+    // De plek voor de melding staat vaak naast het formulier in dezelfde
+    // regel, niet erin; zonder die tweede blik bleef een fout onzichtbaar.
+    const target = form?.querySelector(".inline-feedback")
+      || event.detail.elt?.closest?.("li, tr, .task-card, .form-card, section")?.querySelector(".inline-feedback");
+    const xhr = event.detail.xhr;
+    // Een hele foutpagina is geen melding.
+    const text = xhr.responseText && !xhr.responseText.trimStart().startsWith("<") && xhr.responseText.length < 300
+      ? xhr.responseText
+      : "Opslaan is niet gelukt. Probeer het opnieuw.";
+    if (!target) { window.alert(text); return; }
+    target.textContent = text;
     target.classList.add("error");
   });
 

@@ -70,7 +70,7 @@ docker build -q -t kozapp-proef . | Out-Null
 if ($LASTEXITCODE -ne 0) { Fail "de image bouwt niet" } else {
     docker rm -f kozproef 2>$null | Out-Null
     $proefWachtwoord = -join ((1..24) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
-    docker run -d --name kozproef --network kozapp-dev_default -e PORT=3000 -e "DATABASE_URL=$dbUrl/kozproef" -e DEBUG=0 -e ALLOWED_HOSTS=kozproef -e RAILWAY_ENVIRONMENT=proef -e INITIAL_ADMIN_USERNAME=beheer -e "INITIAL_ADMIN_FULL_NAME=Proef Beheerder" -e "INITIAL_ADMIN_PASSWORD=$proefWachtwoord" kozapp-proef sh scripts/railway_start.sh | Out-Null
+    docker run -d --name kozproef --network kozapp-dev_default -e PORT=3000 -e "DATABASE_URL=$dbUrl/kozproef" -e DEBUG=0 -e ALLOWED_HOSTS=kozproef -e RAILWAY_ENVIRONMENT=proef -e SECURE_COOKIES=0 -e SECURE_SSL_REDIRECT=0 -e INITIAL_ADMIN_USERNAME=beheer -e "INITIAL_ADMIN_FULL_NAME=Proef Beheerder" -e "INITIAL_ADMIN_PASSWORD=$proefWachtwoord" kozapp-proef sh scripts/railway_start.sh | Out-Null
     $up = $false
     foreach ($i in 1..30) {
         Start-Sleep 3

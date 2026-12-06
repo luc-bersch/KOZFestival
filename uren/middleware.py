@@ -84,6 +84,11 @@ class SecurityHeadersMiddleware:
         # bevatten. Alleen expliciet publieke infrastructuur blijft cachebaar.
         match = getattr(request, "resolver_match", None)
         public = match and match.url_name in {"assetlinks", "manifest", "service_worker", "health"}
+        # Het logo en de pictogrammen staan op elke pagina en zijn van niemand
+        # geheim; hun adres draagt een versie. Zonder dit haalde elke
+        # paginaweergave ze opnieuw op.
+        if match and match.url_name in {"brand_logo", "brand_icon"} and response.status_code in (200, 304):
+            public = True
         static = request.path_info.startswith(settings.STATIC_URL) and response.status_code == 200
         # Publieke inhoud van de bezoekersapp zet zelf een Cache-Control en
         # meldt dat met ``allow_public_cache`` (bezoekers/views_public.py).

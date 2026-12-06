@@ -25,6 +25,7 @@ from uren.credits_engine import summarise
 from uren.iban import validate, IBANError
 from uren.locking import domain_transaction
 from uren.models import (
+    AuditEvent,
     AttendanceProof, AttendanceRound, AttendanceRoundParticipant, CreditCondition, CreditEntry,
     CreditRule, CreditType, FinancialPeriod, FinancialPolicyVersion, Kiosk,
     NFCTag, PasswordResetGrant, PasskeyRecovery, PayoutAccount, PlatformSettings,
@@ -326,6 +327,20 @@ class AccountingRegressionTests(TestCase):
             second = self.client.get(url)
         self.assertEqual(first.status_code, 200)
         self.assertEqual(first.content, second.content)
+
+    def test_the_bank_file_is_not_fetched_through_a_link_on_another_site(self):
+        self.entry()
+        batch = self.batch()
+        url = reverse("credit_payout_file", args=[batch.pk])
+        for origin in ("cross-site", "same-site"):
+            response = self.client.get(url, headers={"Sec-Fetch-Site": origin})
+            self.assertRedirects(
+                response, reverse("credit_payout_detail", args=[batch.pk]), fetch_redirect_response=False
+            )
+        self.assertFalse(AuditEvent.objects.filter(action="credits.batch_downloaded").exists())
+        # Vanaf de eigen pagina of het adres zelf intikken werkt gewoon.
+        for origin in ("same-origin", "none"):
+            self.assertEqual(self.client.get(url, headers={"Sec-Fetch-Site": origin}).status_code, 200)
 
     def test_delete_requires_bank_resolution_and_scrubs_remittance(self):
         self.entry()

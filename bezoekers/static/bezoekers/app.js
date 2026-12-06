@@ -2494,6 +2494,11 @@
   // Een aangemeld toestel houdt zijn favorieten en dagen bij de server actueel.
   syncPush();
   if (!PREVIEW && body.dataset.sw && "serviceWorker" in navigator) {
+    // Kwam het netwerk te laat en is het pakket toch nieuw (sw.js), dan meteen
+    // opnieuw lezen: een noodmelding wacht niet op de volgende ronde.
+    navigator.serviceWorker.addEventListener("message", event => {
+      if (event.data && event.data.type === "koz-inhoud") refresh();
+    });
     navigator.serviceWorker.register(body.dataset.sw, { scope: "/" }).catch(() => {});
   }
 })();

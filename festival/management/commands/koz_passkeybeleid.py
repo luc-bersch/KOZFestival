@@ -60,10 +60,27 @@ class Command(BaseCommand):
         )
         self.stdout.write("Passkeybeleid: op optioneel gezet.")
 
+    @staticmethod
+    def _deliberate(address):
+        """Is dit een echt adres waar de app nu op draait? Alleen dan trekt een
+        ander adres de oude passkeys in."""
+        if not address or "." not in address or address == "localhost":
+            return False
+        return not settings.CREW_HOST or address == settings.CREW_HOST
+
     def _address(self, platform):
         current = settings.PASSKEY_RP_ID
         previous = platform.passkey_rp_id
         if previous == current:
+            return
+        if previous and not self._deliberate(current):
+            # Een ontbrekende of verkeerd getypte variabele is geen verhuizing.
+            # Intrekken is niet terug te draaien, en wie geen passkey meer
+            # heeft, hoeft bij optioneel beleid ook niets meer te bevestigen.
+            self.stdout.write(
+                f"Passkeys: PASSKEY_RP_ID is nu {current or '(leeg)'}, maar de passkeys horen bij "
+                f"{previous}. Dat lijkt geen verhuizing: er is niets ingetrokken. Zet de variabele goed."
+            )
             return
         revoked = 0
         if previous:

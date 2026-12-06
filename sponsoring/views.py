@@ -196,7 +196,7 @@ def _deal_page(request, deal, **forms):
         "wefact_ready": wefact.configured(),
         "invoice_mode": Config.load().effective_mode,
         "sending_enabled": Config.load().sending_enabled,
-        "can_change_lines": not deal.has_invoice,
+        "can_change_lines": not deal.lines_locked,
         "ticket_row": getattr(deal, "ticket_row", None),
     }
     context.update(forms)
@@ -245,6 +245,13 @@ def deal_status(request, deal_id):
 @org_required
 def deal_delete(request, deal_id):
     item = _deal(deal_id)
+    if item.invoice_unknown:
+        messages.error(
+            request,
+            "Voor deze deal is een factuur gevraagd en het is niet zeker of WeFact hem heeft gemaakt. "
+            "Kijk eerst in WeFact.",
+        )
+        return redirect("sponsoring_deal", item.pk)
     if item.has_invoice:
         messages.error(
             request,
@@ -263,8 +270,8 @@ def deal_delete(request, deal_id):
 @org_required
 def line_add(request, deal_id):
     item = _deal(deal_id)
-    if item.has_invoice:
-        messages.error(request, "Er is al een factuur gemaakt; de regels liggen vast.")
+    if item.lines_locked:
+        messages.error(request, "Er is een factuur gemaakt of gevraagd; de regels liggen vast.")
         return redirect("sponsoring_deal", item.pk)
     if not limits.room_left(request, item.lines.count(), limits.MAX_LINES_PER_DEAL, "regels per deal"):
         return redirect("sponsoring_deal", item.pk)
@@ -304,8 +311,8 @@ def _line(line_id):
 @org_required
 def line_edit(request, line_id):
     line = _line(line_id)
-    if line.deal.has_invoice:
-        messages.error(request, "Er is al een factuur gemaakt; de regels liggen vast.")
+    if line.deal.lines_locked:
+        messages.error(request, "Er is een factuur gemaakt of gevraagd; de regels liggen vast.")
         return redirect("sponsoring_deal", line.deal_id)
     form = LineEditForm(request.POST or None, instance=line)
     if request.method == "POST" and form.is_valid():
@@ -325,8 +332,8 @@ def line_edit(request, line_id):
 def line_delete(request, line_id):
     line = _line(line_id)
     item = line.deal
-    if item.has_invoice:
-        messages.error(request, "Er is al een factuur gemaakt; de regels liggen vast.")
+    if item.lines_locked:
+        messages.error(request, "Er is een factuur gemaakt of gevraagd; de regels liggen vast.")
         return redirect("sponsoring_deal", item.pk)
     record_event("sponsoring.line_deleted", target=item, details={"kind": line.kind})
     line.delete()
@@ -338,16 +345,20 @@ def line_delete(request, line_id):
 @require_POST
 @org_required
 def deal_invoice(request, deal_id):
-    """Factuur maken, versturen of de stand ophalen. Geld gaat nooit stil:
-    elke stap staat in het auditlog (``services``)."""
+    """Factuur maken, versturen, de stand ophalen of loskoppelen. Geld gaat
+    nooit stil: elke stap staat in het auditlog (``services``).
+
+    Deze view staat buiten de centrale vergrendeling (``uren/locking.py``):
+    WeFact kan traag zijn en daar mag het klokken niet op wachten. Wat wordt
+    vastgelegd, vergrendelt ``services`` zelf."""
     item = _deal(deal_id)
     action = request.POST.get("action", "")
     try:
         if action in ("concept", "maak-en-verstuur"):
             if not item.confirmed:
-                raise wefact.WeFactError("Zet de deal eerst op Toegezegd.")
+                raise services.Refusal("Zet de deal eerst op Toegezegd.")
             if action == "maak-en-verstuur" and not Config.load().sending_enabled:
-                raise wefact.WeFactError(
+                raise services.Refusal(
                     "Versturen vanuit de app staat uit. Maak een concept en verstuur het in WeFact."
                 )
             item = services.create_invoice(item, actor=request.user)
@@ -365,10 +376,12 @@ def deal_invoice(request, deal_id):
         elif action == "ververs":
             services.refresh_invoice(item)
             messages.success(request, "De stand van de factuur is opgehaald.")
+        elif action == "loskoppelen":
+            messages.success(request, services.detach_invoice(item, actor=request.user))
         else:
             messages.error(request, "Onbekende actie.")
     except wefact.WeFactError as error:
-        Deal.objects.filter(pk=item.pk).update(invoice_error=str(error)[:300])
+        services.note_error(item, error)
         messages.error(request, str(error))
     return redirect("sponsoring_deal", item.pk)
 

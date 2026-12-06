@@ -378,3 +378,33 @@ def test_a_new_address_revokes_the_old_passkeys(settings):
     assert key.revoked_at is not None
     event = AuditEvent.objects.get(action="passkey.revoked_new_address")
     assert event.details == {"old": "kozfestival-production.up.railway.app", "new": "crew.koz-festival.nl", "passkeys": 1}
+
+
+@pytest.mark.parametrize("address, crew_host", [
+    ("localhost", ""),                                   # de variabele ontbreekt
+    ("", ""),
+    ("crew.koz-festival.n", "crew.koz-festival.nl"),     # vertypt
+    ("backstage.koz-festival.nl", "crew.koz-festival.nl"),
+])
+def test_a_missing_or_mistyped_address_revokes_nothing(settings, address, crew_host):
+    """Intrekken kan niet terug, en zonder passkey vraagt een beheeractie bij
+    optioneel beleid geen bevestiging meer. Een vergissing in de variabele mag
+    dat dus niet veroorzaken."""
+    PlatformSettings.objects.filter(pk=1).delete()
+    key = passkey(make_user("vrijwilliger"))
+    settings.CREW_HOST = "crew.koz-festival.nl"
+    settings.PASSKEY_RP_ID = "crew.koz-festival.nl"
+    call_command("koz_passkeybeleid")
+    settings.CREW_HOST = crew_host
+    settings.PASSKEY_RP_ID = address
+    call_command("koz_passkeybeleid")
+    key.refresh_from_db()
+    assert key.revoked_at is None
+    assert PlatformSettings.objects.get(pk=1).passkey_rp_id == "crew.koz-festival.nl"
+    assert not AuditEvent.objects.filter(action="passkey.revoked_new_address").exists()
+    # Staat de variabele weer goed, dan is er niets aan de hand.
+    settings.CREW_HOST = "crew.koz-festival.nl"
+    settings.PASSKEY_RP_ID = "crew.koz-festival.nl"
+    call_command("koz_passkeybeleid")
+    key.refresh_from_db()
+    assert key.revoked_at is None

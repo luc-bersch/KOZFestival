@@ -1,5 +1,74 @@
 # Changelog
 
+## Review van de drie apps: fouten, snelheid en beveiliging — 2026-12-06
+
+Migratie `sponsoring.0003`. Een kritische review van de crew-app, de
+bezoekersapp en Backstage/Sponsoring; hieronder wat is aangepast. Wat bewust
+is blijven liggen staat in `docs/KOZ.md` (Nog open, review van 6 december).
+
+**Klokken wacht nergens meer op**
+
+- Verzoeken aan WeFact (factuur maken, versturen, stand ophalen, relaties
+  ophalen) lopen niet meer binnen de centrale vergrendeling. Een trage
+  boekhouding hield daarvoor al het klokken en elk formulier op.
+- Hetzelfde voor foto's en pdf's bij taken, lijsten en bands (het verkleinen
+  gebeurt vooraf, de grenzen worden daarna opnieuw geteld), voor feedback en
+  de enquête van de bezoekersapp, en voor het lezen van een tegoed.
+- Het beheeroverzicht rekent alleen nog op het tabblad Overzicht; de
+  startschermen verversen minder vaak en niet als het scherm uit staat.
+
+**Sponsoring en facturen**
+
+- Vóór elk verzoek aan WeFact legt de app vast dat er een verzoek loopt. Een
+  dubbele tik, een tweede tabblad of de uurlijkse taak maakt of verstuurt
+  daardoor nooit een tweede factuur, ook niet als het antwoord verloren ging.
+  Bij een onbekende afloop zegt de deal dat en gebeurt er niets vanzelf; na
+  nakijken in WeFact kies je *Opnieuw mogelijk maken*.
+- *Loskoppelen* van een conceptfactuur die in WeFact is verwijderd; een
+  verstuurde factuur wordt nooit losgekoppeld. Met een factuur of een lopend
+  verzoek liggen de regels vast en kan de deal niet weg.
+- Alle debiteuren worden opgehaald, ook als WeFact minder per pagina geeft dan
+  gevraagd. Een antwoord zonder factuur telt als onbekende afloop.
+- Omzet per pakket telt aantal × prijs; vrijkaarten waar al iets op is
+  ingevuld verdwijnen niet meer als een deal even terug naar voorgesteld gaat.
+- Excel inlezen: namen worden vergeleken zonder leestekens en rechtsvorm, een
+  pakketnummer telt alleen als de naam ook klopt, rare getallen geven geen
+  foutpagina meer.
+
+**Crew-app**
+
+- Rekeningnummer: een beheerder die zelf een nummer invulde en het daarna
+  afkeurde, kon het bij een tweede poging zelf goedkeuren. Dat kan niet meer.
+- Een verwijderd account kan niet meer worden geactiveerd of een nieuw
+  wachtwoord krijgen. Het bankbestand wordt niet meer geleverd aan een andere
+  website die ernaar verwijst. IBAN's met controlegetal 00, 01 of 99 worden
+  geweigerd. Vreemde cijfertekens in formulieren geven geen foutpagina meer.
+- Op Railway staan beveiligde cookies en de doorverwijzing naar https aan, ook
+  als de variabelen ontbreken.
+- Een groot verzoek zonder geldige inlog wordt geweigerd vóór het wordt
+  ingelezen, ook op de routes voor foto's.
+- `koz_passkeybeleid` met een vertypt adres trekt geen toestellen meer in.
+- Vergoedingen: opnieuw ophalen van de bedragen gooit een bevestiging niet
+  meer weg; een afbouwdag die terugkomt, telt weer mee.
+- Herinneringen voor taken: alleen afgevinkt als er echt iets is verstuurd, en
+  opnieuw voor wie de taak overneemt. Bij het verwijderen van een account
+  wordt de naam alleen als heel woord uit het logboek gehaald.
+- Formulieren in een venster sturen hun knop weer mee; een foutmelding van de
+  server komt bij het formulier te staan in plaats van te verdwijnen.
+
+**Bezoekersapp**
+
+- Kwam het nieuwe pakket op een traag netwerk te laat, dan zag de app een
+  noodmelding pas bij de volgende ronde (tot vier minuten). Nu meteen.
+- Logo's van partners en de foto na afloop blijven bewaard voor gebruik zonder
+  netwerk; `push.js` ook.
+- Een telefoon die nog een net verborgen dag meestuurt, kan zich weer
+  aanmelden voor meldingen.
+- Een act die na middernacht begint en na 05:00 eindigt, eindigt niet meer
+  vóór hij begint; een dag die 's ochtends sluit, sluit de ochtend erna.
+- De foto na afloop en een partnerlogo mogen even groot zijn als elke andere
+  foto (12 MB); een half teken in feedback geeft een nette weigering.
+
 ## Backstage: de organisatie op een eigen adres — 2026-12-06
 
 Migratie `festival.0012`. Zie `docs/BACKSTAGE.md`. Staat uit tot de variabele

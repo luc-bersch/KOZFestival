@@ -129,6 +129,39 @@ class AdminFillsInPayoutTests(TestCase):
         self.assertTrue(account.payable)
         self.assertEqual(account.status_label, "ingevuld door beheer")
 
+    def test_blocking_your_own_entry_does_not_get_around_the_second_admin(self):
+        """Wie het nummer invulde, keurt het nooit zelf goed zolang er een
+        andere beheerder is: ook niet door het eerst te blokkeren."""
+        second = user(
+            username="tweede", full_name="Tom Tweede", is_admin=True, is_volunteer=False
+        )
+        self.fill()
+        account = PayoutAccount.objects.get(user=self.volunteer)
+        self.assertEqual(account.check_status, PayoutAccount.Check.MISMATCH)
+        url = reverse("credit_balance_detail", args=[self.volunteer.pk])
+        for action in ("uitbetaling_afkeuren", "uitbetaling_goedkeuren"):
+            account.refresh_from_db()
+            mark_recent(self.client, self.key)
+            self.client.post(url, {"actie": action, "payout_fingerprint": account.fingerprint})
+        account.refresh_from_db()
+        self.assertEqual(account.check_status, PayoutAccount.Check.MISMATCH)
+        self.assertEqual(account.filled_by, self.admin)
+        self.assertFalse(account.payable)
+        self.assertEqual(account.status_label, "geblokkeerd door beheer")
+        self.assertFalse(AuditEvent.objects.filter(action="account.payout_verified").exists())
+        # Geblokkeerd wacht niet meer op iemand: het signaal is weg.
+        from uren.risk import detect_signals
+        kinds = {signal.kind for signal in detect_signals()}
+        self.assertNotIn("rekening_wacht_op_tweede_beheerder", kinds)
+        # De tweede beheerder kan het wel alsnog goedkeuren.
+        key = passkey(second)
+        self.client.force_login(second)
+        mark_recent(self.client, key)
+        self.client.post(url, {"actie": "uitbetaling_goedkeuren", "payout_fingerprint": account.fingerprint})
+        account.refresh_from_db()
+        self.assertEqual(account.check_status, PayoutAccount.Check.VERIFIED)
+        self.assertEqual(account.checked_by, second)
+
     def test_that_it_was_the_admin_stays_visible_in_the_audit(self):
         self.fill()
         event = AuditEvent.objects.get(action="account.payout_filled_by_admin")

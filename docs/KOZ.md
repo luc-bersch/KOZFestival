@@ -134,6 +134,31 @@ iets, los dan de oorzaak op en pas niet de test aan.
   regelen (`festival/security_status.py`): variabelen die weg moeten, sleutels
   die nog in de database staan, en het adres waarmee de app je ziet.
 
+Nog open, uit de review van 6 december 2026 (alle drie de apps; wat is
+opgelost staat in `CHANGELOG.md`). Bewust niet aangepast:
+
+- **WeFact is nog niet tegen de echte dienst gedraaid.** Vorm van het verzoek,
+  btw-codes, of versturen een concept definitief maakt, paginagrootte en wat
+  WeFact antwoordt op een verwijderde factuur zijn aannames. Een gecrediteerde
+  of vervallen factuur (status 8 en 9) wordt daarom nog niet apart behandeld.
+- **Bedragen van de Belastingdienst ophalen** gebeurt nog binnen de centrale
+  vergrendeling (één keer per jaar, alleen een beheerder; wachttijd nu 8 s).
+- **Een beheerder die de andere beheerder verwijdert**, kan daarna zijn eigen
+  invoer van een rekeningnummer goedkeuren. Dat vraagt al de rechten om
+  accounts te beheren; alleen een derde beheerder of een vaste tweede lost dat op.
+- **Jaarmaximum na het samenvouwen van het grootboek** (speelt vanaf 2033) en
+  de teller van inlogpogingen (eerst kijken, dan tellen: bij veel gelijktijdige
+  pogingen een paar te veel).
+- **Geen extra indexen en geen tussenopslag van rechten of risicosignalen.** De
+  tabellen zijn klein; rechten onthouden zou een ingetrokken module even
+  laten doorwerken.
+- **Bezoekersapp:** het pakket wordt niet gecomprimeerd door de app zelf en
+  drukte/noodmelding zitten in hetzelfde pakket; de speurtocht is na te maken
+  door wie de code leest (zo bedoeld, er is geen prijs van waarde); pushen
+  naar duizenden telefoons duurt minuten. Hoort bij de belastingtest.
+- **Bij het opstarten lopen elf beheercommando's**; dat kost tijd bij elke
+  uitrol maar is nu geen probleem.
+
 Nog open, uit de review van 28 november 2026 (tweede ronde):
 
 - **Back-ups.** Op Railway zijn er geen. Alles, ook foto's, staat in één

@@ -1,15 +1,18 @@
 """De regels van sponsoring: wat een deal waard is, wat er van een pakket nog
 vrij is, wanneer er een factuur komt en wat er op de vrijkaartenlijst staat."""
 
+import logging
+from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
+from django.db.models import F, Q, Sum
 from django.utils import timezone
 
 from festival.models import EventDay
 from uren.audit import record_event
+from uren.locking import domain_transaction, serialised
 
 from . import wefact
 from .models import (
@@ -30,6 +33,25 @@ MAX_TICKETS_PER_ROW = 32767
 # Zoveel mag het totaal in WeFact afwijken van dat van de app (afronding per
 # regel); meer wijst op een verkeerde btw-code.
 AMOUNT_TOLERANCE = Decimal("0.10")
+# Wat er in ``Deal.invoice_amount`` en ``invoice_outstanding`` past.
+MAX_STORED_AMOUNT = Decimal("9999999.99")
+# Zo lang kan een verzoek aan WeFact hoogstens onderweg zijn (twee aanroepen
+# van elk ``wefact.TIMEOUT``, ruim genomen). Pas daarna mag "Stand ophalen" de
+# claim van een deal opruimen.
+BUSY_GRACE = timedelta(minutes=2)
+BUSY_TEXT = "Er wordt al aan de factuur van deze deal gewerkt. Wacht even en kijk dan opnieuw."
+UNKNOWN_TEXT = (
+    "Bij een eerdere poging is niet zeker geworden of de factuur in WeFact is gemaakt. "
+    "Kijk in WeFact bij de concepten. Staat hij er niet, kies dan hier Opnieuw mogelijk maken."
+)
+
+logger = logging.getLogger(__name__)
+
+
+class Refusal(wefact.WeFactError):
+    """De app zelf zegt nee (de deal is er niet klaar voor, er wordt al aan
+    gewerkt). Er is niets naar WeFact gegaan; het is geen fout van de factuur
+    en wordt dus niet bij de deal bewaard."""
 
 
 # --- Bedragen en vrijkaarten van één deal -------------------------------------
@@ -70,20 +92,26 @@ def free_tickets(deal):
 def package_usage(edition):
     """Per pakket: hoeveel er verkocht zijn (toegezegd of verder), hoeveel er
     in een voorstel zitten en hoeveel er nog vrij zijn (``None`` = onbeperkt)."""
-    sold, proposed = {}, {}
+    sold, proposed, revenue = {}, {}, {}
     rows = (
         DealLine.objects.filter(deal__edition=edition, package__isnull=False)
         .exclude(deal__status=Deal.Status.LOST)
-        .values_list("package_id", "deal__status", "quantity")
+        .values_list("package_id", "deal__status", "quantity", "unit_price")
     )
-    for package_id, status, quantity in rows:
+    for package_id, status, quantity, unit_price in rows:
         target = sold if status in Deal.CONFIRMED else proposed
         target[package_id] = target.get(package_id, 0) + quantity
+        if status in Deal.CONFIRMED:
+            # Wat er echt is afgesproken, niet de lijstprijs: een pakket kan
+            # met korting of als combinatie zijn verkocht.
+            revenue[package_id] = revenue.get(package_id, ZERO) + quantity * unit_price
     usage = []
     for package in Package.objects.filter(edition=edition):
         n_sold = sold.get(package.pk, 0)
         n_proposed = proposed.get(package.pk, 0)
         left = None if package.available is None else package.available - n_sold
+        # Een pakket dat niet meer wordt aangeboden, staat niet meer te koop.
+        for_sale = left is not None and package.active
         usage.append(
             {
                 "package": package,
@@ -92,8 +120,8 @@ def package_usage(edition):
                 "left": left,
                 "full": left is not None and left <= 0,
                 "over": left is not None and left < 0,
-                "revenue": package.price * n_sold,
-                "open_value": package.price * max(left, 0) if left is not None else None,
+                "revenue": revenue.get(package.pk, ZERO),
+                "open_value": package.price * max(left, 0) if for_sale else None,
             }
         )
     return usage
@@ -162,18 +190,29 @@ def dashboard(edition):
         "tickets": tickets,
         "usage": usage,
         "sold_packages": sum(row["sold"] for row in usage),
-        "open_packages": sum(row["left"] for row in usage if row["left"] and row["left"] > 0),
+        "open_packages": sum(
+            row["left"] for row in usage if row["left"] and row["left"] > 0 and row["package"].active
+        ),
     }
 
 
 # --- Vrijkaarten ---------------------------------------------------------------
 
 
+@serialised
 def sync_free_tickets(deal):
     """De regel van een deal op de vrijkaartenlijst: staat er zodra de deal is
     toegezegd en vrijkaarten heeft, en verdwijnt als dat niet meer zo is."""
-    count = min(free_tickets(deal), MAX_TICKETS_PER_ROW) if deal.confirmed else 0
     row = FreeTicket.objects.filter(deal=deal).first()
+    if not deal.confirmed:
+        # Niet (meer) toegezegd: de regel staat niet op de lijst
+        # (``listed_tickets``). Wat iemand er zelf bij zette (de verdeling over
+        # de dagen, een notitie, uitgegeven) blijft bewaard voor als de deal
+        # terugkomt: één verkeerde tik op de status gooit dat niet weg.
+        if row is not None and not (row.handed_out or row.note or row.days.exists()):
+            row.delete()
+        return None
+    count = min(free_tickets(deal), MAX_TICKETS_PER_ROW)
     if count <= 0:
         if row is not None:
             row.delete()
@@ -197,6 +236,13 @@ def sync_free_tickets(deal):
     return row
 
 
+def listed_tickets():
+    """De regels die op de vrijkaartenlijst staan: de eigen regels en die van
+    toegezegde deals. De regel van een deal die (even) niet is toegezegd,
+    slaapt (``sync_free_tickets``)."""
+    return FreeTicket.objects.filter(Q(deal__isnull=True) | Q(deal__status__in=Deal.CONFIRMED))
+
+
 def show_days(edition):
     return list(EventDay.objects.filter(edition=edition, kind=EventDay.Kind.SHOW))
 
@@ -218,7 +264,7 @@ def ticket_overview(edition):
     """De lijst per categorie, met per dag het aantal en wat nog te verdelen is."""
     days = show_days(edition)
     rows = list(
-        FreeTicket.objects.filter(edition=edition).select_related("deal").prefetch_related("days")
+        listed_tickets().filter(edition=edition).select_related("deal").prefetch_related("days")
     )
     groups, per_day, total, unassigned = [], dict.fromkeys((d.pk for d in days), 0), 0, 0
     for key, label in FreeTicket.Category.choices:
@@ -265,14 +311,25 @@ def invoice_lines(deal):
     ]
 
 
-def _store_invoice(deal, state):
+def _stored_amount(value):
+    """Een bedrag uit WeFact dat niet in de kolom past, is geen bedrag."""
+    if value is None or not value.is_finite() or abs(value) > MAX_STORED_AMOUNT:
+        return None
+    return value
+
+
+def _store_invoice(deal, state, *, release=True):
+    """Legt vast wat WeFact over de factuur zegt. ``release``: de uitkomst van
+    het verzoek staat hiermee vast, de claim kan weg."""
     deal.invoice_id = state["id"] or deal.invoice_id
     deal.invoice_code = state["code"] or deal.invoice_code
     deal.invoice_status = state["status"]
-    deal.invoice_amount = state["amount"]
-    deal.invoice_outstanding = state["outstanding"]
+    deal.invoice_amount = _stored_amount(state["amount"])
+    deal.invoice_outstanding = _stored_amount(state["outstanding"])
     deal.invoice_checked_at = timezone.now()
-    deal.invoice_error = ""
+    deal.invoice_error = _concept_warning(deal)
+    if release:
+        deal.invoice_busy_since = None
     # De factuur bepaalt de stand van de deal, maar alleen vooruit: een deal
     # die afviel of handmatig op betaald staat, zet WeFact niet terug.
     if deal.status in (Deal.Status.AGREED, Deal.Status.INVOICED):
@@ -283,53 +340,188 @@ def _store_invoice(deal, state):
     deal.save(
         update_fields=[
             "invoice_id", "invoice_code", "invoice_status", "invoice_amount",
-            "invoice_outstanding", "invoice_checked_at", "invoice_error", "status", "updated_at",
+            "invoice_outstanding", "invoice_checked_at", "invoice_error", "invoice_busy_since",
+            "status", "updated_at",
         ]
     )
+
+
+def _locked(deal_id):
+    """De deal, vergrendeld. Altijd binnen ``domain_transaction()``: eerst de
+    centrale vergrendeling, dan de rij (dezelfde volgorde als overal)."""
+    return (
+        Deal.objects.select_for_update(of=("self",))
+        .select_related("relation", "edition")
+        .get(pk=deal_id)
+    )
+
+
+def _release(deal_id):
+    Deal.objects.filter(pk=deal_id).update(invoice_busy_since=None)
 
 
 def create_invoice(deal, *, actor=None, system=False):
     """Maakt de factuur van een deal in WeFact, als concept.
 
-    Eén deal krijgt hoogstens één factuur: de rij wordt vergrendeld zodat twee
-    tikken (of de knop en de automaat) er samen niet twee maken."""
-    with transaction.atomic():
-        deal = Deal.objects.select_for_update(of=("self",)).select_related("relation", "edition").get(pk=deal.pk)
+    Eén deal krijgt hoogstens één factuur. Dat gaat in drie stappen, zodat de
+    app niet stilstaat terwijl WeFact antwoordt en een fout halverwege geen
+    tweede factuur oplevert:
+
+    1. nakijken en de deal claimen (``invoice_busy_since``), vastgelegd vóór
+       het verzoek de deur uit gaat;
+    2. het verzoek aan WeFact, zonder vergrendeling;
+    3. de factuur vastleggen en de claim weghalen.
+
+    Zegt WeFact duidelijk nee, dan gaat de claim weg. Is de uitkomst onbekend
+    (geen antwoord, of het vastleggen mislukte), dan blijft hij staan en maakt
+    de app geen factuur meer tot iemand in WeFact heeft gekeken
+    (``detach_invoice``)."""
+    with domain_transaction():
+        deal = _locked(deal.pk)
         if deal.has_invoice:
-            raise wefact.WeFactError("Deze deal heeft al een factuur in WeFact.")
+            raise Refusal("Deze deal heeft al een factuur in WeFact.")
+        if deal.invoice_busy:
+            raise Refusal(_busy_text(deal))
         if not deal.confirmed:
-            raise wefact.WeFactError("Zet de deal eerst op Toegezegd.")
+            raise Refusal("Zet de deal eerst op Toegezegd.")
         if not deal.relation.debtor_code:
-            raise wefact.WeFactError(
+            raise Refusal(
                 "Deze sponsor is nog niet gekoppeld aan een relatie in WeFact. Koppel hem eerst bij Relaties."
             )
         lines = invoice_lines(deal)
         if not lines:
-            raise wefact.WeFactError("Deze deal heeft nog geen regels om te factureren.")
-        try:
-            state = wefact.create_invoice(
-                deal.relation.debtor_code,
-                lines,
-                # Met het nummer van de deal erin, zodat een dubbele in WeFact
-                # terug te vinden is.
-                reference=f"Sponsoring {deal.edition.name}"[:48] + f" · {deal.pk}",
+            raise Refusal("Deze deal heeft nog geen regels om te factureren.")
+        if not wefact.configured():
+            raise Refusal("WeFact is nog niet gekoppeld: de sleutel ontbreekt.")
+        debtor_code = deal.relation.debtor_code
+        # Met het nummer van de deal erin, zodat de factuur in WeFact terug te
+        # vinden is als het antwoord verloren ging.
+        reference = f"Sponsoring {deal.edition.name}"[:48] + f" · {deal.pk}"
+        deal.invoice_busy_since = timezone.now()
+        deal.save(update_fields=["invoice_busy_since"])
+
+    try:
+        state = wefact.create_invoice(debtor_code, lines, reference=reference)
+        if not state["id"]:
+            raise wefact.WeFactUncertain("WeFact gaf geen factuurnummer terug.")
+    except wefact.WeFactUncertain as error:
+        raise wefact.WeFactUncertain(
+            f"{error} Het is niet zeker of de factuur in WeFact is gemaakt: kijk daar bij de "
+            f"concepten (kenmerk {reference}) voor je het opnieuw probeert."
+        ) from error
+    except wefact.WeFactError:
+        # Een duidelijk nee: er is niets gemaakt.
+        _release(deal.pk)
+        raise
+
+    try:
+        with domain_transaction():
+            deal = _locked(deal.pk)
+            _store_invoice(deal, state)
+            record_event(
+                "sponsoring.invoice_created",
+                actor=actor,
+                system=system,
+                target=deal,
+                details={"invoice": state["code"], "lines": len(lines)},
             )
-            if not state["id"]:
-                raise wefact.WeFactUncertain("WeFact gaf geen factuurnummer terug.")
-        except wefact.WeFactUncertain as error:
-            raise wefact.WeFactUncertain(
-                f"{error} Het is niet zeker of de factuur in WeFact is gemaakt: kijk daar bij de "
-                "concepten voor je het opnieuw probeert."
-            ) from error
-        _store_invoice(deal, state)
-        record_event(
-            "sponsoring.invoice_created",
-            actor=actor,
-            system=system,
-            target=deal,
-            details={"invoice": state["code"], "lines": len(lines)},
-        )
+    except Exception as error:
+        # De factuur staat in WeFact, maar hier niet. De claim blijft staan,
+        # dus er komt geen tweede.
+        logger.exception("sponsoring: factuur van deal %s gemaakt maar niet vastgelegd", deal.pk)
+        raise wefact.WeFactUncertain(
+            f"De factuur {state['code'] or ''} is in WeFact gemaakt, maar vastleggen in de app "
+            "lukte niet. Maak geen nieuwe: meld dit aan de beheerder."
+        ) from error
     return deal
+
+
+def _busy_text(deal):
+    if deal.has_invoice or timezone.now() - deal.invoice_busy_since < BUSY_GRACE:
+        return BUSY_TEXT
+    return UNKNOWN_TEXT
+
+
+def detach_invoice(deal, *, actor=None):
+    """Maakt een deal weer vrij voor een nieuwe factuur. Voor twee gevallen:
+    onbekend of WeFact de factuur heeft gemaakt (na nakijken in WeFact), en
+    een concept dat in WeFact is weggegooid. Een verstuurde factuur gaat nooit
+    los. Geeft een tekst terug over wat er is gedaan."""
+    current = Deal.objects.get(pk=deal.pk)
+    state = None
+    if current.has_invoice:
+        if current.invoice_status not in (0, None):
+            raise Refusal("Deze factuur is verstuurd en hoort bij de deal. Crediteer hem in WeFact.")
+        try:
+            state = wefact.show_invoice(current.invoice_id)
+        except wefact.WeFactUncertain as error:
+            raise Refusal(
+                f"{error} Zonder antwoord van WeFact is niet na te gaan of de factuur daar nog bestaat."
+            ) from error
+        except wefact.WeFactError:
+            if not wefact.configured():
+                raise Refusal(
+                    "Zonder koppeling met WeFact is niet na te gaan of de factuur daar nog bestaat."
+                ) from None
+            # WeFact kent hem niet (meer): het concept is daar weggegooid.
+            state = None
+    elif not current.invoice_busy:
+        raise Refusal("Deze deal heeft geen factuur.")
+
+    sent = False
+    with domain_transaction():
+        deal = _locked(deal.pk)
+        if deal.invoice_id != current.invoice_id:
+            raise Refusal(BUSY_TEXT)
+        if deal.invoice_busy and timezone.now() - deal.invoice_busy_since < BUSY_GRACE:
+            raise Refusal(BUSY_TEXT)
+        if state is not None and state["status"] not in (0, None):
+            # Hij blijkt intussen verstuurd: de stand bijwerken, niet loskoppelen.
+            before = deal.status
+            _store_invoice(deal, state)
+            if deal.status != before:
+                record_event(
+                    "sponsoring.deal_status",
+                    system=True,
+                    target=deal,
+                    details={"from": before, "to": deal.status, "by": "wefact"},
+                )
+                sync_free_tickets(deal)
+            sent = True
+        else:
+            old = deal.invoice_code or deal.invoice_id
+            deal.invoice_id = deal.invoice_code = deal.invoice_error = ""
+            deal.invoice_status = deal.invoice_amount = deal.invoice_outstanding = None
+            deal.invoice_checked_at = deal.invoice_busy_since = None
+            deal.save(
+                update_fields=[
+                    "invoice_id", "invoice_code", "invoice_status", "invoice_amount",
+                    "invoice_outstanding", "invoice_checked_at", "invoice_error",
+                    "invoice_busy_since", "updated_at",
+                ]
+            )
+            record_event(
+                "sponsoring.invoice_detached",
+                actor=actor,
+                target=deal,
+                details={"invoice": old, "in_wefact": state is not None},
+            )
+    if sent:
+        raise Refusal("Deze factuur is intussen verstuurd en blijft bij de deal horen.")
+    if state is not None:
+        return (
+            "De factuur is losgekoppeld. Het concept staat nog in WeFact: gooi het daar weg, "
+            "anders staan er straks twee."
+        )
+    return "Je kunt weer een factuur maken voor deze deal."
+
+
+def _concept_warning(deal):
+    """Bij een concept: klopt het bedrag in WeFact met dat van de deal? Staat
+    bij de deal tot het klopt of de factuur weg is."""
+    if deal.invoice_status not in (0, None) or deal.invoice_amount is None:
+        return ""
+    return amount_problem(deal)[:300]
 
 
 def amount_problem(deal):
@@ -354,34 +546,57 @@ def _euro(value):
 
 def send_invoice(deal, *, actor=None, system=False):
     """Verstuurt de conceptfactuur. Vraagt eerst de stand op: ging een eerder
-    antwoord verloren, dan is hij al weg en gaat hij niet nog een keer."""
-    with transaction.atomic():
-        deal = Deal.objects.select_for_update().get(pk=deal.pk)
+    antwoord verloren, dan is hij al weg en gaat hij niet nog een keer.
+
+    Net als bij het maken: claimen, WeFact vragen zonder vergrendeling,
+    vastleggen. Twee tikken tegelijk versturen samen één keer."""
+    with domain_transaction():
+        deal = _locked(deal.pk)
         if not deal.has_invoice:
-            raise wefact.WeFactError("Deze deal heeft nog geen factuur.")
+            raise Refusal("Deze deal heeft nog geen factuur.")
         if not deal.confirmed:
-            raise wefact.WeFactError("Zet de deal eerst op Toegezegd.")
+            raise Refusal("Zet de deal eerst op Toegezegd.")
         if deal.invoice_status not in (0, None):
-            raise wefact.WeFactError("Deze factuur is al verstuurd.")
+            raise Refusal("Deze factuur is al verstuurd.")
         if not Config.load().sending_enabled:
-            raise wefact.WeFactError(
+            raise Refusal(
                 "Versturen vanuit de app staat uit. Kijk het concept na in WeFact en verstuur het daar."
             )
+        # Een claim die nog onderweg kan zijn, houdt een tweede tik tegen. Een
+        # oude neemt deze poging over: zij vraagt hieronder eerst de stand op,
+        # dus wat toen al verstuurd is gaat niet nog een keer.
+        if deal.invoice_busy and timezone.now() - deal.invoice_busy_since < BUSY_GRACE:
+            raise Refusal(BUSY_TEXT)
+        invoice_id = deal.invoice_id
+        deal.invoice_busy_since = timezone.now()
+        deal.save(update_fields=["invoice_busy_since"])
+
+    try:
+        state = wefact.show_invoice(invoice_id)
+    except wefact.WeFactError:
+        # Alleen gekeken: er is niets verstuurd.
+        _release(deal.pk)
+        raise
+    already_sent = state["status"] not in (0, None)
+    if not already_sent:
+        try:
+            state = wefact.send_invoice(invoice_id)
+        except wefact.WeFactUncertain as error:
+            raise wefact.WeFactUncertain(
+                f"{error} Het is niet zeker of de factuur is verstuurd; haal de stand op voor je "
+                "het opnieuw probeert."
+            ) from error
+        except wefact.WeFactError:
+            _release(deal.pk)
+            raise
+        # Na het versturen is de stand hoe dan ook "verzonden", ook als
+        # WeFact die niet meestuurt.
+        if state["status"] in (0, None):
+            state["status"] = 2
+
+    with domain_transaction():
+        deal = _locked(deal.pk)
         before = deal.status
-        state = wefact.show_invoice(deal.invoice_id)
-        already_sent = state["status"] not in (0, None)
-        if not already_sent:
-            try:
-                state = wefact.send_invoice(deal.invoice_id)
-            except wefact.WeFactUncertain as error:
-                raise wefact.WeFactUncertain(
-                    f"{error} Het is niet zeker of de factuur is verstuurd; haal de stand op voor je "
-                    "het opnieuw probeert."
-                ) from error
-            # Na het versturen is de stand hoe dan ook "verzonden", ook als
-            # WeFact die niet meestuurt.
-            if state["status"] in (0, None):
-                state["status"] = 2
         _store_invoice(deal, state)
         if already_sent:
             if deal.status != before:
@@ -399,7 +614,7 @@ def send_invoice(deal, *, actor=None, system=False):
                 target=deal,
                 details={"invoice": deal.invoice_code},
             )
-    sync_free_tickets(deal)
+        sync_free_tickets(deal)
     return deal
 
 
@@ -410,23 +625,32 @@ def refresh_invoice(deal):
     intussen op Afgevallen zette, krijgt zijn status niet teruggedraaid."""
     if not deal.has_invoice:
         return deal
-    state = wefact.show_invoice(deal.invoice_id)
-    with transaction.atomic():
-        fresh = Deal.objects.select_for_update().filter(pk=deal.pk).first()
-        if fresh is None or not fresh.has_invoice:
+    try:
+        state = wefact.show_invoice(deal.invoice_id)
+    except wefact.WeFactError:
+        # Ook een mislukte poging telt als gekeken: zo komt deze deal in het
+        # uurlijkse commando niet steeds als eerste aan de beurt.
+        Deal.objects.filter(pk=deal.pk).update(invoice_checked_at=timezone.now())
+        raise
+    with domain_transaction():
+        fresh = Deal.objects.select_for_update(of=("self",)).filter(pk=deal.pk).first()
+        if fresh is None or not fresh.has_invoice or fresh.invoice_id != deal.invoice_id:
             return deal
         before = fresh.status
-        _store_invoice(fresh, state)
-        changed = fresh.status != before
-        if changed:
+        # Een claim van een verzoek dat nog onderweg kan zijn, blijft staan.
+        settled = (
+            fresh.invoice_busy_since is None
+            or timezone.now() - fresh.invoice_busy_since >= BUSY_GRACE
+        )
+        _store_invoice(fresh, state, release=settled)
+        if fresh.status != before:
             record_event(
                 "sponsoring.deal_status",
                 system=True,
                 target=fresh,
                 details={"from": before, "to": fresh.status, "by": "wefact"},
             )
-    if changed:
-        sync_free_tickets(fresh)
+            sync_free_tickets(fresh)
     return fresh
 
 
@@ -437,7 +661,8 @@ def open_invoice_deals():
         Deal.objects.filter(status__in=(Deal.Status.AGREED, Deal.Status.INVOICED))
         .exclude(invoice_id="")
         .exclude(invoice_status__in=(8, 9))
-        .order_by("invoice_checked_at")[:500]
+        # Wie het langst niet is nagekeken eerst; nooit nagekeken vooraan.
+        .order_by(F("invoice_checked_at").asc(nulls_first=True), "pk")[:500]
     )
 
 
@@ -447,20 +672,30 @@ def set_status(deal, status, *, actor=None, invoice=True):
     vanzelf een factuur, ook niet als dat zo is ingesteld."""
     if status not in Deal.Status.values:
         raise ValueError(status)
-    before = deal.status
-    if status == before:
-        return ""
-    deal.status = status
-    if status in Deal.CONFIRMED and deal.agreed_on is None:
-        deal.agreed_on = timezone.localdate()
-    deal.save(update_fields=["status", "agreed_on", "updated_at"])
-    record_event(
-        "sponsoring.deal_status", actor=actor, target=deal, details={"from": before, "to": status}
-    )
-    sync_free_tickets(deal)
+    # Het vastleggen onder de centrale vergrendeling; de factuur die er
+    # vanzelf bij kan horen pas daarna, zonder (WeFact kan traag zijn).
+    with domain_transaction():
+        before = deal.status
+        if status == before:
+            return ""
+        deal.status = status
+        if status in Deal.CONFIRMED and deal.agreed_on is None:
+            deal.agreed_on = timezone.localdate()
+        deal.save(update_fields=["status", "agreed_on", "updated_at"])
+        record_event(
+            "sponsoring.deal_status", actor=actor, target=deal, details={"from": before, "to": status}
+        )
+        sync_free_tickets(deal)
     if not invoice or status != Deal.Status.AGREED or before != Deal.Status.PROPOSED:
         return ""
     return auto_invoice(deal, actor=actor)
+
+
+def note_error(deal, error):
+    """Bewaart bij de deal wat er met de factuur misging. Een weigering van de
+    app zelf (``Refusal``) hoort daar niet: met de factuur is niets mis."""
+    if not isinstance(error, Refusal):
+        Deal.objects.filter(pk=deal.pk).update(invoice_error=str(error)[:300])
 
 
 def auto_invoice(deal, *, actor=None):
@@ -474,7 +709,7 @@ def auto_invoice(deal, *, actor=None):
         # Twee tikken tegelijk: de andere maakte hem al.
         if Deal.objects.filter(pk=deal.pk).exclude(invoice_id="").exists():
             return ""
-        Deal.objects.filter(pk=deal.pk).update(invoice_error=str(error)[:300])
+        note_error(deal, error)
         return f"De factuur is niet gemaakt. {error}"
     if mode != Config.InvoiceMode.SEND:
         return "Er staat een conceptfactuur klaar in WeFact."
@@ -485,7 +720,7 @@ def auto_invoice(deal, *, actor=None):
     try:
         send_invoice(deal, actor=actor)
     except wefact.WeFactError as error:
-        Deal.objects.filter(pk=deal.pk).update(invoice_error=str(error)[:300])
+        note_error(deal, error)
         return f"De conceptfactuur staat in WeFact, maar versturen lukte niet. {error}"
     return "De factuur is gemaakt en verstuurd."
 
@@ -500,35 +735,52 @@ def _key(name):
     return " ".join(word for word in words if word not in {"bv", "vof", "nv", "b", "v"})
 
 
+SYNC_CHUNK = 200
+
+
 def sync_relations(*, actor=None):
     """Haalt de debiteuren uit WeFact op. Bestaande relaties worden bijgewerkt
     op debiteurnummer; een relatie zonder nummer (uit de Excel) wordt gekoppeld
-    als precies één debiteur dezelfde naam heeft."""
+    als precies één debiteur dezelfde naam heeft.
+
+    Het ophalen gebeurt zonder vergrendeling; het vastleggen in stukken, zodat
+    klokken en taken niet hoeven te wachten op een lange lijst."""
     rows = wefact.debtors()
     now = timezone.now()
-    by_code = {r.debtor_code: r for r in Relation.objects.exclude(debtor_code="")}
-    unlinked = {}
-    for relation in Relation.objects.filter(debtor_code=""):
-        unlinked.setdefault(_key(relation.name), []).append(relation)
     names = {}
     for row in rows:
         names[_key(row["name"])] = names.get(_key(row["name"]), 0) + 1
 
-    added = updated = linked = 0
+    counts = {"added": 0, "updated": 0, "linked": 0}
+    for start in range(0, len(rows), SYNC_CHUNK):
+        with domain_transaction():
+            _store_relations(rows[start:start + SYNC_CHUNK], names, now, counts)
+    with domain_transaction():
+        Relation.objects.filter(debtor_code__in=[row["code"] for row in rows]).update(synced_at=now)
+        Config.objects.filter(pk=Config.load().pk).update(relations_synced_at=now)
+        record_event("sponsoring.relations_synced", actor=actor, details=dict(counts))
+    return {**counts, "total": len(rows)}
+
+
+def _store_relations(rows, names, now, counts):
+    codes = [row["code"] for row in rows]
+    by_code = {r.debtor_code: r for r in Relation.objects.filter(debtor_code__in=codes)}
+    unlinked = {}
+    for relation in Relation.objects.filter(debtor_code=""):
+        unlinked.setdefault(_key(relation.name), []).append(relation)
     for row in rows:
         relation = by_code.get(row["code"])
         existing = relation is not None
+        kind = "updated"
         if relation is None:
             candidates = unlinked.get(_key(row["name"]), [])
             if len(candidates) == 1 and names[_key(row["name"])] == 1:
                 relation = candidates.pop()
                 relation.debtor_code = row["code"]
-                linked += 1
+                kind = "linked"
             else:
                 relation = Relation(debtor_code=row["code"])
-                added += 1
-        else:
-            updated += 1
+                kind = "added"
         old_name = relation.name
         # Een eigen contactpersoon of adres uit de Excel blijft staan als
         # WeFact er niets over weet.
@@ -541,6 +793,7 @@ def sync_relations(*, actor=None):
         # Wat niet veranderd is, wordt niet opnieuw opgeslagen: bij een paar
         # duizend debiteuren scheelt dat even zoveel schrijfacties.
         if existing and all(getattr(relation, name) == value for name, value in wanted.items()):
+            counts["updated"] += 1
             continue
         for name, value in wanted.items():
             setattr(relation, name, value)
@@ -550,15 +803,8 @@ def sync_relations(*, actor=None):
                 relation.save()
         except IntegrityError:
             continue
+        counts[kind] += 1
         by_code[row["code"]] = relation
         if old_name and old_name != relation.name:
             # De vrijkaartenlijst toont de naam van de sponsor.
             FreeTicket.objects.filter(deal__relation=relation).update(name=relation.name[:160])
-    Relation.objects.filter(debtor_code__in=[row["code"] for row in rows]).update(synced_at=now)
-    Config.objects.filter(pk=Config.load().pk).update(relations_synced_at=now)
-    record_event(
-        "sponsoring.relations_synced",
-        actor=actor,
-        details={"added": added, "updated": updated, "linked": linked},
-    )
-    return {"added": added, "updated": updated, "linked": linked, "total": len(rows)}

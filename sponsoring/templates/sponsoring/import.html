@@ -37,7 +37,7 @@
       <div class="item-main">
         <span class="item-title">{{ row.data.name }}{% if row.state == "nieuw" %}<span class="tag success">Nieuw</span>{% else %}<span class="tag neutral">Overgeslagen</span>{% endif %}<span class="tag neutral">{{ row.data.status|capfirst }}</span></span>
         <span class="item-sub">{% for item in row.packages %}{% if item.package %}{{ item.package.name }}{% else %}{{ item.name }} (maatwerk){% endif %}{% if item.amount %} {{ item.amount|euro }}{% endif %}{% if not forloop.last %} · {% endif %}{% empty %}Geen pakket{% endfor %}</span>
-        <span class="item-sub">{{ row.data.tickets }} vrijkaart{{ row.data.tickets|pluralize:"en" }}{% if row.data.friday or row.data.saturday %} (vrijdag {{ row.data.friday }}, zaterdag {{ row.data.saturday }}){% endif %}{% if row.data.person %} · {{ row.data.person }}{% endif %}</span>
+        <span class="item-sub">{% if row.data.tickets is None %}vrijkaarten volgens de pakketten{% else %}{{ row.data.tickets }} vrijkaart{{ row.data.tickets|pluralize:"en" }}{% endif %}{% if row.data.friday or row.data.saturday %} (vrijdag {{ row.data.friday }}, zaterdag {{ row.data.saturday }}){% endif %}{% if row.data.person %} · {{ row.data.person }}{% endif %}</span>
         {% if row.reason %}<span class="item-sub">{{ row.reason|capfirst }}</span>{% endif %}
       </div>
     </li>

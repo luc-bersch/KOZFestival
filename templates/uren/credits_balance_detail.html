@@ -52,7 +52,7 @@
     <li>
       <span class="item-lead">{% icoon "geld" %}</span>
       <div class="item-main">
-        <span class="item-title">{{ payout.holder_name }}{% if payout.check_status == "mismatch" and payout.filled_by_id %}<span class="tag warning">Wacht op tweede beheerder</span>{% elif payout.check_status == "mismatch" %}<span class="tag warning">Naam wijkt af</span>{% elif payout.check_status == "verified" %}<span class="tag success">Akkoord</span>{% endif %}</span>
+        <span class="item-title">{{ payout.holder_name }}{% if payout.check_status == "mismatch" and payout.filled_by_id and payout.checked_by_id %}<span class="tag warning">Geblokkeerd</span>{% elif payout.check_status == "mismatch" and payout.filled_by_id %}<span class="tag warning">Wacht op tweede beheerder</span>{% elif payout.check_status == "mismatch" %}<span class="tag warning">Naam wijkt af</span>{% elif payout.check_status == "verified" %}<span class="tag success">Akkoord</span>{% endif %}</span>
         <span class="item-sub">{{ payout.iban_formatted }}{% if not payout.in_sepa %} · buiten SEPA, met de hand overmaken{% endif %}{% if payout.checked_by %} · {{ payout.checked_by.get_full_name }}, {{ payout.checked_at|datum }}{% endif %}</span>
         <span class="inline-feedback" aria-live="polite"></span>
       </div>

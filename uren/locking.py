@@ -16,6 +16,23 @@ from django.shortcuts import render
 
 DOMAIN_LOCK = 734820
 
+# Views die zelf vergrendelen wat ze vastleggen, of niets vastleggen dat
+# volgorde nodig heeft. Daar hoort een view alleen bij als wachten op de
+# centrale vergrendeling kwaad doet: inloggen, de open routes van de
+# bezoekersapp (elke bezoeker zou anders in de rij staan achter de crew) en
+# de schermen die WeFact aanroepen (een trage boekhouding mag het klokken niet
+# ophouden; ``sponsoring/services.py`` vergrendelt per stap) en de uploads van
+# foto's.
+UNLOCKED_VIEWS = frozenset({
+    "login", "logout", "password_reset", "password_reset_confirm",
+    "passkey_login_options", "passkey_login_complete",
+    "pub_count", "pub_push", "pub_push_stop", "pub_feedback", "pub_survey",
+    "sponsoring_deal_invoice", "sponsoring_deal_status", "sponsoring_relations_sync",
+    # Foto's verkleinen duurt; alleen het vastleggen is vergrendeld
+    # (``festival/files.py``).
+    "festival_attachment_add", "festival_build_attachment_add", "festival_act_attachment_add",
+})
+
 
 @contextmanager
 def domain_transaction():
@@ -30,6 +47,28 @@ def serialised(function):
     @wraps(function)
     def wrapped(*args, **kwargs):
         with domain_transaction():
+            return function(*args, **kwargs)
+    return wrapped
+
+
+def read_consistently(function):
+    """Voor een berekening die alleen leest (een saldo, een overzicht).
+
+    Binnen een lopende transactie doet zij wat ``serialised`` doet: de
+    berekening hoort dan bij een wijziging en wacht op haar beurt. Daarbuiten
+    (een scherm dat alleen toont) leest zij uit één momentopname van de
+    database, zonder de centrale vergrendeling. Elke wijziging staat in haar
+    geheel in één transactie, dus een momentopname ziet nooit een halve; en
+    honderd telefoons die hun saldo verversen staan zo niet meer in dezelfde
+    rij als het klokken."""
+    @wraps(function)
+    def wrapped(*args, **kwargs):
+        if connection.in_atomic_block or connection.vendor != "postgresql":
+            with domain_transaction():
+                return function(*args, **kwargs)
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             return function(*args, **kwargs)
     return wrapped
 
@@ -49,7 +88,7 @@ class DomainTransactionMiddleware:
         from django.utils import timezone
         request.arrived_at = timezone.now()
         if (request.method not in {"GET", "HEAD", "OPTIONS"} and
-            request.resolver_match.url_name not in {"login", "logout", "password_reset", "password_reset_confirm", "pub_count", "pub_push", "pub_push_stop", "passkey_login_options", "passkey_login_complete"}) or (
+            request.resolver_match.url_name not in UNLOCKED_VIEWS) or (
             request.resolver_match.url_name in {"nfc_tap", "qr_scan"}
         ):
             try:
