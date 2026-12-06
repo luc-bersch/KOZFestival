@@ -31,6 +31,11 @@ takenlijst, één keer klaargezet door `koz_na_het_festival`.
 De bezoekersapp (voor het publiek, op een eigen adres) en het beheer daarvan
 staan in de Django-app `bezoekers/`; zie `docs/BEZOEKERS.md`.
 
+Met de variabele `BACKSTAGE_HOST` staan de schermen van de organisatie
+(sponsoring, vrijkaarten, contacten, draaiboek, bands, het beheer van de
+bezoekersapp, besluiten, Inrichting) op een eigen adres, Backstage, en houdt
+de crew-app alleen uren en taken; zie `docs/BACKSTAGE.md`.
+
 ## Wat waar staat
 
 | Bestand | Inhoud |

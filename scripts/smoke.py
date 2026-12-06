@@ -7,6 +7,10 @@ dus overal te draaien waar Python staat:
     python scripts/smoke.py https://crew.koz-festival.nl
     python scripts/smoke.py https://... --verwacht 8fb153e
 
+Staat Backstage aan (BACKSTAGE_HOST, docs/BACKSTAGE.md), dan ziet de test dat
+zelf en loopt hij ook dat adres na. Met --backstage https://... controleert hij
+bovendien dat het het verwachte adres is.
+
 Met de variabelen SMOKE_USER en SMOKE_PASSWORD logt de test ook in en loopt hij
 de schermen na. Zonder die twee controleert hij alleen wat een bezoeker zonder
 account ziet. De test leest alleen; hij maakt of wijzigt niets.
@@ -71,6 +75,24 @@ PROTECTED = [
     "/organisatie/vrijkaarten/",
     "/organisatie/vrijkaarten/1/",
 ]
+# Gelijk aan festival/backstage.py: wat op Backstage staat als dat aan is.
+BACKSTAGE_PREFIXES = (
+    "/organisatie/sponsoring/",
+    "/organisatie/vrijkaarten/",
+    "/organisatie/contacten/",
+    "/organisatie/besluiten/",
+    "/organisatie/draaiboek/",
+    "/organisatie/bands/",
+    "/organisatie/bezoekers/",
+    "/organisatie/inrichting/",
+)
+BACKSTAGE_EXCEPTIONS = ("/organisatie/inrichting/vergoedingen/",)
+
+
+def on_backstage(path):
+    return path.startswith(BACKSTAGE_PREFIXES) and not path.startswith(BACKSTAGE_EXCEPTIONS)
+
+
 PAGES_AFTER_LOGIN = [
     "/",
     "/organisatie/",
@@ -115,6 +137,7 @@ class Check:
         self.https = self.base.startswith("https://")
         self.failed = 0
         self.passed = 0
+        self.backstage = ""
         self.jar = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(
             NoRedirect, urllib.request.HTTPCookieProcessor(self.jar)
@@ -165,11 +188,31 @@ class Check:
             self.ok(asset_status == 200, f"bestand laadt: {asset.rsplit('/', 1)[-1]}", str(asset_status))
         return text
 
+    def find_backstage(self, expected):
+        """Staat Backstage aan? Dan stuurt het crew-adres een scherm van de
+        organisatie door naar dat adres, met hetzelfde pad."""
+        path = "/organisatie/sponsoring/"
+        status, headers, _ = self.request(path)
+        target = headers.get("Location", "")
+        if status == 302 and target.startswith("https://") and target.endswith(path):
+            self.backstage = target[: -len(path)]
+        expected = expected.rstrip("/")
+        if expected:
+            print("Backstage-adres")
+            self.ok(self.backstage == expected, f"Backstage staat op {expected}", self.backstage or "staat uit")
+
     def doors_closed(self):
         print("Zonder account")
         for path in PROTECTED:
             status, headers, _ = self.request(path)
             target = headers.get("Location", "")
+            if self.backstage and on_backstage(path):
+                self.ok(
+                    status == 302 and target == self.backstage + path,
+                    f"{path} bestaat hier niet en gaat naar Backstage",
+                    f"{status} {target}",
+                )
+                continue
             self.ok(
                 status == 302 and "/inloggen/" in target,
                 f"{path} stuurt naar inloggen",
@@ -181,6 +224,59 @@ class Check:
         self.ok(status in (302, 404), "de Django-beheerpagina ligt niet open", str(status))
         status, _, text = self.request("/bestaat-niet-rooktest/")
         self.ok(status in (302, 404) and "Traceback" not in text, "een onbekende pagina lekt geen foutdetails", str(status))
+
+    def backstage_site(self):
+        """Het adres van de organisatie: zonder sessie komt niemand binnen, en
+        inloggen kan er niet; dat gaat via het crew-adres (de overstap)."""
+        print(f"Backstage ({self.backstage})")
+        base = self.backstage
+        for path in PROTECTED:
+            if not on_backstage(path):
+                continue
+            status, headers, _ = self.request(path, base=base)
+            target = headers.get("Location", "")
+            self.ok(status == 302 and target.startswith("/inloggen/"), f"{path} stuurt naar inloggen", f"{status} {target}")
+        status, headers, _ = self.request("/inloggen/?next=/organisatie/sponsoring/", base=base)
+        target = headers.get("Location", "")
+        self.ok(
+            status == 302 and target.startswith(self.base + "/overstap/?"),
+            "inloggen gaat via het crew-adres",
+            f"{status} {target[:80]}",
+        )
+        cookies = headers.get_all("Set-Cookie") or []
+        self.ok(
+            any(c.startswith("__Host-overstap=") and "HttpOnly" in c and "Secure" in c for c in cookies),
+            "het overstapcookie is alleen van dit adres, HttpOnly en Secure",
+        )
+        self.ok(not any("sessionid=" in c.split(";")[0] for c in cookies), "er ontstaat geen sessie")
+        csp = headers.get("Content-Security-Policy", "")
+        self.ok("script-src 'self'" in csp and "unsafe-inline" not in csp, "strikte Content-Security-Policy", csp[:80])
+        status, headers, _ = self.request("/inloggen/", data={"username": "rooktest", "password": "rooktest"}, base=base)
+        cookies = headers.get_all("Set-Cookie") or []
+        self.ok(
+            status in (302, 403) and not any("sessionid=" in c.split(";")[0] for c in cookies),
+            "een wachtwoord wordt hier niet aangenomen",
+            str(status),
+        )
+        for path in ("/klokken/", "/beheer/", "/organisatie/taken/", "/organisatie/inrichting/vergoedingen/"):
+            status, headers, _ = self.request(path, base=base)
+            target = headers.get("Location", "")
+            self.ok(status == 302 and target == self.base + path, f"{path} bestaat hier niet en gaat naar de crew-app", f"{status} {target}")
+        status, _, text = self.request("/overstap/aankomst/?t=rooktest", base=base)
+        self.ok(status == 403 and "Traceback" not in text, "een verzonnen kaartje wordt geweigerd", str(status))
+        status, _, _ = self.request("/overstap/aankomst/", base=base)
+        self.ok(status == 403, "zonder kaartje kom je niet binnen", str(status))
+        status, _, _ = self.request("/organisatie/sponsoring/", data={"x": "1"}, base=base)
+        self.ok(status == 403, "een formulier zonder CSRF-token wordt geweigerd", str(status))
+        status, headers, _ = self.request("/", base=base)
+        self.ok(status == 302 and headers.get("Location", "") == "/organisatie/sponsoring/", "de voorpagina gaat naar Sponsoring", str(status))
+        # En op het crew-adres: daar wissel je geen kaartje in, en zonder
+        # account krijg je er geen.
+        status, _, _ = self.request("/overstap/aankomst/?t=rooktest")
+        self.ok(status == 404, "het crew-adres wisselt geen kaartjes in", str(status))
+        status, headers, _ = self.request("/overstap/?s=" + "a" * 64)
+        target = headers.get("Location", "")
+        self.ok(status == 302 and target.startswith("/inloggen/"), "zonder account geen kaartje", f"{status} {target[:60]}")
 
     def https_redirect(self):
         if not self.https:
@@ -250,6 +346,8 @@ class Check:
         if not self.ok(status == 302 and "/inloggen/" not in headers.get("Location", ""), "inloggen lukt", str(status)):
             return
         for path in PAGES_AFTER_LOGIN:
+            if self.backstage and on_backstage(path):
+                continue  # staat op Backstage; daar loopt backstage_site langs
             status, _, text = self.request(path)
             self.ok(status in (200, 403) and "Traceback" not in text, f"{path} opent zonder fout", str(status))
 
@@ -259,12 +357,16 @@ def main():
     parser.add_argument("base", help="adres van de app, bijvoorbeeld https://...")
     parser.add_argument("--verwacht", default="", help="commit die live hoort te staan")
     parser.add_argument("--bezoekers", default="", help="adres van de bezoekersapp, als die aan staat")
+    parser.add_argument("--backstage", default="", help="adres van Backstage dat aan hoort te staan")
     args = parser.parse_args()
 
     check = Check(args.base)
     try:
         html = check.login_page()
+        check.find_backstage(args.backstage)
         check.doors_closed()
+        if check.backstage:
+            check.backstage_site()
         check.https_redirect()
         check.version(args.verwacht)
         if args.bezoekers:

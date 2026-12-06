@@ -363,6 +363,10 @@ def send_invoice(deal, *, actor=None, system=False):
             raise wefact.WeFactError("Zet de deal eerst op Toegezegd.")
         if deal.invoice_status not in (0, None):
             raise wefact.WeFactError("Deze factuur is al verstuurd.")
+        if not Config.load().sending_enabled:
+            raise wefact.WeFactError(
+                "Versturen vanuit de app staat uit. Kijk het concept na in WeFact en verstuur het daar."
+            )
         before = deal.status
         state = wefact.show_invoice(deal.invoice_id)
         already_sent = state["status"] not in (0, None)
@@ -461,7 +465,7 @@ def set_status(deal, status, *, actor=None, invoice=True):
 
 def auto_invoice(deal, *, actor=None):
     """Bij een toezegging: de factuur vanzelf, als dat zo is ingesteld."""
-    mode = Config.load().invoice_mode
+    mode = Config.load().effective_mode
     if mode == Config.InvoiceMode.MANUAL or deal.has_invoice or not wefact.configured():
         return ""
     try:

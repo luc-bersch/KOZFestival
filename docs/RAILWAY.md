@@ -39,6 +39,7 @@ De deploy-log meldt bij elke start of de sleutels nog uit de database komen.
 | `VISITOR_HOST` | het adres van de bezoekersapp, bijvoorbeeld `app.koz-festival.nl` (zie `docs/BEZOEKERS.md`); leeg = uit |
 | `CREW_HOST` | het eigen adres van de crew-app, `crew.koz-festival.nl`; leeg = geen doorverwijzing |
 | `CREW_OLD_HOSTS` | oude adressen die naar `CREW_HOST` doorverwijzen, met komma's: `kozfestival-production.up.railway.app` |
+| `BACKSTAGE_HOST` | het adres van de organisatie, `backstage.koz-festival.nl` (zie `docs/BACKSTAGE.md`); leeg = alles op het crew-adres. Werkt alleen samen met `CREW_HOST` |
 | `INITIAL_ADMIN_USERNAME` | `beheer` |
 | `INITIAL_ADMIN_FULL_NAME` | naam van de eerste beheerder |
 | `INITIAL_ADMIN_PASSWORD` | zelf kiezen, minstens 12 tekens; na de eerste start weer weghalen |

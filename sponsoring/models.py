@@ -305,8 +305,24 @@ class Config(models.Model):
     invoice_mode = models.CharField(
         "facturen", max_length=10, choices=InvoiceMode.choices, default=InvoiceMode.MANUAL
     )
+    # Standaard uit: de app maakt dan alleen concepten, die je in WeFact
+    # nakijkt en daar verstuurt. Zo gaat er nooit per ongeluk een factuur de
+    # deur uit. Alleen een beheerder zet dit aan.
+    sending_enabled = models.BooleanField(
+        "facturen versturen vanuit de app",
+        default=False,
+        help_text="Uit: de app maakt alleen conceptfacturen; versturen doe je in WeFact zelf.",
+    )
     relations_synced_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     @classmethod
     def load(cls):
         return cls.objects.get_or_create(pk=1)[0]
+
+    @property
+    def effective_mode(self):
+        """Wat er bij een toezegging echt gebeurt: zonder ``sending_enabled``
+        wordt versturen een concept."""
+        if self.invoice_mode == self.InvoiceMode.SEND and not self.sending_enabled:
+            return self.InvoiceMode.CONCEPT
+        return self.invoice_mode

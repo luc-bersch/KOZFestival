@@ -104,7 +104,11 @@ class FakeWeFact:
 
 @pytest.fixture
 def fake_wefact(settings, monkeypatch):
-    """WeFact gekoppeld, maar elk verzoek gaat naar ``FakeWeFact``."""
+    """WeFact gekoppeld, maar elk verzoek gaat naar ``FakeWeFact``. Versturen
+    vanuit de app staat hier aan; standaard is dat uit (zie de tests)."""
+    from sponsoring.models import Config
+
+    Config.objects.update_or_create(pk=1, defaults={"sending_enabled": True})
     settings.WEFACT_API_KEY = "geheime-testsleutel"
     fake = FakeWeFact()
     monkeypatch.setattr(wefact, "_post", fake)
@@ -119,4 +123,9 @@ def _no_real_wefact(monkeypatch, settings):
     def refuse(body):
         raise AssertionError("Een test probeerde WeFact te bereiken.")
 
+    def no_network(request, timeout):
+        raise AssertionError("Een test probeerde WeFact over het netwerk te bereiken.")
+
     monkeypatch.setattr(wefact, "_post", refuse)
+    # Ook als een test het echte _post terugzet: het netwerk blijft dicht.
+    monkeypatch.setattr(wefact, "_open", no_network)

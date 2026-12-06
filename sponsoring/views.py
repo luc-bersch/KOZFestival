@@ -3,6 +3,7 @@ en instellingen. Alles is voor de organisatie (``org_required``); die
 controle telt ook elke schrijfactie mee voor de limiet per account."""
 
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Count, ProtectedError, Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -102,7 +103,7 @@ def deals(request):
                     # Hier komt nooit vanzelf een factuur: dit formulier vraagt
                     # er geen bevestiging voor. Dat gaat op de deal zelf.
                     services.set_status(deal, Deal.Status.AGREED, actor=request.user, invoice=False)
-                    if wefact.configured() and Config.load().invoice_mode != Config.InvoiceMode.MANUAL:
+                    if wefact.configured() and Config.load().effective_mode != Config.InvoiceMode.MANUAL:
                         messages.info(request, "Er is nog geen factuur gemaakt; dat doe je hieronder met de knop.")
             return redirect("sponsoring_deal", deal.pk)
 
@@ -193,7 +194,8 @@ def _deal_page(request, deal, **forms):
         "ticket_form": TicketLineForm(prefix="tickets"),
         "open_form": "",
         "wefact_ready": wefact.configured(),
-        "invoice_mode": Config.load().invoice_mode,
+        "invoice_mode": Config.load().effective_mode,
+        "sending_enabled": Config.load().sending_enabled,
         "can_change_lines": not deal.has_invoice,
         "ticket_row": getattr(deal, "ticket_row", None),
     }
@@ -344,6 +346,10 @@ def deal_invoice(request, deal_id):
         if action in ("concept", "maak-en-verstuur"):
             if not item.confirmed:
                 raise wefact.WeFactError("Zet de deal eerst op Toegezegd.")
+            if action == "maak-en-verstuur" and not Config.load().sending_enabled:
+                raise wefact.WeFactError(
+                    "Versturen vanuit de app staat uit. Maak een concept en verstuur het in WeFact."
+                )
             item = services.create_invoice(item, actor=request.user)
             if action == "maak-en-verstuur":
                 problem = services.amount_problem(item)
@@ -660,16 +666,27 @@ def deal_import(request):
 
 @org_required
 def settings_page(request):
+    """Wat er met facturen gebeurt. Iedereen van de organisatie ziet het;
+    alleen een beheerder verandert het: hier staat of de app facturen mag
+    versturen."""
     config = Config.load()
-    form = ConfigForm(request.POST or None, instance=config)
+    may_change = request.user.is_admin
+    if request.method == "POST" and not may_change:
+        raise PermissionDenied
+    form = ConfigForm(request.POST or None, instance=config, user=request.user)
+    if request.method == "POST" and not form.is_valid() and form.password_refused:
+        record_event("sponsoring.sending_refused")
     if request.method == "POST" and form.is_valid():
         form.save()
-        if form.changed_data:
-            record_event("sponsoring.settings_updated", details={"invoice_mode": config.invoice_mode})
+        if {"sending_enabled", "invoice_mode"} & set(form.changed_data):
+            record_event(
+                "sponsoring.settings_updated",
+                details={"invoice_mode": config.invoice_mode, "sending_enabled": config.sending_enabled},
+            )
         messages.success(request, "Opgeslagen.")
         return redirect("sponsoring_settings")
     return render(
         request,
         "sponsoring/settings.html",
-        {"form": form, "wefact_ready": wefact.configured(), "config": config},
+        {"form": form, "wefact_ready": wefact.configured(), "config": config, "may_change": may_change},
     )

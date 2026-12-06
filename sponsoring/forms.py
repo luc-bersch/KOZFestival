@@ -258,7 +258,38 @@ class FreeTicketForm(forms.ModelForm):
 
 
 class ConfigForm(forms.ModelForm):
+    # Versturen aanzetten is de stap waarna een factuur echt de deur uit kan.
+    # Een sessie die open is blijven staan is daarvoor niet genoeg: het vraagt
+    # het wachtwoord van de beheerder zelf.
+    password = forms.CharField(
+        label="Je wachtwoord",
+        required=False,
+        strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
+        help_text="Alleen nodig om versturen vanuit de app aan te zetten.",
+    )
+
     class Meta:
         model = Config
-        fields = ["invoice_mode"]
+        fields = ["sending_enabled", "invoice_mode"]
         widgets = {"invoice_mode": forms.RadioSelect}
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+        self.was_enabled = bool(self.instance.sending_enabled)
+        self.password_refused = False
+
+    def clean(self):
+        data = super().clean()
+        if data.get("sending_enabled") and not self.was_enabled:
+            password = data.get("password") or ""
+            if self.user is None or not self.user.has_usable_password() or not self.user.check_password(password):
+                self.password_refused = True
+                self.add_error("password", "Vul je eigen wachtwoord in om versturen vanuit de app aan te zetten.")
+        if data.get("invoice_mode") == Config.InvoiceMode.SEND and not data.get("sending_enabled"):
+            self.add_error(
+                "invoice_mode",
+                "Vanzelf versturen kan alleen als versturen vanuit de app aan staat.",
+            )
+        return data

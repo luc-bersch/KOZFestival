@@ -89,10 +89,14 @@ def _crew_host(request):
         return []
     items = []
     here, _ = split_domain_port(request.get_host())
-    if here != settings.CREW_HOST:
+    if here != settings.CREW_HOST and here != settings.BACKSTAGE_HOST:
         items.append({"level": "warning", "text": f"Je gebruikt de app op {here}, maar het crew-adres is {settings.CREW_HOST}."})
     if settings.PASSKEY_RP_ID != settings.CREW_HOST:
         items.append({"level": "warning", "text": f"PASSKEY_RP_ID is {settings.PASSKEY_RP_ID}; zet daar {settings.CREW_HOST}, anders werken nieuwe passkeys niet."})
     old = ", ".join(settings.CREW_OLD_HOSTS) or "geen"
     items.append({"level": "info", "text": f"De crew-app staat op {settings.CREW_HOST}. Doorverwijzing vanaf: {old}."})
+    if settings.BACKSTAGE_HOST:
+        items.append({"level": "info", "text": f"Backstage (de organisatie) staat op {settings.BACKSTAGE_HOST}; inloggen gaat via het crew-adres."})
+    elif os.environ.get("BACKSTAGE_HOST", "").strip():
+        items.append({"level": "warning", "text": "De variabele BACKSTAGE_HOST is geen geldige hostnaam, gelijk aan een ander adres, of CREW_HOST ontbreekt; Backstage staat daardoor uit."})
     return items

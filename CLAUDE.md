@@ -117,5 +117,10 @@ decisions and build lists. Read `docs/KOZ.md` first. It runs on Railway
   `WEFACT_API_KEY` is a secret: only in the Railway environment, never in a
   message, log line or audit event. No test may reach the real WeFact
   (`sponsoring/conftest.py`).
+- With `BACKSTAGE_HOST` set, the organisation screens live on their own
+  hostname (`docs/BACKSTAGE.md`, `festival/backstage.py`); the crew app keeps
+  hours and tasks. Login happens on the crew host only; a signed, single-use
+  ticket bound to the browser carries the session over. No shared cookie.
+  `festival/test_backstage.py` guards that, same rule as `test_beveiliging.py`.
 - New files and templates may not use inline styles or scripts (strict CSP).
 - The visible name is KOZ Festival; never reintroduce "FeestBouwers" in the UI.

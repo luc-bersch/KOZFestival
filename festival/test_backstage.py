@@ -1,0 +1,485 @@
+"""Backstage: de organisatie op een eigen adres (festival/backstage.py).
+
+Deze tests bewaken de scheiding tussen de twee adressen en de overstap ertussen.
+Faalt er één, dan kan iemand op Backstage komen die daar niet hoort, of werkt
+een kaartje vaker of langer dan bedoeld: los de oorzaak op en pas niet de test
+aan.
+"""
+
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from django.contrib.sessions.models import Session
+from django.test import Client, override_settings
+
+from festival import backstage
+from festival.conftest import give, make_user
+from festival.models import HandoffNonce, ModuleAccess
+from uren.models import AuditEvent
+
+pytestmark = pytest.mark.django_db
+
+CREW = "crew.koz.test"
+STAGE = "backstage.koz.test"
+HOME = "/organisatie/sponsoring/"
+
+
+@pytest.fixture(autouse=True)
+def two_hosts():
+    with override_settings(CREW_HOST=CREW, BACKSTAGE_HOST=STAGE, ALLOWED_HOSTS=[CREW, STAGE, "testserver"]):
+        yield
+
+
+@pytest.fixture
+def crew():
+    return Client(HTTP_HOST=CREW)
+
+
+@pytest.fixture
+def stage():
+    return Client(HTTP_HOST=STAGE)
+
+
+@pytest.fixture
+def organiser(crew):
+    """Een organisatielid dat op het crew-adres is ingelogd."""
+    user = make_user("orga")
+    give(user)
+    crew.force_login(user)
+    return user
+
+
+def local(location, host):
+    """Het pad (met query) van een doorverwijzing naar ``host``."""
+    parts = urlsplit(location)
+    assert (parts.scheme, parts.netloc) == ("https", host), location
+    return parts.path + (f"?{parts.query}" if parts.query else "")
+
+
+def begin(stage, path=HOME):
+    """Stap 1: Backstage zet het cookie en stuurt naar het crew-adres."""
+    response = stage.get(path)
+    assert response.status_code == 302 and response["Location"].startswith("/inloggen/")
+    response = stage.get(response["Location"])
+    assert response.status_code == 302
+    return local(response["Location"], CREW)
+
+
+def ticket_url(crew, stage, path=HOME):
+    """Stap 1 en 2: het adres op Backstage met het kaartje erin."""
+    response = crew.get(begin(stage, path))
+    assert response.status_code == 302, response.status_code
+    return local(response["Location"], STAGE)
+
+
+def enter(crew, stage, path=HOME):
+    response = stage.get(ticket_url(crew, stage, path))
+    assert response.status_code == 302, response.status_code
+    return response
+
+
+# --- Zonder BACKSTAGE_HOST verandert er niets ---------------------------------
+
+
+def test_without_the_setting_nothing_changes(client):
+    with override_settings(BACKSTAGE_HOST=""):
+        user = make_user("orga")
+        give(user)
+        client.force_login(user)
+        assert client.get(HOME).status_code == 200
+        assert client.get("/organisatie/taken/").status_code == 200
+        assert client.get("/overstap/").status_code == 404
+        assert client.get("/overstap/aankomst/?t=x").status_code == 404
+        html = client.get("/organisatie/taken/").content.decode()
+        assert "Sponsoring" in html and "Backstage" not in html
+
+
+# --- Welk scherm op welk adres ------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/organisatie/sponsoring/",
+        "/organisatie/sponsoring/deals/",
+        "/organisatie/vrijkaarten/",
+        "/organisatie/contacten/",
+        "/organisatie/besluiten/",
+        "/organisatie/draaiboek/",
+        "/organisatie/bands/",
+        "/organisatie/bezoekers/",
+        "/organisatie/inrichting/",
+    ],
+)
+def test_organisation_screens_do_not_exist_on_the_crew_address(crew, organiser, path):
+    response = crew.get(path + "?dag=3")
+    assert response.status_code == 302
+    assert response["Location"] == f"https://{STAGE}{path}?dag=3"
+    # Een formulier wordt niet uitgevoerd en gaat ook niet mee.
+    response = crew.post(path, {"naam": "x"})
+    assert response.status_code == 302
+    assert response["Location"] == f"https://{STAGE}{path}"
+
+
+def test_the_crew_address_keeps_hours_tasks_and_allowances(crew, organiser):
+    for path in ("/", "/organisatie/", "/organisatie/taken/", "/organisatie/opbouw/"):
+        assert crew.get(path).status_code == 200, path
+    # Vergoedingen vraagt een toestelbevestiging en blijft daarom hier.
+    response = crew.get("/organisatie/inrichting/vergoedingen/")
+    assert response.status_code != 302 or STAGE not in response["Location"]
+
+
+@pytest.mark.parametrize(
+    "path", ["/organisatie/", "/organisatie/taken/", "/klokken/", "/beheer/", "/organisatie/inrichting/vergoedingen/"]
+)
+def test_crew_screens_do_not_exist_on_backstage(crew, stage, organiser, path):
+    enter(crew, stage)
+    response = stage.get(path)
+    assert response.status_code == 302
+    assert response["Location"] == f"https://{CREW}{path}"
+    response = stage.post(path, {"naam": "x"})
+    assert response.status_code == 302 and response["Location"] == f"https://{CREW}{path}"
+
+
+def test_backstage_opens_on_its_own_start_page(stage):
+    response = stage.get("/")
+    assert response.status_code == 302 and response["Location"] == HOME
+
+
+def test_an_htmx_request_is_told_to_switch_the_whole_page(crew, organiser):
+    response = crew.get(HOME, HTTP_HX_REQUEST="true")
+    assert response.status_code == 204
+    assert response["HX-Redirect"] == f"https://{STAGE}{HOME}"
+
+
+def test_nobody_logs_in_on_backstage_itself(stage):
+    """De inlogpagina bestaat op Backstage niet: ook een POST met een goed
+    wachtwoord levert daar geen sessie op."""
+    make_user("orga")
+    response = stage.post("/inloggen/", {"username": "orga", "password": "een-lang-testwachtwoord"})
+    assert response.status_code == 302 and response["Location"].startswith(f"https://{CREW}/overstap/")
+    assert "sessionid" not in stage.cookies
+
+
+# --- De overstap --------------------------------------------------------------
+
+
+def test_an_organiser_steps_over_and_lands_on_the_page_asked_for(crew, stage, organiser):
+    response = enter(crew, stage, "/organisatie/vrijkaarten/")
+    assert response["Location"] == "/organisatie/vrijkaarten/"
+    assert "no-store" in response["Cache-Control"]
+    page = stage.get("/organisatie/vrijkaarten/")
+    assert page.status_code == 200
+    html = page.content.decode()
+    assert "KOZ Backstage" in html and "Crew-app" in html and f"https://{CREW}/" in html
+    # Een eigen sessie: het cookie van het crew-adres is niet gedeeld.
+    assert stage.cookies["sessionid"].value != crew.cookies["sessionid"].value
+    assert AuditEvent.objects.filter(action="festival.backstage_entered", actor=organiser).count() == 1
+
+
+def test_someone_not_logged_in_is_sent_to_the_crew_login_first(crew, stage):
+    url = begin(stage)
+    response = crew.get(url)
+    assert response.status_code == 302
+    assert response["Location"].startswith("/inloggen/?next=/overstap/")
+
+
+def test_the_ticket_only_works_in_the_browser_that_started(crew, stage, organiser):
+    """Een kaartje dat uitlekt of wordt doorgestuurd, is elders niets waard."""
+    url = ticket_url(crew, stage)
+    stranger = Client(HTTP_HOST=STAGE)
+    response = stranger.get(url)
+    assert response.status_code == 403
+    assert "sessionid" not in stranger.cookies
+    assert stranger.get(HOME).status_code == 302
+    # Ook met een eigen, ander cookie.
+    begin(stranger)
+    assert stranger.get(url).status_code == 403
+
+
+def test_nobody_can_be_made_to_work_under_another_account(crew, stage, organiser):
+    """Een aanvaller laat een kaartje voor zijn eigen account maken en schuift
+    dat een ander toe. Diens browser heeft het cookie van de aanvaller niet."""
+    attacker_stage = Client(HTTP_HOST=STAGE)
+    attacker_crew = Client(HTTP_HOST=CREW)
+    attacker = make_user("ander")
+    give(attacker)
+    attacker_crew.force_login(attacker)
+    url = ticket_url(attacker_crew, attacker_stage)
+    begin(stage)  # het slachtoffer heeft wel een eigen cookie
+    assert stage.get(url).status_code == 403
+    assert "sessionid" not in stage.cookies
+
+
+def test_a_ticket_made_for_someone_elses_browser_is_refused_there_too(crew, stage, organiser):
+    """Andersom: een link naar /overstap/ met de hash van een aanvaller laat het
+    crew-adres een kaartje voor het slachtoffer maken. Dat komt alleen in de
+    browser van het slachtoffer aan, en daar past het cookie niet."""
+    attacker_stage = Client(HTTP_HOST=STAGE)
+    lure = begin(attacker_stage)
+    response = crew.get(lure)
+    assert response.status_code == 302
+    url = local(response["Location"], STAGE)
+    assert stage.get(url).status_code == 403
+    assert "sessionid" not in stage.cookies
+
+
+def test_a_ticket_works_once(crew, stage, organiser):
+    url = ticket_url(crew, stage)
+    state = stage.cookies[backstage.state_cookie()].value
+    assert stage.get(url).status_code == 302
+    # Dezelfde browserstaat nagebootst: alleen het nummer van het kaartje houdt dit tegen.
+    again = Client(HTTP_HOST=STAGE)
+    again.cookies[backstage.state_cookie()] = state
+    assert again.get(url).status_code == 403
+    assert "sessionid" not in again.cookies
+    assert HandoffNonce.objects.count() == 1
+
+
+def test_a_ticket_expires_within_a_minute(crew, stage, organiser, monkeypatch):
+    assert backstage.TICKET_SECONDS <= 60
+    url = ticket_url(crew, stage)
+    monkeypatch.setattr(backstage, "TICKET_SECONDS", -1)
+    assert stage.get(url).status_code == 403
+    assert "sessionid" not in stage.cookies
+
+
+def test_a_changed_or_made_up_ticket_is_refused(crew, stage, organiser):
+    url = ticket_url(crew, stage)
+    ticket = parse_qs(urlsplit(url).query)["t"][0]
+    flipped = ticket[:10] + ("A" if ticket[10] != "A" else "B") + ticket[11:]
+    for value in (flipped, "", "x", ticket + "x", "eyJ1IjoxfQ:1abc:def"):
+        assert stage.get("/overstap/aankomst/", {"t": value}).status_code == 403, value
+    assert "sessionid" not in stage.cookies
+
+
+def test_only_the_organisation_gets_a_ticket(crew, stage):
+    volunteer = make_user("vrijwilliger")
+    crew.force_login(volunteer)
+    assert crew.get(begin(stage)).status_code == 403
+    pending = make_user("wachtend", status="pending")
+    give(pending)
+    crew.force_login(pending)
+    assert crew.get(begin(stage)).status_code in (302, 403)
+    assert "sessionid" not in stage.cookies
+
+
+@pytest.mark.parametrize("change", ["module", "inactive", "password"])
+def test_a_ticket_dies_when_the_account_changes_underway(crew, stage, organiser, change):
+    url = ticket_url(crew, stage)
+    if change == "module":
+        ModuleAccess.objects.filter(user=organiser).delete()
+    elif change == "inactive":
+        type(organiser).objects.filter(pk=organiser.pk).update(is_active=False)
+    else:
+        organiser.set_password("een-heel-ander-wachtwoord")
+        organiser.save()
+    assert stage.get(url).status_code == 403
+    assert "sessionid" not in stage.cookies
+
+
+def test_the_crew_address_makes_no_ticket_without_a_browser_to_bind_it_to(crew, organiser):
+    for query in ("", "?s=kort", "?s=" + "g" * 64, "?s=" + "A" * 64):
+        response = crew.get("/overstap/" + query)
+        assert response.status_code == 302
+        assert response["Location"] == f"https://{STAGE}{HOME}", query
+        assert "t=" not in response["Location"]
+
+
+@pytest.mark.parametrize(
+    "target", ["https://evil.example/", "//evil.example/", "/organisatie/taken/", "/beheer/", "javascript:alert(1)", ""]
+)
+def test_the_ticket_never_leads_anywhere_but_backstage(crew, stage, organiser, target):
+    crew_url = begin(stage)
+    state_hash = parse_qs(urlsplit(crew_url).query)["s"][0]
+    response = crew.get("/overstap/", {"pad": target, "s": state_hash})
+    url = local(response["Location"], STAGE)
+    assert url.startswith("/overstap/aankomst/?t=")
+    response = stage.get(url)
+    assert response.status_code == 302 and response["Location"] == HOME
+
+
+def test_the_two_steps_only_exist_on_their_own_address(crew, stage, organiser):
+    enter(crew, stage)
+    assert stage.get("/overstap/", {"s": "a" * 64}).status_code == 404
+    assert crew.get("/overstap/aankomst/", {"t": "x"}).status_code == 404
+    assert crew.post("/overstap/", {"s": "a" * 64}).status_code == 405
+    assert stage.post("/overstap/aankomst/", {"t": "x"}).status_code == 405
+
+
+def test_losing_the_module_closes_backstage_at_once(crew, stage, organiser):
+    enter(crew, stage)
+    assert stage.get(HOME).status_code == 200
+    ModuleAccess.objects.filter(user=organiser).delete()
+    assert stage.get(HOME).status_code == 403
+
+
+def test_changing_the_password_ends_the_backstage_session(crew, stage, organiser):
+    enter(crew, stage)
+    organiser.set_password("een-heel-ander-wachtwoord")
+    organiser.save()
+    response = stage.get(HOME)
+    assert response.status_code == 302 and response["Location"].startswith("/inloggen/")
+
+
+@pytest.mark.parametrize("where", ["crew", "stage"])
+def test_logging_out_on_one_address_logs_out_on_both(crew, stage, organiser, where):
+    enter(crew, stage)
+    bystander = Client(HTTP_HOST=CREW)
+    other = make_user("ander")
+    give(other)
+    bystander.force_login(other)
+    assert Session.objects.count() == 3
+    (crew if where == "crew" else stage).post("/uitloggen/")
+    assert stage.get(HOME).status_code == 302
+    assert crew.get("/organisatie/taken/").status_code == 302
+    # Alleen de eigen sessies; een ander blijft ingelogd.
+    assert bystander.get("/organisatie/taken/").status_code == 200
+
+
+def test_someone_else_logging_in_on_the_crew_address_ends_backstage(crew, stage, organiser):
+    """Op een gedeelde laptop logt een ander in op het crew-adres zonder dat de
+    eerste zich afmeldde. Backstage mag dan niet van de eerste blijven."""
+    enter(crew, stage)
+    assert stage.get(HOME).status_code == 200
+    other = make_user("ander")
+    give(other)
+    crew.post("/inloggen/", {"username": "ander", "password": "een-lang-testwachtwoord"})
+    assert crew.get("/organisatie/taken/").wsgi_request.user == other
+    response = stage.get(HOME)
+    assert response.status_code == 302 and response["Location"].startswith("/inloggen/")
+    # En de nieuwe overstap levert het account van de ander op.
+    enter(crew, stage)
+    assert stage.get(HOME).wsgi_request.user == other
+
+
+def test_backstage_ends_when_the_crew_session_expires(crew, stage, organiser):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    enter(crew, stage)
+    Session.objects.filter(session_key=crew.session.session_key).update(expire_date=timezone.now() - timedelta(seconds=1))
+    response = stage.get(HOME)
+    assert response.status_code == 302 and response["Location"].startswith("/inloggen/")
+
+
+def test_a_backstage_session_without_a_crew_session_is_nobody(stage):
+    """Een sessie die niet via de overstap is ontstaan, geldt op Backstage niet."""
+    user = make_user("orga")
+    give(user)
+    stage.force_login(user)
+    response = stage.get(HOME)
+    assert response.status_code == 302 and response["Location"].startswith("/inloggen/")
+
+
+def test_a_refused_arrival_burns_the_ticket(crew, stage, organiser):
+    """De aanvaller begint de overstap in zijn eigen browser en schuift het
+    slachtoffer de link naar het crew-adres toe. Het kaartje komt bij het
+    slachtoffer aan, wordt geweigerd, en is daarna ook voor de aanvaller dood,
+    ook als die het adres met het kaartje te zien krijgt."""
+    attacker_stage = Client(HTTP_HOST=STAGE)
+    lure = begin(attacker_stage)
+    url = local(crew.get(lure)["Location"], STAGE)
+    assert stage.get(url).status_code == 403
+    assert attacker_stage.get(url).status_code == 403
+    assert "sessionid" not in attacker_stage.cookies
+
+
+def test_a_signed_ticket_the_crew_address_never_issued_is_refused(crew, stage, organiser):
+    """Zelfs met de geheime sleutel is een kaartje niet na te maken: het moet
+    door het crew-adres zijn vastgelegd."""
+    from django.core import signing
+
+    crew_url = begin(stage)
+    state_hash = parse_qs(urlsplit(crew_url).query)["s"][0]
+    forged = signing.dumps(
+        {"u": organiser.pk, "h": organiser.get_session_auth_hash(), "p": HOME, "n": "verzonnen", "s": state_hash},
+        salt=backstage.SALT,
+        compress=True,
+    )
+    assert stage.get("/overstap/aankomst/", {"t": forged}).status_code == 403
+    assert "sessionid" not in stage.cookies
+
+
+def test_the_ticket_never_shows_up_in_a_header_scripts_can_read(crew, stage, organiser):
+    response = crew.get(begin(stage), HTTP_X_DIALOG="1")
+    assert response.status_code == 403
+    assert "X-Location" not in response and not HandoffNonce.objects.exists()
+
+
+def test_a_bands_only_account_reaches_bands_and_nothing_else(crew, stage):
+    """Wie alleen de module Bands heeft, houdt Bands: dat staat op Backstage."""
+    user = make_user("geluid")
+    give(user, "bands")
+    crew.force_login(user)
+    assert f"https://{STAGE}/organisatie/bands/" in crew.get("/").content.decode()
+    response = enter(crew, stage, "/organisatie/sponsoring/")
+    assert response["Location"] == "/organisatie/bands/"
+    page = stage.get("/organisatie/bands/")
+    assert page.status_code == 200
+    html = page.content.decode()
+    assert ">Sponsoring<" not in html and "<span>Sponsors</span>" not in html
+    for closed in (HOME, "/organisatie/vrijkaarten/", "/organisatie/contacten/", "/organisatie/bezoekers/"):
+        assert stage.get(closed).status_code == 403, closed
+    response = stage.get("/")
+    assert response.status_code == 302 and response["Location"] == "/organisatie/bands/"
+
+
+def test_the_device_confirmation_does_not_travel_along(crew, stage, organiser):
+    session = crew.session
+    session["passkey_verified_at"] = 9_999_999_999
+    session.save()
+    enter(crew, stage)
+    assert "passkey_verified_at" not in stage.session
+
+
+def test_old_ticket_numbers_are_cleaned_up(crew, stage, organiser):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    HandoffNonce.objects.create(nonce="oud")
+    HandoffNonce.objects.filter(nonce="oud").update(created_at=timezone.now() - timedelta(hours=2))
+    enter(crew, stage)
+    assert not HandoffNonce.objects.filter(nonce="oud").exists()
+
+
+# --- Menu's en de geïnstalleerde app -----------------------------------------
+
+
+def test_the_crew_app_shows_only_hours_and_tasks(crew, organiser):
+    html = crew.get("/organisatie/taken/").content.decode()
+    assert f"https://{STAGE}{HOME}" in html
+    for gone in ("Sponsoring", "Vrijkaarten", "Draaiboek", "Contacten", "Besluiten", "Bezoekersapp"):
+        assert f">{gone}</a>" not in html and f"<span>{gone}</span>" not in html, gone
+    start = crew.get("/").content.decode()
+    assert f"https://{STAGE}{HOME}" in start
+
+
+def test_a_volunteer_sees_no_backstage_link(crew):
+    crew.force_login(make_user("vrijwilliger"))
+    assert STAGE not in crew.get("/").content.decode()
+
+
+def test_backstage_is_its_own_installed_app(crew, stage, organiser):
+    data = stage.get("/manifest.webmanifest").json()
+    assert data["name"] == "KOZ Backstage" and data["start_url"] == HOME
+    assert crew.get("/manifest.webmanifest").json()["name"] != "KOZ Backstage"
+
+
+def test_forms_may_follow_the_step_over_and_nothing_else():
+    """Chrome toetst een doorverwijzing na een formulier (inloggen, afmelden)
+    aan form-action. Daar staan alleen onze eigen twee adressen in."""
+    import subprocess
+    import sys
+
+    code = (
+        "import django, os; os.environ['CREW_HOST']='crew.koz.test'; os.environ['BACKSTAGE_HOST']='backstage.koz.test';"
+        "from django.conf import settings; print(settings.CONTENT_SECURITY_POLICY)"
+    )
+    policy = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout  # noqa: S603
+    assert "form-action 'self' https://crew.koz.test https://backstage.koz.test;" in policy
+    code = code.replace("os.environ['BACKSTAGE_HOST']='backstage.koz.test';", "os.environ.pop('BACKSTAGE_HOST', None);")
+    policy = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout  # noqa: S603
+    assert "form-action 'self';" in policy

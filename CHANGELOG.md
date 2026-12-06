@@ -1,5 +1,39 @@
 # Changelog
 
+## Backstage: de organisatie op een eigen adres — 2026-12-06
+
+Migratie `festival.0012`. Zie `docs/BACKSTAGE.md`. Staat uit tot de variabele
+`BACKSTAGE_HOST` is gezet; tot dan verandert er niets.
+
+- **Twee adressen.** De crew-app houdt uren en taken (Start, Klokken, Mijn
+  uren, Taken, Opbouw, Beheer). Sponsoring, Vrijkaarten, Contacten, Draaiboek,
+  Bands, Bezoekersapp, Besluiten en Inrichting staan op Backstage, met een
+  eigen menu. Oude links gaan vanzelf naar het goede adres.
+- **Eén keer inloggen**, op het crew-adres. De overstap naar Backstage gaat
+  met een ondertekend kaartje: één minuut geldig, één keer te gebruiken, alleen
+  in de browser die de overstap begon, alleen voor een actief organisatielid.
+  Geen gedeeld cookie. Afmelden op het ene adres meldt ook het andere af.
+- De sessie op Backstage leeft zolang de sessie op het crew-adres bestaat
+  waarmee ze is gemaakt: een ander die daar inlogt, neemt Backstage niet over.
+- **Sessiecookie alleen van het eigen adres** (`__Host-sessionid`, in
+  productie). Na deze uitrol logt iedereen één keer opnieuw in.
+- **Versturen van facturen aanzetten vraagt het wachtwoord** van de beheerder;
+  een sessie die open is blijven staan is niet genoeg. De koppeling met WeFact
+  volgt geen doorverwijzingen.
+- De rooktest (`scripts/smoke.py`) ziet zelf of Backstage aan staat en loopt
+  dat adres dan mee na.
+
+## Sponsoring: versturen standaard uit — 2026-12-06
+
+Migratie `sponsoring.0002`.
+
+- **Versturen vanuit de app staat uit** tot een beheerder het aanzet
+  (Sponsoring, Facturen). Tot dan maakt de app alleen conceptfacturen in
+  WeFact; versturen doe je daar. Geen knop, en een nagemaakt verzoek wordt
+  geweigerd. De instelling voor facturen is alleen nog door een beheerder te
+  wijzigen; de organisatie ziet haar wel.
+- De sleutel van WeFact gaat alleen naar een adres van WeFact zelf.
+
 ## Sponsoring en vrijkaarten, lijst Na het festival — 2026-12-06
 
 Op verzoek van de eigenaar: de sponsoradministratie uit Excel de app in.

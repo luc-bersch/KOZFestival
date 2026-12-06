@@ -839,3 +839,21 @@ class AllowanceLimits(models.Model):
     @property
     def is_confirmed(self):
         return self.confirmed_at is not None
+
+
+class HandoffNonce(models.Model):
+    """Een uitgegeven overstapkaartje (``festival/backstage.py``). Het
+    crew-adres legt het hier vast als het een kaartje maakt; Backstage streept
+    het af bij de eerste aankomst, geslaagd of niet. Een kaartje dat hier niet
+    staat of al is afgestreept, geldt niet. ``session_key`` is de sessie op het
+    crew-adres waar het kaartje bij hoort: de sessie op Backstage leeft zolang
+    die bestaat. Rijen ouder dan een uur worden opgeruimd; het kaartje zelf
+    geldt één minuut."""
+
+    nonce = models.CharField(max_length=64, primary_key=True)
+    session_key = models.CharField(max_length=40)
+    used = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.nonce[:8]

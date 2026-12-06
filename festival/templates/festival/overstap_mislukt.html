@@ -1,0 +1,10 @@
+{% extends "auth.html" %}
+{% block title %}Overstap mislukt · {{ platform_name }}{% endblock %}
+{% block notification_strip %}{% endblock %}
+{% block auth_icon %}<div class="state-icon error">{% icoon "schild" %}</div>{% endblock %}
+{% block auth_title %}De overstap is niet gelukt{% endblock %}
+{% block auth_lead %}<p>De overstap naar Backstage was verlopen of al gebruikt. Probeer het opnieuw; dat kost één tik.</p>{% endblock %}
+{% block auth_body %}
+<a class="button filled large block" href="{{ retry_url }}">Opnieuw proberen</a>
+<a class="button text block" href="{{ crew_url }}">Terug naar de crew-app</a>
+{% endblock %}

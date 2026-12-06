@@ -118,9 +118,10 @@
   </div>
   {% if wefact_ready %}
   <div class="deal-actions">
-    {% if deal.invoice_is_concept and deal.confirmed %}<form method="post" action="{% url 'sponsoring_deal_invoice' deal.pk %}" data-confirm="Factuur versturen?&#10;{{ deal.relation.name }} krijgt de factuur van {% if deal.invoice_amount is not None %}{{ deal.invoice_amount|euro }}{% else %}{{ total.incl|euro }}{% endif %} per e-mail." data-confirm-label="Versturen" data-confirm-danger="false">{% csrf_token %}<input type="hidden" name="action" value="verstuur"><button class="button filled" type="submit">{% icoon "mail" %}Versturen</button></form>{% endif %}
+    {% if deal.invoice_is_concept and deal.confirmed and sending_enabled %}<form method="post" action="{% url 'sponsoring_deal_invoice' deal.pk %}" data-confirm="Factuur versturen?&#10;{{ deal.relation.name }} krijgt de factuur van {% if deal.invoice_amount is not None %}{{ deal.invoice_amount|euro }}{% else %}{{ total.incl|euro }}{% endif %} per e-mail." data-confirm-label="Versturen" data-confirm-danger="false">{% csrf_token %}<input type="hidden" name="action" value="verstuur"><button class="button filled" type="submit">{% icoon "mail" %}Versturen</button></form>{% endif %}
     <form method="post" action="{% url 'sponsoring_deal_invoice' deal.pk %}">{% csrf_token %}<input type="hidden" name="action" value="ververs"><button class="button" type="submit">Stand ophalen</button></form>
   </div>
+  {% if deal.invoice_is_concept and not sending_enabled %}<p class="muted small">Kijk het concept na in WeFact en verstuur het daar; de stand komt hier vanzelf bij. Versturen vanuit de app staat uit.</p>{% endif %}
   {% endif %}
   {% elif not wefact_ready %}
   <p class="muted">WeFact is nog niet gekoppeld. Tot die tijd maak je de factuur in WeFact zelf en zet je hier de status met de hand.</p>
@@ -134,7 +135,7 @@
   <p class="muted">Nog geen factuur. Het bedrag wordt {{ total.incl|euro }} inclusief btw.</p>
   <div class="deal-actions">
     <form method="post" action="{% url 'sponsoring_deal_invoice' deal.pk %}" data-confirm="Conceptfactuur maken in WeFact?&#10;{{ deal.relation.name }} · {{ total.incl|euro }} incl. btw. Er wordt nog niets verstuurd." data-confirm-label="Concept maken" data-confirm-danger="false">{% csrf_token %}<input type="hidden" name="action" value="concept"><button class="button tonal" type="submit">Concept maken</button></form>
-    <form method="post" action="{% url 'sponsoring_deal_invoice' deal.pk %}" data-confirm="Factuur maken en versturen?&#10;{{ deal.relation.name }} krijgt de factuur van {{ total.incl|euro }} per e-mail." data-confirm-label="Maken en versturen" data-confirm-danger="false">{% csrf_token %}<input type="hidden" name="action" value="maak-en-verstuur"><button class="button filled" type="submit">{% icoon "mail" %}Maken en versturen</button></form>
+    {% if sending_enabled %}<form method="post" action="{% url 'sponsoring_deal_invoice' deal.pk %}" data-confirm="Factuur maken en versturen?&#10;{{ deal.relation.name }} krijgt de factuur van {{ total.incl|euro }} per e-mail." data-confirm-label="Maken en versturen" data-confirm-danger="false">{% csrf_token %}<input type="hidden" name="action" value="maak-en-verstuur"><button class="button filled" type="submit">{% icoon "mail" %}Maken en versturen</button></form>{% endif %}
   </div>
   {% endif %}
 </section>

@@ -25,11 +25,21 @@
 </section>
 <section class="section">
   <div class="section-head"><h2>Facturen</h2></div>
-  <form method="post" class="form-card">
+  {% if may_change %}
+  <form method="post" class="form-card"{% if not config.sending_enabled %} data-confirm="Opslaan?&#10;Staat versturen vanuit de app aan, dan kan een factuur met één bevestiging naar de sponsor gaan." data-confirm-label="Opslaan" data-confirm-danger="false"{% endif %}>
     {% csrf_token %}
     {% include "uren/partials/form_fields.html" %}
     <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Opslaan</button></div>
   </form>
+  {% else %}
+  <div class="task-card">
+    <dl class="meta-list">
+      <dt>Versturen vanuit de app</dt><dd>{% if config.sending_enabled %}Aan{% else %}Uit: de app maakt alleen concepten{% endif %}</dd>
+      <dt>Bij een toezegging</dt><dd>{{ config.get_invoice_mode_display }}</dd>
+    </dl>
+    <p class="muted small">Alleen een beheerder past dit aan.</p>
+  </div>
+  {% endif %}
   <p class="muted small">Pakketten en maatwerk gaan tegen 21% btw, bijgekochte tickets tegen 9%. De factuur gaat naar het e-mailadres dat in WeFact bij de relatie staat.</p>
 </section>
 {% endblock %}

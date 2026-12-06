@@ -5,6 +5,8 @@ import urllib.error
 from decimal import Decimal
 
 import pytest
+
+from festival.conftest import PASSWORD
 from django.core.management import call_command
 from django.urls import reverse
 
@@ -60,7 +62,7 @@ def test_a_refused_or_unreachable_wefact_gives_a_plain_message(settings, monkeyp
         raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, None)
 
     monkeypatch.setattr(wefact, "_post", _real_post)
-    monkeypatch.setattr(urllib.request, "urlopen", forbidden)
+    monkeypatch.setattr(wefact, "_open", forbidden)
     with pytest.raises(wefact.WeFactError) as caught:
         wefact.call("debtor", "list")
     assert "0.0.0.0/0" in str(caught.value) and KEY not in str(caught.value)
@@ -68,7 +70,7 @@ def test_a_refused_or_unreachable_wefact_gives_a_plain_message(settings, monkeyp
     def down(request, timeout):
         raise urllib.error.URLError("geen verbinding")
 
-    monkeypatch.setattr(urllib.request, "urlopen", down)
+    monkeypatch.setattr(wefact, "_open", down)
     with pytest.raises(wefact.WeFactError) as caught:
         wefact.call("debtor", "list")
     assert "niet bereikbaar" in str(caught.value)
@@ -281,8 +283,7 @@ def test_wefact_never_moves_a_lost_deal_back(edition, gold, bakery, fake_wefact)
     ("versturen", 1, 1, "gefactureerd"),
 ])
 def test_agreeing_makes_the_invoice_as_configured(client, organiser, edition, gold, bakery, fake_wefact, mode, added, sent, status):
-    client.post(reverse("sponsoring_settings"), {"invoice_mode": mode})
-    assert Config.load().invoice_mode == mode
+    Config.objects.update_or_create(pk=1, defaults={"invoice_mode": mode, "sending_enabled": True})
     deal = make_deal(edition, bakery, gold)
     client.post(reverse("sponsoring_deal_status", args=[deal.pk]), {"status": "toegezegd"})
     deal.refresh_from_db()
@@ -292,7 +293,7 @@ def test_agreeing_makes_the_invoice_as_configured(client, organiser, edition, go
 
 
 def test_automatic_invoicing_only_fires_on_the_step_to_agreed(client, organiser, edition, gold, bakery, fake_wefact):
-    Config.objects.update_or_create(pk=1, defaults={"invoice_mode": "versturen"})
+    Config.objects.update_or_create(pk=1, defaults={"invoice_mode": "versturen", "sending_enabled": True})
     deal = make_deal(edition, bakery, gold, status=Deal.Status.LOST)
     status = reverse("sponsoring_deal_status", args=[deal.pk])
     client.post(status, {"status": "betaald"})
@@ -430,3 +431,85 @@ def test_a_renamed_debtor_shows_its_new_name_on_the_ticket_list(edition, gold, b
     before = Relation.objects.get(pk=bakery.pk).synced_at
     assert services.sync_relations()["updated"] == 1
     assert Relation.objects.get(pk=bakery.pk).synced_at > before
+
+
+# --- Versturen staat standaard uit ------------------------------------------
+
+
+def test_by_default_the_app_only_makes_concepts(client, organiser, edition, gold, bakery, fake_wefact):
+    Config.objects.update_or_create(pk=1, defaults={"sending_enabled": False, "invoice_mode": "versturen"})
+    deal = make_deal(edition, bakery, gold)
+    # Ook als "versturen" nog ingesteld staat, komt er bij een toezegging alleen een concept.
+    client.post(reverse("sponsoring_deal_status", args=[deal.pk]), {"status": "toegezegd"})
+    deal.refresh_from_db()
+    assert deal.invoice_is_concept and deal.status == "toegezegd"
+    html = client.get(reverse("sponsoring_deal", args=[deal.pk])).content.decode()
+    assert 'value="verstuur"' not in html and "verstuur het daar" in html
+    # En een nagemaakt verzoek verstuurt ook niets.
+    client.post(reverse("sponsoring_deal_invoice", args=[deal.pk]), {"action": "verstuur"})
+    other = make_deal(edition, Relation.objects.create(name="Tweede", debtor_code="DB2"), gold, status=Deal.Status.AGREED)
+    html = client.get(reverse("sponsoring_deal", args=[other.pk])).content.decode()
+    assert "Concept maken" in html and "maak-en-verstuur" not in html
+    client.post(reverse("sponsoring_deal_invoice", args=[other.pk]), {"action": "maak-en-verstuur"})
+    other.refresh_from_db()
+    assert not other.has_invoice and not fake_wefact.of("invoice", "sendbyemail")
+    assert len(fake_wefact.of("invoice", "add")) == 1
+
+
+def test_only_an_admin_changes_what_happens_with_invoices(client, organiser, db):
+    assert Config.load().sending_enabled is False and Config.load().invoice_mode == "handmatig"
+    page = client.get(reverse("sponsoring_settings"))
+    assert page.status_code == 200 and "Alleen een beheerder past dit aan" in page.content.decode()
+    response = client.post(reverse("sponsoring_settings"), {"invoice_mode": "versturen", "sending_enabled": "on"})
+    assert response.status_code == 403
+    assert Config.load().sending_enabled is False and Config.load().invoice_mode == "handmatig"
+
+
+def test_an_admin_switches_sending_on_deliberately(client, admin):
+    url = reverse("sponsoring_settings")
+    # Vanzelf versturen zonder de schakelaar wordt geweigerd.
+    response = client.post(url, {"invoice_mode": "versturen"})
+    assert "alleen als versturen vanuit de app aan staat" in response.content.decode()
+    assert Config.load().invoice_mode == "handmatig"
+    # Een open sessie is niet genoeg: aanzetten vraagt het eigen wachtwoord.
+    for password in ("", "niet-mijn-wachtwoord"):
+        response = client.post(url, {"invoice_mode": "concept", "sending_enabled": "on", "password": password})
+        assert "Vul je eigen wachtwoord in" in response.content.decode()
+        assert Config.load().sending_enabled is False
+    assert AuditEvent.objects.filter(action="sponsoring.sending_refused").count() == 2
+    client.post(url, {"invoice_mode": "concept", "sending_enabled": "on", "password": PASSWORD})
+    config = Config.load()
+    assert (config.invoice_mode, config.sending_enabled) == ("concept", True)
+    event = AuditEvent.objects.get(action="sponsoring.settings_updated")
+    assert event.details == {"invoice_mode": "concept", "sending_enabled": True}
+    # Het wachtwoord staat nergens in het auditlog en komt niet terug op de pagina.
+    assert PASSWORD not in str(list(AuditEvent.objects.values_list("details", flat=True)))
+    assert PASSWORD not in client.get(url).content.decode()
+    # Daarna de stand wijzigen of uitzetten kan zonder.
+    client.post(url, {"invoice_mode": "handmatig", "sending_enabled": "on"})
+    assert Config.load().invoice_mode == "handmatig"
+    client.post(url, {"invoice_mode": "handmatig"})
+    assert Config.load().sending_enabled is False
+
+
+def test_the_key_only_ever_goes_to_wefact_itself(settings, monkeypatch):
+    settings.WEFACT_API_KEY = KEY
+    monkeypatch.setattr(wefact, "_post", _real_post)
+
+    def never(request, timeout):
+        raise AssertionError("Er ging een verzoek naar een ander adres.")
+
+    monkeypatch.setattr(wefact, "_open", never)
+    for url in ("https://api.mijnwefact.nl.example.org/v2/", "https://example.org/v2/", "https://wefact.nl.evil.example/"):
+        settings.WEFACT_API_URL = url
+        with pytest.raises(wefact.WeFactError) as caught:
+            wefact.call("debtor", "list")
+        assert "klopt niet" in str(caught.value)
+
+
+def test_wefact_redirects_are_not_followed():
+    """Een doorverwijzing volgen zou het antwoord van een ander adres voor dat
+    van WeFact aanzien; de controle op het adres geldt alleen het eerste."""
+    handlers = [type(handler) for handler in wefact._opener.handlers]
+    assert wefact._NoRedirect in handlers
+    assert wefact._NoRedirect().redirect_request(None, None, 302, "Found", {}, "https://example.org/") is None

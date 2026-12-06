@@ -95,6 +95,17 @@ getoond.
 **Veilig factureren.** Een factuur die de deur uit is, haal je niet terug.
 Daarom:
 
+- **Versturen vanuit de app staat standaard uit** (`Config.sending_enabled`).
+  De app maakt dan alleen conceptfacturen; nakijken en versturen doe je in
+  WeFact zelf, en de stand komt daarna vanzelf bij de deal. De knoppen om te
+  versturen staan er niet en een nagemaakt verzoek wordt geweigerd. Alleen een
+  beheerder zet versturen aan (Facturen), met een bevestiging en het eigen
+  wachtwoord: een sessie die open is blijven staan is niet genoeg. Het staat
+  in het auditlog, een geweigerde poging ook. Iedereen van de organisatie ziet
+  de instelling.
+- De sleutel gaat alleen naar een adres van WeFact zelf (`https://`, een
+  hostnaam onder `mijnwefact.nl`, `wefact.nl` of `wefact.com`), ook als iemand
+  zich in `WEFACT_API_URL` vertypt. Doorverwijzingen worden niet gevolgd.
 - Een deal krijgt hoogstens één factuur (de rij wordt vergrendeld), en alleen
   als hij is toegezegd. Een deal die afviel, verstuurt niets meer.
 - Vóór versturen vraagt de app de stand op. Ging een eerder antwoord verloren

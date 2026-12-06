@@ -107,6 +107,16 @@ if not CREW_HOST:
 if CREW_HOST and CREW_HOST not in ALLOWED_HOSTS:
     ALLOWED_HOSTS.append(CREW_HOST)
 
+# Het adres van Backstage, bijvoorbeeld backstage.koz-festival.nl: daar staan
+# de schermen van de organisatie, en op het crew-adres bestaan ze dan niet
+# meer (festival/backstage.py). Kan alleen samen met CREW_HOST, want inloggen
+# gebeurt daar. Leeg = alles op één adres, zoals het was.
+BACKSTAGE_HOST = _bare_host(os.environ.get("BACKSTAGE_HOST", ""), "BACKSTAGE_HOST")
+if not CREW_HOST or BACKSTAGE_HOST in (CREW_HOST, VISITOR_HOST) or BACKSTAGE_HOST in CREW_OLD_HOSTS:
+    BACKSTAGE_HOST = ""
+if BACKSTAGE_HOST and BACKSTAGE_HOST not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(BACKSTAGE_HOST)
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -139,6 +149,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Houdt de crew-app en Backstage uit elkaar (alleen met BACKSTAGE_HOST).
+    "festival.backstage.BackstageMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "uren.middleware.AuditContextMiddleware",
@@ -168,6 +180,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "uren.context_processors.navigation",
                 "festival.context_processors.navigation",
+                "festival.backstage.context",
             ],
             # Iconen en datums zijn in elke template nodig; zo hoeft niet
             # iedere template ze zelf te laden.
@@ -278,6 +291,12 @@ SECURE_SSL_REDIRECT = os.environ.get("SECURE_SSL_REDIRECT", "0") == "1"
 # database- en workercontrole bereiken.
 SECURE_REDIRECT_EXEMPT = [r"^healthz$"]
 SESSION_COOKIE_SECURE = os.environ.get("SECURE_COOKIES", "0") == "1"
+# Met het voorvoegsel __Host- neemt de browser het sessiecookie alleen aan van
+# dit adres zelf, over https. Een ander subdomein van koz-festival.nl (de
+# publiekssite) kan er dan geen voor de crew-app of Backstage klaarzetten. Kan
+# alleen met Secure, dus niet bij ontwikkelen over http.
+if SESSION_COOKIE_SECURE:
+    SESSION_COOKIE_NAME = "__Host-sessionid"
 CSRF_COOKIE_SECURE = os.environ.get("SECURE_COOKIES", "0") == "1"
 SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "0"))
 SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_HSTS_SECONDS > 0
@@ -523,6 +542,13 @@ CONTENT_SECURITY_POLICY = os.environ.get(
         "connect-src 'self'; manifest-src 'self'; worker-src 'self'"
     ),
 )
+# Inloggen en afmelden zijn formulieren die doorverwijzen naar het andere adres
+# (de overstap, festival/backstage.py). Chrome toetst die doorverwijzing aan
+# form-action, dus daar staan met Backstage precies onze twee adressen in.
+if BACKSTAGE_HOST:
+    CONTENT_SECURITY_POLICY = CONTENT_SECURITY_POLICY.replace(
+        "form-action 'self';", f"form-action 'self' https://{CREW_HOST} https://{BACKSTAGE_HOST};"
+    )
 
 # De koppeling met WeFact (boekhouding) voor sponsoring: relaties ophalen en
 # facturen maken. Zonder sleutel werkt sponsoring gewoon, alleen zonder

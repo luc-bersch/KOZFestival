@@ -23,6 +23,7 @@ from decimal import Decimal, InvalidOperation
 from django.conf import settings
 
 TIMEOUT = 15
+ALLOWED_HOST_SUFFIXES = (".mijnwefact.nl", ".wefact.nl", ".wefact.com")
 PAGE = 500
 MAX_DEBTORS = 5000
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
@@ -61,11 +62,33 @@ def encode(params):
     return urllib.parse.urlencode(out).encode()
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """WeFact verwijst niet door. Een doorverwijzing volgen zou het antwoord
+    van een ander adres voor dat van WeFact aanzien."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_opener = urllib.request.build_opener(_NoRedirect)
+
+
+def _open(request, timeout):
+    """De enige plek waar een verzoek het netwerk op gaat. Apart, zodat de
+    tests haar dichtzetten (sponsoring/conftest.py)."""
+    return _opener.open(request, timeout=timeout)
+
+
 def _post(body):
     """Het eigenlijke verzoek. Apart, zodat tests het vervangen."""
     url = settings.WEFACT_API_URL
     if not url.startswith("https://"):
         raise WeFactError("Het adres van WeFact moet met https:// beginnen.")
+    # De sleutel gaat mee in het verzoek: alleen naar WeFact zelf, ook als
+    # iemand zich in de variabele vertypt.
+    host = urllib.parse.urlsplit(url).hostname or ""
+    if not host.endswith(ALLOWED_HOST_SUFFIXES):
+        raise WeFactError("Het adres van WeFact klopt niet (WEFACT_API_URL).")
     request = urllib.request.Request(  # noqa: S310 — vast, geconfigureerd https-adres
         url,
         data=body,
@@ -73,7 +96,7 @@ def _post(body):
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310
+        with _open(request, TIMEOUT) as response:
             return response.read(MAX_RESPONSE_BYTES + 1)
     except urllib.error.HTTPError as error:
         if error.code == 403:

@@ -246,12 +246,14 @@ def health(request):
 
 def manifest(request):
     platform = PlatformSettings.current()
+    # Backstage (festival/backstage.py) is een eigen app op een eigen adres.
+    on_backstage = getattr(request, "on_backstage", False)
     return JsonResponse(
         {
             "id": "/",
-            "name": platform.name,
-            "short_name": platform.name[:30],
-            "start_url": home_url(),
+            "name": "KOZ Backstage" if on_backstage else platform.name,
+            "short_name": "Backstage" if on_backstage else platform.name[:30],
+            "start_url": "/organisatie/sponsoring/" if on_backstage else home_url(),
             "scope": "/",
             "display": "standalone",
             # Gelijk aan --paper; #f3f0e9 week af van de pagina (UI-FB-36). Een

@@ -79,7 +79,7 @@
 </section>
 {% endif %}
 
-{% if runsheet %}
+{% if runsheet and not backstage_enabled %}
 <section class="section">
   <div class="section-head"><h2>Draaiboek vandaag</h2><a class="button text" href="{% url 'festival_runsheet' %}?dag={{ runsheet.day.pk }}#nu">Hele dag</a></div>
   {% if runsheet.items %}
@@ -129,7 +129,7 @@
 </section>
 {% endif %}
 
-{% if show_bands %}
+{% if show_bands and not backstage_enabled or show_bands and not show_org %}
 <section class="section">
   <div class="section-head"><h2>Bands{% if acts.open %} <span class="count">{{ acts.open }}</span>{% endif %}</h2><a class="button text" href="{% url 'festival_acts' %}">Alle bands</a></div>
   {% if not edition %}
@@ -166,9 +166,13 @@
     {% if show_org %}
     <a class="quick-tile" href="{% url 'festival_home' %}">{% icoon "beschikbaar" %}<span>Mijn week</span></a>
     <a class="quick-tile" href="{% url 'festival_tasks' %}">{% icoon "check" %}<span>Alle taken</span></a>
+    {% if backstage_enabled %}
+    <a class="quick-tile" href="{{ backstage_url }}">{% icoon "sleutel" %}<span>Backstage</span></a>
+    {% else %}
     <a class="quick-tile" href="{% url 'festival_runsheet' %}">{% icoon "planning" %}<span>Draaiboek</span></a>
     <a class="quick-tile" href="{% url 'festival_contacts' %}">{% icoon "telefoon" %}<span>Contacten</span></a>
     <a class="quick-tile" href="{% url 'festival_decisions' %}">{% icoon "info" %}<span>Besluiten</span></a>
+    {% endif %}
     {% endif %}
     {% if show_hours %}
     <a class="quick-tile" href="{% url 'my_hours' %}">{% icoon "uren" %}<span>Mijn uren</span></a>
