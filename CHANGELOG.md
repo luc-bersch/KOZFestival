@@ -1,5 +1,20 @@
 # Changelog
 
+## Riders zijn taken — 2026-12-07
+
+Migraties `festival.0013` tot en met `0015`. Op verzoek van de eigenaar.
+
+- Een riderregel is nu een taak bij de act, in de algemene categorie
+  **Riders**. Hij staat dus ook bij Taken, met toewijzen, deadline, reacties
+  en bijlagen. Bij de band blijft de afvinklijst zoals hij was: *geregeld* zet
+  de taak op bezig, *klaar* rondt hem af.
+- Bestaande riderregels zijn omgezet: de hoeveelheid staat achter de titel
+  ("Bier · 2 kratten"), de opmerking is de toelichting, en geregeld/klaar is
+  de status geworden. Wie een regel als geregeld afvinkte wordt niet meer
+  apart bewaard; wie hem afrondde wel.
+- Verandert de dag van een band, dan schuiven de riderregels mee. Verdwijnt
+  de band, dan ook zijn riderregels.
+
 ## Review van de drie apps: fouten, snelheid en beveiliging — 2026-12-06
 
 Migratie `sponsoring.0003`. Een kritische review van de crew-app, de

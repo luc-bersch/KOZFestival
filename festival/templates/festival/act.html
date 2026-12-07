@@ -51,21 +51,21 @@
     {% for item in section.items %}
     <li id="regel-{{ item.pk }}" class="rider-item{% if item.ready %} is-ready{% endif %}">
       <div class="build-text">
-        <span class="build-what">{{ item.text }}{% if item.amount %} <span class="build-amount">{{ item.amount }}</span>{% endif %}</span>
-        {% if item.note %}<span class="build-note">{{ item.note }}</span>{% endif %}
-        {% if item.ready and item.ready_by %}<span class="build-note">Klaar: {{ item.ready_by }}{% if item.ready_at %} · {{ item.ready_at|moment }}{% endif %}</span>{% elif item.arranged and item.arranged_by %}<span class="build-note">Geregeld: {{ item.arranged_by }}{% if item.arranged_at %} · {{ item.arranged_at|moment }}{% endif %}</span>{% endif %}
+        <span class="build-what">{% if can_manage %}<a class="item-link" href="{% url 'festival_task' item.pk %}">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}</span>
+        {% if item.description %}<span class="build-note">{{ item.description|truncatechars:200 }}</span>{% endif %}
+        {% if item.ready and item.completed_by %}<span class="build-note">Klaar: {{ item.completed_by }}{% if item.completed_at %} · {{ item.completed_at|moment }}{% endif %}</span>{% endif %}
       </div>
       <form method="post" action="{% url 'festival_rider_item_arranged' item.pk %}">{% csrf_token %}<input type="hidden" name="done" value="{{ item.arranged|yesno:'0,1' }}">
-        <button class="rider-tick{% if item.arranged %} is-on{% endif %}" type="submit" aria-pressed="{{ item.arranged|yesno:'true,false' }}" aria-label="Geregeld: {{ item.text }}">
+        <button class="rider-tick{% if item.arranged %} is-on{% endif %}" type="submit" aria-pressed="{{ item.arranged|yesno:'true,false' }}" aria-label="Geregeld: {{ item.title }}">
           <span class="build-box" aria-hidden="true">{% if item.arranged %}{% icoon "vink" %}{% endif %}</span><span class="rider-step" aria-hidden="true">Geregeld</span>
         </button>
       </form>
       <form method="post" action="{% url 'festival_rider_item_ready' item.pk %}">{% csrf_token %}<input type="hidden" name="done" value="{{ item.ready|yesno:'0,1' }}">
-        <button class="rider-tick{% if item.ready %} is-on{% endif %}" type="submit" aria-pressed="{{ item.ready|yesno:'true,false' }}" aria-label="Klaar: {{ item.text }}">
+        <button class="rider-tick{% if item.ready %} is-on{% endif %}" type="submit" aria-pressed="{{ item.ready|yesno:'true,false' }}" aria-label="Klaar: {{ item.title }}">
           <span class="build-box" aria-hidden="true">{% if item.ready %}{% icoon "vink" %}{% endif %}</span><span class="rider-step" aria-hidden="true">Klaar</span>
         </button>
       </form>
-      {% if can_manage %}<form method="post" action="{% url 'festival_rider_item_delete' item.pk %}" data-confirm="Regel verwijderen?&#10;{{ item.text }}" data-confirm-label="Verwijderen">{% csrf_token %}<button class="icon-button" type="submit" aria-label="Verwijder regel {{ item.text }}">{% icoon "prullenbak" %}</button></form>{% endif %}
+      {% if can_manage %}<form method="post" action="{% url 'festival_rider_item_delete' item.pk %}" data-confirm="Regel verwijderen?&#10;{{ item.title }}" data-confirm-label="Verwijderen">{% csrf_token %}<button class="icon-button" type="submit" aria-label="Verwijder regel {{ item.title }}">{% icoon "prullenbak" %}</button></form>{% endif %}
     </li>
     {% endfor %}
   </ul>
@@ -74,7 +74,7 @@
 
 {% if can_manage %}
 <section class="section" id="toevoegen">
-  <div class="section-head"><h2>Regel toevoegen</h2></div>
+  <div class="section-head"><h2>Regel toevoegen {% hulp "Een riderregel is ook een taak, in de categorie Riders. Geregeld zet de taak op bezig, klaar rondt hem af." %}</h2></div>
   <form class="form-card" method="post" action="{% url 'festival_rider_item_add' act.pk %}">
     {% csrf_token %}
     {% include "uren/partials/form_fields.html" with form=item_form %}

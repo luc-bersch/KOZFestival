@@ -27,7 +27,6 @@ from festival.models import (
     Edition,
     EventDay,
     ModuleAccess,
-    RiderItem,
     RunItem,
     Subtask,
     Task,
@@ -74,15 +73,21 @@ def test_two_people_ticking_the_same_row_leaves_it_ticked(client, organiser, edi
     step = Subtask.objects.create(task=task, title="Stap")
     run_item = RunItem.objects.create(edition=edition, event_day=day, start_time=time(13), title="Open")
     act = Act.objects.create(edition=edition, name="Band")
-    rider = RiderItem.objects.create(act=act, text="Handdoeken")
+    rider = Task.objects.create(edition=edition, act=act, title="Handdoeken")
 
     cases = (
         (reverse("festival_build_item_toggle", args=[build_item.pk]), build_item, "done"),
         (reverse("festival_subtask_toggle", args=[step.pk]), step, "done"),
         (reverse("festival_run_item_toggle", args=[run_item.pk]), run_item, "done"),
-        (reverse("festival_rider_item_arranged", args=[rider.pk]), rider, "arranged"),
-        (reverse("festival_rider_item_ready", args=[rider.pk]), rider, "ready"),
     )
+    # De twee vinkjes van een riderregel (een taak): ook daar wint de eerste.
+    for name, status in (("festival_rider_item_arranged", "bezig"), ("festival_rider_item_ready", "klaar")):
+        url = reverse(name, args=[rider.pk])
+        assert client.post(url, {"done": "1"}).status_code == 302
+        assert other_client.post(url, {"done": "1"}).status_code == 302
+        rider.refresh_from_db()
+        assert rider.status == status, url
+    assert rider.completed_by == organiser
     for url, item, field in cases:
         assert client.post(url, {"done": "1"}).status_code == 302
         assert other_client.post(url, {"done": "1"}).status_code == 302

@@ -14,7 +14,7 @@ from .models import (
     Decision,
     Edition,
     EventDay,
-    RiderItem,
+    RiderKind,
     RunItem,
     Subtask,
     Task,
@@ -313,18 +313,38 @@ class RunItemForm(forms.ModelForm):
         return self.cleaned_data["title"].strip()
 
 
-class RiderItemForm(forms.ModelForm):
-    class Meta:
-        model = RiderItem
-        fields = ["kind", "text", "amount", "note"]
-        widgets = {
-            "text": forms.TextInput(attrs={"placeholder": "Wat"}),
-            "amount": forms.TextInput(attrs={"placeholder": "Hoeveel, bv. 2 kratten"}),
-            "note": forms.TextInput(attrs={"placeholder": "Opmerking, bv. merk of allergie"}),
-        }
+class RiderItemForm(forms.Form):
+    """Een riderregel. Hij wordt een taak bij de act (views_bands)."""
+
+    kind = forms.ChoiceField(label="Soort", choices=RiderKind.choices, initial=RiderKind.HOSPITALITY)
+    text = forms.CharField(
+        label="Wat", max_length=110, widget=forms.TextInput(attrs={"placeholder": "Wat"})
+    )
+    amount = forms.CharField(
+        label="Hoeveel",
+        max_length=40,
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "Hoeveel, bv. 2 kratten"}),
+    )
+    note = forms.CharField(
+        label="Opmerking",
+        max_length=200,
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "Opmerking, bv. merk of allergie"}),
+    )
 
     def clean_text(self):
-        return self.cleaned_data["text"].strip()
+        text = " ".join(self.cleaned_data["text"].replace("\x00", "").split())
+        if not text:
+            raise forms.ValidationError("Vul in wat de band nodig heeft.")
+        return text
+
+    def clean_amount(self):
+        return " ".join(self.cleaned_data["amount"].replace("\x00", "").split())
+
+    def title(self):
+        text, amount = self.cleaned_data["text"], self.cleaned_data["amount"]
+        return f"{text} · {amount}" if amount else text
 
 
 PHONE = RegexValidator(

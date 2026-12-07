@@ -171,6 +171,18 @@ class Category(models.Model):
         return self.name
 
 
+class RiderKind(models.TextChoices):
+    """Waar een riderregel over gaat; de regels staan zo bij de act gegroepeerd."""
+
+    HOSPITALITY = "eten", "Eten en drinken"
+    BACKSTAGE = "backstage", "Kleedkamer en backstage"
+    TECH = "techniek", "Techniek en podium"
+    OTHER = "overig", "Overig"
+
+
+RIDER_CATEGORY = "Riders"
+
+
 class Task(models.Model):
     class Status(models.TextChoices):
         OPEN = "open", "Open"
@@ -218,6 +230,19 @@ class Task(models.Model):
         blank=True,
         on_delete=models.SET_NULL,
         related_name="tasks",
+    )
+    # Een riderregel is een taak bij een act (categorie Riders): open, bezig
+    # (geregeld) of klaar (het staat er). Verdwijnt de act, dan ook zijn rider.
+    act = models.ForeignKey(
+        "Act",
+        null=True,
+        blank=True,
+        editable=False,
+        on_delete=models.CASCADE,
+        related_name="tasks",
+    )
+    rider_kind = models.CharField(
+        max_length=10, choices=RiderKind.choices, blank=True, editable=False
     )
     due_date = models.DateField("klaar vóór", null=True, blank=True)
     priority = models.CharField(
@@ -554,9 +579,10 @@ class BuildAttachment(StoredFile):
 class Act(models.Model):
     """Een band of artiest op het festival, met de rider als afvinklijst.
 
-    De organisatie zet de act en de riderregels klaar. Wie de module Bands
-    heeft, vinkt in twee stappen af: vooraf *geregeld* (besteld, afgesproken)
-    en op de dag zelf *klaar* (het staat er).
+    De organisatie zet de act en de riderregels klaar. Een riderregel is een
+    taak (``Task.act``, categorie Riders) en staat dus ook tussen de taken.
+    Bij de act vink je in twee stappen af: vooraf *geregeld* (de taak staat
+    op bezig) en op de dag zelf *klaar*.
     """
 
     edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="acts")
@@ -607,71 +633,6 @@ class Act(models.Model):
 def dialable(phone):
     """Een telefoonnummer zoals een toestel het kiest: cijfers en een plus."""
     return "".join(ch for ch in phone if ch.isdigit() or ch == "+")
-
-
-class RiderItem(models.Model):
-    """Een regel uit de rider. ``ready`` kan alleen samen met ``arranged``:
-    wat klaarstaat is ook geregeld (zie ``set_step``)."""
-
-    class Kind(models.TextChoices):
-        HOSPITALITY = "eten", "Eten en drinken"
-        BACKSTAGE = "backstage", "Kleedkamer en backstage"
-        TECH = "techniek", "Techniek en podium"
-        OTHER = "overig", "Overig"
-
-    class Step(models.TextChoices):
-        ARRANGED = "geregeld", "Geregeld"
-        READY = "klaar", "Klaar"
-
-    act = models.ForeignKey(Act, on_delete=models.CASCADE, related_name="items")
-    kind = models.CharField(
-        "soort", max_length=10, choices=Kind.choices, default=Kind.HOSPITALITY
-    )
-    text = models.CharField("wat", max_length=200)
-    amount = models.CharField("hoeveel", max_length=40, blank=True)
-    note = models.CharField("opmerking", max_length=200, blank=True)
-    arranged = models.BooleanField(default=False)
-    arranged_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name="+",
-    )
-    arranged_at = models.DateTimeField(null=True, blank=True)
-    ready = models.BooleanField(default=False)
-    ready_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name="+",
-    )
-    ready_at = models.DateTimeField(null=True, blank=True)
-    position = models.PositiveIntegerField(default=0)
-
-    class Meta:
-        ordering = ["position", "pk"]
-
-    def __str__(self):
-        return self.text
-
-    def set_step(self, step, done, actor):
-        """Zet één van de twee vinkjes. Klaar zetten vinkt ook geregeld aan;
-        geregeld weghalen haalt ook klaar weg."""
-        now = timezone.now()
-        if step == self.Step.READY:
-            self.ready = done
-            self.ready_by = actor if done else None
-            self.ready_at = now if done else None
-            if done and not self.arranged:
-                self.arranged, self.arranged_by, self.arranged_at = True, actor, now
-        else:
-            self.arranged = done
-            self.arranged_by = actor if done else None
-            self.arranged_at = now if done else None
-            if not done:
-                self.ready, self.ready_by, self.ready_at = False, None, None
 
 
 class ActAttachment(StoredFile):

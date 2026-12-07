@@ -1,15 +1,16 @@
 """Bands en riders: per act een afvinklijst in twee stappen.
 
-De organisatie zet de acts en de riderregels klaar. Iedereen met de module
-Bands (artiestenbegeleiding, de organisatie en beheerders) ziet ze en vinkt af:
-vooraf *geregeld*, op de dag zelf *klaar*.
+De organisatie zet de acts en de riderregels klaar. Een riderregel is een taak
+bij de act (``Task.act``, categorie Riders) en staat dus ook tussen de taken:
+open, bezig (*geregeld*) of klaar. Iedereen met de module Bands
+(artiestenbegeleiding, de organisatie en beheerders) ziet ze hier en vinkt af.
 """
 
 from datetime import time
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.db.models import Case, Count, F, Max, Q, Value, When
+from django.db.models import Case, Count, F, Q, Value, When
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
@@ -19,7 +20,7 @@ from . import limits
 from .access import bands_required, is_org_member
 from .files import MAX_FILES_PER_UPLOAD, fetch, serve, store_uploads
 from .forms import ActForm, RiderItemForm
-from .models import Act, ActAttachment, Edition, RiderItem
+from .models import RIDER_CATEGORY, Act, ActAttachment, Category, Edition, RiderKind, Task, TaskEvent
 from .shortcuts import no_edition, to_anchor, wanted
 from .views_runsheet import DAY_STARTS
 
@@ -32,9 +33,9 @@ def _manager_only(request):
 
 def with_progress(queryset):
     return queryset.annotate(
-        item_total=Count("items", distinct=True),
-        item_arranged=Count("items", filter=Q(items__arranged=True), distinct=True),
-        item_ready=Count("items", filter=Q(items__ready=True), distinct=True),
+        item_total=Count("tasks", distinct=True),
+        item_arranged=Count("tasks", filter=~Q(tasks__status=Task.Status.OPEN), distinct=True),
+        item_ready=Count("tasks", filter=Q(tasks__status=Task.Status.DONE), distinct=True),
     )
 
 
@@ -95,13 +96,25 @@ def acts(request):
     )
 
 
+def rider_category():
+    """De algemene categorie waar riderregels onder vallen."""
+    return Category.objects.get_or_create(name=RIDER_CATEGORY, task_list=None)[0]
+
+
+def _log(task, actor, text):
+    TaskEvent.objects.create(task=task, actor=actor, kind=TaskEvent.Kind.CHANGE, text=text)
+
+
 @bands_required
 def act_detail(request, act_id):
     act = get_object_or_404(Act.objects.select_related("event_day", "host"), pk=act_id)
-    items = list(act.items.select_related("arranged_by", "ready_by"))
+    items = list(act.tasks.select_related("completed_by").order_by("pk"))
+    for item in items:
+        item.ready = item.status == Task.Status.DONE
+        item.arranged = item.status != Task.Status.OPEN
     sections = []
-    for kind, title in RiderItem.Kind.choices:
-        rows = [item for item in items if item.kind == kind]
+    for kind, title in RiderKind.choices:
+        rows = [item for item in items if (item.rider_kind or RiderKind.OTHER) == kind]
         if rows:
             sections.append(
                 {
@@ -135,7 +148,9 @@ def act_edit(request, act_id):
     act = get_object_or_404(Act, pk=act_id)
     form = ActForm(request.POST or None, instance=act, edition=act.edition)
     if request.method == "POST" and form.is_valid():
-        form.save()
+        act = form.save()
+        # De riderregels horen bij de dag van de act.
+        act.tasks.exclude(event_day=act.event_day).update(event_day=act.event_day)
         messages.success(request, "De band is bijgewerkt.")
         return _to_act(act)
     return render(request, "festival/act_edit.html", {"form": form, "act": act})
@@ -152,7 +167,7 @@ def act_delete(request, act_id):
         target=act,
         details={
             "name": name,
-            "items": act.items.count(),
+            "items": act.tasks.count(),
             "attachments": act.attachments.count(),
         },
     )
@@ -172,26 +187,60 @@ def rider_item_add(request, act_id):
     form = RiderItemForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Vul in wat de band nodig heeft.")
-    elif limits.room_left(request, act.items.count(), limits.MAX_ITEMS_PER_ACT, "regels"):
-        item = form.save(commit=False)
-        item.act = act
-        item.position = (act.items.aggregate(last=Max("position"))["last"] or 0) + 1
-        item.save()
+    elif limits.room_left(
+        request, act.tasks.count(), limits.MAX_ITEMS_PER_ACT, "regels"
+    ) and limits.room_left(
+        request,
+        Task.objects.filter(edition=act.edition).count(),
+        limits.MAX_TASKS_PER_EDITION,
+        "taken",
+    ):
+        item = Task.objects.create(
+            edition=act.edition,
+            title=form.title(),
+            description=form.cleaned_data["note"],
+            category=rider_category(),
+            event_day=act.event_day,
+            act=act,
+            rider_kind=form.cleaned_data["kind"],
+            created_by=request.user,
+        )
+        _log(item, request.user, f"Riderregel bij {act.name}")
         return _to_act(act, f"regel-{item.pk}")
     return _to_act(act, "toevoegen")
+
+
+def _rider_task(item_id):
+    return get_object_or_404(Task.objects.select_related("act"), pk=item_id, act__isnull=False)
 
 
 @require_POST
 @bands_required
 def rider_item_toggle(request, item_id, step):
     """Eén van de twee vinkjes zetten of weghalen: de kern van de module, voor
-    iedereen die de bands mag zien."""
-    item = get_object_or_404(RiderItem.objects.select_related("act"), pk=item_id)
-    current = item.ready if step == RiderItem.Step.READY else item.arranged
-    want = wanted(request, current)
-    if want != current:
-        item.set_step(step, want, request.user)
-        item.save()
+    iedereen die de bands mag zien. Geregeld is de taak op bezig, klaar is de
+    taak klaar; geregeld weghalen zet hem weer open."""
+    item = _rider_task(item_id)
+    if step == "klaar":
+        current = item.status == Task.Status.DONE
+        target = Task.Status.DONE if wanted(request, current) else Task.Status.BUSY
+    else:
+        current = item.status != Task.Status.OPEN
+        target = Task.Status.BUSY if wanted(request, current) else Task.Status.OPEN
+        if target == Task.Status.BUSY and item.status == Task.Status.DONE:
+            target = Task.Status.DONE  # wat klaarstaat is ook geregeld
+    if target != item.status:
+        item.set_status(target, request.user)
+        item.save(update_fields=["status", "completed_by", "completed_at"])
+        _log(
+            item,
+            request.user,
+            {
+                Task.Status.DONE: "Afgerond",
+                Task.Status.BUSY: "Op bezig gezet",
+                Task.Status.OPEN: "Weer opengezet",
+            }[target],
+        )
     return _to_act(item.act, f"regel-{item.pk}")
 
 
@@ -199,8 +248,18 @@ def rider_item_toggle(request, item_id, step):
 @bands_required
 def rider_item_delete(request, item_id):
     _manager_only(request)
-    item = get_object_or_404(RiderItem.objects.select_related("act"), pk=item_id)
+    item = _rider_task(item_id)
     act = item.act
+    record_event(
+        "festival.task_deleted",
+        target=item,
+        details={
+            "title": item.title,
+            "steps": item.subtasks.count(),
+            "attachments": item.attachments.count(),
+            "comments": item.events.filter(kind=TaskEvent.Kind.COMMENT).count(),
+        },
+    )
     item.delete()
     return _to_act(act)
 
