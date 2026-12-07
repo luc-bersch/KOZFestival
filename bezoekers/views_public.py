@@ -311,9 +311,11 @@ def farewell_image(request, image_hash):
 @require_safe
 def sponsor_image(request, sponsor_id, image_hash):
     sponsor = _first_or_404(
-        content.visible_sponsors(_open_edition()).filter(pk=sponsor_id, logo_hash=image_hash)
+        content.visible_sponsor_logos(_open_edition()).filter(
+            relation_id=sponsor_id, relation__logo_hash=image_hash
+        )
     )
-    return jpeg_response(sponsor.logo, public=True)
+    return jpeg_response(sponsor.data, public=True)
 
 
 @require_safe

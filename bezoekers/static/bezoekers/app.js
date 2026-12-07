@@ -819,22 +819,28 @@
     );
   }
 
-  /** Partners, klein met logo; een tik opent hun website. */
+  /** De tegel "Mede mogelijk gemaakt door": sponsoren met hun logo, de
+   *  grote bovenaan; een tik opent hun website. */
   function sponsorStrip() {
-    const list = (data.sponsors || []).filter(item => item.logo || item.name);
+    const list = (data.sponsors || []).filter(item => item.logo);
     if (!list.length) return null;
+    const grid = (items, extra) =>
+      items.length
+        ? h(
+            "ul",
+            { class: `sponsor-grid${extra}` },
+            items.map(item => {
+              const face = item.logo ? h("img", { src: item.logo, alt: item.name, loading: "lazy" }) : h("span", { text: item.name });
+              return h("li", {}, item.url ? h("a", { href: item.url, target: "_blank", rel: "noopener noreferrer", "aria-label": item.name }, face) : face);
+            }),
+          )
+        : null;
     return h(
       "section",
       { class: "sponsors" },
-      h("h2", { class: "label", text: "Met dank aan" }),
-      h(
-        "ul",
-        { class: "sponsor-grid" },
-        list.map(item => {
-          const face = item.logo ? h("img", { src: item.logo, alt: item.name, loading: "lazy" }) : h("span", { text: item.name });
-          return h("li", {}, item.url ? h("a", { href: item.url, target: "_blank", rel: "noopener noreferrer", "aria-label": item.name }, face) : face);
-        }),
-      ),
+      h("h2", { class: "label", text: "Mede mogelijk gemaakt door" }),
+      grid(list.filter(item => item.large), " large"),
+      grid(list.filter(item => !item.large), ""),
     );
   }
 
@@ -1225,6 +1231,8 @@
     const moment = now();
     const live = liveDay(moment);
     const parts = [];
+    // Het bedankscherm heeft de sponsoren al onderaan staan.
+    let thanked = false;
     if (profile.naam) parts.push(h("p", { class: "greeting", text: `Hoi ${profile.naam}!` }));
     parts.push(feedbackCard(moment));
     parts.push(parkedCard(moment));
@@ -1304,6 +1312,7 @@
         }
       } else if (days().length) {
         parts.push(farewellParts(moment));
+        thanked = true;
       } else {
         parts.push(empty("Het programma volgt", "Zodra de dagen en tijden bekend zijn, staan ze hier."));
       }
@@ -1320,6 +1329,7 @@
       }
     }
     parts.push(quickLinks());
+    if (!thanked) parts.push(sponsorStrip());
     return h("main", { class: "screen" }, parts);
   }
 

@@ -168,9 +168,13 @@ dagen gaat een antwoord vanzelf weg.
 
 ## Partners, routeknop, fiets of auto
 
-- **Partners** (scherm Partners, `Sponsor`): naam, website en logo, klein
-  onderaan Info en op het bedankscherm. Een verborgen partner en zijn logo
-  bestaan niet voor het publiek.
+- **Partners** (tegel *Mede mogelijk gemaakt door*): de sponsoren met hun
+  logo, op Nu, onderaan Info en op het bedankscherm; de grote bovenaan. De
+  bezoekersapp heeft hiervoor geen eigen lijst: het komt uit Sponsoring
+  (`sponsoring.services.app_partners`, zie `docs/SPONSORING.md`). Het scherm
+  Partners laat alleen zien wat er staat. Naar buiten gaan alleen naam,
+  website en logo. Het logo van een sponsor zonder toegezegde deal of zonder
+  recht erop bestaat niet voor het publiek.
 - **Routeknop** (Teksten, onderaan): het adres achter de knop Route bij
   Bereikbaarheid (Apple Kaarten op een iPhone of Mac, anders Google Maps), met
   een knop naar 9292. Leeg: geen knop. Standaard Walsbergseweg, Deurne.
@@ -251,7 +255,7 @@ plek waar gegevens naar het publiek gaan; elk veld staat daar bij naam.
 | podium | er een zichtbare act op staat |
 | plattegrond en punten | de kaart zichtbaar is gemaakt; een nieuwe upload begint weer verborgen |
 | tekst (info, hulp) | `InfoBlock` met het vinkje aan |
-| partner en logo | `Sponsor` met het vinkje aan |
+| sponsor en logo | een toegezegde deal (of verder) met recht op een logo in de app |
 | bedankscherm, foto, keuzes van de enquête | altijd (de app toont het pas na de laatste dag) |
 | alles hierboven | bovendien alleen als de app open is |
 | foto van een act, kaartbeeld | hetzelfde als hierboven (`visible_listings`, `visible_map`) |
@@ -293,7 +297,7 @@ iedereen met de module Organisatie.
 | Meldingen | pushberichten klaarzetten, inplannen of tegenhouden; hoeveel telefoons meldingen aan hebben |
 | Feedback | per dag het gemiddelde cijfer, hoe vaak elk cijfer en de teksten; een antwoord weghalen; de uitkomst van de mini-enquête |
 | Na afloop | het bedankscherm (foto, tekst, knoppen, volgende editie) en de keuzes van de mini-enquête |
-| Partners | partners met logo en website |
+| Partners | wat er op de tegel Mede mogelijk gemaakt door staat (alleen kijken; bijhouden bij Sponsoring) |
 | Speurtocht | posten en opdrachten per niveau, het voorbeeld uit het ontwerp klaarzetten, borden en stempelkaart afdrukken, beloning uitgeven |
 | App en tellingen | de schakelaar, de noodmelding, wat er zichtbaar staat, het voorbeeld en de tellingen |
 

@@ -26,16 +26,15 @@ UPLOAD_ROUTES = frozenset(
     }
 )
 # Routes waar precies één afbeelding binnenkomt (in de bezoekersapp: de
-# plattegrond, de foto bij een act, de foto na afloop en een partnerlogo):
-# ruimte voor één foto, niet voor tien.
+# plattegrond, de foto bij een act en de foto na afloop; bij Sponsoring het
+# logo van een sponsor): ruimte voor één foto, niet voor tien.
 SINGLE_IMAGE_LIMIT = MAX_IMAGE_BYTES + 1024 * 1024
 SINGLE_IMAGE_ROUTES = frozenset(
     {
         "bezoekers_map",
         "bezoekers_listing_edit",
         "bezoekers_farewell",
-        "bezoekers_sponsors",
-        "bezoekers_sponsor_edit",
+        "sponsoring_relation_edit",
     }
 )
 MESSAGE = (

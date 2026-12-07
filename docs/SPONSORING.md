@@ -42,6 +42,27 @@ een voorstel houdt geen pakket bezet maar staat er wel bij ("in voorstel").
 Een pakket met een vast aantal kan te vaak verkocht raken; het overzicht meldt
 dat, de app houdt het niet tegen.
 
+## Logo's in de bezoekersapp
+
+Eén plek voor alles: Sponsoring. De bezoekersapp toont op de tegel *Mede
+mogelijk gemaakt door* wat hieruit volgt, zonder eigen lijst.
+
+- **Bij de relatie** staan het logo en de website. Een logo uploaden zet bij
+  de lopende deal van deze editie *logo ontvangen* aan.
+- **Bij het pakket** staat of het recht geeft op een logo in de app: nee, ja,
+  of groot en bovenaan (`Package.app_logo`). Bij het overnemen van pakketten
+  naar een nieuw jaar gaat de keuze mee.
+- **Bij de deal** kun je daarvan afwijken (`Deal.app_logo`); leeg volgt de
+  pakketten, en dan telt het ruimste recht.
+- In de app staat wie een deal heeft die is toegezegd, gefactureerd of
+  betaald. Groot eerst, daarna op bedrag. Valt de deal af, dan is het logo
+  weg. Wie nog geen logo heeft staat er nog niet; het overzicht Partners
+  onder Bezoekersapp laat zien van wie het ontbreekt.
+
+Migratie `sponsoring.0005` heeft de oude partnerlijst van de bezoekersapp
+overgenomen als relaties (logo en website) en de pakketten een begin gegeven:
+groep Hoofdsponsor groot, pakketten met "logo" in de tegenprestaties gewoon.
+
 ## Vrijkaarten
 
 Een lijst met een naam, een aantal en een categorie; per showdag kun je

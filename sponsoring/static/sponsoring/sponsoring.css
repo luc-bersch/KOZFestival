@@ -27,3 +27,8 @@
 .ticket-done .item-title { color: var(--on-surface-variant); }
 .ticket-tick { flex: none; }
 .ticket-done .ticket-tick .icon-button { background: var(--secondary-container); color: var(--on-secondary-container); }
+
+/* Het logo van een sponsor. Altijd op wit, ook in het donkere thema: zo
+   staat het ook in de bezoekersapp. */
+.relation-logo { display: grid; place-items: center; width: 160px; height: 88px; margin: 0 0 12px; padding: 8px; background: #fff; border-radius: var(--r-s); }
+.relation-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }

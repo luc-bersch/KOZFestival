@@ -71,7 +71,7 @@ def test_the_service_worker_keeps_every_picture_of_the_bundle_and_reports_late_n
 
 @pytest.mark.parametrize(
     "name, args",
-    [("bezoekers_farewell", []), ("bezoekers_sponsors", []), ("bezoekers_sponsor_edit", [1])],
+    [("bezoekers_farewell", []), ("sponsoring_relation_edit", [1])],
 )
 def test_a_farewell_photo_and_a_partner_logo_may_be_as_big_as_one_photo(name, args):
     """Het formulier neemt een foto tot 12 MB aan; de grens vooraan stond voor

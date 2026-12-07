@@ -1,5 +1,25 @@
 # Changelog
 
+## Partnerlogo's uit Sponsoring — 2026-12-07
+
+Migraties `sponsoring.0004` en `0005`, `bezoekers.0010`. Op verzoek van de
+eigenaar: logo's op één plek bijhouden.
+
+- De bezoekersapp heeft een tegel **Mede mogelijk gemaakt door** op Nu,
+  onderaan Info en op het bedankscherm. Hoofdsponsors staan groot bovenaan;
+  een tik opent de website.
+- Het logo en de website staan bij de **relatie** in Sponsoring. Per
+  **pakket** kies je of het recht geeft op een logo in de app (nee, ja, groot);
+  per deal kun je afwijken. Een toegezegde deal staat er vanzelf in, een
+  afgevallen deal is er vanzelf uit. Zonder logo staat een sponsor er nog
+  niet.
+- Een logo uploaden zet *logo ontvangen* bij de deal aan.
+- De losse lijst Partners onder Bezoekersapp is nu een overzicht van wat er
+  in de app staat. Wat erin stond is overgenomen als relatie; zo'n partner
+  staat pas weer in de app met een toegezegde deal.
+- Begin: pakketten in de groep Hoofdsponsor staan op groot, pakketten met
+  "logo" in de tegenprestaties op ja. Pas het aan bij Pakketten.
+
 ## Riders zijn taken — 2026-12-07
 
 Migraties `festival.0013` tot en met `0015`. Op verzoek van de eigenaar.

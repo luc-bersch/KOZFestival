@@ -4,40 +4,30 @@
 {% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'bezoekers/beheer.css' %}">{% endblock %}
 {% block page_title %}Bezoekersapp{% endblock %}
 {% block page_actions %}
-{% hulp "Partners staan klein met hun logo onderaan Info en op het bedankscherm na het festival. Een tik op het logo opent hun website. Volgorde: laag eerst." %}
-<details class="sheet"{% if open_form %} open{% endif %}>
-  <summary class="fab">{% icoon "plus" %}Partner</summary>
-  <div class="sheet-panel">
-    <div class="sheet-handle" aria-hidden="true"></div>
-    <header class="dialog-head"><h2>Partner toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
-    <form method="post" enctype="multipart/form-data" class="dialog-body">
-      {% csrf_token %}
-      {% include "uren/partials/form_fields.html" with form=form %}
-      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
-    </form>
-  </div>
-</details>
+{% hulp "Dit staat in de app op de tegel Mede mogelijk gemaakt door: op Nu, onderaan Info en op het bedankscherm. Je houdt het bij op één plek, bij Sponsoring. Daar zet je per pakket aan of het logo in de app komt, en bij de sponsor zelf staan het logo en de website. Een deal die is toegezegd komt er vanzelf bij; valt hij af, dan is het logo weg." %}
 {% endblock %}
 {% block content %}
 {% include "festival/_tabs.html" %}
 {% include "bezoekers/_chips.html" with part="partners" %}
 <section class="section">
-  <div class="section-head"><h2>Partners</h2><span class="count">{{ sponsors|length }}</span></div>
-  {% if sponsors %}
+  <div class="section-head"><h2>Mede mogelijk gemaakt door</h2><span class="count">{{ rows|length }}</span></div>
+  {% if missing %}<p class="intro">Van {{ missing }} sponsor{{ missing|pluralize:"en" }} is er nog geen logo. Die staa{{ missing|pluralize:"t,n" }} pas in de app als het logo bij de relatie is geüpload.</p>{% endif %}
+  {% if rows %}
   <ul class="list">
-    {% for sponsor in sponsors %}
+    {% for row in rows %}
     <li>
-      <span class="item-lead sponsor-logo">{% if sponsor.logo_hash %}<img src="{% url 'bezoekers_sponsor_logo' sponsor.pk sponsor.logo_hash %}" alt="">{% else %}{% icoon "info" %}{% endif %}</span>
+      <span class="item-lead sponsor-logo">{% if row.relation.logo_hash %}<img src="{% url 'sponsoring_relation_logo' row.relation.pk row.relation.logo_hash %}" alt="">{% else %}{% icoon "info" %}{% endif %}</span>
       <div class="item-main">
-        <span class="item-title"><a class="item-link" href="{% url 'bezoekers_sponsor_edit' sponsor.pk %}">{{ sponsor.name }}</a>{% if not sponsor.active %}<span class="tag neutral">Verborgen</span>{% endif %}{% if not sponsor.logo_hash %}<span class="tag warning">Geen logo</span>{% endif %}</span>
-        <span class="item-sub">{{ sponsor.url|default:"Geen website" }}</span>
+        <span class="item-title"><a class="item-link" href="{% url 'sponsoring_relation_edit' row.relation.pk %}">{{ row.relation.name }}</a>{% if row.size == "groot" %}<span class="tag neutral">Groot</span>{% endif %}{% if not row.relation.logo_hash %}<span class="tag warning">Geen logo, nog niet in de app</span>{% endif %}</span>
+        <span class="item-sub">{{ row.relation.website|default:"Geen website" }}</span>
       </div>
       {% icoon "verder" "chevron" %}
     </li>
     {% endfor %}
   </ul>
   {% else %}
-  <div class="empty">{% icoon "info" %}<strong>Nog geen partners</strong><span>Voeg er een toe met de knop Partner.</span></div>
+  <div class="empty">{% icoon "info" %}<strong>Nog geen logo's in de app</strong><span>Zet bij Sponsoring, Pakketten aan welke pakketten recht geven op een logo in de bezoekersapp.</span></div>
   {% endif %}
+  <div class="form-actions"><a class="button tonal" href="{% url 'sponsoring_packages' %}">Naar de pakketten</a></div>
 </section>
 {% endblock %}

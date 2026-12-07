@@ -15,7 +15,9 @@ from django.utils import timezone
 
 from bezoekers import push, survey, texts
 from bezoekers.conftest import image_upload
-from bezoekers.models import Farewell, FestivalRating, InfoBlock, PublicApp, Sponsor, VisitorMessage
+from bezoekers.models import Farewell, FestivalRating, InfoBlock, PublicApp, VisitorMessage
+from sponsoring.conftest import make_deal
+from sponsoring.models import Deal, Package, Relation, RelationLogo
 from uren.models import AuditEvent
 
 pytestmark = pytest.mark.django_db
@@ -24,7 +26,20 @@ pytestmark = pytest.mark.django_db
 DURING = timezone.make_aware(datetime(2027, 5, 8, 20, 0))
 AFTER = timezone.make_aware(datetime(2027, 5, 9, 10, 0))
 FAREWELL_FIELDS = {"title", "body", "photo", "links", "next", "survey"}
-SPONSOR_FIELDS = {"id", "name", "url", "logo"}
+SPONSOR_FIELDS = {"id", "name", "url", "logo", "large"}
+
+
+def package(edition, number, name, price, app_logo, group="Pakket"):
+    return Package.objects.create(
+        edition=edition, number=number, name=name, group=group, price=price, app_logo=app_logo
+    )
+
+
+def fresh(visitor):
+    from django.core.cache import cache
+
+    cache.clear()
+    return bundle(visitor)["sponsors"]
 
 
 @pytest.fixture
@@ -194,14 +209,39 @@ def test_without_settings_the_defaults_go_out(visitor, saturday):
     assert "Niets, het was top" in farewell["survey"]["missed"]
 
 
-def test_only_visible_sponsors_go_out(visitor, saturday, edition):
-    Sponsor.objects.create(edition=edition, name="Bakker Bart", url="https://bakker.example")
-    Sponsor.objects.create(edition=edition, name="Verborgen", active=False)
-    Sponsor.objects.create(edition=edition, name="Raar", url="ftp://raar.example")
-    sponsors = bundle(visitor)["sponsors"]
-    assert [item["name"] for item in sponsors] == ["Bakker Bart", "Raar"]
+def test_sponsors_come_from_confirmed_deals_with_a_right_to_a_logo(visitor, saturday, edition):
+    """Eén bron: de deals van Sponsoring. Wat de app toont volgt de stand van
+    de deal en het recht uit het pakket, niet een tweede lijst."""
+    gold = package(edition, 3, "Goud", 700, "normaal")
+    main = package(edition, 20, "Stage", 5000, "groot", group="Hoofdsponsor")
+    bronze = package(edition, 1, "Brons", 300, "nee")
+    def sponsor(name, **fields):
+        return Relation.objects.create(name=name, logo_hash="abc", **fields)
+
+    bart = sponsor("Bakker Bart", website="https://bakker.example", email="bart@example.org")
+    main_sponsor = sponsor("Zeta Bouw", website="ftp://raar.example")
+    make_deal(edition, bart, gold, status=Deal.Status.AGREED)
+    make_deal(edition, main_sponsor, main, status=Deal.Status.PAID)
+    make_deal(edition, sponsor("Alleen brons"), bronze, status=Deal.Status.AGREED)
+    proposed = make_deal(edition, sponsor("Nog niet rond"), gold)
+    lost = make_deal(edition, sponsor("Afgevallen"), gold, status=Deal.Status.LOST)
+    sponsors = fresh(visitor)
+    # Groot eerst, dan de rest.
+    assert [(item["name"], item["large"]) for item in sponsors] == [("Zeta Bouw", True), ("Bakker Bart", False)]
     assert all(set(item) == SPONSOR_FIELDS for item in sponsors)
-    assert sponsors[1]["url"] is None
+    assert sponsors[0]["url"] is None and sponsors[1]["url"] == "https://bakker.example"
+    # Niets over de deal: geen e-mail, bedrag of debiteur.
+    assert "bart@example.org" not in visitor.get("/api/inhoud.json").content.decode()
+    # Toegezegd: erbij. Afgevallen: weg. Per deal afwijken kan beide kanten op.
+    Deal.objects.filter(pk=proposed.pk).update(status=Deal.Status.INVOICED)
+    Deal.objects.filter(relation=bart).update(status=Deal.Status.LOST)
+    Deal.objects.filter(relation__name="Alleen brons").update(app_logo="groot")
+    Deal.objects.filter(relation=main_sponsor).update(app_logo="nee")
+    assert [item["name"] for item in fresh(visitor)] == ["Alleen brons", "Nog niet rond"]
+    # Zonder logo nog niet in de app.
+    Relation.objects.filter(name="Nog niet rond").update(logo_hash="")
+    assert [item["name"] for item in fresh(visitor)] == ["Alleen brons"]
+    assert lost.status == Deal.Status.LOST
 
 
 def test_the_route_address(visitor, saturday, edition):
@@ -215,13 +255,16 @@ def test_the_route_address(visitor, saturday, edition):
 
 def test_images_follow_the_same_rules(visitor, client, organiser, saturday, edition):
     client.post(reverse("bezoekers_farewell"), {"title": "Bedankt", "survey_open": "on", "survey_top": "A", "survey_missed": "B", "picture": image_upload("foto.png")})
-    client.post(reverse("bezoekers_sponsors"), {"partner-name": "Bart", "partner-active": "on", "partner-position": "0", "partner-picture": image_upload("logo.png", size=(300, 100))})
+    bart = Relation.objects.create(name="Bart")
+    deal = make_deal(edition, bart, package(edition, 3, "Goud", 700, "normaal"), status=Deal.Status.AGREED)
+    client.post(reverse("sponsoring_relation_edit", args=[bart.pk]), {"picture": image_upload("logo.png", size=(300, 100))})
     data = bundle(visitor)
     assert visitor.get(data["farewell"]["photo"]).status_code == 200
     logo = data["sponsors"][0]["logo"]
     assert visitor.get(logo).status_code == 200
     assert visitor.get("/media/bedankt-0000000000000000.jpg").status_code == 404
-    Sponsor.objects.update(active=False)
+    # Het logo van een sponsor die niet (meer) in de app staat is er niet.
+    Deal.objects.filter(pk=deal.pk).update(status=Deal.Status.LOST)
     assert visitor.get(logo).status_code == 404
     PublicApp.objects.filter(edition=edition).update(is_open=False)
     assert visitor.get(data["farewell"]["photo"]).status_code == 404
@@ -271,16 +314,38 @@ def test_the_survey_results_are_numbers_on_the_feedback_page(client, organiser, 
     assert "Het hele festival" in page and "Wat miste je?" in page
 
 
-def test_sponsors_can_be_added_changed_and_removed(client, organiser, saturday, edition):
-    client.post(reverse("bezoekers_sponsors"), {"partner-name": "Bart", "partner-url": "https://bart.example", "partner-position": "1", "partner-active": "on"})
-    sponsor = Sponsor.objects.get()
-    response = client.post(reverse("bezoekers_sponsor_edit", args=[sponsor.pk]), {"name": "Bakker Bart", "url": "", "position": "2"})
+def test_the_logo_lives_with_the_relation(client, organiser, saturday, edition):
+    """Uploaden bij de relatie: het vinkje "logo ontvangen" gaat vanzelf aan,
+    en het overzicht onder Bezoekersapp laat zien wat er in de app staat."""
+    bart = Relation.objects.create(name="Bakker Bart")
+    deal = make_deal(edition, bart, package(edition, 3, "Goud", 700, "normaal"), status=Deal.Status.AGREED)
+    page = client.get(reverse("bezoekers_sponsors")).content.decode()
+    assert "Bakker Bart" in page and "Geen logo" in page
+    response = client.post(
+        reverse("sponsoring_relation_edit", args=[bart.pk]),
+        {"website": "bakker.example", "picture": image_upload("logo.png", size=(300, 100))},
+    )
     assert response.status_code == 302
-    sponsor.refresh_from_db()
-    assert (sponsor.name, sponsor.active) == ("Bakker Bart", False)
-    client.post(reverse("bezoekers_sponsor_delete", args=[sponsor.pk]))
-    assert not Sponsor.objects.exists()
-    assert AuditEvent.objects.filter(action__startswith="bezoekers.sponsor_").count() == 3
+    bart.refresh_from_db()
+    deal.refresh_from_db()
+    assert bart.logo_hash and bart.website == "https://bakker.example" and deal.logo_received
+    assert client.get(reverse("sponsoring_relation_logo", args=[bart.pk, bart.logo_hash])).status_code == 200
+    event = AuditEvent.objects.filter(action="sponsoring.relation_updated").latest("pk")
+    assert event.details["fields"] == ["logo", "website"]
+    assert "Geen logo" not in client.get(reverse("bezoekers_sponsors")).content.decode()
+    # Geen afbeelding: een zin bij het veld, geen serverfout.
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    bad = client.post(reverse("sponsoring_relation_edit", args=[bart.pk]), {"picture": SimpleUploadedFile("x.png", b"geen plaatje")})
+    assert bad.status_code == 200 and "kan niet worden gebruikt" in bad.content.decode()
+    client.post(reverse("sponsoring_relation_edit", args=[bart.pk]), {"remove_picture": "on"})
+    bart.refresh_from_db()
+    assert not bart.logo_hash and not RelationLogo.objects.exists()
+
+
+def test_the_partner_overview_only_reads(client, organiser, saturday, edition):
+    assert client.post(reverse("bezoekers_sponsors"), {"partner-name": "Bart"}).status_code == 405
+    assert "Nog geen logo's in de app" in client.get(reverse("bezoekers_sponsors")).content.decode()
 
 
 def test_the_route_address_can_be_changed(client, organiser, saturday, edition):
@@ -292,21 +357,17 @@ def test_the_route_address_can_be_changed(client, organiser, saturday, edition):
 def test_the_admin_needs_the_organisation_module(client, saturday, edition):
     from festival.conftest import make_user
 
-    sponsor = Sponsor.objects.create(edition=edition, name="Bart")
+    bart = Relation.objects.create(name="Bart", logo_hash="abc")
+    RelationLogo.objects.create(relation=bart, data=b"x")
     client.force_login(make_user("vrijwilliger"))
-    for url in (reverse("bezoekers_farewell"), reverse("bezoekers_sponsors"), reverse("bezoekers_sponsor_edit", args=[sponsor.pk])):
+    for url in (
+        reverse("bezoekers_farewell"),
+        reverse("bezoekers_sponsors"),
+        reverse("sponsoring_relation_edit", args=[bart.pk]),
+        reverse("sponsoring_relation_logo", args=[bart.pk, "abc"]),
+    ):
         assert client.get(url).status_code in (302, 403)
-    assert client.post(reverse("bezoekers_sponsor_delete", args=[sponsor.pk])).status_code in (302, 403)
     assert client.post(reverse("bezoekers_route"), {"address": "x"}).status_code in (302, 403)
-    assert Sponsor.objects.exists()
-
-
-def test_a_sponsor_of_another_edition_is_not_reachable(client, organiser, saturday, edition):
-    from festival.models import Edition
-
-    other = Sponsor.objects.create(edition=Edition.objects.create(name="KOZ 2020"), name="Oud")
-    assert client.post(reverse("bezoekers_sponsor_delete", args=[other.pk])).status_code == 404
-    assert Sponsor.objects.filter(pk=other.pk).exists()
 
 
 # --- De tekst Bereikbaarheid --------------------------------------------------------

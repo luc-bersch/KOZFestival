@@ -6,19 +6,16 @@ from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
-from festival import limits
 from festival.access import org_required
 from festival.models import Edition
 from festival.shortcuts import no_edition
 from uren.audit import record_event
 
 from . import content, survey
-from .forms import FarewellForm, SponsorForm
+from .forms import FarewellForm
 from .images import ACT_SIDE, jpeg_response, read_image
-from .models import Farewell, PublicApp, Sponsor
+from .models import Farewell, PublicApp
 
-MAX_SPONSORS = 60
-LOGO_SIDE = 600
 
 
 def _image(form, field, side):
@@ -84,74 +81,20 @@ def farewell_photo(request, image_hash):
 # --- Partners ---------------------------------------------------------------------
 
 
-def _save_sponsor(request, form, edition, created):
-    logo = _image(form, "picture", LOGO_SIDE)
-    if not form.is_valid():
-        return None
-    sponsor = form.save(commit=False)
-    sponsor.edition = edition
-    if logo:
-        sponsor.logo, sponsor.logo_hash = logo[0], logo[1]
-    sponsor.save()
-    record_event(
-        "bezoekers.sponsor_added" if created else "bezoekers.sponsor_changed",
-        target=edition,
-        details={"name": sponsor.name, "visible": sponsor.active},
-    )
-    content.changed()
-    return sponsor
-
-
+@require_GET
 @org_required
 def sponsors_page(request):
+    """Wie er in de app staat op de tegel "Mede mogelijk gemaakt door". Alleen
+    kijken: het logo, de website en het recht erop staan bij Sponsoring."""
     edition = Edition.current()
     if edition is None:
         return no_edition(request)
-    form = SponsorForm(request.POST or None, request.FILES or None, prefix="partner")
-    if request.method == "POST" and limits.room_left(
-        request, Sponsor.objects.filter(edition=edition).count(), MAX_SPONSORS, "partners"
-    ):
-        if _save_sponsor(request, form, edition, created=True):
-            messages.success(request, "Partner toegevoegd.")
-            return redirect("bezoekers_sponsors")
+    rows = content.visible_sponsors(edition)
     return render(
         request,
         "bezoekers/sponsors.html",
-        {
-            "edition": edition,
-            "form": form,
-            "open_form": request.method == "POST",
-            "sponsors": Sponsor.objects.filter(edition=edition).defer("logo"),
-        },
+        {"edition": edition, "rows": rows, "missing": sum(1 for row in rows if not row["relation"].logo_hash)},
     )
-
-
-@org_required
-def sponsor_edit(request, sponsor_id):
-    sponsor = get_object_or_404(Sponsor.objects.defer("logo"), pk=sponsor_id, edition=Edition.current())
-    form = SponsorForm(request.POST or None, request.FILES or None, instance=sponsor)
-    if request.method == "POST" and _save_sponsor(request, form, sponsor.edition, created=False):
-        messages.success(request, "Opgeslagen.")
-        return redirect("bezoekers_sponsors")
-    return render(request, "bezoekers/sponsor_edit.html", {"form": form, "sponsor": sponsor})
-
-
-@require_POST
-@org_required
-def sponsor_delete(request, sponsor_id):
-    sponsor = get_object_or_404(Sponsor.objects.defer("logo"), pk=sponsor_id, edition=Edition.current())
-    record_event("bezoekers.sponsor_deleted", target=sponsor.edition, details={"name": sponsor.name})
-    sponsor.delete()
-    content.changed()
-    messages.success(request, "Partner verwijderd.")
-    return redirect("bezoekers_sponsors")
-
-
-@require_GET
-@org_required
-def sponsor_logo(request, sponsor_id, image_hash):
-    sponsor = get_object_or_404(Sponsor, pk=sponsor_id, logo_hash=image_hash)
-    return jpeg_response(sponsor.logo)
 
 
 # --- Routeknop --------------------------------------------------------------------

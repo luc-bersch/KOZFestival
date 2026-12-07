@@ -27,7 +27,7 @@ from festival.models import Edition, EventDay
 from festival.views_runsheet import DAY_STARTS
 
 from . import hunt as hunt_content
-from .models import CROWD_MINUTES, ActListing, Farewell, InfoBlock, Poi, PublicApp, SiteMap, Sponsor, Stage
+from .models import CROWD_MINUTES, ActListing, Farewell, InfoBlock, Poi, PublicApp, SiteMap, Stage
 
 CACHE_KEY = "bezoekers:inhoud"
 # Hoe lang een webproces het pakket onthoudt. Een wijziging in het beheer is
@@ -118,7 +118,21 @@ def public_sponsor_image(sponsor_id, image_hash):
 
 
 def visible_sponsors(edition):
-    return Sponsor.objects.filter(edition=edition, active=True)
+    """De sponsoren van de tegel "Mede mogelijk gemaakt door": wie een
+    toegezegde deal heeft met recht op een logo (sponsoring/services.py).
+    Geeft per sponsor de relatie en de maat."""
+    from sponsoring import services
+
+    return services.app_partners(edition)
+
+
+def visible_sponsor_logos(edition):
+    """De logo's die naar buiten mogen: alleen van wie op de tegel staat."""
+    from sponsoring.models import RelationLogo
+
+    return RelationLogo.objects.filter(
+        relation__in=[row["relation"].pk for row in visible_sponsors(edition)]
+    )
 
 
 def _link(url):
@@ -270,15 +284,19 @@ def build(
         "route": (public_app.address if public_app else "") or None,
         # Het bedankscherm na het festival (bezoekers/survey.py).
         "farewell": _farewell(edition, farewell_image),
-        # Partners, klein met logo.
+        # Sponsoren met hun logo ("Mede mogelijk gemaakt door"). Alleen de
+        # naam, de website en het logo; niets over de deal of het bedrag. Wie
+        # nog geen logo heeft aangeleverd staat er nog niet.
         "sponsors": [
             {
-                "id": sponsor.pk,
-                "name": sponsor.name,
-                "url": _link(sponsor.url),
-                "logo": sponsor_image(sponsor.pk, sponsor.logo_hash) if sponsor.logo_hash else None,
+                "id": row["relation"].pk,
+                "name": row["relation"].name,
+                "url": _link(row["relation"].website),
+                "logo": sponsor_image(row["relation"].pk, row["relation"].logo_hash),
+                "large": row["size"] == "groot",
             }
-            for sponsor in visible_sponsors(edition).defer("logo")
+            for row in visible_sponsors(edition)
+            if row["relation"].logo_hash
         ],
         # De noodmelding bovenaan elk scherm. "id" verandert bij elke nieuwe
         # melding, zodat wie de vorige wegtikte de nieuwe wel ziet.

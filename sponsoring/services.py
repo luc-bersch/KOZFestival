@@ -7,7 +7,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import F, Q, Sum
+from django.db.models import F, Prefetch, Q, Sum
 from django.utils import timezone
 
 from festival.models import EventDay
@@ -16,7 +16,9 @@ from uren.locking import domain_transaction, serialised
 
 from . import wefact
 from .models import (
+    APP_LOGO_RANK,
     VAT_HIGH,
+    AppLogo,
     Config,
     Deal,
     DealLine,
@@ -86,6 +88,55 @@ def free_tickets(deal):
     return deal.lines.aggregate(total=Sum("free_tickets"))["total"] or 0
 
 
+# --- Logo's in de bezoekersapp -------------------------------------------------
+
+
+def app_logo(deal, lines=None):
+    """Of het logo van deze sponsor in de bezoekersapp hoort, en hoe groot.
+    Wat bij de deal zelf is gekozen gaat voor; anders het ruimste recht uit
+    de pakketten van de deal."""
+    if deal.app_logo:
+        return deal.app_logo
+    lines = list(deal.lines.select_related("package")) if lines is None else lines
+    best = AppLogo.NONE
+    for line in lines:
+        wanted = line.package.app_logo if line.package_id else AppLogo.NONE
+        if APP_LOGO_RANK.get(wanted, 0) > APP_LOGO_RANK[best]:
+            best = AppLogo(wanted)
+    return best
+
+
+def app_partners(edition):
+    """Wie er op de tegel "Mede mogelijk gemaakt door" staat: elke toegezegde
+    deal (of verder) met recht op een logo. Groot eerst, dan op bedrag.
+
+    Dit is de enige bron: valt een deal af of verliest hij het recht, dan is
+    het logo weg uit de app zonder dat iemand een tweede lijst bijwerkt."""
+    deals = (
+        Deal.objects.filter(edition=edition, status__in=Deal.CONFIRMED)
+        .select_related("relation")
+        .prefetch_related(Prefetch("lines", queryset=DealLine.objects.select_related("package")))
+    )
+    rows = []
+    for deal in deals:
+        lines = list(deal.lines.all())
+        size = app_logo(deal, lines)
+        if size == AppLogo.NONE:
+            continue
+        rows.append(
+            {
+                "deal": deal,
+                "relation": deal.relation,
+                "size": size,
+                "amount": sum((line.amount for line in lines), ZERO),
+            }
+        )
+    rows.sort(
+        key=lambda row: (-APP_LOGO_RANK[row["size"]], -row["amount"], row["relation"].name.casefold())
+    )
+    return rows
+
+
 # --- Pakketten -----------------------------------------------------------------
 
 
@@ -142,6 +193,7 @@ def copy_packages(source, target, *, actor=None):
             free_tickets=package.free_tickets,
             available=package.available,
             note=package.note,
+            app_logo=package.app_logo,
             active=package.active,
         )
         for package in Package.objects.filter(edition=source)

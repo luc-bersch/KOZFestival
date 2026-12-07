@@ -3,12 +3,14 @@ en instellingen. Alles is voor de organisatie (``org_required``); die
 controle telt ook elke schrijfactie mee voor de limiet per account."""
 
 from django.contrib import messages
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Count, ProtectedError, Q
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
+from bezoekers import content as visitor_content
+from bezoekers.images import jpeg_response, read_image
 from festival.access import org_required
 from festival.models import Edition
 from festival.shortcuts import NEW_IDS, back, no_edition, search_term
@@ -27,7 +29,10 @@ from .forms import (
     RelationForm,
     TicketLineForm,
 )
-from .models import Config, Deal, DealLine, Package, Relation
+from .models import Config, Deal, DealLine, Package, Relation, RelationLogo
+
+# Het logo van een sponsor: zo groot hoogstens, langste zijde in pixels.
+LOGO_SIDE = 600
 
 STATUS_TAGS = {
     Deal.Status.PROPOSED: "neutral",
@@ -197,6 +202,7 @@ def _deal_page(request, deal, **forms):
         "invoice_mode": Config.load().effective_mode,
         "sending_enabled": Config.load().sending_enabled,
         "can_change_lines": not deal.lines_locked,
+        "app_logo": services.app_logo(deal, lines),
         "ticket_row": getattr(deal, "ticket_row", None),
     }
     context.update(forms)
@@ -216,6 +222,7 @@ def deal(request, deal_id):
                 "sponsoring.deal_updated", target=item, details={"fields": sorted(form.changed_data)}
             )
         services.sync_free_tickets(item)
+        visitor_content.changed()
         messages.success(request, "Opgeslagen.")
         return redirect("sponsoring_deal", item.pk)
     return _deal_page(request, item)
@@ -448,6 +455,7 @@ def package_edit(request, package_id):
             record_event(
                 "sponsoring.package_updated", target=package, details={"fields": sorted(form.changed_data)}
             )
+            visitor_content.changed()
         messages.success(request, "Opgeslagen.")
         return redirect("sponsoring_packages")
     return render(
@@ -550,17 +558,46 @@ def relations_sync(request):
     return redirect("sponsoring_relations")
 
 
+def _logo(form):
+    """Het geüploade logo als (bytes, hash), of None; een fout komt bij het veld."""
+    upload = form.cleaned_data.get("picture") if form.is_valid() else None
+    if not upload:
+        return None
+    try:
+        return read_image(upload, LOGO_SIDE)[:2]
+    except ValidationError as error:
+        form.add_error("picture", error.messages[0])
+        return None
+
+
 @org_required
 def relation_edit(request, relation_id):
     relation = get_object_or_404(Relation, pk=relation_id)
-    form = RelationForm(request.POST or None, instance=relation)
+    form = RelationForm(request.POST or None, request.FILES or None, instance=relation)
+    logo = _logo(form) if request.method == "POST" else None
     if request.method == "POST" and form.is_valid():
-        form.save()
-        if form.changed_data:
+        relation = form.save(commit=False)
+        changed = set(form.changed_data) - {"picture", "remove_picture"}
+        if logo:
+            RelationLogo.objects.update_or_create(relation=relation, defaults={"data": logo[0]})
+            relation.logo_hash = logo[1]
+            changed.add("logo")
+        elif form.cleaned_data.get("remove_picture"):
+            RelationLogo.objects.filter(relation=relation).delete()
+            relation.logo_hash = ""
+            changed.add("logo")
+        relation.save()
+        if logo:
+            # Het logo is binnen: dat hoeft niemand nog per deal aan te vinken.
+            relation.deals.exclude(status=Deal.Status.LOST).filter(
+                edition=Edition.current(), logo_received=False
+            ).update(logo_received=True)
+        if changed:
             # Geen namen of adressen: het auditlog is niet te wissen.
             record_event(
-                "sponsoring.relation_updated", target=relation, details={"fields": sorted(form.changed_data)}
+                "sponsoring.relation_updated", target=relation, details={"fields": sorted(changed)}
             )
+            visitor_content.changed()
         messages.success(request, "Opgeslagen.")
         return redirect("sponsoring_relations")
     return render(
@@ -573,6 +610,13 @@ def relation_edit(request, relation_id):
             "merge_form": MergeForm(relation=relation) if not relation.linked else None,
         },
     )
+
+
+@require_GET
+@org_required
+def relation_logo(request, relation_id, image_hash):
+    logo = get_object_or_404(RelationLogo, relation_id=relation_id, relation__logo_hash=image_hash)
+    return jpeg_response(logo.data)
 
 
 @require_POST
@@ -603,6 +647,13 @@ def relation_merge(request, relation_id):
             target.email = source.email
         if source.note:
             target.note = f"{target.note}\n{source.note}".strip()
+        if not target.website:
+            target.website = source.website
+        if not target.logo_hash and source.logo_hash:
+            RelationLogo.objects.update_or_create(
+                relation=target, defaults={"data": bytes(source.logo_file.data)}
+            )
+            target.logo_hash = source.logo_hash
         target.save()
         for item in moved:
             item.relation = target

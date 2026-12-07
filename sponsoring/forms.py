@@ -8,7 +8,7 @@ from django.core.validators import MaxLengthValidator
 
 from festival.limits import MAX_TEXT
 
-from .models import MAX_AMOUNT, Config, Deal, DealLine, FreeTicket, Package, Relation
+from .models import MAX_AMOUNT, AppLogo, Config, Deal, DealLine, FreeTicket, Package, Relation
 
 
 class MoneyField(forms.DecimalField):
@@ -53,7 +53,10 @@ class PackageForm(forms.ModelForm):
     class Meta:
         model = Package
         formfield_callback = _money
-        fields = ["number", "name", "group", "price", "free_tickets", "available", "benefits", "note", "active"]
+        fields = [
+            "number", "name", "group", "price", "free_tickets", "available",
+            "benefits", "note", "app_logo", "active",
+        ]
         widgets = {
             "benefits": forms.Textarea(attrs={"rows": 4, "maxlength": 2000}),
             "group": forms.TextInput(attrs={"list": "pakketgroepen"}),
@@ -63,6 +66,11 @@ class PackageForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.edition = edition or getattr(self.instance, "edition", None)
         self.fields["benefits"].validators.append(MaxLengthValidator(2000))
+        # Niets gekozen is "nee": een formulier van vóór dit veld blijft werken.
+        self.fields["app_logo"].required = False
+
+    def clean_app_logo(self):
+        return self.cleaned_data.get("app_logo") or AppLogo.NONE
 
     def clean_name(self):
         return self.cleaned_data["name"].strip()
@@ -76,9 +84,17 @@ class PackageForm(forms.ModelForm):
 
 
 class RelationForm(forms.ModelForm):
+    picture = forms.FileField(
+        label="Logo",
+        required=False,
+        widget=forms.ClearableFileInput(attrs={"accept": "image/jpeg,image/png,image/webp"}),
+        help_text="JPG, PNG of WebP. Een doorzichtige achtergrond wordt wit. Dit logo staat in de bezoekersapp.",
+    )
+    remove_picture = forms.BooleanField(label="Logo weghalen", required=False)
+
     class Meta:
         model = Relation
-        fields = ["contact_person", "email", "note"]
+        fields = ["contact_person", "email", "website", "picture", "remove_picture", "note"]
         widgets = {
             "email": forms.EmailInput(attrs={"autocomplete": "off"}),
             "note": forms.Textarea(attrs={"rows": 3, "maxlength": MAX_TEXT}),
@@ -87,6 +103,16 @@ class RelationForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["note"].validators.append(MaxLengthValidator(MAX_TEXT))
+        # Een adres zonder https:// ervoor krijgt https://, niet http://.
+        self.fields["website"].assume_scheme = "https"
+        if not self.instance.logo_hash:
+            del self.fields["remove_picture"]
+
+    def clean_website(self):
+        url = self.cleaned_data.get("website", "")
+        if url and not url.startswith(("https://", "http://")):
+            raise forms.ValidationError("Geef een webadres dat met https:// begint.")
+        return url
 
 
 class MergeForm(forms.Form):
@@ -130,7 +156,7 @@ class DealForm(forms.Form):
 class DealEditForm(forms.ModelForm):
     class Meta:
         model = Deal
-        fields = ["agreed_on", "free_tickets_override", "logo_received", "note"]
+        fields = ["agreed_on", "free_tickets_override", "logo_received", "app_logo", "note"]
         widgets = {
             "agreed_on": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
             "note": forms.Textarea(attrs={"rows": 3, "maxlength": MAX_TEXT}),

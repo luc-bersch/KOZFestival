@@ -643,7 +643,7 @@ def preview_content(request):
         act_image=_preview_act_image,
         map_image=_preview_map_image,
         farewell_image=lambda image_hash: reverse("bezoekers_farewell_photo", args=[image_hash]),
-        sponsor_image=lambda sponsor_id, image_hash: reverse("bezoekers_sponsor_logo", args=[sponsor_id, image_hash]),
+        sponsor_image=lambda sponsor_id, image_hash: reverse("sponsoring_relation_logo", args=[sponsor_id, image_hash]),
     )
     data["version"] = "voorbeeld"
     response = JsonResponse(data)

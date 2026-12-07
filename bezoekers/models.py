@@ -465,21 +465,3 @@ class FestivalRating(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["edition", "created_at"], name="bezoekers_rating_idx")]
-
-
-class Sponsor(models.Model):
-    """Een partner: klein, met logo, onderaan Info en op het bedankscherm."""
-
-    edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="sponsors")
-    name = models.CharField("naam", max_length=60)
-    url = models.URLField("website", max_length=300, blank=True)
-    logo = models.BinaryField(blank=True, default=bytes, editable=False)
-    logo_hash = models.CharField(max_length=16, blank=True, editable=False)
-    position = models.PositiveIntegerField("volgorde", default=0)
-    active = models.BooleanField("zichtbaar in de app", default=True)
-
-    class Meta:
-        ordering = ["position", "name"]
-
-    def __str__(self):
-        return self.name

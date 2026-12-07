@@ -400,6 +400,9 @@ input:not([type="checkbox"]) { min-height: 48px; padding: 0 14px; border-radius:
 .sponsor-grid li > a, .sponsor-grid li > img, .sponsor-grid li > span { display: grid; place-items: center; height: 64px; padding: 8px; border-radius: 12px; background: #fff; color: #111; font-size: 0.8rem; font-weight: 700; text-align: center; text-decoration: none; }
 .sponsor-grid img { max-width: 100%; max-height: 48px; object-fit: contain; }
 .sponsor-grid li > a > img { padding: 0; height: auto; }
+.sponsor-grid.large { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sponsor-grid.large li > a, .sponsor-grid.large li > img, .sponsor-grid.large li > span { height: 96px; font-size: 0.95rem; }
+.sponsor-grid.large img { max-height: 76px; }
 .hero.farewell .farewell-next { color: var(--ink); opacity: 0.75; margin-top: 6px; }
 .farewell-days { margin: 0; font-weight: 700; }
 .farewell-days strong { font-size: 2rem; font-weight: 800; margin-right: 4px; }

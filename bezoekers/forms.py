@@ -6,7 +6,7 @@ from festival.forms import TIME
 from festival.limits import MAX_TEXT
 from festival.models import EventDay
 
-from .models import ActListing, DayInfo, Farewell, InfoBlock, Poi, Sponsor, Stage
+from .models import ActListing, DayInfo, Farewell, InfoBlock, Poi, Stage
 
 IMAGE_ACCEPT = "image/jpeg,image/png,image/webp"
 
@@ -346,26 +346,3 @@ class FarewellForm(forms.ModelForm):
 
     def clean_survey_missed(self):
         return self._options("survey_missed")
-
-
-class SponsorForm(forms.ModelForm):
-    picture = forms.FileField(
-        label="Logo",
-        required=False,
-        widget=forms.ClearableFileInput(attrs={"accept": IMAGE_ACCEPT}),
-        help_text="JPG, PNG of WebP. Een doorzichtige achtergrond wordt wit.",
-    )
-
-    class Meta:
-        model = Sponsor
-        fields = ["name", "url", "picture", "position", "active"]
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        _https(self)
-
-    def clean_url(self):
-        url = self.cleaned_data.get("url", "")
-        if url and not url.startswith(("https://", "http://")):
-            raise forms.ValidationError("Geef een webadres dat met https:// begint.")
-        return url

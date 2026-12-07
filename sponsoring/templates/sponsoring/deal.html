@@ -17,7 +17,7 @@
 {% endblock %}
 {% block content %}
 <div class="task-card">
-  <div class="task-tags"><span class="tag {{ tag }}">{{ deal.get_status_display }}</span>{% if deal.confirmed and not deal.logo_received %}<span class="tag warning">Logo nog niet binnen</span>{% endif %}{% if not deal.relation.linked %}<span class="tag warning">Niet gekoppeld aan WeFact</span>{% endif %}</div>
+  <div class="task-tags"><span class="tag {{ tag }}">{{ deal.get_status_display }}</span>{% if deal.confirmed and not deal.logo_received %}<span class="tag warning">Logo nog niet binnen</span>{% endif %}{% if app_logo != "nee" %}<span class="tag neutral">Logo in de bezoekersapp{% if app_logo == "groot" %}, groot{% endif %}</span>{% endif %}{% if not deal.relation.linked %}<span class="tag warning">Niet gekoppeld aan WeFact</span>{% endif %}</div>
   <dl class="meta-list">
     <dt>Editie</dt><dd>{{ deal.edition }}</dd>
     {% if deal.relation.contact_person %}<dt>Contact</dt><dd>{{ deal.relation.contact_person }}</dd>{% endif %}

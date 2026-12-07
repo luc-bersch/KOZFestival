@@ -31,6 +31,18 @@ VAT_HIGH = Decimal("21")
 VAT_LOW = Decimal("9")
 
 
+class AppLogo(models.TextChoices):
+    """Of het logo van de sponsor in de bezoekersapp staat (tegel "Mede
+    mogelijk gemaakt door"), en hoe groot."""
+
+    NONE = "nee", "Nee"
+    NORMAL = "normaal", "Ja"
+    LARGE = "groot", "Ja, groot en bovenaan"
+
+
+APP_LOGO_RANK = {AppLogo.NONE: 0, AppLogo.NORMAL: 1, AppLogo.LARGE: 2}
+
+
 class Package(models.Model):
     edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="sponsor_packages")
     number = models.PositiveSmallIntegerField(
@@ -68,6 +80,13 @@ class Package(models.Model):
     note = models.CharField(
         "opmerking", max_length=200, blank=True, help_text="Bijvoorbeeld: gaat door vanaf 6 sponsoren."
     )
+    app_logo = models.CharField(
+        "logo in de bezoekersapp",
+        max_length=8,
+        choices=AppLogo.choices,
+        default=AppLogo.NONE,
+        help_text="Het logo van de sponsor op de tegel Mede mogelijk gemaakt door.",
+    )
     active = models.BooleanField(
         "te kiezen bij een deal", default=True, help_text="Uit: het pakket blijft staan bij bestaande deals."
     )
@@ -98,6 +117,12 @@ class Relation(models.Model):
     debtor_code = models.CharField("debiteurnummer in WeFact", max_length=40, blank=True)
     wefact_id = models.CharField(max_length=40, blank=True, editable=False)
     note = models.TextField("notitie", blank=True)
+    website = models.URLField(
+        "website", max_length=300, blank=True, help_text="Een tik op het logo in de bezoekersapp opent dit adres."
+    )
+    # De hash van het logo (``RelationLogo``); leeg = geen logo. Staat in het
+    # adres van de afbeelding, zodat een nieuw logo meteen zichtbaar is.
+    logo_hash = models.CharField(max_length=16, blank=True, editable=False)
     synced_at = models.DateTimeField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -117,6 +142,18 @@ class Relation(models.Model):
     @property
     def linked(self):
         return bool(self.debtor_code)
+
+
+class RelationLogo(models.Model):
+    """Het logo van een sponsor, verkleind tot JPEG (bezoekers/images.py).
+    Een eigen tabel, zodat de afbeelding niet meekomt met elke lijst van
+    relaties en deals. Eén plek: de bezoekersapp toont dit bij elke deal die
+    er recht op geeft."""
+
+    relation = models.OneToOneField(
+        Relation, on_delete=models.CASCADE, primary_key=True, related_name="logo_file"
+    )
+    data = models.BinaryField()
 
 
 class Deal(models.Model):
@@ -147,6 +184,14 @@ class Deal(models.Model):
         help_text="Leeg = het totaal uit de pakketten.",
     )
     logo_received = models.BooleanField("logo ontvangen", default=False)
+    app_logo = models.CharField(
+        "logo in de bezoekersapp",
+        max_length=8,
+        choices=[("", "Volgens de pakketten"), *AppLogo.choices],
+        blank=True,
+        default="",
+        help_text="Alleen invullen om af te wijken van wat de pakketten zeggen.",
+    )
     note = models.TextField("notitie", blank=True)
 
     # De factuur in WeFact. ``invoice_id`` is daar de Identifier; de code is

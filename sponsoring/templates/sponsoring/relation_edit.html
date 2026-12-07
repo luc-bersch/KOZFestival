@@ -7,6 +7,7 @@
 {% block body_class %}page-narrow{% endblock %}
 {% block content %}
 <div class="task-card">
+  {% if relation.logo_hash %}<p class="relation-logo"><img src="{% url 'sponsoring_relation_logo' relation.pk relation.logo_hash %}" alt="Logo van {{ relation.name }}"></p>{% endif %}
   <div class="task-tags">{% if relation.linked %}<span class="tag success">Gekoppeld aan WeFact</span>{% else %}<span class="tag warning">Niet gekoppeld aan WeFact</span>{% endif %}</div>
   <dl class="meta-list">
     <dt>Naam</dt><dd>{{ relation.name }}</dd>
@@ -25,8 +26,8 @@
 </section>
 {% endif %}
 <section class="section">
-  <div class="section-head"><h2>Gegevens</h2></div>
-  <form method="post" class="form-card">
+  <div class="section-head"><h2>Gegevens</h2>{% hulp "Het logo en de website houd je alleen hier bij. De bezoekersapp toont het logo op de tegel Mede mogelijk gemaakt door zodra de sponsor een toegezegde deal heeft met een pakket dat daar recht op geeft. Valt de deal af, dan verdwijnt het logo vanzelf." %}</div>
+  <form method="post" enctype="multipart/form-data" class="form-card">
     {% csrf_token %}
     {% include "uren/partials/form_fields.html" %}
     <div class="form-actions">
