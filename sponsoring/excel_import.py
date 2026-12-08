@@ -261,8 +261,7 @@ def judge(rows, edition):
     return rows
 
 
-def _name_key(name):
-    return services._key(str(name)) or str(name).strip().lower()
+_name_key = services.name_key
 
 
 def _same_package(package, item):
@@ -277,10 +276,6 @@ def _same_package(package, item):
     return None
 
 
-def _relation_for(name):
-    """De bestaande relatie met deze naam. Bij meer dan één: die uit WeFact,
-    en anders de oudste."""
-    return services.find_relation(name)
 
 
 def load_payload(payload, user):
@@ -311,16 +306,19 @@ def save(rows, *, edition, actor):
         for day in (_weekday_day(days, 4), _weekday_day(days, 5))
     )
     added = 0
+    # Eén keer alle relaties op naam, niet per regel opnieuw.
+    index = services.relation_index()
     with transaction.atomic():
         for row in parsed:
             if row.state != "nieuw":
                 continue
             data = row.data
-            relation = _relation_for(data["name"])
+            relation = services.find_relation(data["name"], index)
             if relation is None:
                 relation = Relation.objects.create(
                     name=data["name"], contact_person=data["person"], email=data["email"]
                 )
+                index[services.name_key(relation.name)] = relation
             agreed_on = None
             if data["date"]:
                 try:

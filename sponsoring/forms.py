@@ -8,6 +8,7 @@ from django.core.validators import MaxLengthValidator
 from django.db.models import Q
 
 from festival.limits import MAX_TEXT
+from uren import rate_limits
 
 from . import services
 from .models import MAX_AMOUNT, AppLogo, Config, Deal, DealLine, FreeTicket, Package, Relation, TicketType
@@ -428,7 +429,15 @@ class ConfigForm(forms.ModelForm):
         data = super().clean()
         if data.get("sending_enabled") and not self.was_enabled:
             password = data.get("password") or ""
-            if self.user is None or not self.user.has_usable_password() or not self.user.check_password(password):
+            # Dezelfde rem als op inloggen: een sessie die open is blijven
+            # staan mag hier het wachtwoord niet kunnen raden.
+            allowed = self.user is not None and rate_limits.hit(
+                rate_limits.LOGIN_ACCOUNT, "versturen:" + rate_limits.account_identity(self.user.get_username())
+            )[0]
+            if not allowed:
+                self.password_refused = True
+                self.add_error("password", "Te vaak geprobeerd. Probeer het over een kwartier opnieuw.")
+            elif not self.user.has_usable_password() or not self.user.check_password(password):
                 self.password_refused = True
                 self.add_error("password", "Vul je eigen wachtwoord in om versturen vanuit de app aan te zetten.")
         if data.get("invoice_mode") == Config.InvoiceMode.SEND and not data.get("sending_enabled"):

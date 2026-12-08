@@ -62,7 +62,9 @@ kaartje is gemaakt, en leeft zolang die bestaat. Afmelden op het crew-adres,
 daar als iemand anders inloggen (een gedeelde laptop), een ander wachtwoord of
 een verlopen sessie beëindigt dus ook Backstage; wie nog is ingelogd, stapt
 bij de volgende klik vanzelf opnieuw over. Afmelden op Backstage meldt ook het
-crew-adres af. De bevestiging met een toestel gaat niet mee. Wie zijn module
+crew-adres af. Een sessie van Backstage geldt alleen op Backstage: wie haar
+cookie op het crew-adres aanbiedt, is daar niemand en de sessie is weg. De
+bevestiging met een toestel gaat niet mee. Wie zijn module
 verliest, kan op Backstage meteen niets meer. Elke overstap staat in de
 activiteit (*Overgestapt naar Backstage*).
 

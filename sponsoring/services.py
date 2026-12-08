@@ -942,7 +942,12 @@ def set_status(deal, status, *, actor=None, invoice=True):
     # Het vastleggen onder de centrale vergrendeling; de factuur die er
     # vanzelf bij kan horen pas daarna, zonder (WeFact kan traag zijn).
     with domain_transaction():
-        before = deal.status
+        # Opnieuw gelezen en vergrendeld: wat WeFact intussen zette (het
+        # uurlijkse ophalen) wordt niet ongezien overschreven en het auditlog
+        # zegt waar de deal echt vandaan kwam.
+        fresh = _locked(deal.pk)
+        before = fresh.status
+        deal.status, deal.agreed_on = fresh.status, fresh.agreed_on
         if status == before:
             return ""
         deal.status = status
@@ -1010,17 +1015,27 @@ def _key(name):
     return " ".join(word for word in words if word not in {"bv", "vof", "nv", "b", "v"})
 
 
-def find_relation(name):
-    """De bestaande relatie met deze naam (rechtsvorm en leestekens tellen niet
-    mee). Bij meer dan één: die uit WeFact, en anders de oudste."""
-    key = _key(str(name)) or str(name).strip().lower()
-    found = [
-        relation
-        for relation in Relation.objects.order_by("pk")
-        if (_key(relation.name) or relation.name.strip().lower()) == key
-    ]
-    linked = [relation for relation in found if relation.debtor_code]
-    return (linked or found or [None])[0]
+def name_key(name):
+    """Waarop twee namen dezelfde relatie zijn: rechtsvorm, hoofdletters en
+    leestekens tellen niet mee."""
+    return _key(str(name)) or str(name).strip().lower()
+
+
+def relation_index():
+    """Alle relaties op naam. Bij meer dan één met dezelfde naam: die uit
+    WeFact, en anders de oudste."""
+    index = {}
+    for relation in Relation.objects.order_by("pk"):
+        key = name_key(relation.name)
+        if key not in index or (relation.debtor_code and not index[key].debtor_code):
+            index[key] = relation
+    return index
+
+
+def find_relation(name, index=None):
+    """De bestaande relatie met deze naam, of None. ``index``: voor wie er
+    veel achter elkaar zoekt (de Excel-import)."""
+    return (relation_index() if index is None else index).get(name_key(name))
 
 
 SYNC_CHUNK = 200

@@ -174,6 +174,13 @@ class BackstageMiddleware:
         request.on_backstage = domain == settings.BACKSTAGE_HOST
         if request.on_backstage:
             _drop_orphan_session(request)
+        elif request.user.is_authenticated and request.session.get(LINK_KEY):
+            # Een sessie van Backstage hoort alleen daar. Wie haar cookie op
+            # het crew-adres aanbiedt (overgenomen van een gedeelde computer),
+            # is niemand: anders overleefde ze het afmelden op het crew-adres
+            # en gaf ze daar ook nog een nieuw kaartje voor Backstage.
+            request.session.flush()
+            request.user = AnonymousUser()
         # path_info: het pad waarop Django de route zoekt.
         path_info = request.path_info
         where = side(path_info)

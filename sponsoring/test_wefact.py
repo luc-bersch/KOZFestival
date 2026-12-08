@@ -483,7 +483,8 @@ def test_only_an_admin_changes_what_happens_with_invoices(client, organiser, db)
     assert Config.load().sending_enabled is False and Config.load().invoice_mode == "handmatig"
 
 
-def test_an_admin_switches_sending_on_deliberately(client, admin):
+def test_an_admin_switches_sending_on_deliberately(client, admin, settings):
+    settings.RATE_LIMIT_ENABLED = True
     url = reverse("sponsoring_settings")
     # Vanzelf versturen zonder de schakelaar wordt geweigerd.
     response = client.post(url, {"invoice_mode": "versturen"})
@@ -496,6 +497,13 @@ def test_an_admin_switches_sending_on_deliberately(client, admin):
         assert Config.load().sending_enabled is False
     assert AuditEvent.objects.filter(action="sponsoring.sending_refused").count() == 2
     client.post(url, {"invoice_mode": "concept", "sending_enabled": "on", "password": PASSWORD})
+    Config.objects.update(sending_enabled=False)
+    # Raden gaat niet eindeloos: na te veel pogingen helpt ook het goede wachtwoord even niet.
+    for _ in range(settings.RATE_LIMIT_LOGIN_ACCOUNT):
+        client.post(url, {"invoice_mode": "concept", "sending_enabled": "on", "password": "fout"})
+    response = client.post(url, {"invoice_mode": "concept", "sending_enabled": "on", "password": PASSWORD})
+    assert "Te vaak geprobeerd" in response.content.decode() and Config.load().sending_enabled is False
+    Config.objects.update(sending_enabled=True, invoice_mode="concept")
     config = Config.load()
     assert (config.invoice_mode, config.sending_enabled) == ("concept", True)
     event = AuditEvent.objects.get(action="sponsoring.settings_updated")

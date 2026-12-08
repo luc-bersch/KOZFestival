@@ -1,5 +1,23 @@
 # Changelog
 
+## Review: beveiliging en snelheid — 2026-12-08
+
+Uit een kritische review van de drie apps. Geen migraties.
+
+- Een sessie van Backstage geldt alleen op Backstage. Haar cookie op het
+  crew-adres aanbieden logt niemand in en levert geen nieuw kaartje op.
+- Versturen van facturen aanzetten vraagt het wachtwoord; raden wordt nu
+  geremd zoals bij inloggen (tien pogingen per kwartier).
+- Een nieuwe klant in WeFact wordt alleen gekoppeld op exact dezelfde naam;
+  een factuur voor een net gekoppelde of aangemaakte klant gaat nooit in
+  hetzelfde verzoek de deur uit.
+- Op Railway staat HSTS standaard op een jaar, ook zonder de variabele.
+- Een status zetten leest de deal eerst opnieuw (vergrendeld), zodat wat
+  WeFact intussen zette niet ongezien wordt overschreven.
+- De Excel-import zoekt relaties in één keer op in plaats van per regel.
+- Bij een deal *gegevens aanvullen* voor de factuur brengt je terug naar de
+  deal.
+
 ## Sponsoring: tickets per soort, klant vanzelf in WeFact — 2026-12-08
 
 Migraties `sponsoring.0006` tot en met `0008`. Op verzoek van de eigenaar.

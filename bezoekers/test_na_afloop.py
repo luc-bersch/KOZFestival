@@ -330,7 +330,7 @@ def test_the_logo_lives_with_the_relation(client, organiser, saturday, edition):
     deal.refresh_from_db()
     assert bart.logo_hash and bart.website == "https://bakker.example" and deal.logo_received
     assert client.get(reverse("sponsoring_relation_logo", args=[bart.pk, bart.logo_hash])).status_code == 200
-    event = AuditEvent.objects.filter(action="sponsoring.relation_updated").latest("pk")
+    event = AuditEvent.objects.filter(action="sponsoring.relation_updated").latest("sequence")
     assert event.details["fields"] == ["logo", "website"]
     assert "Geen logo" not in client.get(reverse("bezoekers_sponsors")).content.decode()
     # Geen afbeelding: een zin bij het veld, geen serverfout.

@@ -302,7 +302,11 @@ SESSION_COOKIE_SECURE = os.environ.get("SECURE_COOKIES", _SECURE_DEFAULT) == "1"
 if SESSION_COOKIE_SECURE:
     SESSION_COOKIE_NAME = "__Host-sessionid"
 CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
-SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "0"))
+# Op Railway een jaar, tenzij uitdrukkelijk anders gezet: ook dit mag niet
+# stil wegvallen met een variabele.
+SECURE_HSTS_SECONDS = int(
+    os.environ.get("SECURE_HSTS_SECONDS", "31536000" if _SECURE_DEFAULT == "1" else "0")
+)
 SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_HSTS_SECONDS > 0
 SECURE_HSTS_PRELOAD = SECURE_HSTS_SECONDS > 0
 EMAIL_BACKEND = os.environ.get(

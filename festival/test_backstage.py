@@ -364,6 +364,29 @@ def test_backstage_ends_when_the_crew_session_expires(crew, stage, organiser):
     assert response.status_code == 302 and response["Location"].startswith("/inloggen/")
 
 
+def test_a_backstage_session_is_worth_nothing_on_the_crew_address(crew, stage, organiser):
+    """Het cookie van Backstage, overgenomen naar het crew-adres, logt niemand
+    in: ook niet nadat de eigenaar zich heeft afgemeld of zijn sessie verliep."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    enter(crew, stage)
+    stolen = stage.cookies["sessionid"].value
+    Session.objects.filter(session_key=crew.session.session_key).update(expire_date=timezone.now() - timedelta(seconds=1))
+    thief = Client(HTTP_HOST=CREW)
+    thief.cookies["sessionid"] = stolen
+    response = thief.get("/organisatie/taken/")
+    assert response.status_code == 302 and response["Location"].startswith("/inloggen/")
+    # De sessie is weg, dus ook geen nieuw kaartje voor Backstage.
+    assert not Session.objects.filter(session_key=stolen).exists()
+    other = Client(HTTP_HOST=STAGE)
+    path = begin(other)
+    thief.cookies["sessionid"] = stolen
+    response = thief.get(path)
+    assert response.status_code == 302 and "/inloggen/" in response["Location"]
+
+
 def test_a_backstage_session_without_a_crew_session_is_nobody(stage):
     """Een sessie die niet via de overstap is ontstaan, geldt op Backstage niet."""
     user = make_user("orga")
