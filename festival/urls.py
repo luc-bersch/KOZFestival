@@ -3,6 +3,7 @@ from django.urls import path
 from . import (
     views,
     views_allowance,
+    views_backstage,
     views_bands,
     views_build,
     views_contacts,
@@ -13,6 +14,9 @@ from . import (
 
 urlpatterns = [
     path("", views_tasks.home, name="festival_home"),
+    path("backstage/", views_backstage.start, name="festival_backstage_start"),
+    path("bands/<int:act_id>/rider/uitlezen/", views_bands.rider_read, name="festival_rider_read"),
+    path("bands/<int:act_id>/rider/overnemen/", views_bands.rider_import, name="festival_rider_import"),
     # Taken
     path("taken/", views_tasks.tasks, name="festival_tasks"),
     path("taken/snel/", views_tasks.task_quick_add, name="festival_task_quick_add"),

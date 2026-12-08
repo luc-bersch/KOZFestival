@@ -26,14 +26,25 @@
   {% if overview.types %}<div class="stat"><span class="stat-value">{{ overview.unassigned }}</span><span class="stat-label">Nog geen ticket gekozen</span></div>{% endif %}
   <div class="stat"><span class="stat-value">{{ handed_out }}</span><span class="stat-label">Uitgegeven</span></div>
 </div>
+{% if overview.total %}
+<div class="chips" role="group" aria-label="Welke vrijkaarten">
+  <a class="chip" href="?{% if query %}q={{ query|urlencode }}{% endif %}"{% if not only %} aria-current="true"{% endif %}>Alles</a>
+  <a class="chip" href="?toon=open{% if query %}&amp;q={{ query|urlencode }}{% endif %}"{% if only == "open" %} aria-current="true"{% endif %}>Nog niet uitgegeven</a>
+</div>
+<form method="get" class="search-form" role="search">
+  {% if only %}<input type="hidden" name="toon" value="{{ only }}">{% endif %}
+  <div class="field"><label for="kaarten-zoek">Zoeken op naam</label><input id="kaarten-zoek" type="search" name="q" value="{{ query }}"></div>
+</form>
+{% endif %}
 {% for group in overview.groups %}
+{% if group.items or not filtered %}
 <section class="section" id="{{ group.key }}">
   <div class="section-head"><h2>{{ group.label }} <span class="count">{{ group.count }}</span></h2></div>
   {% if group.items %}
   <ul class="list">
     {% for row in group.items %}
     <li id="kaarten-{{ row.pk }}"{% if row.handed_out %} class="ticket-done"{% endif %}>
-      <form method="post" action="{% url 'sponsoring_ticket_handed_out' row.pk %}" class="ticket-tick">{% csrf_token %}<input type="hidden" name="done" value="{{ row.handed_out|yesno:'0,1' }}"><button class="icon-button" type="submit" aria-pressed="{{ row.handed_out|yesno:'true,false' }}" aria-label="Uitgegeven: {{ row.name }}">{% if row.handed_out %}{% icoon "vink" %}{% else %}{% icoon "vakje" %}{% endif %}</button></form>
+      <form method="post" action="{% url 'sponsoring_ticket_handed_out' row.pk %}" class="ticket-tick">{% csrf_token %}<input type="hidden" name="done" value="{{ row.handed_out|yesno:'0,1' }}"><input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="icon-button" type="submit" aria-pressed="{{ row.handed_out|yesno:'true,false' }}" aria-label="Uitgegeven: {{ row.name }}">{% if row.handed_out %}{% icoon "vink" %}{% else %}{% icoon "vakje" %}{% endif %}</button></form>
       <div class="item-main">
         <span class="item-title"><a class="item-link" href="{% url 'sponsoring_ticket_edit' row.pk %}" data-dialog>{{ row.name }}</a>{% if row.handed_out %}<span class="tag success">Uitgegeven</span>{% endif %}</span>
         <span class="item-sub">{% for kind, count in row.type_split %}{{ kind.name }} {{ count }} · {% endfor %}{% if not overview.types %}{% elif row.unassigned > 0 %}{{ row.unassigned }} nog geen ticket{% else %}verdeeld{% endif %}</span>
@@ -48,5 +59,7 @@
   <p class="muted">{% if group.key == "sponsoring" %}Nog geen toegezegde deals met vrijkaarten.{% else %}Nog niemand.{% endif %}</p>
   {% endif %}
 </section>
+{% endif %}
 {% endfor %}
+{% if filtered and not shown %}<div class="empty">{% icoon "pasje" %}<strong>{% if query %}Niemand gevonden voor "{{ query }}"{% else %}Alles is uitgegeven{% endif %}</strong></div>{% endif %}
 {% endblock %}

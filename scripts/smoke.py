@@ -62,6 +62,7 @@ PROTECTED = [
     "/organisatie/bezoekers/feedback/",
     "/organisatie/bezoekers/na-afloop/",
     "/organisatie/bezoekers/partners/",
+    "/organisatie/backstage/",
     "/organisatie/sponsoring/",
     "/organisatie/sponsoring/deals/",
     "/organisatie/sponsoring/deals/1/",
@@ -79,6 +80,7 @@ PROTECTED = [
 ]
 # Gelijk aan festival/backstage.py: wat op Backstage staat als dat aan is.
 BACKSTAGE_PREFIXES = (
+    "/organisatie/backstage/",
     "/organisatie/sponsoring/",
     "/organisatie/vrijkaarten/",
     "/organisatie/contacten/",
@@ -118,6 +120,7 @@ PAGES_AFTER_LOGIN = [
     "/organisatie/bezoekers/feedback/",
     "/organisatie/bezoekers/na-afloop/",
     "/organisatie/bezoekers/partners/",
+    "/organisatie/backstage/",
     "/organisatie/sponsoring/",
     "/organisatie/sponsoring/deals/",
     "/organisatie/sponsoring/pakketten/",

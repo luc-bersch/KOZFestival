@@ -7,6 +7,7 @@ from .access import can_see_bands, can_see_build, is_org_member
 SECTIONS = {
     "start": "start",
     "festival_home": "week",
+    "festival_backstage_start": "backstage",
     "festival_tasks": "taken",
     "festival_task": "taken",
     "festival_task_edit": "taken",

@@ -52,6 +52,8 @@ KIOSK_REFRESH = RateLimit("kiosk_refresh", "RATE_LIMIT_KIOSK_REFRESH", 60)
 BADGE_TAP = RateLimit("badge_tap", "RATE_LIMIT_BADGE_TAP", 60)
 PASSKEY_API = RateLimit("passkey_api", "RATE_LIMIT_PASSKEY_API", 300)
 EXPORT = RateLimit("export", "RATE_LIMIT_EXPORT", 60)
+# Riders uitlezen en bedrijfsgegevens opzoeken (festival/ai.py), per account.
+AI_CALL = RateLimit("ai_call", "RATE_LIMIT_AI_CALL", 3600)
 VISITOR_COUNT = RateLimit("visitor_count", "RATE_LIMIT_VISITOR_COUNT", 3600)
 VISITOR_PUSH = RateLimit("visitor_push", "RATE_LIMIT_VISITOR_PUSH", 3600)
 VISITOR_FEEDBACK = RateLimit("visitor_feedback", "RATE_LIMIT_VISITOR_FEEDBACK", 3600)

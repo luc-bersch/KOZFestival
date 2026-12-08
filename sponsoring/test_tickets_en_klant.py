@@ -7,6 +7,7 @@ from decimal import Decimal
 import pytest
 from django.urls import reverse
 
+from festival.conftest import make_user
 from festival.models import Edition
 from sponsoring import services, wefact
 from sponsoring.conftest import make_deal
@@ -426,3 +427,62 @@ def test_the_new_deal_form_is_a_search_list(client, organiser, edition, bakery):
         html = client.get(reverse(name)).content.decode()
         assert "sponsoring/deal_new.js" in html and "data-deal-new" in html, name
         assert '<option value="Bakkerij Jansen">' in html
+
+
+# --- Bedrijfsgegevens opzoeken (festival/ai.py) --------------------------------
+
+
+def company_answer(**found):
+    from festival.test_gebruiksgemak import Block, answer
+
+    fields = dict.fromkeys(
+        ("address", "zipcode", "city", "country", "coc_number", "vat_number", "website", "email",
+         "phone", "source", "remark"),
+        "",
+    )
+    fields.update(found)
+    return answer(Block(type="tool_use", name="bedrijfsgegevens", input=fields), stop_reason="tool_use")
+
+
+def test_company_details_are_looked_up_as_a_proposal(client, organiser, monkeypatch, settings):
+    from festival import ai
+    from festival.test_gebruiksgemak import Block, FakeClaude, answer
+
+    settings.ANTHROPIC_API_KEY = "test-sleutel"
+    relation = Relation.objects.create(name="Bakkerij Jansen", email="eigen@example.org")
+    fake = FakeClaude(
+        answer(Block(type="server_tool_use", name="web_search"), stop_reason="pause_turn"),
+        company_answer(
+            address="Dorpsstraat 1", zipcode="5751 ab", city="Deurne", country="nl", coc_number="12345678",
+            vat_number="NL123456789B01", website="javascript:alert(1)", email="info@bakkerij.example",
+            source="https://bakkerij.example/contact",
+        ),
+    )
+    monkeypatch.setattr(ai, "_client", lambda: fake)
+    url = reverse("sponsoring_relation_lookup", args=[relation.pk])
+    html = client.post(url).content.decode()
+    assert 'value="Dorpsstraat 1"' in html and 'value="5751 AB"' in html and 'value="12345678"' in html
+    assert "Gevonden en hieronder ingevuld" in html and "https://bakkerij.example/contact" in html
+    # Wat er al stond blijft staan, en een adres dat geen webadres is komt er niet in.
+    assert 'value="eigen@example.org"' in html and "info@bakkerij.example" not in html
+    assert "javascript:" not in html
+    # Na de pauze gaat hetzelfde gesprek verder.
+    assert len(fake.requests) == 2 and fake.requests[1]["messages"][1]["role"] == "assistant"
+    assert "Bakkerij Jansen" in fake.requests[0]["messages"][0]["content"]
+    # Er is niets opgeslagen.
+    relation.refresh_from_db()
+    assert relation.address == "" and relation.coc_number == ""
+    event = AuditEvent.objects.filter(action="sponsoring.relation_lookup").latest("sequence")
+    assert event.details == {"found": 5}
+    # Het formulier slaat op bij de relatie zelf, niet bij het opzoeken.
+    assert f'action="{reverse("sponsoring_relation_edit", args=[relation.pk])}"' in html
+
+
+def test_company_lookup_needs_the_key_and_the_organisation(client, organiser):
+    relation = Relation.objects.create(name="Bakkerij Jansen")
+    url = reverse("sponsoring_relation_lookup", args=[relation.pk])
+    assert "Gegevens opzoeken" not in client.get(reverse("sponsoring_relation_edit", args=[relation.pk])).content.decode()
+    assert client.post(url).status_code == 302  # zonder sleutel geen aanroep (_no_real_ai)
+    assert client.get(url).status_code == 405
+    client.force_login(make_user("vrijwilliger"))
+    assert client.post(url).status_code == 403

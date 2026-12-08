@@ -14,14 +14,16 @@ from django.db.models import Case, Count, F, Q, Value, When
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
+from uren import rate_limits
 from uren.audit import record_event
+from uren.locking import domain_transaction
 
-from . import limits
+from . import ai, limits
 from .access import bands_required, is_org_member
 from .files import MAX_FILES_PER_UPLOAD, fetch, serve, store_uploads
 from .forms import ActForm, RiderItemForm
 from .models import RIDER_CATEGORY, Act, ActAttachment, Category, Edition, RiderKind, Task, TaskEvent
-from .shortcuts import no_edition, to_anchor, wanted
+from .shortcuts import no_edition, search_term, to_anchor, wanted
 from .views_runsheet import DAY_STARTS
 
 
@@ -80,10 +82,15 @@ def acts(request):
             messages.success(request, "De band is toegevoegd.")
             return _to_act(act)
 
+    query = search_term(request)
+    found = Act.objects.filter(edition=edition)
+    total = found.count()
+    if query:
+        found = found.filter(
+            Q(name__icontains=query) | Q(stage__icontains=query) | Q(contact_name__icontains=query)
+        )
     groups = []
-    for act in in_running_order(
-        with_progress(Act.objects.filter(edition=edition).select_related("event_day"))
-    ):
+    for act in in_running_order(with_progress(found.select_related("event_day"))):
         heading = act.event_day or "Nog geen dag"
         if not groups or groups[-1]["heading"] != heading:
             groups.append({"heading": heading, "acts": []})
@@ -92,7 +99,14 @@ def acts(request):
     return render(
         request,
         "festival/acts.html",
-        {"edition": edition, "form": form, "can_manage": can_manage, "groups": groups},
+        {
+            "edition": edition,
+            "form": form,
+            "can_manage": can_manage,
+            "groups": groups,
+            "query": query,
+            "total": total,
+        },
     )
 
 
@@ -137,6 +151,7 @@ def act_detail(request, act_id):
             "attachments": act.attachments.defer("data", "thumbnail"),
             "can_manage": can_manage,
             "item_form": RiderItemForm() if can_manage else None,
+            "can_read_rider": can_manage and ai.enabled(),
             "max_files": MAX_FILES_PER_UPLOAD,
         },
     )
@@ -179,6 +194,32 @@ def act_delete(request, act_id):
 # --- Riderregels -------------------------------------------------------------
 
 
+def _room_for_item(request, act):
+    return limits.room_left(
+        request, act.tasks.count(), limits.MAX_ITEMS_PER_ACT, "regels"
+    ) and limits.room_left(
+        request,
+        Task.objects.filter(edition=act.edition).count(),
+        limits.MAX_TASKS_PER_EDITION,
+        "taken",
+    )
+
+
+def _create_item(act, form, actor):
+    item = Task.objects.create(
+        edition=act.edition,
+        title=form.title(),
+        description=form.cleaned_data["note"],
+        category=rider_category(),
+        event_day=act.event_day,
+        act=act,
+        rider_kind=form.cleaned_data["kind"],
+        created_by=actor,
+    )
+    _log(item, actor, f"Riderregel bij {act.name}")
+    return item
+
+
 @require_POST
 @bands_required
 def rider_item_add(request, act_id):
@@ -187,27 +228,112 @@ def rider_item_add(request, act_id):
     form = RiderItemForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Vul in wat de band nodig heeft.")
-    elif limits.room_left(
-        request, act.tasks.count(), limits.MAX_ITEMS_PER_ACT, "regels"
-    ) and limits.room_left(
-        request,
-        Task.objects.filter(edition=act.edition).count(),
-        limits.MAX_TASKS_PER_EDITION,
-        "taken",
-    ):
-        item = Task.objects.create(
-            edition=act.edition,
-            title=form.title(),
-            description=form.cleaned_data["note"],
-            category=rider_category(),
-            event_day=act.event_day,
-            act=act,
-            rider_kind=form.cleaned_data["kind"],
-            created_by=request.user,
-        )
-        _log(item, request.user, f"Riderregel bij {act.name}")
-        return _to_act(act, f"regel-{item.pk}")
+    elif _room_for_item(request, act):
+        item = _create_item(act, form, request.user)
+        # Terug naar het formulier: een rider tik je regel na regel in.
+        messages.success(request, f"Toegevoegd: {item.title}")
     return _to_act(act, "toevoegen")
+
+
+# --- De rider laten uitlezen (festival/ai.py) --------------------------------
+
+
+@require_POST
+@bands_required
+def rider_read(request, act_id):
+    """Laat de AI-dienst de rider (pdf's en foto's bij de band) lezen en toont
+    wat hij vond als voorstel. Er wordt hier niets opgeslagen: pas wat de
+    organisatie aanvinkt en bevestigt, wordt een riderregel
+    (``rider_import``)."""
+    _manager_only(request)
+    act = get_object_or_404(Act, pk=act_id)
+    if not ai.enabled():
+        messages.error(request, "De AI-koppeling staat nog niet aan.")
+        return _to_act(act, "bijlagen")
+    if not rate_limits.hit(rate_limits.AI_CALL, f"account:{request.user.pk}")[0]:
+        messages.error(request, "Je hebt dit uur al vaak iets laten uitlezen. Probeer het later opnieuw.")
+        return _to_act(act, "bijlagen")
+    # Pdf's eerst: daar staat de rider meestal in. Wat niet meer past, blijft
+    # liggen; dat zeggen we erbij.
+    files, size, skipped = [], 0, 0
+    for item in sorted(act.attachments.defer("thumbnail"), key=lambda item: item.kind != "pdf"):
+        if len(files) >= ai.MAX_FILES or size + item.size > ai.MAX_TOTAL_BYTES:
+            skipped += 1
+            continue
+        files.append((item.kind, bytes(item.data)))
+        size += item.size
+    if skipped:
+        messages.warning(
+            request,
+            f"Niet alles paste in één keer: {skipped} bestand{'en' if skipped != 1 else ''} "
+            "is niet gelezen.",
+        )
+    try:
+        found = ai.read_rider(files)
+    except ai.AIError as error:
+        messages.error(request, str(error))
+        return _to_act(act, "bijlagen")
+    with domain_transaction():
+        # Alleen aantallen: het auditlog is niet te wissen.
+        record_event(
+            "festival.rider_read", target=act, details={"files": len(files), "items": len(found)}
+        )
+    if not found:
+        messages.warning(request, "Er is niets gevonden in de rider. Zet de regels er met de hand in.")
+        return _to_act(act, "toevoegen")
+    existing = {title.casefold() for title in act.tasks.values_list("title", flat=True)}
+    labels = dict(RiderKind.choices)
+    rows = []
+    for index, item in enumerate(found):
+        form = RiderItemForm(item)
+        if not form.is_valid():
+            continue
+        item["index"] = index
+        item["known"] = form.title().casefold() in existing
+        rows.append(item)
+    sections = [
+        {"title": labels[kind], "items": [row for row in rows if row["kind"] == kind]}
+        for kind in RiderKind.values
+    ]
+    return render(
+        request,
+        "festival/rider_read.html",
+        {
+            "act": act,
+            "sections": [section for section in sections if section["items"]],
+            "total": len(rows),
+            "files": len(files),
+        },
+    )
+
+
+@require_POST
+@bands_required
+def rider_import(request, act_id):
+    """Zet de aangevinkte voorstellen als riderregels bij de band. Elke
+    regel gaat door hetzelfde formulier als een regel die je zelf intikt."""
+    _manager_only(request)
+    act = get_object_or_404(Act, pk=act_id)
+    added = 0
+    for index in request.POST.getlist("use")[: ai.MAX_ITEMS]:
+        if not index.isdecimal() or len(index) > 3:
+            continue
+        form = RiderItemForm(
+            {name: request.POST.get(f"{name}-{index}", "") for name in ("kind", "text", "amount", "note")}
+        )
+        if not form.is_valid():
+            continue
+        if not _room_for_item(request, act):
+            break
+        _create_item(act, form, request.user)
+        added += 1
+    if added:
+        messages.success(
+            request, "1 regel toegevoegd." if added == 1 else f"{added} regels toegevoegd."
+        )
+    else:
+        messages.warning(request, "Er is niets toegevoegd.")
+    return _to_act(act)
 
 
 def _rider_task(item_id):

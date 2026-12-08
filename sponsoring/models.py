@@ -114,6 +114,8 @@ class Relation(models.Model):
     name = models.CharField("bedrijf of naam", max_length=160)
     contact_person = models.CharField("contactpersoon", max_length=120, blank=True)
     email = models.EmailField("e-mail", blank=True)
+    # Alleen hier bijgehouden; zo staat een sponsor ook met nummer in Contacten.
+    phone = models.CharField("telefoon", max_length=40, blank=True)
     debtor_code = models.CharField("debiteurnummer in WeFact", max_length=40, blank=True)
     wefact_id = models.CharField(max_length=40, blank=True, editable=False)
     note = models.TextField("notitie", blank=True)

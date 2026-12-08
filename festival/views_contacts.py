@@ -20,7 +20,7 @@ from . import contact_import as contact_import_rows
 from . import limits
 from .access import org_required
 from .forms import ContactForm
-from .models import Contact
+from .models import Contact, Edition, dialable
 from .shortcuts import NEW_IDS, back, search_term
 
 KINDS = dict(Contact.Kind.choices)
@@ -37,6 +37,53 @@ def search(items, query):
         | Q(email__icontains=query)
         | Q(note__icontains=query)
     )
+
+
+class SponsorRow:
+    """Een sponsor uit Sponsoring (Relaties), getoond als contact. Zo houd je
+    een sponsor op één plek bij: aanpassen gaat naar de relatie."""
+
+    kind = Contact.Kind.SPONSOR
+    on_day = False
+    owner = None
+    role = "Sponsor"
+
+    def __init__(self, relation):
+        self.relation_id = relation.pk
+        self.name = relation.name
+        self.person = relation.contact_person
+        self.phone = relation.phone
+        self.email = relation.email
+        self.website = relation.website
+        self.note = ""
+        self.phone_link = dialable(relation.phone)
+
+
+def sponsors(query=""):
+    """De sponsoren van de huidige editie, behalve wie al als contact (soort
+    Sponsor) in de lijst staat."""
+    # Hier pas geladen: sponsoring bouwt op festival, niet andersom.
+    from sponsoring.models import Deal, Relation
+    from sponsoring.services import name_key
+
+    edition = Edition.current()
+    if edition is None:
+        return []
+    items = Relation.objects.filter(
+        deals__edition=edition
+    ).exclude(deals__status=Deal.Status.LOST).distinct()
+    if query:
+        items = items.filter(
+            Q(name__icontains=query)
+            | Q(contact_person__icontains=query)
+            | Q(phone__icontains=query)
+            | Q(email__icontains=query)
+        )
+    known = {
+        name_key(name)
+        for name in Contact.objects.filter(kind=Contact.Kind.SPONSOR).values_list("name", flat=True)
+    }
+    return [SponsorRow(item) for item in items if name_key(item.name) not in known]
 
 
 @org_required
@@ -71,6 +118,15 @@ def contacts(request):
     for item in items:
         groups.setdefault(item.kind, []).append(item)
     used = set(everything.values_list("kind", flat=True))
+    all_sponsors = sponsors()
+    if all_sponsors:
+        used.add(Contact.Kind.SPONSOR)
+    if kind in ("", Contact.Kind.SPONSOR):
+        extra = sponsors(query) if query else all_sponsors
+        if extra:
+            rows = groups.setdefault(Contact.Kind.SPONSOR, [])
+            rows.extend(extra)
+            rows.sort(key=lambda row: row.name.casefold())
     return render(
         request,
         "festival/contacts.html",
@@ -84,7 +140,7 @@ def contacts(request):
             ],
             "kinds": [(key, label) for key, label in KINDS.items() if key in used],
             "has_on_day": everything.filter(on_day=True).exists(),
-            "total": everything.count(),
+            "total": everything.count() + len(all_sponsors),
         },
     )
 

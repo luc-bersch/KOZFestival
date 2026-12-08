@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}Facturen · {{ platform_name }}{% endblock %}
+{% block title %}Instellingen sponsoring · {{ platform_name }}{% endblock %}
 {% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'sponsoring/sponsoring.css' %}">{% endblock %}
-{% block page_title %}Sponsoring{% endblock %}
+{% block page_title %}Instellingen{% endblock %}
 {% block page_actions %}{% hulp "Hoe de factuur van een toegezegde deal ontstaat. Handmatig: je drukt zelf op de knop bij de deal. Concept: bij een toezegging komt er vanzelf een conceptfactuur in WeFact, die je daar nakijkt en verstuurt. Versturen: de factuur gaat bij een toezegging meteen de deur uit." %}{% endblock %}
 {% block content %}
 {% include "festival/_tabs.html" %}

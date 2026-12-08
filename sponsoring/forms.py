@@ -98,11 +98,12 @@ class RelationForm(forms.ModelForm):
     class Meta:
         model = Relation
         fields = [
-            "name", "contact_person", "email", "address", "zipcode", "city", "country",
+            "name", "contact_person", "email", "phone", "address", "zipcode", "city", "country",
             "coc_number", "vat_number", "website", "picture", "remove_picture", "note",
         ]
         widgets = {
             "email": forms.EmailInput(attrs={"autocomplete": "off"}),
+            "phone": forms.TextInput(attrs={"type": "tel", "autocomplete": "off"}),
             "note": forms.Textarea(attrs={"rows": 3, "maxlength": MAX_TEXT}),
         }
 
@@ -121,6 +122,9 @@ class RelationForm(forms.ModelForm):
         self.fields["website"].assume_scheme = "https"
         if not self.instance.logo_hash:
             del self.fields["remove_picture"]
+
+    def clean_phone(self):
+        return " ".join(self.cleaned_data["phone"].split())
 
     def clean_name(self):
         name = " ".join(self.cleaned_data["name"].split())

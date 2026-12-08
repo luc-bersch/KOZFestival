@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load static %}
 {% block title %}{{ relation.name }} · {{ platform_name }}{% endblock %}
-{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'sponsoring/sponsoring.css' %}">{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'sponsoring/sponsoring.css' %}"><script src="{% static 'festival/busy.js' %}" defer></script>{% endblock %}
 {% block back %}{% terug 'sponsoring_relations' 'Relaties' %}{% endblock %}
 {% block page_title %}{{ relation.name }}{% endblock %}
 {% block body_class %}page-narrow{% endblock %}
@@ -28,7 +28,17 @@
 <section class="section">
   {% if relation.missing_for_debtor %}<p class="banner warning"><span>Nog nodig voor de eerste factuur: {{ relation.missing_for_debtor|join:", " }}.</span></p>{% endif %}
   <div class="section-head"><h2>Gegevens</h2>{% hulp "Het logo en de website houd je alleen hier bij. De bezoekersapp toont het logo op de tegel Mede mogelijk gemaakt door zodra de sponsor een toegezegde deal heeft met een pakket dat daar recht op geeft. Valt de deal af, dan verdwijnt het logo vanzelf." %}</div>
-  <form method="post" enctype="multipart/form-data" class="form-card">
+  {% if lookup %}
+  <p class="banner {% if lookup.filled %}info{% else %}warning{% endif %}"><span>{% if lookup.filled %}Gevonden en hieronder ingevuld: {{ lookup.filled|join:", " }}. Controleer het en kies Opslaan; er is nog niets opgeslagen.{% else %}Er is niets nieuws gevonden.{% endif %}{% if lookup.remark %} {{ lookup.remark }}{% endif %}</span>{% if lookup.source %}<a class="button text" href="{{ lookup.source }}" target="_blank" rel="noopener noreferrer">Bron</a>{% endif %}</p>
+  {% elif can_lookup %}
+  <form method="post" action="{% url 'sponsoring_relation_lookup' relation.pk %}{% if origin %}?deal={{ origin }}{% endif %}" class="form-actions" data-busy-text="Bezig met opzoeken. Dit duurt ongeveer een halve minuut.">
+    {% csrf_token %}
+    <span class="inline-feedback" data-busy-status aria-live="polite"></span>
+    <button class="button tonal" type="submit">{% icoon "zoeken" %}Gegevens opzoeken</button>
+    {% hulp "Een AI-dienst (Claude) zoekt op internet het adres, het KvK- en btw-nummer, de website en een algemeen mailadres en telefoonnummer van dit bedrijf, en zet wat hij vindt in de lege velden. Controleer het altijd: het is een voorstel en er wordt niets opgeslagen voordat je Opslaan kiest. Alleen de bedrijfsnaam en de plaats gaan naar die dienst." %}
+  </form>
+  {% endif %}
+  <form method="post" action="{% url 'sponsoring_relation_edit' relation.pk %}{% if origin %}?deal={{ origin }}{% endif %}" enctype="multipart/form-data" class="form-card">
     {% csrf_token %}
     {% include "uren/partials/form_fields.html" %}
     <div class="form-actions">

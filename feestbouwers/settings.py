@@ -498,6 +498,8 @@ BADGE_TAP_COOLDOWN_SECONDS = int(
 )
 RATE_LIMIT_PASSKEY_API = int(os.environ.get("RATE_LIMIT_PASSKEY_API", "120"))
 RATE_LIMIT_EXPORT = int(os.environ.get("RATE_LIMIT_EXPORT", "12"))
+# Verzoeken aan de AI-dienst per account per uur: elk verzoek kost geld.
+RATE_LIMIT_AI_CALL = int(os.environ.get("RATE_LIMIT_AI_CALL", "20"))
 # Festival-app: uploads en schrijfacties per account per vijf minuten.
 RATE_LIMIT_FESTIVAL_UPLOAD = int(os.environ.get("RATE_LIMIT_FESTIVAL_UPLOAD", "40"))
 RATE_LIMIT_FESTIVAL_WRITE = int(os.environ.get("RATE_LIMIT_FESTIVAL_WRITE", "300"))
@@ -563,6 +565,10 @@ if BACKSTAGE_HOST:
 # koppeling. De sleutel is geheim en staat alleen in de omgeving. De btw-codes
 # zijn die uit WeFact: hoog voor pakketten en maatwerk, laag voor bijgekochte
 # tickets. Zie docs/SPONSORING.md.
+# De koppeling met Claude (festival/ai.py): riders uitlezen en bedrijfsgegevens
+# opzoeken. Zonder sleutel staat dat uit.
+ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-opus-5-5").strip()
 WEFACT_API_KEY = os.environ.get("WEFACT_API_KEY", "").strip()
 WEFACT_API_URL = os.environ.get("WEFACT_API_URL", "https://api.mijnwefact.nl/v2/").strip()
 WEFACT_TAX_HIGH = os.environ.get("WEFACT_TAX_HIGH", "V21").strip()

@@ -71,6 +71,7 @@ from .models import HandoffNonce
 
 # Wat op Backstage staat. Alles daarbuiten is van de crew-app.
 BACKSTAGE_PREFIXES = (
+    "/organisatie/backstage/",
     "/organisatie/sponsoring/",
     "/organisatie/vrijkaarten/",
     "/organisatie/contacten/",
@@ -97,6 +98,8 @@ SHARED_PREFIXES = (
     "/api/meldingen/",
 )
 HOME = "/organisatie/sponsoring/"
+# Het startscherm met alle onderdelen; daar wijst het logo en de knop Start heen.
+START = "/organisatie/backstage/"
 BANDS_HOME = "/organisatie/bands/"
 NAME = "KOZ Backstage"
 
@@ -360,5 +363,6 @@ def context(request):
     if on_backstage:
         values["platform_name"] = NAME
         user = getattr(request, "user", None)
-        values["home_url"] = home_for(user) if user is not None and user.is_authenticated else HOME
+        signed_in = user is not None and user.is_authenticated
+        values["home_url"] = (START if is_org_member(user) else home_for(user)) if signed_in else HOME
     return values

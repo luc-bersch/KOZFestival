@@ -1,5 +1,36 @@
 # Changelog
 
+## Riders uitlezen, bedrijfsgegevens opzoeken, gebruiksgemak — 2026-12-08
+
+Op verzoek van de eigenaar. Migraties: `sponsoring` 0009 (telefoon bij een
+relatie) en 0010 (logo in de bezoekersapp bij elk pakket uit).
+
+**AI-koppeling (Claude, `festival/ai.py`).** Staat uit tot de variabele
+`ANTHROPIC_API_KEY` in Railway is gezet. Nieuwe afhankelijkheid: `anthropic`.
+
+- **Rider uitlezen**: bij een band, onder Rider en bijlagen. De dienst leest
+  de pdf's en foto's (ook gescande) en stelt de riderregels voor per soort:
+  eten en drinken, kleedkamer, techniek, overig. De organisatie vinkt aan wat
+  klopt; pas na Overnemen worden het riderregels.
+- **Gegevens opzoeken**: bij een relatie. De dienst zoekt op internet adres,
+  KvK- en btw-nummer, website, mailadres en telefoon en zet die in de lege
+  velden. Er wordt niets opgeslagen voordat iemand Opslaan kiest.
+- Hoogstens twintig verzoeken per account per uur (`RATE_LIMIT_AI_CALL`); het
+  model is in te stellen met `ANTHROPIC_MODEL`.
+
+**Gebruiksgemak.**
+
+- Backstage heeft een **startscherm** met alle onderdelen; Start staat in de
+  onderbalk en het menu. De tweede rij tabbladen is daar weg.
+- De onderbalk van de crew-app noemt de klokknop **Klokken** in plaats van Uren.
+- Sponsoring: de knop Facturen heet **Instellingen**, en elk scherm heeft zijn
+  eigen titel (Deals, Pakketten, Ticketsoorten, Relaties, Instellingen).
+- **Zoeken** in Vrijkaarten (met de knop Nog niet uitgegeven) en in Bands.
+- Na het toevoegen van een riderregel sta je weer bij het formulier.
+- De **sponsoren van de editie staan vanzelf in Contacten** (uit Sponsoring,
+  Relaties); een relatie heeft daarvoor een telefoonnummer gekregen.
+- Het logo in de bezoekersapp staat bij elk pakket **uit**, tot je het aanzet.
+
 ## Deal: tickets in een eigen blok, sponsor zoeken — 2026-12-08
 
 Op verzoek van de eigenaar. Geen migraties.

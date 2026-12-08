@@ -117,6 +117,11 @@ decisions and build lists. Read `docs/KOZ.md` first. It runs on Railway
   `WEFACT_API_KEY` is a secret: only in the Railway environment, never in a
   message, log line or audit event. No test may reach the real WeFact
   (`sponsoring/conftest.py`).
+- `festival/ai.py` calls Claude (Anthropic) to read riders and look up company
+  details (`docs/BANDS.md`). `ANTHROPIC_API_KEY` is a secret like the WeFact
+  key. What comes back is a proposal a person confirms; the module never
+  saves anything itself. No test may reach the real service
+  (`festival/conftest.py`).
 - With `BACKSTAGE_HOST` set, the organisation screens live on their own
   hostname (`docs/BACKSTAGE.md`, `festival/backstage.py`); the crew app keeps
   hours and tasks. Login happens on the crew host only; a signed, single-use

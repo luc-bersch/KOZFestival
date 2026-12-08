@@ -6,7 +6,7 @@ from decimal import Decimal
 
 import pytest
 
-from festival.conftest import admin, edition, organiser  # noqa: F401
+from festival.conftest import _no_real_ai, admin, edition, organiser  # noqa: F401
 from festival.models import EventDay
 from sponsoring import wefact
 from sponsoring.models import Deal, DealLine, Package, Relation

@@ -19,7 +19,7 @@ dat op elke route.
 | Pakketten | Sponsoring, Pakketten | per editie: nummer, naam, groep, bedrag, tegenprestaties, vrijkaarten, aantal beschikbaar |
 | Tickets | Sponsoring, Tickets | de ticketsoorten van de editie met hun gewone prijs, inclusief btw |
 | Relaties | Sponsoring, Relaties | de sponsoren: uit WeFact (alle debiteuren) of aangemaakt bij een nieuwe deal |
-| Facturen | Sponsoring, Facturen | de koppeling met WeFact en wat er bij een toezegging vanzelf gebeurt |
+| Instellingen | Sponsoring, Instellingen | de koppeling met WeFact en wat er bij een toezegging vanzelf gebeurt |
 | Vrijkaarten | Vrijkaarten | de lijst per categorie: algemeen, sponsoring, vrijwilligers |
 
 **Pakketten** horen bij een editie. *Overnemen van vorig jaar* zet de
@@ -143,7 +143,7 @@ getoond.
   verzoek pas is gekoppeld of aangemaakt, wordt nooit meteen verstuurd: eerst
   nakijken in WeFact. Ging het antwoord op het aanmaken verloren,
   dan vindt de volgende poging de klant terug: er komt geen tweede.
-- **Factuur**: vanaf toegezegd kan er een factuur komen. Onder Facturen kies
+- **Factuur**: vanaf toegezegd kan er een factuur komen. Onder Instellingen kies
   je wat er bij een toezegging gebeurt: niets (*handmatig*, de knoppen op de
   deal), vanzelf een conceptfactuur, of vanzelf maken en versturen. Een deal
   krijgt hoogstens één factuur; de regels van de deal worden de factuurregels.
@@ -161,7 +161,7 @@ Daarom:
   De app maakt dan alleen conceptfacturen; nakijken en versturen doe je in
   WeFact zelf, en de stand komt daarna vanzelf bij de deal. De knoppen om te
   versturen staan er niet en een nagemaakt verzoek wordt geweigerd. Alleen een
-  beheerder zet versturen aan (Facturen), met een bevestiging en het eigen
+  beheerder zet versturen aan (Instellingen), met een bevestiging en het eigen
   wachtwoord: een sessie die open is blijven staan is niet genoeg. Het staat
   in het auditlog, een geweigerde poging ook. Iedereen van de organisatie ziet
   de instelling.
@@ -255,3 +255,17 @@ adressen of e-mailadressen.
 
 Tests staan naast de code (`sponsoring/test_*.py`); geen test praat met het
 echte WeFact (`conftest.py`, `_no_real_wefact`).
+
+## Gegevens opzoeken (AI)
+
+Bij een relatie staat de knop **Gegevens opzoeken** zodra de AI-koppeling aan
+staat (`ANTHROPIC_API_KEY` in Railway, zie `docs/BANDS.md`). Claude zoekt op
+internet het adres, het KvK- en btw-nummer, de website en een algemeen
+mailadres en telefoonnummer, en zet wat hij vindt in de **lege** velden van
+het formulier. Het is een voorstel: controleer het (de knop Bron opent de
+pagina waar het vandaan komt) en kies Opslaan. Alleen de bedrijfsnaam en de
+plaats gaan naar de dienst.
+
+De sponsoren van de huidige editie staan ook in **Contacten**, onder Sponsor,
+met het label *Uit Sponsoring*. Aanpassen doe je bij de relatie; daar staat nu
+ook een telefoonnummer.

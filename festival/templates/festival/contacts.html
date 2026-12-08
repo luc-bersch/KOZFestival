@@ -4,7 +4,7 @@
 {% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
 {% block page_title %}Contacten{% endblock %}
 {% block page_actions %}
-{% hulp "Leveranciers, sponsors, gemeente en wie je verder van buiten nodig hebt. De lijst gaat elk jaar mee. Vink 'nodig op de festivaldag' aan bij wie je tijdens het festival snel moet kunnen bellen; die staan dan onder Op de dag. Alleen de organisatie ziet deze gegevens." %}
+{% hulp "Leveranciers, sponsors, gemeente en wie je verder van buiten nodig hebt. De lijst gaat elk jaar mee. De sponsoren van deze editie staan er vanzelf bij; die houd je bij onder Sponsoring, Relaties. Vink 'nodig op de festivaldag' aan bij wie je tijdens het festival snel moet kunnen bellen; die staan dan onder Op de dag. Alleen de organisatie ziet deze gegevens." %}
 <details class="sheet"{% if form.errors %} open{% endif %}>
   <summary class="fab">{% icoon "plus" %}Contact</summary>
   <div class="sheet-panel">
@@ -37,9 +37,9 @@
   {% for group in groups %}
     <li class="list-group">{{ group.heading }}</li>
     {% for item in group.items %}
-    <li id="contact-{{ item.pk }}">
+    <li id="{% if item.relation_id %}sponsor-{{ item.relation_id }}{% else %}contact-{{ item.pk }}{% endif %}">
       <div class="item-main">
-        <span class="item-title"><a class="item-link" href="{% url 'festival_contact_edit' item.pk %}" data-dialog>{{ item.name }}</a>{% if item.on_day %}<span class="tag warning">Op de dag</span>{% endif %}</span>
+        <span class="item-title">{% if item.relation_id %}<a class="item-link" href="{% url 'sponsoring_relation_edit' item.relation_id %}">{{ item.name }}</a><span class="tag neutral">Uit Sponsoring</span>{% else %}<a class="item-link" href="{% url 'festival_contact_edit' item.pk %}" data-dialog>{{ item.name }}</a>{% endif %}{% if item.on_day %}<span class="tag warning">Op de dag</span>{% endif %}</span>
         {% if item.role or item.person %}<span class="item-sub">{{ item.role }}{% if item.role and item.person %} · {% endif %}{{ item.person }}</span>{% endif %}
         {% if item.phone %}<span class="item-sub contact-reach">{{ item.phone }}</span>{% endif %}
         {% if item.email %}<span class="item-sub contact-reach">{{ item.email }}</span>{% endif %}

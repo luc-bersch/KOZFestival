@@ -165,3 +165,10 @@
 .list-tools { display: flex; align-items: center; }
 .list-tools form { display: contents; }
 .icon.flip { transform: rotate(180deg); }
+
+/* Rider uitlezen: het voorstel van de AI-dienst, aan te vinken per regel. */
+.rider-read { margin-block: 8px; }
+.rider-proposal { padding: 0; }
+.rider-pick { flex: 1; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 14px; cursor: pointer; }
+.rider-pick input { flex: none; width: 22px; height: 22px; accent-color: var(--primary); }
+.rider-pick .build-text { flex: 1; display: flex; flex-direction: column; }

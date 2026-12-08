@@ -42,6 +42,7 @@ urlpatterns = [
     path("sponsoring/relaties/", views.relations, name="sponsoring_relations"),
     path("sponsoring/relaties/ophalen/", views.relations_sync, name="sponsoring_relations_sync"),
     path("sponsoring/relaties/<int:relation_id>/", views.relation_edit, name="sponsoring_relation_edit"),
+    path("sponsoring/relaties/<int:relation_id>/opzoeken/", views.relation_lookup, name="sponsoring_relation_lookup"),
     path(
         "sponsoring/relaties/<int:relation_id>/logo-<str:image_hash>.jpg",
         views.relation_logo,

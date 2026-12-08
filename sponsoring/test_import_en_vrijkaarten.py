@@ -401,3 +401,29 @@ def test_the_overview_counts_what_was_agreed_and_only_what_is_for_sale(edition, 
     Package.objects.filter(pk=old.pk).update(active=True)
     board = services.dashboard(edition)
     assert board["open_value"] == Decimal("3600") and board["open_packages"] == 4
+
+
+# --- Zoeken en filteren in de vrijkaarten --------------------------------------
+
+
+def test_free_tickets_can_be_searched_and_filtered(client, organiser, edition):
+    from sponsoring.models import FreeTicket
+
+    done = FreeTicket.objects.create(edition=edition, name="Burgemeester", count=2, handed_out=True)
+    FreeTicket.objects.create(edition=edition, name="Brandweer", count=4)
+    url = reverse("sponsoring_tickets")
+    html = client.get(url).content.decode()
+    assert "Burgemeester" in html and "Brandweer" in html
+    html = client.get(url, {"q": "brand"}).content.decode()
+    assert "Brandweer" in html and "Burgemeester" not in html
+    html = client.get(url, {"toon": "open"}).content.decode()
+    assert "Brandweer" in html and "Burgemeester" not in html
+    assert "Niemand gevonden" in client.get(url, {"q": "zzz"}).content.decode()
+    # Het vinkje brengt je terug naar dezelfde gefilterde lijst.
+    back = f"{url}?toon=open"
+    response = client.post(reverse("sponsoring_ticket_handed_out", args=[done.pk]), {"done": "0", "next": back})
+    assert response["Location"] == back
+    response = client.post(
+        reverse("sponsoring_ticket_handed_out", args=[done.pk]), {"done": "1", "next": "https://elders.example/"}
+    )
+    assert response["Location"] == url

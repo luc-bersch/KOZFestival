@@ -27,6 +27,14 @@ Een nieuw scherm voor de organisatie hoort onder een van de voorvoegsels in
 `BACKSTAGE_PREFIXES`, of je voegt het voorvoegsel toe (ook in
 `scripts/smoke.py`).
 
+## Startscherm en menu
+
+`/organisatie/backstage/` is het startscherm: alle onderdelen onder elkaar,
+voor wie de module heeft. Het logo en de knop Start wijzen daarheen. De
+onderbalk op een telefoon heeft vijf plaatsen (Start, Sponsors, Kaarten, Bands,
+Draaiboek); Contacten, Bezoekersapp, Besluiten en Inrichting bereik je via
+Start. Op Backstage staat er geen rij tabbladen boven de pagina.
+
 ## Inloggen en de overstap
 
 Inloggen kan alleen op het crew-adres. Wie daar is ingelogd en de module

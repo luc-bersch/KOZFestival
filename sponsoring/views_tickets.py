@@ -12,7 +12,7 @@ from django.views.decorators.http import require_POST
 
 from festival.access import org_required
 from festival.models import Edition
-from festival.shortcuts import NEW_IDS, no_edition, wanted
+from festival.shortcuts import NEW_IDS, back, no_edition, search_term, wanted
 from uren.audit import record_event
 
 from . import limits, services
@@ -45,6 +45,22 @@ def tickets(request):
             messages.success(request, f"Toegevoegd: {row.count} voor {row.name}")
             return redirect("sponsoring_tickets")
     overview = services.ticket_overview(edition)
+    handed_out = sum(
+        row.count for group in overview["groups"] for row in group["items"] if row.handed_out
+    )
+    # Zoeken en filteren raakt alleen de lijst; de tellers bovenaan blijven
+    # over alles gaan.
+    query = search_term(request)
+    only = "open" if request.GET.get("toon") == "open" else ""
+    if query or only:
+        needle = query.casefold()
+        for group in overview["groups"]:
+            group["items"] = [
+                row
+                for row in group["items"]
+                if (not only or not row.handed_out)
+                and (not needle or needle in row.name.casefold() or needle in (row.note or "").casefold())
+            ]
     return render(
         request,
         "sponsoring/tickets.html",
@@ -53,9 +69,11 @@ def tickets(request):
             "form": form,
             "open_form": request.method == "POST",
             "overview": overview,
-            "handed_out": sum(
-                row.count for group in overview["groups"] for row in group["items"] if row.handed_out
-            ),
+            "handed_out": handed_out,
+            "query": query,
+            "only": only,
+            "filtered": bool(query or only),
+            "shown": sum(len(group["items"]) for group in overview["groups"]),
         },
     )
 
@@ -95,7 +113,8 @@ def ticket_handed_out(request, ticket_id):
         row.handed_out = state
         row.save(update_fields=["handed_out"])
         record_event("sponsoring.ticket_handed_out", target=row, details={"handed_out": state})
-    return redirect("sponsoring_tickets")
+    # Terug naar dezelfde lijst, met zoektekst en filter.
+    return back(request, "sponsoring_tickets")
 
 
 @require_POST

@@ -22,6 +22,11 @@
 {% endblock %}
 {% block content %}
 {% include "festival/_tabs.html" %}
+{% if total > 5 or query %}
+<form method="get" class="search-form" role="search">
+  <div class="field"><label for="band-zoek">Zoeken in bands</label><input id="band-zoek" type="search" name="q" value="{{ query }}"></div>
+</form>
+{% endif %}
 {% if groups %}
 <ul class="list">
   {% for group in groups %}
@@ -41,6 +46,6 @@
   {% endfor %}
 </ul>
 {% else %}
-  <div class="empty">{% icoon "muziek" %}<strong>Nog geen bands</strong>{% if can_manage %}<p>Voeg een band toe en zet de rider erin.</p>{% else %}<p>De organisatie zet de bands en hun rider klaar.</p>{% endif %}</div>
+  <div class="empty">{% icoon "muziek" %}<strong>{% if query %}Geen band gevonden voor "{{ query }}"{% else %}Nog geen bands{% endif %}</strong>{% if query %}{% elif can_manage %}<p>Voeg een band toe en zet de rider erin.</p>{% else %}<p>De organisatie zet de bands en hun rider klaar.</p>{% endif %}</div>
 {% endif %}
 {% endblock %}

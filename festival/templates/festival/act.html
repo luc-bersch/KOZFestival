@@ -4,6 +4,7 @@
 {% block page_scripts %}
 <link rel="stylesheet" href="{% static 'festival/festival.css' %}">
 <script src="{% static 'festival/upload.js' %}" defer></script>
+<script src="{% static 'festival/busy.js' %}" defer></script>
 {% endblock %}
 {% block back %}{% terug 'festival_acts' 'Bands' %}{% endblock %}
 {% block page_title %}{{ act.name }}{% endblock %}
@@ -107,6 +108,14 @@
     </li>
     {% endif %}{% endfor %}
   </ul>
+  {% endif %}
+  {% if can_read_rider and attachments %}
+  <form method="post" action="{% url 'festival_rider_read' act.pk %}" class="form-actions rider-read" data-busy-text="Bezig met uitlezen. Dit duurt ongeveer een halve minuut.">
+    {% csrf_token %}
+    <span class="inline-feedback" data-busy-status aria-live="polite"></span>
+    <button class="button tonal" type="submit">{% icoon "zoeken" %}Rider uitlezen</button>
+    {% hulp "Een AI-dienst (Claude) leest de pdf's en foto's hierboven, ook gescande, en stelt de riderregels voor: eten en drinken, kleedkamer, techniek. Jij kiest wat je overneemt; er wordt niets opgeslagen voordat je bevestigt. De bestanden gaan daarvoor naar die dienst." %}
+  </form>
   {% endif %}
   {% if can_manage %}
   <form class="upload" method="post" action="{% url 'festival_act_attachment_add' act.pk %}" enctype="multipart/form-data">

@@ -24,6 +24,19 @@ def give(user, module="organisatie", by=None):
     return ModuleAccess.objects.create(user=user, module=module, added_by=by)
 
 
+@pytest.fixture(autouse=True)
+def _no_real_ai(monkeypatch, settings):
+    """Geen test praat ooit met de echte AI-dienst (festival/ai.py)."""
+    from festival import ai
+
+    settings.ANTHROPIC_API_KEY = ""
+
+    def refuse():
+        raise AssertionError("Een test probeerde de AI-dienst te bereiken.")
+
+    monkeypatch.setattr(ai, "_client", refuse)
+
+
 @pytest.fixture
 def edition(db):
     """De editie die de startgegevens aanmaken (KOZ 2027, huidige)."""

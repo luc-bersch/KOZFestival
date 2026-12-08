@@ -594,7 +594,7 @@ class InterfaceRegressionTests(TestCase):
             ("dashboard", "nav-drawer", "Klokken"),
             ("admin_accounts", "nav-drawer", "Crew"),
             ("passkey_manage", "nav-drawer", "Mijn account"),
-            ("dashboard", "nav-bar", "Uren"),
+            ("dashboard", "nav-bar", "Klokken"),
             ("admin_accounts", "nav-bar", "Beheer"),
             ("passkey_manage", "nav-bar", "Ik"),
         ):

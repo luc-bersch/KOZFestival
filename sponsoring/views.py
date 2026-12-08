@@ -11,10 +11,13 @@ from django.views.decorators.http import require_GET, require_POST
 
 from bezoekers import content as visitor_content
 from bezoekers.images import jpeg_response, read_image
+from festival import ai
 from festival.access import org_required
 from festival.models import Edition
 from festival.shortcuts import NEW_IDS, back, no_edition, search_term, to_anchor
+from uren import rate_limits
 from uren.audit import record_event
+from uren.locking import domain_transaction
 
 from . import excel_import, limits, services, wefact
 from .forms import (
@@ -655,6 +658,11 @@ def relation_edit(request, relation_id):
         if origin.isdigit() and relation.deals.filter(pk=int(origin), edition=Edition.current()).exists():
             return to_anchor("sponsoring_deal", int(origin), "factuur")
         return redirect("sponsoring_relations")
+    return _relation_page(request, relation, form)
+
+
+def _relation_page(request, relation, form, lookup=None):
+    origin = request.GET.get("deal", "")
     return render(
         request,
         "sponsoring/relation_edit.html",
@@ -663,7 +671,58 @@ def relation_edit(request, relation_id):
             "relation": relation,
             "deals": relation.deals.select_related("edition").order_by("-edition__name"),
             "merge_form": MergeForm(relation=relation) if not relation.linked else None,
+            "origin": origin if origin.isdigit() else "",
+            "can_lookup": ai.enabled(),
+            "lookup": lookup,
         },
+    )
+
+
+# Wat de AI-dienst kan vinden, en hoe dat veld op het scherm heet.
+LOOKUP_FIELDS = {
+    "address": "adres", "zipcode": "postcode", "city": "plaats", "coc_number": "KvK-nummer",
+    "vat_number": "btw-nummer", "website": "website", "email": "e-mail", "phone": "telefoon",
+}
+
+
+@require_POST
+@org_required
+def relation_lookup(request, relation_id):
+    """Zoekt adres, KvK- en btw-nummer van de sponsor op internet en zet wat
+    gevonden is in de lege velden van het formulier. Er wordt niets opgeslagen:
+    de organisatie controleert het en kiest zelf Opslaan."""
+    relation = get_object_or_404(Relation, pk=relation_id)
+    target = redirect("sponsoring_relation_edit", relation.pk)
+    if request.GET.get("deal", "").isdigit():
+        target["Location"] += f"?deal={request.GET['deal']}"
+    if not ai.enabled():
+        messages.error(request, "De AI-koppeling staat nog niet aan.")
+        return target
+    if not rate_limits.hit(rate_limits.AI_CALL, f"account:{request.user.pk}")[0]:
+        messages.error(request, "Je hebt dit uur al vaak iets laten opzoeken. Probeer het later opnieuw.")
+        return target
+    try:
+        found = ai.find_company(relation.name, relation.city)
+    except ai.AIError as error:
+        messages.error(request, str(error))
+        return target
+    form = RelationForm(instance=relation)
+    filled = []
+    for name, label in LOOKUP_FIELDS.items():
+        # Alleen lege velden: wat er al staat, heeft iemand zelf ingevuld.
+        if name in form.fields and found.get(name) and not getattr(relation, name):
+            form.initial[name] = found[name]
+            filled.append(label)
+    if found.get("country") and "country" in form.fields and filled:
+        form.initial["country"] = found["country"]
+    with domain_transaction():
+        # Geen naam of adres: het auditlog is niet te wissen.
+        record_event("sponsoring.relation_lookup", target=relation, details={"found": len(filled)})
+    return _relation_page(
+        request,
+        relation,
+        form,
+        lookup={"filled": filled, "source": found.get("source", ""), "remark": found.get("remark", "")},
     )
 
 

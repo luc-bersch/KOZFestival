@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Rider uitlezen · {{ act.name }} · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
+{% block back %}{% terug 'festival_act' act.name act.pk %}{% endblock %}
+{% block page_title %}Rider uitlezen{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block page_actions %}{% hulp "Dit is een voorstel van een AI-dienst op basis van de rider. Controleer het: haal het vinkje weg bij wat niet klopt of wat je niet wilt overnemen. Pas na Overnemen staan de regels bij de band; daar kun je ze nog aanpassen of weghalen." %}{% endblock %}
+{% block content %}
+<p class="banner info"><span>{{ total }} regel{{ total|pluralize:"s" }} gevonden in {{ files }} bestand{{ files|pluralize:"en" }}. Controleer het voorstel en neem over wat klopt. Er is nog niets opgeslagen.</span></p>
+<form method="post" action="{% url 'festival_rider_import' act.pk %}">
+  {% csrf_token %}
+  {% for section in sections %}
+  <section class="section">
+    <div class="section-head"><h2>{{ section.title }} <span class="count">{{ section.items|length }}</span></h2></div>
+    <ul class="rider-items">
+      {% for item in section.items %}
+      <li class="rider-item rider-proposal">
+        <label class="rider-pick">
+          <input type="checkbox" name="use" value="{{ item.index }}"{% if not item.known %} checked{% endif %}>
+          <span class="build-text">
+            <span class="build-what">{{ item.text }}{% if item.amount %} · {{ item.amount }}{% endif %}</span>
+            {% if item.note %}<span class="build-note">{{ item.note }}</span>{% endif %}
+            {% if item.known %}<span class="build-note">Staat er al</span>{% endif %}
+          </span>
+        </label>
+        <input type="hidden" name="kind-{{ item.index }}" value="{{ item.kind }}">
+        <input type="hidden" name="text-{{ item.index }}" value="{{ item.text }}">
+        <input type="hidden" name="amount-{{ item.index }}" value="{{ item.amount }}">
+        <input type="hidden" name="note-{{ item.index }}" value="{{ item.note }}">
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+  <div class="form-actions">
+    <a class="button text" href="{% url 'festival_act' act.pk %}">Niets overnemen</a>
+    <button class="button filled" type="submit">Overnemen</button>
+  </div>
+</form>
+{% endblock %}
