@@ -108,7 +108,9 @@
     }
 
     input.addEventListener("input", function () { render(); showExtra(); });
-    input.addEventListener("focus", render);
+    // Pas bij de klik zelf, niet al bij de focus: de lijst maakt het venster
+    // hoger, en anders belandt het loslaten van de muis op de eerste keuze.
+    input.addEventListener("click", render);
     input.addEventListener("keydown", function (event) {
       if (event.key === "ArrowDown") { event.preventDefault(); if (list.hidden) render(); mark(active + 1); }
       else if (event.key === "ArrowUp") { event.preventDefault(); mark(active - 1); }
