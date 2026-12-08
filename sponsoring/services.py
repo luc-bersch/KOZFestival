@@ -73,21 +73,34 @@ def totals(deal, lines=None):
         for rate, base in sorted(by_rate.items(), reverse=True)
         if base
     }
-    from_lines = sum(line.free_tickets for line in lines)
-    override = deal.free_tickets_override
     return {
         "excl": excl,
         "vat": [{"rate": rate, "amount": value} for rate, value in vat.items()],
         "incl": excl + sum(vat.values(), ZERO),
+        **ticket_counts(deal, lines),
+    }
+
+
+def ticket_counts(deal, lines=None):
+    """De vrijkaarten van een deal. Wat de pakketten geven is het begin
+    (``tickets_from_lines``); dat aantal kan bij de deal zelf anders worden
+    gezet (``free_tickets_override``). Tickets die gratis zijn toegevoegd
+    komen daar altijd bovenop."""
+    lines = list(deal.lines.all()) if lines is None else lines
+    from_lines = sum(line.free_tickets for line in lines if line.kind != DealLine.Kind.TICKETS)
+    gifts = sum(line.free_tickets for line in lines if line.kind == DealLine.Kind.TICKETS)
+    override = deal.free_tickets_override
+    base = from_lines if override is None else override
+    return {
         "tickets_from_lines": from_lines,
-        "tickets": from_lines if override is None else override,
+        "tickets_base": base,
+        "tickets_gifts": gifts,
+        "tickets": base + gifts,
     }
 
 
 def free_tickets(deal):
-    if deal.free_tickets_override is not None:
-        return deal.free_tickets_override
-    return deal.lines.aggregate(total=Sum("free_tickets"))["total"] or 0
+    return ticket_counts(deal)["tickets"]
 
 
 # --- Logo's in de bezoekersapp -------------------------------------------------

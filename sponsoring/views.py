@@ -22,6 +22,7 @@ from .forms import (
     CustomLineForm,
     DealEditForm,
     DealForm,
+    FreeTicketsForm,
     LineEditForm,
     MergeForm,
     PackageForm,
@@ -197,10 +198,15 @@ def _deal_page(request, deal, **forms):
     for line in lines:
         row = usage.get(line.package_id)
         line.over = bool(row and row["over"] and deal.confirmed)
+    total = services.totals(deal, lines)
     context = {
         "deal": deal,
         "lines": lines,
-        "total": services.totals(deal, lines),
+        # Wat de sponsor doet, en apart daarvan de tickets.
+        "main_lines": [line for line in lines if line.kind != DealLine.Kind.TICKETS],
+        "ticket_lines": [line for line in lines if line.kind == DealLine.Kind.TICKETS],
+        "free_form": FreeTicketsForm(instance=deal, default=total["tickets_from_lines"], prefix="vrij"),
+        "total": total,
         "tag": STATUS_TAGS[deal.status],
         "statuses": [
             {"key": key, "label": label, "current": key == deal.status}
@@ -241,6 +247,24 @@ def deal(request, deal_id):
         messages.success(request, "Opgeslagen.")
         return redirect("sponsoring_deal", item.pk)
     return _deal_page(request, item)
+
+
+@require_POST
+@org_required
+def deal_tickets(request, deal_id):
+    """Het aantal vrijkaarten bij de pakketten: standaard wat de pakketten
+    geven, hier anders te zetten."""
+    item = _deal(deal_id)
+    default = services.ticket_counts(item)["tickets_from_lines"]
+    form = FreeTicketsForm(request.POST, instance=item, default=default, prefix="vrij")
+    if not form.is_valid():
+        return _deal_page(request, item, free_form=form, open_form="vrijkaarten")
+    item = form.save()
+    if form.changed_data:
+        record_event("sponsoring.deal_updated", target=item, details={"fields": sorted(form.changed_data)})
+    services.sync_free_tickets(item)
+    messages.success(request, "Opgeslagen.")
+    return to_anchor("sponsoring_deal", item.pk, "tickets")
 
 
 @require_POST

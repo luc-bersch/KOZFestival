@@ -4,7 +4,7 @@
   <div class="sheet-panel">
     <div class="sheet-handle" aria-hidden="true"></div>
     <header class="dialog-head"><h2>Deal toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
-    <form method="post" action="{% url 'sponsoring_deals' %}" class="dialog-body">
+    <form method="post" action="{% url 'sponsoring_deals' %}" class="dialog-body" data-deal-new>
       {% csrf_token %}
       {% include "uren/partials/form_fields.html" %}
       <datalist id="sponsor-namen">{% for name in sponsor_names %}<option value="{{ name }}">{% endfor %}</datalist>

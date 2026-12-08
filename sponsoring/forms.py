@@ -173,12 +173,11 @@ class DealForm(forms.Form):
         widget=forms.TextInput(
             attrs={"list": "sponsor-namen", "autocomplete": "off", "placeholder": "Typ om te zoeken"}
         ),
-        help_text="Kies een sponsor uit de lijst, of typ een nieuwe naam: die wordt dan aangemaakt.",
+        help_text="Staat de sponsor er niet bij? Typ de naam en hij wordt aangemaakt.",
     )
-    contact_person = forms.CharField(
-        label="Contactpersoon", max_length=120, required=False, help_text="Alleen bij een nieuwe sponsor."
-    )
-    email = forms.EmailField(label="E-mail", required=False, help_text="Alleen bij een nieuwe sponsor.")
+    # Alleen voor een nieuwe sponsor; het scherm toont ze pas dan.
+    contact_person = forms.CharField(label="Contactpersoon", max_length=120, required=False)
+    email = forms.EmailField(label="E-mail", required=False)
     package = forms.ModelChoiceField(
         label="Pakket", queryset=Package.objects.none(), required=False, empty_label="Later kiezen"
     )
@@ -208,7 +207,7 @@ class DealForm(forms.Form):
 class DealEditForm(forms.ModelForm):
     class Meta:
         model = Deal
-        fields = ["agreed_on", "free_tickets_override", "logo_received", "app_logo", "note"]
+        fields = ["agreed_on", "logo_received", "app_logo", "note"]
         widgets = {
             "agreed_on": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
             "note": forms.Textarea(attrs={"rows": 3, "maxlength": MAX_TEXT}),
@@ -217,6 +216,22 @@ class DealEditForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["note"].validators.append(MaxLengthValidator(MAX_TEXT))
+
+
+class FreeTicketsForm(forms.ModelForm):
+    """Hoeveel vrijkaarten de sponsor bij zijn pakketten krijgt. Leeg is wat de
+    pakketten geven."""
+
+    class Meta:
+        model = Deal
+        fields = ["free_tickets_override"]
+
+    def __init__(self, *args, default=0, **kwargs):
+        super().__init__(*args, **kwargs)
+        field = self.fields["free_tickets_override"]
+        field.label = "Aantal vrijkaarten"
+        field.help_text = f"Leeg laten is wat de pakketten geven: {default}."
+        field.widget.attrs["placeholder"] = str(default)
 
 
 class PackageLineForm(forms.Form):
@@ -240,15 +255,9 @@ class CustomLineForm(forms.Form):
         widget=forms.TextInput(attrs={"placeholder": "Bijvoorbeeld: banner bij de ingang"}),
     )
     unit_price = MoneyField(label="Bedrag excl. btw")
-    free_tickets = forms.IntegerField(
-        label="Vrijkaarten", min_value=0, max_value=2000, initial=0, required=False
-    )
 
     def clean_description(self):
         return " ".join(self.cleaned_data["description"].split())
-
-    def clean_free_tickets(self):
-        return self.cleaned_data["free_tickets"] or 0
 
 
 class TicketLineForm(forms.Form):
@@ -334,13 +343,8 @@ class LineEditForm(forms.ModelForm):
     class Meta:
         model = DealLine
         formfield_callback = _money
-        fields = ["description", "quantity", "unit_price", "free_tickets"]
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        if self.instance.kind == DealLine.Kind.TICKETS:
-            # Een regel met tickets van vóór de ticketsoorten: geen vrijkaarten.
-            del self.fields["free_tickets"]
+        # Vrijkaarten staan bij de deal onder Tickets, niet per regel.
+        fields = ["description", "quantity", "unit_price"]
 
     def clean_description(self):
         return " ".join(self.cleaned_data["description"].split())

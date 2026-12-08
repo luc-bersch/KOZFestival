@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load static festival_modules %}
 {% block title %}Sponsoring · {{ platform_name }}{% endblock %}
-{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'sponsoring/sponsoring.css' %}">{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'sponsoring/sponsoring.css' %}"><script src="{% static 'sponsoring/deal_new.js' %}" defer></script>{% endblock %}
 {% block page_title %}Sponsoring{% endblock %}
 {% block page_actions %}{% hulp "Het overzicht van de sponsoring van deze editie. Toegezegd telt alles mee wat is toegezegd, gefactureerd of betaald. Alle bedragen zijn exclusief btw. Een voorstel telt pas mee als het is toegezegd." %}{% endblock %}
 {% block content %}

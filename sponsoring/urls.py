@@ -8,6 +8,9 @@ urlpatterns = [
     path("sponsoring/deals/<int:deal_id>/", views.deal, name="sponsoring_deal"),
     path("sponsoring/deals/<int:deal_id>/status/", views.deal_status, name="sponsoring_deal_status"),
     path("sponsoring/deals/<int:deal_id>/regel/", views.line_add, name="sponsoring_line_add"),
+    path(
+        "sponsoring/deals/<int:deal_id>/vrijkaarten/", views.deal_tickets, name="sponsoring_deal_tickets"
+    ),
     path("sponsoring/deals/<int:deal_id>/factuur/", views.deal_invoice, name="sponsoring_deal_invoice"),
     path("sponsoring/deals/<int:deal_id>/verwijderen/", views.deal_delete, name="sponsoring_deal_delete"),
     path("sponsoring/regels/<int:line_id>/", views.line_edit, name="sponsoring_line_edit"),

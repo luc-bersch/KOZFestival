@@ -298,12 +298,12 @@ def test_fewer_tickets_than_were_split_resets_the_split(client, organiser, editi
     deal = make_deal(edition, bakery, gold, status=Deal.Status.AGREED)
     row = services.sync_free_tickets(deal)
     services.set_type_counts(row, {friday.pk: 3, saturday.pk: 2})
-    client.post(reverse("sponsoring_deal", args=[deal.pk]), {"free_tickets_override": 4})
+    client.post(reverse("sponsoring_deal_tickets", args=[deal.pk]), {"vrij-free_tickets_override": 4})
     row.refresh_from_db()
     assert row.count == 4 and not row.types.exists()
     # Meer kaarten laat de verdeling staan.
     services.set_type_counts(row, {friday.pk: 1})
-    client.post(reverse("sponsoring_deal", args=[deal.pk]), {"free_tickets_override": 6})
+    client.post(reverse("sponsoring_deal_tickets", args=[deal.pk]), {"vrij-free_tickets_override": 6})
     assert row.types.count() == 1
 
 

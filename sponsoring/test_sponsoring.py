@@ -178,7 +178,7 @@ def test_an_agreed_deal_puts_its_free_tickets_on_the_list(client, organiser, edi
     deal.refresh_from_db()
     assert deal.agreed_on is not None
     # Zelf een ander aantal afspreken: de lijst volgt.
-    client.post(reverse("sponsoring_deal", args=[deal.pk]), {"free_tickets_override": 8})
+    client.post(reverse("sponsoring_deal_tickets", args=[deal.pk]), {"vrij-free_tickets_override": 8})
     row.refresh_from_db()
     assert row.count == 8
     # Een regel erbij verandert het zelf bepaalde aantal niet.

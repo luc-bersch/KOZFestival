@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load static festival_modules %}
 {% block title %}Sponsordeals · {{ platform_name }}{% endblock %}
-{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'sponsoring/sponsoring.css' %}">{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'sponsoring/sponsoring.css' %}"><script src="{% static 'sponsoring/deal_new.js' %}" defer></script>{% endblock %}
 {% block page_title %}Sponsoring{% endblock %}
 {% block page_actions %}
 {% hulp "Een deal is wat één sponsor deze editie doet: een of meer pakketten, maatwerk en tickets. Bij Sponsor typ je om te zoeken; een naam die er nog niet is wordt een nieuwe sponsor. In WeFact komt die vanzelf te staan bij de eerste factuur." %}

@@ -33,9 +33,14 @@ zijn eigen versie). *Aantal beschikbaar* leeg betekent onbeperkt.
 (`DealLine`). Een pakketregel neemt bedrag en vrijkaarten over van het pakket;
 beide zijn per regel aan te passen, bijvoorbeeld voor een combinatiedeal.
 Maatwerk is een vrije regel. Bedragen van pakketten en maatwerk zijn
-**exclusief btw** (21%); tickets gaan tegen 9% (`DealLine.vat_rate`). Het
-aantal vrijkaarten van de deal is de som van de regels, of het getal dat je er
-zelf neerzet.
+**exclusief btw** (21%); tickets gaan tegen 9% (`DealLine.vat_rate`). 
+
+**Tickets** staan op de dealpagina in een eigen blok, los van wat de sponsor
+doet. Daar staat hoeveel vrijkaarten de pakketten geven; dat is het begin en
+je past het daar aan (`Deal.free_tickets_override`, leeg = wat de pakketten
+geven). Tickets die je gratis toevoegt komen er altijd bovenop
+(`services.ticket_counts`). Per regel of bij Gegevens staan geen vrijkaarten
+meer.
 
 **Een nieuwe deal** begint bij *Sponsor*: een zoekveld over de relaties die
 nog geen deal hebben. Een naam die er nog niet is (rechtsvorm en hoofdletters

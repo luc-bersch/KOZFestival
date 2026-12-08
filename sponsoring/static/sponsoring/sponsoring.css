@@ -36,3 +36,13 @@
 /* Het overzicht: de grote knop voor een nieuwe deal. */
 .sponsor-cta { margin-block: 16px 8px; }
 .sponsor-cta .cta { display: flex; justify-content: center; width: 100%; min-height: 56px; font-size: 1.125rem; }
+
+/* Het zoekveld Sponsor bij een nieuwe deal (deal_new.js): de keuzes eronder. */
+.picker-list { list-style: none; margin: 4px 0 0; padding: 4px 0; max-height: 320px; overflow-y: auto; background: var(--card); border: 1px solid var(--outline-variant); border-radius: var(--r-m); }
+.picker-list[hidden], [data-deal-new] .field[hidden] { display: none; }
+.picker-list li { display: flex; align-items: center; min-height: 48px; padding: 8px 16px; }
+.picker-list [role="option"] { cursor: pointer; }
+.picker-list [role="option"]:hover, .picker-list [aria-selected="true"] { background: var(--state-hover); }
+.picker-list .picker-new { font-weight: 600; color: var(--primary-text); border-top: 1px solid var(--outline-variant); }
+.picker-list .picker-new:first-child { border-top: 0; }
+.picker-list .picker-more { min-height: 0; color: var(--on-surface-variant); font-size: .875rem; }

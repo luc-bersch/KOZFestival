@@ -384,3 +384,45 @@ def test_filling_in_the_address_brings_you_back_to_the_deal(client, organiser, e
     response = client.post(reverse("sponsoring_relation_edit", args=[bare.pk]) + "?deal=999999",
                            {"name": "Kapper Knip", "country": "NL"})
     assert response["Location"] == reverse("sponsoring_relations")
+
+
+# --- Tickets als eigen blok bij de deal ----------------------------------------
+
+
+def test_tickets_have_their_own_block_at_the_deal(client, organiser, edition, cantus, gold, bakery):
+    deal = make_deal(edition, bakery, gold, status=Deal.Status.AGREED)
+    url = reverse("sponsoring_deal", args=[deal.pk])
+    html = client.get(url).content.decode()
+    regels, tickets = html.split('id="tickets"')[0], html.split('id="tickets"')[1].split('id="factuur"')[0]
+    # Wat de pakketten geven is het begin; het staat bij Tickets, niet bij de regel.
+    assert "5 vrijkaart" not in regels.split('id="regels"')[1]
+    assert "Vrijkaarten bij de pakketten" in tickets and "5 vrijkaarten" in tickets
+    # Niet meer bij Gegevens.
+    assert 'name="free_tickets_override"' not in html and 'name="vrij-free_tickets_override"' in html
+    # Hier pas je het aan.
+    response = client.post(reverse("sponsoring_deal_tickets", args=[deal.pk]), {"vrij-free_tickets_override": 4})
+    assert response["Location"] == url + "#tickets"
+    assert services.totals(deal := Deal.objects.get(pk=deal.pk))["tickets"] == 4
+    assert FreeTicket.objects.get(deal=deal).count == 4
+    # Gratis tickets komen er bovenop, ook bij een zelf bepaald aantal.
+    add_tickets(client, deal, cantus, 2, "gratis")
+    add_tickets(client, deal, cantus, 3, "normaal")
+    total = services.totals(deal)
+    assert (total["tickets_base"], total["tickets_gifts"], total["tickets"]) == (4, 2, 6)
+    assert FreeTicket.objects.get(deal=deal).count == 6
+    html = client.get(url).content.decode()
+    tickets = html.split('id="tickets"')[1].split('id="factuur"')[0]
+    assert "2 × KOZ Cantus (gratis)" in tickets and "3 × KOZ Cantus" in tickets and "Zelf bepaald" in tickets
+    assert "KOZ Cantus" not in html.split('id="tickets"')[0].split('id="regels"')[1]
+    # Leeg maken is weer wat de pakketten geven.
+    client.post(reverse("sponsoring_deal_tickets", args=[deal.pk]), {"vrij-free_tickets_override": ""})
+    assert services.totals(Deal.objects.get(pk=deal.pk))["tickets"] == 5 + 2
+    # Alleen via een formulier.
+    assert client.get(reverse("sponsoring_deal_tickets", args=[deal.pk])).status_code == 405
+
+
+def test_the_new_deal_form_is_a_search_list(client, organiser, edition, bakery):
+    for name in ("sponsoring_home", "sponsoring_deals"):
+        html = client.get(reverse(name)).content.decode()
+        assert "sponsoring/deal_new.js" in html and "data-deal-new" in html, name
+        assert '<option value="Bakkerij Jansen">' in html

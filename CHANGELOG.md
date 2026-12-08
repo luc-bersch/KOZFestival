@@ -1,5 +1,18 @@
 # Changelog
 
+## Deal: tickets in een eigen blok, sponsor zoeken — 2026-12-08
+
+Op verzoek van de eigenaar. Geen migraties.
+
+- Op de dealpagina staan **Tickets** in een eigen blok onder wat de sponsor
+  doet: de vrijkaarten die de pakketten geven (daar aan te passen) en de
+  tickets die erbij komen. Vrijkaarten staan niet meer als subregel bij een
+  pakket en niet meer bij Gegevens. Gratis toegevoegde tickets komen bovenop
+  het aantal van de pakketten.
+- **Nieuwe deal**: Sponsor is een eigen zoeklijst (typen filtert, tikken
+  kiest). Staat de naam er niet bij, dan kies je *Nieuwe sponsor aanmaken* en
+  verschijnen pas dan contactpersoon en e-mail.
+
 ## Review: beveiliging en snelheid — 2026-12-08
 
 Uit een kritische review van de drie apps. Geen migraties.
