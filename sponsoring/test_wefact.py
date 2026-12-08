@@ -183,7 +183,7 @@ def test_a_concept_invoice_carries_the_lines_with_the_right_vat(client, organise
     assert (call["InvoiceLines[1][Number]"], call["InvoiceLines[1][PriceExcl]"], call["InvoiceLines[1][TaxCode]"]) == ("10", "20.00", "V9")
     assert "Sponsoring KOZ 2027" in call["ReferenceNumber"]
     deal.refresh_from_db()
-    assert (deal.invoice_id, deal.invoice_status, deal.status) == ("55", 0, "toegezegd")
+    assert (deal.invoice_id, deal.invoice_status, deal.status) == ("55", 0, "concept")
     assert deal.invoice_amount == Decimal("1065.00")
     assert call["ReferenceNumber"].endswith(f" · {deal.pk}")
     # Er is nog niets verstuurd.
@@ -223,7 +223,7 @@ def test_no_invoice_for_a_proposal_an_unlinked_sponsor_or_an_empty_deal(client, 
     proposal = make_deal(edition, bakery, gold)
     unlinked = make_deal(edition, Relation.objects.create(name="Los"), gold, status=Deal.Status.AGREED)
     empty = make_deal(edition, Relation.objects.create(name="Leeg", debtor_code="DB2"), status=Deal.Status.AGREED)
-    reasons = ("Zet de deal eerst op Toegezegd", "nog niet gekoppeld aan een relatie", "nog geen regels")
+    reasons = ("Zet de deal eerst op Toegezegd", "staat nog niet in WeFact", "nog geen regels")
     for deal, reason in zip((proposal, unlinked, empty), reasons, strict=True):
         response = client.post(
             reverse("sponsoring_deal_invoice", args=[deal.pk]), {"action": "concept"}, follow=True
@@ -255,7 +255,7 @@ def test_the_hourly_check_marks_a_paid_invoice(edition, gold, bakery, fake_wefac
     call_command("sponsoring_facturen")
     deal.refresh_from_db()
     assert (deal.status, deal.invoice_status, deal.invoice_outstanding) == ("betaald", 4, Decimal("0.00"))
-    event = AuditEvent.objects.filter(action="sponsoring.deal_status").latest("pk")
+    event = AuditEvent.objects.get(action="sponsoring.deal_status", details__to="betaald")
     assert event.actor is None and event.details == {"from": "gefactureerd", "to": "betaald", "by": "wefact"}
     # Een betaalde deal wordt niet meer nagevraagd.
     before = len(fake_wefact.calls)
@@ -291,7 +291,7 @@ def test_wefact_never_moves_a_lost_deal_back(edition, gold, bakery, fake_wefact)
 
 @pytest.mark.parametrize("mode, added, sent, status", [
     ("handmatig", 0, 0, "toegezegd"),
-    ("concept", 1, 0, "toegezegd"),
+    ("concept", 1, 0, "concept"),
     ("versturen", 1, 1, "gefactureerd"),
 ])
 def test_agreeing_makes_the_invoice_as_configured(client, organiser, edition, gold, bakery, fake_wefact, mode, added, sent, status):
@@ -370,7 +370,7 @@ def test_a_different_total_in_wefact_is_never_sent_by_itself(client, organiser, 
     fake_wefact.answers = [{"status": "success", "invoice": concept}]
     response = client.post(reverse("sponsoring_deal_status", args=[deal.pk]), {"status": "toegezegd"}, follow=True)
     deal.refresh_from_db()
-    assert deal.status == "toegezegd" and deal.invoice_is_concept
+    assert deal.status == "concept" and deal.invoice_is_concept
     assert "is niet dat van de deal" in deal.invoice_error and "€ 847,00" in response.content.decode()
     assert not fake_wefact.of("invoice", "sendbyemail")
     # Met de knop (na nakijken) kan het wel.
@@ -392,14 +392,14 @@ def test_a_new_deal_never_invoices_by_itself(client, organiser, edition, gold, b
     # gaat nooit vanzelf een factuur de deur uit.
     Config.objects.update_or_create(pk=1, defaults={"invoice_mode": "versturen"})
     response = client.post(
-        reverse("sponsoring_deals"), {"relation": bakery.pk, "package": gold.pk, "status": "toegezegd"}, follow=True
+        reverse("sponsoring_deals"), {"relation": bakery.name, "package": gold.pk, "status": "toegezegd"}, follow=True
     )
     deal = Deal.objects.get()
     assert deal.status == "toegezegd" and not fake_wefact.calls
     assert "nog geen factuur gemaakt" in response.content.decode()
     # Zonder pakket kan een deal niet meteen toegezegd zijn.
     other = Relation.objects.create(name="Leeg", debtor_code="DB2")
-    client.post(reverse("sponsoring_deals"), {"relation": other.pk, "status": "toegezegd"})
+    client.post(reverse("sponsoring_deals"), {"relation": other.name, "status": "toegezegd"})
     assert Deal.objects.get(relation=other).status == "voorgesteld"
 
 
@@ -460,7 +460,7 @@ def test_by_default_the_app_only_makes_concepts(client, organiser, edition, gold
     # Ook als "versturen" nog ingesteld staat, komt er bij een toezegging alleen een concept.
     client.post(reverse("sponsoring_deal_status", args=[deal.pk]), {"status": "toegezegd"})
     deal.refresh_from_db()
-    assert deal.invoice_is_concept and deal.status == "toegezegd"
+    assert deal.invoice_is_concept and deal.status == "concept"
     html = client.get(reverse("sponsoring_deal", args=[deal.pk])).content.decode()
     assert 'value="verstuur"' not in html and "verstuur het daar" in html
     # En een nagemaakt verzoek verstuurt ook niets.

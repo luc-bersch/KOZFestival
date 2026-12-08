@@ -257,7 +257,7 @@ def test_images_follow_the_same_rules(visitor, client, organiser, saturday, edit
     client.post(reverse("bezoekers_farewell"), {"title": "Bedankt", "survey_open": "on", "survey_top": "A", "survey_missed": "B", "picture": image_upload("foto.png")})
     bart = Relation.objects.create(name="Bart")
     deal = make_deal(edition, bart, package(edition, 3, "Goud", 700, "normaal"), status=Deal.Status.AGREED)
-    client.post(reverse("sponsoring_relation_edit", args=[bart.pk]), {"picture": image_upload("logo.png", size=(300, 100))})
+    client.post(reverse("sponsoring_relation_edit", args=[bart.pk]), {"name": "Bart", "picture": image_upload("logo.png", size=(300, 100))})
     data = bundle(visitor)
     assert visitor.get(data["farewell"]["photo"]).status_code == 200
     logo = data["sponsors"][0]["logo"]
@@ -323,7 +323,7 @@ def test_the_logo_lives_with_the_relation(client, organiser, saturday, edition):
     assert "Bakker Bart" in page and "Geen logo" in page
     response = client.post(
         reverse("sponsoring_relation_edit", args=[bart.pk]),
-        {"website": "bakker.example", "picture": image_upload("logo.png", size=(300, 100))},
+        {"name": "Bakker Bart", "country": "NL", "website": "bakker.example", "picture": image_upload("logo.png", size=(300, 100))},
     )
     assert response.status_code == 302
     bart.refresh_from_db()
@@ -336,9 +336,9 @@ def test_the_logo_lives_with_the_relation(client, organiser, saturday, edition):
     # Geen afbeelding: een zin bij het veld, geen serverfout.
     from django.core.files.uploadedfile import SimpleUploadedFile
 
-    bad = client.post(reverse("sponsoring_relation_edit", args=[bart.pk]), {"picture": SimpleUploadedFile("x.png", b"geen plaatje")})
+    bad = client.post(reverse("sponsoring_relation_edit", args=[bart.pk]), {"name": "Bakker Bart", "picture": SimpleUploadedFile("x.png", b"geen plaatje")})
     assert bad.status_code == 200 and "kan niet worden gebruikt" in bad.content.decode()
-    client.post(reverse("sponsoring_relation_edit", args=[bart.pk]), {"remove_picture": "on"})
+    client.post(reverse("sponsoring_relation_edit", args=[bart.pk]), {"name": "Bakker Bart", "remove_picture": "on"})
     bart.refresh_from_db()
     assert not bart.logo_hash and not RelationLogo.objects.exists()
 

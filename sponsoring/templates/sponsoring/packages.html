@@ -31,12 +31,12 @@
     <li id="pakket-{{ row.package.pk }}">
       <span class="item-lead small muted">{{ row.package.number|stringformat:"02d" }}</span>
       <div class="item-main">
-        <span class="item-title"><a class="item-link" href="{% url 'sponsoring_package_edit' row.package.pk %}" data-dialog>{{ row.package.name }}</a>{% if not row.package.active %}<span class="tag neutral">Niet te kiezen</span>{% endif %}{% if row.over %}<span class="tag error">Te veel verkocht</span>{% elif row.full %}<span class="tag success">Uitverkocht</span>{% endif %}</span>
-        <span class="item-sub">{{ row.package.price|euro }} · {{ row.package.free_tickets }} vrijkaart{{ row.package.free_tickets|pluralize:"en" }}{% if row.sold %} · {{ row.sold }} verkocht{% endif %}{% if row.proposed %} · {{ row.proposed }} in voorstel{% endif %}</span>
+        <span class="item-title"><a class="item-link" href="{% url 'sponsoring_package_edit' row.package.pk %}" data-dialog>{{ row.package.name }}</a>{% if not row.package.active %}<span class="tag neutral">Niet te kiezen</span>{% endif %}{% if row.over %}<span class="tag error">Te veel verkocht</span>{% endif %}</span>
+        <span class="item-sub">{{ row.package.price|euro }} · {{ row.package.free_tickets }} vrijkaart{{ row.package.free_tickets|pluralize:"en" }}{% if row.proposed %} · {{ row.proposed }} in voorstel{% endif %}</span>
         {% if row.package.note %}<span class="item-sub">{{ row.package.note }}</span>{% endif %}
         {% if row.package.benefit_lines %}<ul class="package-benefits">{% for line in row.package.benefit_lines %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
       </div>
-      <div class="item-trail package-left">{% if row.left is None %}<span class="small">Onbeperkt</span>{% else %}<strong>{{ row.left }} van {{ row.package.available }}</strong><span class="small">nog vrij</span>{% endif %}</div>
+      <div class="item-trail package-left">{% if row.left is None %}<strong>{{ row.sold }} verkocht</strong><span class="small">onbeperkt</span>{% elif row.left <= 0 %}<strong>Uitverkocht</strong><span class="small">{{ row.sold }} van {{ row.package.available }} verkocht</span>{% else %}<strong>{{ row.left }} vrij</strong><span class="small">{{ row.sold }} van {{ row.package.available }} verkocht</span>{% endif %}</div>
     </li>
     {% endfor %}
   </ul>

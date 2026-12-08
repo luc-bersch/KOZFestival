@@ -23,7 +23,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
 
-from festival.models import Edition, EventDay
+from festival.models import Edition
 
 MONEY = {"max_digits": 9, "decimal_places": 2}
 MAX_AMOUNT = Decimal("999999.99")
@@ -117,6 +117,16 @@ class Relation(models.Model):
     debtor_code = models.CharField("debiteurnummer in WeFact", max_length=40, blank=True)
     wefact_id = models.CharField(max_length=40, blank=True, editable=False)
     note = models.TextField("notitie", blank=True)
+    # Alleen nodig voor een sponsor die nog niet in WeFact staat: bij de eerste
+    # factuur maakt de app daar de klant mee aan (``services.ensure_debtor``).
+    address = models.CharField("adres", max_length=120, blank=True, help_text="Straat en huisnummer.")
+    zipcode = models.CharField("postcode", max_length=12, blank=True)
+    city = models.CharField("plaats", max_length=80, blank=True)
+    country = models.CharField(
+        "land", max_length=2, default="NL", help_text="De code van twee letters, bijvoorbeeld NL of BE."
+    )
+    coc_number = models.CharField("KvK-nummer", max_length=20, blank=True)
+    vat_number = models.CharField("btw-nummer", max_length=20, blank=True)
     website = models.URLField(
         "website", max_length=300, blank=True, help_text="Een tik op het logo in de bezoekersapp opent dit adres."
     )
@@ -143,6 +153,17 @@ class Relation(models.Model):
     def linked(self):
         return bool(self.debtor_code)
 
+    # Wat WeFact nodig heeft om een nette factuur te kunnen sturen.
+    DEBTOR_FIELDS = (("address", "adres"), ("zipcode", "postcode"), ("city", "plaats"), ("email", "e-mail"))
+
+    @property
+    def missing_for_debtor(self):
+        """De gegevens die nog ontbreken om deze sponsor als klant in WeFact
+        aan te maken. Leeg voor wie daar al staat."""
+        if self.linked:
+            return []
+        return [label for field, label in self.DEBTOR_FIELDS if not getattr(self, field)]
+
 
 class RelationLogo(models.Model):
     """Het logo van een sponsor, verkleind tot JPEG (bezoekers/images.py).
@@ -160,13 +181,15 @@ class Deal(models.Model):
     class Status(models.TextChoices):
         PROPOSED = "voorgesteld", "Voorgesteld"
         AGREED = "toegezegd", "Toegezegd"
+        # Er staat een conceptfactuur in WeFact die nog niet is verstuurd.
+        CONCEPT = "concept", "Factuur in concept"
         INVOICED = "gefactureerd", "Factuur verstuurd"
         PAID = "betaald", "Betaald"
         LOST = "afgevallen", "Afgevallen"
 
     # Vanaf deze standen telt een deal mee als verkocht en staan zijn
     # vrijkaarten op de lijst.
-    CONFIRMED = (Status.AGREED, Status.INVOICED, Status.PAID)
+    CONFIRMED = (Status.AGREED, Status.CONCEPT, Status.INVOICED, Status.PAID)
 
     edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="sponsor_deals")
     relation = models.ForeignKey(
@@ -267,11 +290,40 @@ INVOICE_STATES = {
 }
 
 
+class TicketType(models.Model):
+    """Een soort ticket van deze editie (KOZ Cantus, KOZ Weekender, KOZ Kids
+    kind). De prijs is de gewone verkoopprijs, inclusief 9% btw; een deal
+    rekent daarmee, met korting of gratis."""
+
+    edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="ticket_types")
+    name = models.CharField("naam", max_length=60)
+    price = models.DecimalField(
+        "prijs incl. btw",
+        **MONEY,
+        default=Decimal("0"),
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("9999.99"))],
+        help_text="De gewone verkoopprijs per ticket, inclusief 9% btw.",
+    )
+    position = models.PositiveSmallIntegerField("volgorde", default=0)
+    active = models.BooleanField(
+        "te kiezen", default=True, help_text="Uit: blijft staan waar hij al gebruikt is."
+    )
+
+    class Meta:
+        ordering = ["position", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["edition", "name"], name="sponsoring_ticket_type_name")
+        ]
+
+    def __str__(self):
+        return self.name
+
+
 class DealLine(models.Model):
     class Kind(models.TextChoices):
         PACKAGE = "pakket", "Pakket"
         CUSTOM = "maatwerk", "Maatwerk"
-        TICKETS = "tickets", "Bijgekochte tickets"
+        TICKETS = "tickets", "Tickets"
 
     deal = models.ForeignKey(Deal, on_delete=models.CASCADE, related_name="lines")
     kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.PACKAGE)
@@ -295,12 +347,29 @@ class DealLine(models.Model):
     free_tickets = models.PositiveSmallIntegerField(
         "vrijkaarten", default=0, validators=[MaxValueValidator(2000)]
     )
+    # Een regel met tickets van één soort. ``tickets`` is het aantal kaarten;
+    # ``quantity`` is dan 1 en ``unit_price`` het hele bedrag exclusief btw,
+    # zodat het bedrag inclusief btw op de cent klopt. ``discount`` is de
+    # korting in procenten; 100 is gratis, en dan zijn het vrijkaarten.
+    ticket_type = models.ForeignKey(
+        TicketType, null=True, blank=True, on_delete=models.PROTECT, related_name="lines"
+    )
+    tickets = models.PositiveSmallIntegerField(default=0, validators=[MaxValueValidator(5000)])
+    discount = models.PositiveSmallIntegerField(default=0, validators=[MaxValueValidator(100)])
 
     class Meta:
         ordering = ["pk"]
 
     def __str__(self):
         return self.description
+
+    @property
+    def is_ticket_line(self):
+        return self.kind == self.Kind.TICKETS and self.tickets > 0
+
+    @property
+    def is_gift(self):
+        return self.is_ticket_line and self.discount == 100
 
     @property
     def amount(self):
@@ -344,16 +413,16 @@ class FreeTicket(models.Model):
         return f"{self.name} ({self.count})"
 
 
-class FreeTicketDay(models.Model):
-    """Hoeveel van de kaarten van een regel voor welke dag zijn."""
+class FreeTicketType(models.Model):
+    """Hoeveel van de kaarten van een regel van welke ticketsoort zijn."""
 
-    ticket = models.ForeignKey(FreeTicket, on_delete=models.CASCADE, related_name="days")
-    day = models.ForeignKey(EventDay, on_delete=models.CASCADE, related_name="+")
+    ticket = models.ForeignKey(FreeTicket, on_delete=models.CASCADE, related_name="types")
+    ticket_type = models.ForeignKey(TicketType, on_delete=models.PROTECT, related_name="free_rows")
     count = models.PositiveSmallIntegerField(validators=[MaxValueValidator(2000)])
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["ticket", "day"], name="sponsoring_ticket_day_once")
+            models.UniqueConstraint(fields=["ticket", "ticket_type"], name="sponsoring_ticket_type_once")
         ]
 
 

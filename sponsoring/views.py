@@ -13,7 +13,7 @@ from bezoekers import content as visitor_content
 from bezoekers.images import jpeg_response, read_image
 from festival.access import org_required
 from festival.models import Edition
-from festival.shortcuts import NEW_IDS, back, no_edition, search_term
+from festival.shortcuts import NEW_IDS, back, no_edition, search_term, to_anchor
 from uren.audit import record_event
 
 from . import excel_import, limits, services, wefact
@@ -29,7 +29,7 @@ from .forms import (
     RelationForm,
     TicketLineForm,
 )
-from .models import Config, Deal, DealLine, Package, Relation, RelationLogo
+from .models import Config, Deal, DealLine, Package, Relation, RelationLogo, TicketType
 
 # Het logo van een sponsor: zo groot hoogstens, langste zijde in pixels.
 LOGO_SIDE = 600
@@ -37,6 +37,7 @@ LOGO_SIDE = 600
 STATUS_TAGS = {
     Deal.Status.PROPOSED: "neutral",
     Deal.Status.AGREED: "warning",
+    Deal.Status.CONCEPT: "warning",
     Deal.Status.INVOICED: "warning",
     Deal.Status.PAID: "success",
     Deal.Status.LOST: "error",
@@ -56,23 +57,25 @@ def home(request):
     if edition is None:
         return no_edition(request)
     board = services.dashboard(edition)
-    groups = []
-    for row in board["usage"]:
-        label = row["package"].group or "Pakketten"
-        if not groups or groups[-1]["label"] != label:
-            groups.append({"label": label, "rows": []})
-        groups[-1]["rows"].append(row)
     return render(
         request,
         "sponsoring/home.html",
         {
             "edition": edition,
             "board": board,
-            "groups": groups,
+            "form": DealForm(edition=edition, auto_id=NEW_IDS),
+            "sponsor_names": _sponsor_names(edition),
             "wefact_ready": wefact.configured(),
             "unlinked": Relation.objects.filter(debtor_code="", deals__edition=edition).distinct().count(),
         },
     )
+
+
+def _sponsor_names(edition):
+    """De relaties die nog geen deal hebben in deze editie: de keuzes onder
+    het zoekveld van een nieuwe deal."""
+    taken = Deal.objects.filter(edition=edition).values("relation_id")
+    return list(Relation.objects.exclude(pk__in=taken).values_list("name", flat=True)[:2000])
 
 
 # --- Deals -------------------------------------------------------------------------
@@ -88,9 +91,19 @@ def deals(request):
         if limits.room_left(
             request, Deal.objects.filter(edition=edition).count(), limits.MAX_DEALS_PER_EDITION, "deals"
         ):
-            relation, package = form.cleaned_data["relation"], form.cleaned_data["package"]
+            relation, package = form.existing, form.cleaned_data["package"]
             try:
                 with transaction.atomic():
+                    if relation is None:
+                        # Een naam die er nog niet is: een nieuwe sponsor. In
+                        # WeFact komt hij pas bij de eerste factuur.
+                        relation = Relation.objects.create(
+                            name=form.cleaned_data["relation"],
+                            contact_person=form.cleaned_data["contact_person"],
+                            email=form.cleaned_data["email"],
+                        )
+                        # Geen naam: het auditlog is niet te wissen.
+                        record_event("sponsoring.relation_created", target=relation)
                     deal = Deal.objects.create(edition=edition, relation=relation, created_by=request.user)
                     if package is not None:
                         _add_package_line(deal, package, 1)
@@ -155,7 +168,7 @@ def deals(request):
                 if counts.get(key)
             ],
             "total": everything.count(),
-            "has_relations": Relation.objects.exists(),
+            "sponsor_names": _sponsor_names(edition),
         },
     )
 
@@ -196,7 +209,9 @@ def _deal_page(request, deal, **forms):
         "edit_form": DealEditForm(instance=deal),
         "package_form": PackageLineForm(edition=deal.edition, prefix="pakket"),
         "custom_form": CustomLineForm(prefix="maatwerk"),
-        "ticket_form": TicketLineForm(prefix="tickets"),
+        "ticket_form": TicketLineForm(edition=deal.edition, prefix="tickets"),
+        "has_ticket_types": TicketType.objects.filter(edition=deal.edition, active=True).exists(),
+        "missing_for_debtor": deal.relation.missing_for_debtor,
         "open_form": "",
         "wefact_ready": wefact.configured(),
         "invoice_mode": Config.load().effective_mode,
@@ -294,10 +309,10 @@ def line_add(request, deal_id):
             return _deal_page(request, item, custom_form=form, open_form="maatwerk")
         line = DealLine.objects.create(deal=item, kind=kind, **form.cleaned_data)
     elif kind == DealLine.Kind.TICKETS:
-        form = TicketLineForm(request.POST, prefix="tickets")
+        form = TicketLineForm(request.POST, edition=item.edition, prefix="tickets")
         if not form.is_valid():
             return _deal_page(request, item, ticket_form=form, open_form="tickets")
-        line = DealLine.objects.create(deal=item, kind=kind, **form.cleaned_data)
+        line = DealLine.objects.create(deal=item, kind=kind, **form.values())
     else:
         messages.error(request, "Onbekende soort regel.")
         return redirect("sponsoring_deal", item.pk)
@@ -321,9 +336,18 @@ def line_edit(request, line_id):
     if line.deal.lines_locked:
         messages.error(request, "Er is een factuur gemaakt of gevraagd; de regels liggen vast.")
         return redirect("sponsoring_deal", line.deal_id)
-    form = LineEditForm(request.POST or None, instance=line)
+    if line.kind == DealLine.Kind.TICKETS and line.ticket_type_id:
+        # Tickets van een soort: opnieuw soort, aantal en prijs kiezen.
+        form = TicketLineForm(request.POST or None, edition=line.deal.edition, line=line)
+    else:
+        form = LineEditForm(request.POST or None, instance=line)
     if request.method == "POST" and form.is_valid():
-        line = form.save()
+        if isinstance(form, TicketLineForm):
+            for name, value in form.values().items():
+                setattr(line, name, value)
+            line.save()
+        else:
+            line = form.save()
         if form.changed_data:
             record_event(
                 "sponsoring.line_updated", target=line.deal, details={"fields": sorted(form.changed_data)}
@@ -369,7 +393,9 @@ def deal_invoice(request, deal_id):
                     "Versturen vanuit de app staat uit. Maak een concept en verstuur het in WeFact."
                 )
             item = services.create_invoice(item, actor=request.user)
-            if action == "maak-en-verstuur":
+            if action == "maak-en-verstuur" and getattr(item, "debtor_is_new", False):
+                messages.info(request, services.NEW_DEBTOR_TEXT)
+            elif action == "maak-en-verstuur":
                 problem = services.amount_problem(item)
                 if problem:
                     raise wefact.WeFactError(problem)
@@ -599,6 +625,11 @@ def relation_edit(request, relation_id):
             )
             visitor_content.changed()
         messages.success(request, "Opgeslagen.")
+        # Kwam je van een deal (gegevens aanvullen voor de factuur), dan ga je
+        # daar ook naar terug.
+        origin = request.GET.get("deal", "")
+        if origin.isdigit() and relation.deals.filter(pk=int(origin), edition=Edition.current()).exists():
+            return to_anchor("sponsoring_deal", int(origin), "factuur")
         return redirect("sponsoring_relations")
     return render(
         request,

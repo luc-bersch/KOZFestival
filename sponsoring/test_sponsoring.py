@@ -10,7 +10,7 @@ from festival.models import Edition
 from sponsoring import services
 from sponsoring.conftest import make_deal
 from sponsoring.forms import MoneyField
-from sponsoring.models import Deal, DealLine, FreeTicket, Package, Relation
+from sponsoring.models import Deal, DealLine, FreeTicket, Package, Relation, TicketType
 from uren.models import AuditEvent
 
 pytestmark = pytest.mark.django_db
@@ -58,7 +58,7 @@ def test_add_a_package(client, organiser, edition):
     assert (package.edition, package.price, package.available) == (edition, Decimal("400"), 2)
     assert package.benefit_lines == ["Logo op de mouw", "Uitnodiging borrel"]
     html = client.get(reverse("sponsoring_packages")).content.decode()
-    assert "Crewshirt mouw" in html and "2 van 2" in html and "€ 400,00" in html
+    assert "Crewshirt mouw" in html and "2 vrij" in html and "0 van 2 verkocht" in html and "€ 400,00" in html
 
 
 def test_a_package_number_is_unique_per_edition(client, organiser, edition, gold):
@@ -119,7 +119,7 @@ def test_the_seed_leaves_another_edition_alone():
 
 def test_a_deal_takes_amount_and_tickets_from_the_package(client, organiser, edition, gold, bakery):
     response = client.post(
-        reverse("sponsoring_deals"), {"relation": bakery.pk, "package": gold.pk, "status": "voorgesteld"}
+        reverse("sponsoring_deals"), {"relation": "bakkerij jansen bv", "package": gold.pk, "status": "voorgesteld"}
     )
     deal = Deal.objects.get()
     assert response["Location"] == reverse("sponsoring_deal", args=[deal.pk])
@@ -133,21 +133,23 @@ def test_a_deal_takes_amount_and_tickets_from_the_package(client, organiser, edi
 
 def test_one_deal_per_relation_per_edition(client, organiser, edition, gold, bakery):
     make_deal(edition, bakery, gold)
-    response = client.post(reverse("sponsoring_deals"), {"relation": bakery.pk, "status": "voorgesteld"})
+    response = client.post(reverse("sponsoring_deals"), {"relation": bakery.name, "status": "voorgesteld"})
     assert response.status_code == 200
     assert Deal.objects.count() == 1
 
 
 def test_a_combination_deal_with_adjusted_price_custom_work_and_bought_tickets(
-    client, organiser, edition, gold, stage, bakery
+    client, organiser, edition, gold, stage, bakery, no_types
 ):
     deal = make_deal(edition, bakery, gold)
     add = reverse("sponsoring_line_add", args=[deal.pk])
     client.post(add, {"kind": "pakket", "pakket-package": stage.pk, "pakket-quantity": 1})
     client.post(add, {"kind": "maatwerk", "maatwerk-description": "Banner bij de ingang",
                       "maatwerk-unit_price": "250", "maatwerk-free_tickets": 2})
-    client.post(add, {"kind": "tickets", "tickets-description": "Entreetickets zaterdag",
-                      "tickets-quantity": 10, "tickets-unit_price": "20"})
+    # Tien tickets van € 21,80 inclusief 9% btw: € 200 exclusief.
+    festival = TicketType.objects.create(edition=edition, name="KOZ Festival", price=Decimal("21.80"))
+    client.post(add, {"kind": "tickets", "tickets-ticket_type": festival.pk, "tickets-count": 10,
+                      "tickets-mode": "normaal"})
     # De combinatieprijs: het stagepakket voor 4.500 in plaats van 5.000.
     line = deal.lines.get(package=stage)
     client.post(
@@ -253,7 +255,9 @@ def test_the_dashboard_adds_it_all_up(client, organiser, edition, gold, stage, b
     assert board["tickets"] == 15 + 5 + 5
     assert (board["sold_packages"], board["open_packages"]) == (4, 0)
     html = client.get(reverse("sponsoring_home")).content.decode()
-    assert "€ 7.100,00" in html and "Uitverkocht" in html and "3 verkocht" in html
+    # Het overzicht: de cijfers en de grote knop; de lijst met pakketten staat bij Pakketten.
+    assert "€ 7.100,00" in html and "Nieuwe deal" in html and "4 verkocht" in html
+    assert 'list="sponsor-namen"' in html and "Uitverkocht" not in html
 
 
 def test_the_dashboard_shows_what_is_still_for_sale(edition, stage):

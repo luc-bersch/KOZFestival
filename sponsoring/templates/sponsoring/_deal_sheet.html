@@ -1,0 +1,14 @@
+{% comment %}Het formulier voor een nieuwe deal, achter een knop. ``look``: de klassen van de knop.{% endcomment %}
+<details class="sheet"{% if open_form %} open{% endif %}>
+  <summary class="{{ look }}">{% icoon "plus" %}{{ label }}</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Deal toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" action="{% url 'sponsoring_deals' %}" class="dialog-body">
+      {% csrf_token %}
+      {% include "uren/partials/form_fields.html" %}
+      <datalist id="sponsor-namen">{% for name in sponsor_names %}<option value="{{ name }}">{% endfor %}</datalist>
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+    </form>
+  </div>
+</details>

@@ -47,6 +47,8 @@ SECTIONS = {
     "sponsoring_line_edit": "sponsoring",
     "sponsoring_packages": "sponsoring",
     "sponsoring_package_edit": "sponsoring",
+    "sponsoring_ticket_types": "sponsoring",
+    "sponsoring_ticket_type_edit": "sponsoring",
     "sponsoring_relations": "sponsoring",
     "sponsoring_relation_edit": "sponsoring",
     "sponsoring_import": "sponsoring",

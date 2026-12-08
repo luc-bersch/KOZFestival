@@ -4,7 +4,7 @@
 {% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'sponsoring/sponsoring.css' %}">{% endblock %}
 {% block page_title %}Vrijkaarten{% endblock %}
 {% block page_actions %}
-{% hulp "Wie er vrijkaarten krijgt, per categorie. Sponsoren komen hier vanzelf te staan zodra hun deal is toegezegd; het aantal volgt de deal. Per regel zet je hoeveel kaarten voor welke dag zijn en vink je af wat is uitgegeven. Dit is alleen de registratie: de kaarten zelf maak je bij de ticketleverancier." %}
+{% hulp "Wie er vrijkaarten krijgt, per categorie. Sponsoren komen hier vanzelf te staan zodra hun deal is toegezegd; het aantal volgt de deal. Per regel zet je hoeveel kaarten van welk ticket zijn (KOZ Cantus, KOZ Festival) en vink je af wat is uitgegeven. Dit is alleen de registratie: de kaarten zelf maak je bij de ticketleverancier." %}
 <details class="sheet"{% if open_form %} open{% endif %}>
   <summary class="fab">{% icoon "plus" %}Vrijkaarten</summary>
   <div class="sheet-panel">
@@ -22,8 +22,8 @@
 {% include "festival/_tabs.html" %}
 <div class="stats">
   <div class="stat attention"><span class="stat-value">{{ overview.total }}</span><span class="stat-label">Vrijkaarten totaal</span></div>
-  {% for item in overview.per_day %}<div class="stat"><span class="stat-value">{{ item.count }}</span><span class="stat-label">{{ item.day.name }}</span></div>{% endfor %}
-  {% if overview.days %}<div class="stat"><span class="stat-value">{{ overview.unassigned }}</span><span class="stat-label">Nog geen dag gekozen</span></div>{% endif %}
+  {% for item in overview.per_type %}<div class="stat"><span class="stat-value">{{ item.count }}</span><span class="stat-label">{{ item.type.name }}</span></div>{% endfor %}
+  {% if overview.types %}<div class="stat"><span class="stat-value">{{ overview.unassigned }}</span><span class="stat-label">Nog geen ticket gekozen</span></div>{% endif %}
   <div class="stat"><span class="stat-value">{{ handed_out }}</span><span class="stat-label">Uitgegeven</span></div>
 </div>
 {% for group in overview.groups %}
@@ -36,7 +36,7 @@
       <form method="post" action="{% url 'sponsoring_ticket_handed_out' row.pk %}" class="ticket-tick">{% csrf_token %}<input type="hidden" name="done" value="{{ row.handed_out|yesno:'0,1' }}"><button class="icon-button" type="submit" aria-pressed="{{ row.handed_out|yesno:'true,false' }}" aria-label="Uitgegeven: {{ row.name }}">{% if row.handed_out %}{% icoon "vink" %}{% else %}{% icoon "vakje" %}{% endif %}</button></form>
       <div class="item-main">
         <span class="item-title"><a class="item-link" href="{% url 'sponsoring_ticket_edit' row.pk %}" data-dialog>{{ row.name }}</a>{% if row.handed_out %}<span class="tag success">Uitgegeven</span>{% endif %}</span>
-        <span class="item-sub">{% for day, count in row.day_split %}{{ day.name }} {{ count }} · {% endfor %}{% if not overview.days %}{% elif row.unassigned > 0 %}{{ row.unassigned }} nog geen dag{% else %}verdeeld{% endif %}</span>
+        <span class="item-sub">{% for kind, count in row.type_split %}{{ kind.name }} {{ count }} · {% endfor %}{% if not overview.types %}{% elif row.unassigned > 0 %}{{ row.unassigned }} nog geen ticket{% else %}verdeeld{% endif %}</span>
         {% if row.note %}<span class="item-sub">{{ row.note }}</span>{% endif %}
         {% if row.deal_id %}<span class="item-sub"><a href="{% url 'sponsoring_deal' row.deal_id %}">Naar de deal</a></span>{% endif %}
       </div>

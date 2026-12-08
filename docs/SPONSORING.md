@@ -14,10 +14,11 @@ dat op elke route.
 
 | Onderdeel | Scherm | Wat |
 |---|---|---|
-| Overzicht | Sponsoring | toegezegd, betaald, factuur verstuurd, nog te factureren, voorgesteld; per pakket verkocht, in voorstel en nog vrij |
-| Deals | Sponsoring, Deals | een sponsor met een of meer pakketten, maatwerk en bijgekochte tickets; status en factuur |
+| Overzicht | Sponsoring | toegezegd, betaald, factuur verstuurd, nog te versturen, voorgesteld; de grote knop *Nieuwe deal* |
+| Deals | Sponsoring, Deals | een sponsor met een of meer pakketten, maatwerk en tickets; status en factuur |
 | Pakketten | Sponsoring, Pakketten | per editie: nummer, naam, groep, bedrag, tegenprestaties, vrijkaarten, aantal beschikbaar |
-| Relaties | Sponsoring, Relaties | de sponsoren; komen uit WeFact (alle debiteuren) |
+| Tickets | Sponsoring, Tickets | de ticketsoorten van de editie met hun gewone prijs, inclusief btw |
+| Relaties | Sponsoring, Relaties | de sponsoren: uit WeFact (alle debiteuren) of aangemaakt bij een nieuwe deal |
 | Facturen | Sponsoring, Facturen | de koppeling met WeFact en wat er bij een toezegging vanzelf gebeurt |
 | Vrijkaarten | Vrijkaarten | de lijst per categorie: algemeen, sponsoring, vrijwilligers |
 
@@ -31,13 +32,33 @@ zijn eigen versie). *Aantal beschikbaar* leeg betekent onbeperkt.
 **Een deal** hoort bij één relatie en één editie en heeft regels
 (`DealLine`). Een pakketregel neemt bedrag en vrijkaarten over van het pakket;
 beide zijn per regel aan te passen, bijvoorbeeld voor een combinatiedeal.
-Maatwerk is een vrije regel. Alle bedragen zijn **exclusief btw**: pakketten
-en maatwerk 21%, bijgekochte tickets 9% (`DealLine.vat_rate`). Het aantal
-vrijkaarten van de deal is de som van de regels, of het getal dat je er zelf
-neerzet.
+Maatwerk is een vrije regel. Bedragen van pakketten en maatwerk zijn
+**exclusief btw** (21%); tickets gaan tegen 9% (`DealLine.vat_rate`). Het
+aantal vrijkaarten van de deal is de som van de regels, of het getal dat je er
+zelf neerzet.
 
-**Status**: voorgesteld, toegezegd, factuur verstuurd, betaald, afgevallen.
-Toegezegd, factuur verstuurd en betaald tellen als verkocht (`Deal.CONFIRMED`);
+**Een nieuwe deal** begint bij *Sponsor*: een zoekveld over de relaties die
+nog geen deal hebben. Een naam die er nog niet is (rechtsvorm en hoofdletters
+tellen niet mee) wordt een nieuwe relatie; in WeFact komt die pas bij de
+eerste factuur.
+
+**Tickets** gaan per soort (`TicketType`: KOZ Kids kind en ouder, KOZ Cantus,
+KOZ Tribute, KOZ Festival, KOZ Weekender), met de gewone prijs **inclusief
+9% btw**. De early-birdprijzen van de website zijn één keer ingelezen
+(migratie `0007`); daarna houd je ze zelf bij onder Tickets. KOZ Kids had daar
+geen prijs en staat op nul tot iemand hem invult. Bij een deal kies je een
+soort, het aantal en de prijs: gewoon, met een kortingspercentage of gratis.
+De regel bewaart het hele bedrag exclusief btw (`services.ticket_line_values`),
+zodat het totaal inclusief btw klopt. Gratis tickets zijn vrijkaarten: ze
+tellen mee bij de deal en staan op de vrijkaartenlijst meteen bij hun soort.
+Een andere prijs geldt voor nieuwe regels; een bestaande regel houdt wat is
+afgesproken. Een soort die in gebruik is kan niet weg, wel uit.
+
+**Status**: voorgesteld, toegezegd, factuur in concept, factuur verstuurd,
+betaald, afgevallen. *Factuur in concept* komt vanzelf zodra er een
+conceptfactuur in WeFact staat en gaat terug naar toegezegd als dat concept
+wordt losgekoppeld. Toegezegd, in concept, verstuurd en betaald tellen als
+verkocht (`Deal.CONFIRMED`);
 een voorstel houdt geen pakket bezet maar staat er wel bij ("in voorstel").
 Een pakket met een vast aantal kan te vaak verkocht raken; het overzicht meldt
 dat, de app houdt het niet tegen.
@@ -65,18 +86,20 @@ groep Hoofdsponsor groot, pakketten met "logo" in de tegenprestaties gewoon.
 
 ## Vrijkaarten
 
-Een lijst met een naam, een aantal en een categorie; per showdag kun je
-aangeven hoeveel ervan voor die dag zijn, en afvinken dat ze zijn uitgegeven.
+Een lijst met een naam, een aantal en een categorie; per ticketsoort kun je
+aangeven hoeveel ervan van die soort zijn (`FreeTicketType`), en afvinken dat
+ze zijn uitgegeven. Tot december 2026 ging dat per showdag; wat er stond is
+omgezet naar de soort die bij de dag hoort.
 Alleen registratie: er worden geen tickets gemaakt of verstuurd.
 
 Een deal die is toegezegd (of verder) en vrijkaarten heeft, staat vanzelf op de
 lijst onder Sponsoring (`services.sync_free_tickets`). Het aantal volgt de
 deal; valt de deal af of gaat hij terug naar voorgesteld, dan verdwijnt de
 regel. Is er op die regel al iets ingevuld (uitgegeven, een notitie, een
-verdeling over de dagen), dan blijft hij bewaard maar staat hij niet meer op
+verdeling over de soorten), dan blijft hij bewaard maar staat hij niet meer op
 de lijst en telt hij niet mee; wordt de deal weer toegezegd, dan is alles
 terug. Zo'n regel pas je aan bij de deal, niet op de lijst; verdelen over de
-dagen en afvinken doe je wel op de lijst.
+soorten en afvinken doe je wel op de lijst.
 
 ## WeFact
 
@@ -103,8 +126,18 @@ getoond.
   Bestaande relaties worden bijgewerkt op debiteurnummer. Een relatie zonder
   nummer (uit de Excel) wordt gekoppeld als precies één debiteur dezelfde naam
   heeft (hoofdletters, leestekens en "bv"/"vof" tellen niet mee); anders
-  koppel je met de hand (bij de relatie, *Koppelen aan WeFact*). Een nieuwe sponsor maak je in WeFact
-  aan en haal je daarna op.
+  koppel je met de hand (bij de relatie, *Koppelen aan WeFact*).
+- **Een nieuwe klant** (`services.ensure_debtor`): een sponsor die nog niet in
+  WeFact staat, komt daar vanzelf bij de eerste factuur. Daarvoor vraagt de
+  app bij de relatie om adres, postcode, plaats en e-mail (KvK- en btw-nummer
+  mogen erbij); zonder die gegevens komt er geen factuur en zegt de deal wat
+  er mist. De app zoekt eerst in WeFact op naam: staat er precies één klant
+  met exact dezelfde naam, dan wordt die gekoppeld. Bij meer dan één, of bij
+  een naam die er alleen op lijkt ("Jansen" naast "Jansen B.V."), kiest de app
+  niet en koppel je met de hand. Een factuur voor een klant die in hetzelfde
+  verzoek pas is gekoppeld of aangemaakt, wordt nooit meteen verstuurd: eerst
+  nakijken in WeFact. Ging het antwoord op het aanmaken verloren,
+  dan vindt de volgende poging de klant terug: er komt geen tweede.
 - **Factuur**: vanaf toegezegd kan er een factuur komen. Onder Facturen kies
   je wat er bij een toezegging gebeurt: niets (*handmatig*, de knoppen op de
   deal), vanzelf een conceptfactuur, of vanzelf maken en versturen. Een deal
@@ -178,7 +211,8 @@ Deals, *Sponsoradministratie inlezen uit Excel* (`sponsoring/excel_import.py`).
 Het oude bestand (tabblad Sponsoroverzicht, één regel per sponsor) gaat in twee
 stappen de app in: uploaden en per regel zien wat ermee gebeurt, daarna
 bevestigen. Een regel wordt een relatie zonder debiteurnummer (als die er nog
-niet is) en een deal met de pakketten als regels en de vrijkaarten per dag.
+niet is) en een deal met de pakketten als regels en de vrijkaarten per ticketsoort
+(vrijdag en zaterdag uit de Excel worden de soort van die dag).
 Wie in deze editie al een deal heeft, wordt overgeslagen: twee keer inlezen
 geeft geen dubbelen. Er wordt nooit een factuur gemaakt.
 

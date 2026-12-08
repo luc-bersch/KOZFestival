@@ -3,7 +3,7 @@
 {% block title %}Relaties · {{ platform_name }}{% endblock %}
 {% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'sponsoring/sponsoring.css' %}">{% endblock %}
 {% block page_title %}Sponsoring{% endblock %}
-{% block page_actions %}{% hulp "Relaties komen uit WeFact: alle debiteuren. Een nieuwe sponsor maak je aan in WeFact en haal je daarna hier op. Naam en debiteurnummer beheer je in WeFact; contactpersoon, e-mail en notitie kun je hier aanvullen. Alleen de organisatie ziet deze gegevens." %}{% endblock %}
+{% block page_actions %}{% hulp "Relaties komen uit WeFact: alle debiteuren. Een nieuwe sponsor maak je aan bij een nieuwe deal; bij de eerste factuur zet de app hem vanzelf als klant in WeFact. Staat een sponsor in WeFact, dan beheer je naam en adres daar; contactpersoon, e-mail en notitie kun je hier aanvullen. Alleen de organisatie ziet deze gegevens." %}{% endblock %}
 {% block content %}
 {% include "festival/_tabs.html" %}
 {% include "sponsoring/_nav.html" with part="relaties" %}

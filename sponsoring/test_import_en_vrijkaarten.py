@@ -63,8 +63,8 @@ def check(client, upload):
 # --- Excel -------------------------------------------------------------------
 
 
-def test_the_excel_becomes_deals(client, organiser, edition, gold, stage, days):
-    friday, saturday = days
+def test_the_excel_becomes_deals(client, organiser, edition, gold, stage, days, kinds):
+    friday, saturday = kinds
     html, payload = check(client, workbook(
         sponsor("Bakkerij Jansen", friday=2, saturday=3, logo="Ja"),
         sponsor("Garage Pieters", p1="20 - Stage", price1=4500, p2="03 - Goud", price2=700, tickets=12,
@@ -84,7 +84,7 @@ def test_the_excel_becomes_deals(client, organiser, edition, gold, stage, days):
     assert (bakery.status, bakery.logo_received, str(bakery.agreed_on)) == ("toegezegd", True, "2026-11-03")
     assert bakery.relation.contact_person == "Jan" and bakery.relation.debtor_code == ""
     row = bakery.ticket_row
-    assert row.count == 5 and {d.day_id: d.count for d in row.days.all()} == {friday.pk: 2, saturday.pk: 3}
+    assert row.count == 5 and {d.ticket_type_id: d.count for d in row.types.all()} == {friday.pk: 2, saturday.pk: 3}
 
     garage = Deal.objects.get(relation__name="Garage Pieters")
     assert sorted(garage.lines.values_list("package__number", "unit_price")) == [
@@ -186,33 +186,33 @@ def test_odd_cells_do_not_break_the_import(client, organiser, edition, gold):
 # --- Vrijkaarten -------------------------------------------------------------
 
 
-def test_add_free_tickets_by_hand_with_a_split_over_the_days(client, organiser, edition, days):
-    friday, saturday = days
+def test_add_free_tickets_by_hand_with_a_split_over_the_days(client, organiser, edition, days, kinds):
+    friday, saturday = kinds
     response = client.post(reverse("sponsoring_tickets"), {
         "category": "vrijwilligers", "name": "Opbouwploeg", "count": 20,
-        f"day_{friday.pk}": 8, f"day_{saturday.pk}": 10, "note": "Via Kees",
+        f"type_{friday.pk}": 8, f"type_{saturday.pk}": 10, "note": "Via Kees",
     })
     assert response.status_code == 302
     row = FreeTicket.objects.get()
     assert (row.category, row.count, row.created_by) == ("vrijwilligers", 20, organiser)
     overview = services.ticket_overview(edition)
     assert overview["total"] == 20 and overview["unassigned"] == 2
-    assert [item["count"] for item in overview["per_day"]] == [8, 10]
+    assert [item["count"] for item in overview["per_type"]] == [8, 10]
     html = client.get(reverse("sponsoring_tickets")).content.decode()
-    assert "Opbouwploeg" in html and "Vrijdag 8" in html and "2 nog geen dag" in html
+    assert "Opbouwploeg" in html and "KOZ Tribute 8" in html and "2 nog geen ticket" in html
 
 
-def test_more_tickets_per_day_than_the_total_is_refused(client, organiser, edition, days):
-    friday, saturday = days
+def test_more_tickets_per_day_than_the_total_is_refused(client, organiser, edition, days, kinds):
+    friday, saturday = kinds
     response = client.post(reverse("sponsoring_tickets"), {
-        "category": "algemeen", "name": "Gemeente", "count": 4, f"day_{friday.pk}": 3, f"day_{saturday.pk}": 2,
+        "category": "algemeen", "name": "Gemeente", "count": 4, f"type_{friday.pk}": 3, f"type_{saturday.pk}": 2,
     })
     assert response.status_code == 200 and "meer kaarten verdeeld" in response.content.decode()
     assert not FreeTicket.objects.exists()
 
 
-def test_sponsor_rows_come_from_deals_only(client, organiser, edition, gold, bakery, days):
-    friday, saturday = days
+def test_sponsor_rows_come_from_deals_only(client, organiser, edition, gold, bakery, days, kinds):
+    friday, saturday = kinds
     response = client.post(reverse("sponsoring_tickets"), {"category": "sponsoring", "name": "Nep", "count": 4})
     assert response.status_code == 200 and not FreeTicket.objects.exists()
     deal = make_deal(edition, bakery, gold, status=Deal.Status.AGREED)
@@ -220,11 +220,11 @@ def test_sponsor_rows_come_from_deals_only(client, organiser, edition, gold, bak
     edit = reverse("sponsoring_ticket_edit", args=[row.pk])
     # Naam, aantal en categorie volgen de deal; de dagen en het vinkje zet je hier.
     client.post(edit, {"category": "algemeen", "name": "Iemand anders", "count": 50,
-                       f"day_{saturday.pk}": 5, "handed_out": "on", "note": "Opgehaald door Jan"})
+                       f"type_{saturday.pk}": 5, "handed_out": "on", "note": "Opgehaald door Jan"})
     row.refresh_from_db()
     assert (row.category, row.name, row.count, row.handed_out) == ("sponsoring", "Bakkerij Jansen", 5, True)
-    assert list(row.days.values_list("day_id", "count")) == [(saturday.pk, 5)]
-    assert client.post(edit, {f"day_{friday.pk}": 4, f"day_{saturday.pk}": 4}).status_code == 200
+    assert list(row.types.values_list("ticket_type_id", "count")) == [(saturday.pk, 5)]
+    assert client.post(edit, {f"type_{friday.pk}": 4, f"type_{saturday.pk}": 4}).status_code == 200
     # Weghalen kan alleen via de deal.
     client.post(reverse("sponsoring_ticket_delete", args=[row.pk]))
     assert FreeTicket.objects.filter(pk=row.pk).exists()
@@ -232,7 +232,7 @@ def test_sponsor_rows_come_from_deals_only(client, organiser, edition, gold, bak
     DealLine.objects.create(deal=deal, kind="maatwerk", description="Extra", unit_price=1, free_tickets=2)
     services.sync_free_tickets(deal)
     row.refresh_from_db()
-    assert row.count == 7 and row.days.get().count == 5 and row.handed_out
+    assert row.count == 7 and row.types.get().count == 5 and row.handed_out
 
 
 def test_tick_off_what_has_been_handed_out(client, organiser, edition):
@@ -293,18 +293,18 @@ def test_a_free_package_stays_free_and_typed_amounts_read_as_in_the_forms(client
     )
 
 
-def test_fewer_tickets_than_were_split_resets_the_split(client, organiser, edition, gold, bakery, days):
-    friday, saturday = days
+def test_fewer_tickets_than_were_split_resets_the_split(client, organiser, edition, gold, bakery, days, kinds):
+    friday, saturday = kinds
     deal = make_deal(edition, bakery, gold, status=Deal.Status.AGREED)
     row = services.sync_free_tickets(deal)
-    services.set_day_counts(row, {friday.pk: 3, saturday.pk: 2})
+    services.set_type_counts(row, {friday.pk: 3, saturday.pk: 2})
     client.post(reverse("sponsoring_deal", args=[deal.pk]), {"free_tickets_override": 4})
     row.refresh_from_db()
-    assert row.count == 4 and not row.days.exists()
+    assert row.count == 4 and not row.types.exists()
     # Meer kaarten laat de verdeling staan.
-    services.set_day_counts(row, {friday.pk: 1})
+    services.set_type_counts(row, {friday.pk: 1})
     client.post(reverse("sponsoring_deal", args=[deal.pk]), {"free_tickets_override": 6})
-    assert row.days.count() == 1
+    assert row.types.count() == 1
 
 
 # --- Uit de review van 6 december 2026 (tweede ronde) ------------------------
@@ -361,11 +361,11 @@ def test_a_package_number_that_means_something_else_here_becomes_custom_work(cli
     assert Deal.objects.get().free_tickets_override == 2
 
 
-def test_a_wrong_tap_on_the_status_keeps_what_was_filled_in(client, organiser, edition, gold, bakery, days):
-    friday, saturday = days
+def test_a_wrong_tap_on_the_status_keeps_what_was_filled_in(client, organiser, edition, gold, bakery, days, kinds):
+    friday, saturday = kinds
     deal = make_deal(edition, bakery, gold, status=Deal.Status.AGREED)
     row = services.sync_free_tickets(deal)
-    services.set_day_counts(row, {friday.pk: 2, saturday.pk: 3})
+    services.set_type_counts(row, {friday.pk: 2, saturday.pk: 3})
     FreeTicket.objects.filter(pk=row.pk).update(note="Ophalen bij de kassa", handed_out=True)
     status = reverse("sponsoring_deal_status", args=[deal.pk])
     client.post(status, {"status": "voorgesteld"})
@@ -377,7 +377,7 @@ def test_a_wrong_tap_on_the_status_keeps_what_was_filled_in(client, organiser, e
     client.post(status, {"status": "toegezegd"})
     row.refresh_from_db()
     assert (row.count, row.note, row.handed_out) == (5, "Ophalen bij de kassa", True)
-    assert {d.day_id: d.count for d in row.days.all()} == {friday.pk: 2, saturday.pk: 3}
+    assert {d.ticket_type_id: d.count for d in row.types.all()} == {friday.pk: 2, saturday.pk: 3}
     assert services.ticket_overview(edition)["total"] == 5
 
 

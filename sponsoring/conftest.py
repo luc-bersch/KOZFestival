@@ -82,7 +82,16 @@ class FakeWeFact:
         key = (params["controller"], params["action"])
         if key == ("debtor", "list"):
             offset = int(params.get("offset", 0))
-            return json.dumps({"status": "success", "debtors": self.debtors[offset:offset + 500]}).encode()
+            rows = self.debtors
+            if "searchfor" in params:
+                needle = params["searchfor"].lower()
+                rows = [row for row in rows if needle in str(row.get("CompanyName", "")).lower()]
+            return json.dumps({"status": "success", "debtors": rows[offset:offset + 500]}).encode()
+        if key == ("debtor", "add"):
+            debtor = {"Identifier": str(900 + len(self.debtors)), "DebtorCode": f"DB9{len(self.debtors):03d}",
+                      "CompanyName": params.get("CompanyName", "")}
+            self.debtors.append(debtor)
+            return json.dumps({"status": "success", "debtor": debtor}).encode()
         if key == ("invoice", "add"):
             # Net als WeFact: het totaal volgt uit de regels en hun btw-code.
             rates = {"V21": Decimal("1.21"), "V9": Decimal("1.09")}
@@ -129,3 +138,23 @@ def _no_real_wefact(monkeypatch, settings):
     monkeypatch.setattr(wefact, "_post", refuse)
     # Ook als een test het echte _post terugzet: het netwerk blijft dicht.
     monkeypatch.setattr(wefact, "_open", no_network)
+
+
+@pytest.fixture
+def no_types(db):
+    """De migratie zet de ticketsoorten van de website klaar; een test begint
+    met een lege lijst."""
+    from sponsoring.models import TicketType
+
+    TicketType.objects.all().delete()
+
+
+@pytest.fixture
+def kinds(edition, days, no_types):  # noqa: F811
+    """De ticketsoorten van de vrijdag en de zaterdag."""
+    from sponsoring.models import TicketType
+
+    return (
+        TicketType.objects.create(edition=edition, name="KOZ Tribute", price=Decimal("31"), position=1),
+        TicketType.objects.create(edition=edition, name="KOZ Festival", price=Decimal("32"), position=2),
+    )

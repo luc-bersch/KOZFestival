@@ -4,21 +4,8 @@
 {% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'sponsoring/sponsoring.css' %}">{% endblock %}
 {% block page_title %}Sponsoring{% endblock %}
 {% block page_actions %}
-{% hulp "Een deal is wat één sponsor deze editie doet: een of meer pakketten, maatwerk en eventueel bijgekochte tickets. Een nieuwe sponsor maak je eerst aan in WeFact; daarna haal je hem op bij Relaties." %}
-{% if has_relations %}
-<details class="sheet"{% if open_form %} open{% endif %}>
-  <summary class="fab">{% icoon "plus" %}Deal</summary>
-  <div class="sheet-panel">
-    <div class="sheet-handle" aria-hidden="true"></div>
-    <header class="dialog-head"><h2>Deal toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
-    <form method="post" class="dialog-body">
-      {% csrf_token %}
-      {% include "uren/partials/form_fields.html" %}
-      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
-    </form>
-  </div>
-</details>
-{% endif %}
+{% hulp "Een deal is wat één sponsor deze editie doet: een of meer pakketten, maatwerk en tickets. Bij Sponsor typ je om te zoeken; een naam die er nog niet is wordt een nieuwe sponsor. In WeFact komt die vanzelf te staan bij de eerste factuur." %}
+{% include "sponsoring/_deal_sheet.html" with look="fab" label="Deal" %}
 {% endblock %}
 {% block content %}
 {% include "festival/_tabs.html" %}
@@ -47,7 +34,7 @@
   {% endfor %}
 </ul>
 {% else %}
-<div class="empty">{% icoon "geld" %}<strong>{% if query %}Geen deal gevonden voor "{{ query }}"{% elif status %}Geen deals met deze status{% else %}Nog geen deals{% endif %}</strong>{% if not total %}{% if has_relations %}<p>Voeg de eerste toe met de knop Deal, of lees de sponsoradministratie uit Excel in.</p>{% else %}<p>Haal eerst de relaties op uit WeFact, of lees de sponsoradministratie uit Excel in.</p><a class="button tonal" href="{% url 'sponsoring_relations' %}">Naar relaties</a>{% endif %}{% endif %}</div>
+<div class="empty">{% icoon "geld" %}<strong>{% if query %}Geen deal gevonden voor "{{ query }}"{% elif status %}Geen deals met deze status{% else %}Nog geen deals{% endif %}</strong>{% if not total %}<p>Voeg de eerste toe met de knop Deal, of lees de sponsoradministratie uit Excel in.</p>{% endif %}</div>
 {% endif %}
 <p class="intro"><a href="{% url 'sponsoring_import' %}">Sponsoradministratie inlezen uit Excel</a></p>
 {% endblock %}

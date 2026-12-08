@@ -18,14 +18,16 @@ from . import wefact
 from .models import (
     APP_LOGO_RANK,
     VAT_HIGH,
+    VAT_LOW,
     AppLogo,
     Config,
     Deal,
     DealLine,
     FreeTicket,
-    FreeTicketDay,
+    FreeTicketType,
     Package,
     Relation,
+    TicketType,
 )
 
 CENT = Decimal("0.01")
@@ -232,8 +234,9 @@ def dashboard(edition):
         "confirmed": confirmed,
         "confirmed_count": sum(by_status[s]["count"] for s in Deal.CONFIRMED),
         "paid": by_status[Deal.Status.PAID]["amount"],
-        "to_invoice": by_status[Deal.Status.AGREED]["amount"],
-        "to_invoice_count": by_status[Deal.Status.AGREED]["count"],
+        # Een concept is nog niet verstuurd en telt dus als nog te factureren.
+        "to_invoice": by_status[Deal.Status.AGREED]["amount"] + by_status[Deal.Status.CONCEPT]["amount"],
+        "to_invoice_count": by_status[Deal.Status.AGREED]["count"] + by_status[Deal.Status.CONCEPT]["count"],
         "outstanding": by_status[Deal.Status.INVOICED]["amount"],
         "outstanding_count": by_status[Deal.Status.INVOICED]["count"],
         "proposed": by_status[Deal.Status.PROPOSED]["amount"],
@@ -261,7 +264,7 @@ def sync_free_tickets(deal):
         # (``listed_tickets``). Wat iemand er zelf bij zette (de verdeling over
         # de dagen, een notitie, uitgegeven) blijft bewaard voor als de deal
         # terugkomt: één verkeerde tik op de status gooit dat niet weg.
-        if row is not None and not (row.handed_out or row.note or row.days.exists()):
+        if row is not None and not (row.handed_out or row.note or row.types.exists()):
             row.delete()
         return None
     count = min(free_tickets(deal), MAX_TICKETS_PER_ROW)
@@ -270,22 +273,41 @@ def sync_free_tickets(deal):
             row.delete()
         return None
     if row is None:
-        return FreeTicket.objects.create(
+        row = FreeTicket.objects.create(
             edition=deal.edition,
             category=FreeTicket.Category.SPONSOR,
             name=deal.relation.name[:160],
             count=count,
             deal=deal,
         )
-    if row.count != count or row.name != deal.relation.name[:160]:
+    elif row.count != count or row.name != deal.relation.name[:160]:
         row.count = count
         row.name = deal.relation.name[:160]
         row.save(update_fields=["count", "name"])
-        # Minder kaarten dan er over de dagen verdeeld waren: de verdeling
+        # Minder kaarten dan er over de soorten verdeeld waren: de verdeling
         # klopt niet meer en moet opnieuw.
-        if (row.days.aggregate(total=Sum("count"))["total"] or 0) > count:
-            row.days.all().delete()
+        if (row.types.aggregate(total=Sum("count"))["total"] or 0) > count:
+            row.types.all().delete()
+    _place_gifts(deal, row)
     return row
+
+
+def _place_gifts(deal, row):
+    """Tickets die bij de deal gratis zijn weggegeven hebben al een soort: die
+    staan dus meteen verdeeld. Past het niet (iemand verdeelde de kaarten al
+    anders), dan blijft de verdeling zoals zij is."""
+    gifts = {}
+    for line in deal.lines.all():
+        if line.is_gift and line.ticket_type_id:
+            gifts[line.ticket_type_id] = gifts.get(line.ticket_type_id, 0) + line.tickets
+    if not gifts:
+        return
+    split = {item.ticket_type_id: item.count for item in row.types.all()}
+    wanted = dict(split)
+    for type_id, count in gifts.items():
+        wanted[type_id] = max(wanted.get(type_id, 0), count)
+    if wanted != split and sum(wanted.values()) <= row.count:
+        set_type_counts(row, wanted)
 
 
 def listed_tickets():
@@ -299,48 +321,119 @@ def show_days(edition):
     return list(EventDay.objects.filter(edition=edition, kind=EventDay.Kind.SHOW))
 
 
-def set_day_counts(ticket, counts):
-    """``counts``: ``{dag-id: aantal}``. Nul of leeg haalt de dag weg."""
+def ticket_types(edition, *, for_row=None):
+    """De ticketsoorten om uit te kiezen: wat aan staat, plus wat deze regel
+    al gebruikt."""
+    chosen = Q(active=True)
+    if for_row is not None and for_row.pk:
+        chosen |= Q(free_rows__ticket=for_row)
+    return list(TicketType.objects.filter(chosen, edition=edition).distinct())
+
+
+# De soort die bij een showdag hoort, als de naam van de dag het niet zegt:
+# donderdag de cantus, vrijdag de tributes, zaterdag het festival, zondag Kids.
+DAY_WORDS = ("cantus", "tribute", "festival", "kids", "weekender")
+WEEKDAY_WORDS = {3: "cantus", 4: "tribute", 5: "festival", 6: "kids"}
+
+
+def type_for_day(day, kinds):
+    """De ticketsoort voor een showdag, of None als die er niet is."""
+    name = day.name.lower()
+    words = [word for word in DAY_WORDS if word in name] or [WEEKDAY_WORDS.get(day.date.weekday(), "")]
+    for word in words:
+        for kind in kinds:
+            if word and word in kind.name.lower():
+                return kind
+    return None
+
+
+def copy_ticket_types(source, target, *, actor=None):
+    """Neemt de ticketsoorten van een eerdere editie over; namen die er al
+    staan blijven zoals ze zijn."""
+    have = {name.lower() for name in TicketType.objects.filter(edition=target).values_list("name", flat=True)}
+    new = [
+        TicketType(edition=target, name=item.name, price=item.price, position=item.position, active=item.active)
+        for item in TicketType.objects.filter(edition=source)
+        if item.name.lower() not in have
+    ]
     with transaction.atomic():
-        ticket.days.all().delete()
-        FreeTicketDay.objects.bulk_create(
+        TicketType.objects.bulk_create(new)
+        if new:
+            record_event(
+                "sponsoring.ticket_types_copied", actor=actor, target=target, details={"count": len(new)}
+            )
+    return len(new)
+
+
+def set_type_counts(ticket, counts):
+    """``counts``: ``{ticketsoort-id: aantal}``. Nul of leeg haalt de soort weg."""
+    with transaction.atomic():
+        ticket.types.all().delete()
+        FreeTicketType.objects.bulk_create(
             [
-                FreeTicketDay(ticket=ticket, day_id=day_id, count=count)
-                for day_id, count in counts.items()
+                FreeTicketType(ticket=ticket, ticket_type_id=type_id, count=count)
+                for type_id, count in counts.items()
                 if count > 0
             ]
         )
 
 
+def ticket_line_values(ticket_type, count, discount):
+    """Wat er op een regel met tickets komt te staan. De prijs van de soort is
+    inclusief btw; de factuur rekent exclusief. Het hele bedrag wordt in één
+    keer omgerekend, zodat het totaal inclusief btw op de cent klopt."""
+    incl = (Decimal(ticket_type.price) * count * (100 - discount) / 100).quantize(CENT, rounding=ROUND_HALF_UP)
+    excl = (incl * 100 / (100 + VAT_LOW)).quantize(CENT, rounding=ROUND_HALF_UP)
+    if discount == 100:
+        extra = " (gratis)"
+    elif discount:
+        extra = f" ({discount}% korting)"
+    else:
+        extra = ""
+    return {
+        "description": f"{count} × {ticket_type.name}{extra}"[:200],
+        "quantity": 1,
+        "unit_price": excl,
+        "free_tickets": count if discount == 100 else 0,
+        "ticket_type": ticket_type,
+        "tickets": count,
+        "discount": discount,
+    }
+
+
 def ticket_overview(edition):
-    """De lijst per categorie, met per dag het aantal en wat nog te verdelen is."""
-    days = show_days(edition)
+    """De lijst per categorie, met per ticketsoort het aantal en wat nog te
+    verdelen is."""
+    kinds = list(TicketType.objects.filter(edition=edition))
     rows = list(
-        listed_tickets().filter(edition=edition).select_related("deal").prefetch_related("days")
+        listed_tickets().filter(edition=edition).select_related("deal").prefetch_related("types")
     )
-    groups, per_day, total, unassigned = [], dict.fromkeys((d.pk for d in days), 0), 0, 0
+    groups, per_type, total, unassigned = [], dict.fromkeys((k.pk for k in kinds), 0), 0, 0
     for key, label in FreeTicket.Category.choices:
         items = []
         for row in rows:
             if row.category != key:
                 continue
-            split = {item.day_id: item.count for item in row.days.all()}
+            split = {item.ticket_type_id: item.count for item in row.types.all()}
             assigned = sum(split.values())
-            row.day_split = [(day, split[day.pk]) for day in days if split.get(day.pk)]
+            row.type_split = [(kind, split[kind.pk]) for kind in kinds if split.get(kind.pk)]
             row.unassigned = row.count - assigned
-            for day_id, count in split.items():
-                if day_id in per_day:
-                    per_day[day_id] += count
+            for type_id, count in split.items():
+                if type_id in per_type:
+                    per_type[type_id] += count
             total += row.count
             unassigned += max(row.unassigned, 0)
             items.append(row)
         groups.append({"key": key, "label": label, "items": items, "count": sum(i.count for i in items)})
     return {
-        "days": days,
+        "types": kinds,
         "groups": groups,
         "total": total,
         "unassigned": unassigned,
-        "per_day": [{"day": day, "count": per_day[day.pk]} for day in days],
+        # Een soort die uit staat en nergens voor gebruikt is, hoeft niet in beeld.
+        "per_type": [
+            {"type": kind, "count": per_type[kind.pk]} for kind in kinds if kind.active or per_type[kind.pk]
+        ],
     }
 
 
@@ -384,11 +477,13 @@ def _store_invoice(deal, state, *, release=True):
         deal.invoice_busy_since = None
     # De factuur bepaalt de stand van de deal, maar alleen vooruit: een deal
     # die afviel of handmatig op betaald staat, zet WeFact niet terug.
-    if deal.status in (Deal.Status.AGREED, Deal.Status.INVOICED):
+    if deal.status in (Deal.Status.AGREED, Deal.Status.CONCEPT, Deal.Status.INVOICED):
         if state["status"] == 4:
             deal.status = Deal.Status.PAID
         elif state["status"] in (2, 3):
             deal.status = Deal.Status.INVOICED
+        elif state["status"] == 0 and deal.status == Deal.Status.AGREED:
+            deal.status = Deal.Status.CONCEPT
     deal.save(
         update_fields=[
             "invoice_id", "invoice_code", "invoice_status", "invoice_amount",
@@ -436,9 +531,11 @@ def create_invoice(deal, *, actor=None, system=False):
             raise Refusal(_busy_text(deal))
         if not deal.confirmed:
             raise Refusal("Zet de deal eerst op Toegezegd.")
-        if not deal.relation.debtor_code:
+        missing = deal.relation.missing_for_debtor
+        if missing:
             raise Refusal(
-                "Deze sponsor is nog niet gekoppeld aan een relatie in WeFact. Koppel hem eerst bij Relaties."
+                f"{deal.relation.name} staat nog niet in WeFact. Vul bij de relatie eerst "
+                f"{_and(missing)} in; dan maakt de app de klant daar aan."
             )
         lines = invoice_lines(deal)
         if not lines:
@@ -446,11 +543,23 @@ def create_invoice(deal, *, actor=None, system=False):
         if not wefact.configured():
             raise Refusal("WeFact is nog niet gekoppeld: de sleutel ontbreekt.")
         debtor_code = deal.relation.debtor_code
+        relation_id = deal.relation_id
         # Met het nummer van de deal erin, zodat de factuur in WeFact terug te
         # vinden is als het antwoord verloren ging.
         reference = f"Sponsoring {deal.edition.name}"[:48] + f" · {deal.pk}"
         deal.invoice_busy_since = timezone.now()
         deal.save(update_fields=["invoice_busy_since"])
+
+    new_debtor = False
+    if not debtor_code:
+        # Een sponsor die nog niet in WeFact staat: eerst de klant. Daarbij is
+        # nog geen factuur gevraagd, dus mislukt het, dan gaat de claim weg.
+        try:
+            debtor_code = ensure_debtor(relation_id, actor=actor, system=system)
+        except (Refusal, wefact.WeFactError):
+            _release(deal.pk)
+            raise
+        new_debtor = True
 
     try:
         state = wefact.create_invoice(debtor_code, lines, reference=reference)
@@ -469,6 +578,7 @@ def create_invoice(deal, *, actor=None, system=False):
     try:
         with domain_transaction():
             deal = _locked(deal.pk)
+            before = deal.status
             _store_invoice(deal, state)
             record_event(
                 "sponsoring.invoice_created",
@@ -477,6 +587,13 @@ def create_invoice(deal, *, actor=None, system=False):
                 target=deal,
                 details={"invoice": state["code"], "lines": len(lines)},
             )
+            if deal.status != before:
+                record_event(
+                    "sponsoring.deal_status",
+                    system=True,
+                    target=deal,
+                    details={"from": before, "to": deal.status, "by": "wefact"},
+                )
     except Exception as error:
         # De factuur staat in WeFact, maar hier niet. De claim blijft staan,
         # dus er komt geen tweede.
@@ -485,7 +602,94 @@ def create_invoice(deal, *, actor=None, system=False):
             f"De factuur {state['code'] or ''} is in WeFact gemaakt, maar vastleggen in de app "
             "lukte niet. Maak geen nieuwe: meld dit aan de beheerder."
         ) from error
+    # De klant is in dit verzoek pas gekoppeld of aangemaakt: zo'n factuur gaat
+    # nooit in dezelfde adem de deur uit (``NEW_DEBTOR_TEXT``).
+    deal.debtor_is_new = new_debtor
     return deal
+
+
+def _and(words):
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " en " + words[-1]
+
+
+def ensure_debtor(relation_id, *, actor=None, system=False):
+    """Zorgt dat de sponsor als klant in WeFact staat en geeft het
+    debiteurnummer terug. Staat er daar al precies één met exact dezelfde
+    naam, dan wordt die gekoppeld; anders maakt de app de klant aan.
+
+    Eerst zoeken, dan pas maken: ging een eerder antwoord verloren, dan vindt
+    de volgende poging de klant terug en komt er geen tweede.
+
+    Een naam die er alleen op lijkt ("Jansen" en "Jansen B.V.") koppelt de app
+    nooit zelf: een factuur naar het verkeerde bedrijf is erger dan een vraag."""
+    relation = Relation.objects.get(pk=relation_id)
+    if relation.debtor_code:
+        return relation.debtor_code
+    rows = wefact.find_debtors(relation.name)
+    if len(rows) >= wefact.SEARCH_LIMIT:
+        raise Refusal(
+            f"In WeFact staan te veel klanten met {relation.name} in de naam om zeker te zijn. "
+            "Haal bij Relaties de klanten op en koppel de juiste met de hand."
+        )
+    exact = " ".join(relation.name.split()).casefold()
+    key = _key(relation.name)
+    same = [row for row in rows if " ".join(row["name"].split()).casefold() == exact]
+    alike = [row for row in rows if row not in same and key and _key(row["name"]) == key]
+    if len(same) > 1:
+        raise Refusal(
+            f"In WeFact staan {len(same)} klanten die {relation.name} heten. Haal bij Relaties de "
+            "klanten op en koppel de juiste met de hand."
+        )
+    if not same and alike:
+        raise Refusal(
+            f"In WeFact staat al {alike[0]['name']} ({alike[0]['code']}). Is dat dezelfde sponsor, haal "
+            "dan bij Relaties de klanten op en koppel hem. Is het een ander bedrijf, pas dan de naam "
+            "van de relatie aan zodat het verschil duidelijk is."
+        )
+    created = not same
+    if same:
+        found = same[0]
+    else:
+        try:
+            found = wefact.create_debtor(
+                name=relation.name,
+                person=relation.contact_person,
+                email=relation.email,
+                address=relation.address,
+                zipcode=relation.zipcode,
+                city=relation.city,
+                country=relation.country,
+                coc_number=relation.coc_number,
+                vat_number=relation.vat_number,
+            )
+        except wefact.WeFactUncertain as error:
+            raise wefact.WeFactUncertain(
+                f"{error} Het is niet zeker of de klant in WeFact is aangemaakt. Probeer het gerust "
+                "opnieuw: de app kijkt eerst of hij er al staat."
+            ) from error
+    try:
+        with domain_transaction():
+            relation = Relation.objects.select_for_update().get(pk=relation_id)
+            if relation.debtor_code and relation.debtor_code != found["code"]:
+                return relation.debtor_code
+            relation.debtor_code = found["code"]
+            relation.wefact_id = found["id"]
+            relation.synced_at = timezone.now()
+            relation.save(update_fields=["debtor_code", "wefact_id", "synced_at"])
+            # Geen naam of adres: het auditlog is niet te wissen.
+            record_event(
+                "sponsoring.debtor_created" if created else "sponsoring.debtor_linked",
+                actor=actor,
+                system=system,
+                target=relation,
+                details={"debtor": found["code"]},
+            )
+    except IntegrityError:
+        raise Refusal(
+            f"De klant {found['code']} in WeFact hoort al bij een andere relatie met dezelfde naam. "
+            "Voeg de twee relaties samen bij Relaties."
+        ) from None
+    return found["code"]
 
 
 def _busy_text(deal):
@@ -545,11 +749,20 @@ def detach_invoice(deal, *, actor=None):
             deal.invoice_id = deal.invoice_code = deal.invoice_error = ""
             deal.invoice_status = deal.invoice_amount = deal.invoice_outstanding = None
             deal.invoice_checked_at = deal.invoice_busy_since = None
+            if deal.status == Deal.Status.CONCEPT:
+                # Het concept is weg: de deal is weer gewoon toegezegd.
+                deal.status = Deal.Status.AGREED
+                record_event(
+                    "sponsoring.deal_status",
+                    system=True,
+                    target=deal,
+                    details={"from": Deal.Status.CONCEPT, "to": deal.status, "by": "wefact"},
+                )
             deal.save(
                 update_fields=[
                     "invoice_id", "invoice_code", "invoice_status", "invoice_amount",
                     "invoice_outstanding", "invoice_checked_at", "invoice_error",
-                    "invoice_busy_since", "updated_at",
+                    "invoice_busy_since", "status", "updated_at",
                 ]
             )
             record_event(
@@ -710,7 +923,9 @@ def open_invoice_deals():
     """Voor het uurlijkse commando: de deals met een factuur die nog niet af is.
     Een creditfactuur of een vervallen factuur verandert niet meer."""
     return list(
-        Deal.objects.filter(status__in=(Deal.Status.AGREED, Deal.Status.INVOICED))
+        Deal.objects.filter(
+            status__in=(Deal.Status.AGREED, Deal.Status.CONCEPT, Deal.Status.INVOICED)
+        )
         .exclude(invoice_id="")
         .exclude(invoice_status__in=(8, 9))
         # Wie het langst niet is nagekeken eerst; nooit nagekeken vooraan.
@@ -750,6 +965,12 @@ def note_error(deal, error):
         Deal.objects.filter(pk=deal.pk).update(invoice_error=str(error)[:300])
 
 
+NEW_DEBTOR_TEXT = (
+    "De conceptfactuur staat klaar. De sponsor is nu pas als klant in WeFact gezet: kijk klant en "
+    "concept daar na en verstuur de factuur daarna."
+)
+
+
 def auto_invoice(deal, *, actor=None):
     """Bij een toezegging: de factuur vanzelf, als dat zo is ingesteld."""
     mode = Config.load().effective_mode
@@ -765,6 +986,8 @@ def auto_invoice(deal, *, actor=None):
         return f"De factuur is niet gemaakt. {error}"
     if mode != Config.InvoiceMode.SEND:
         return "Er staat een conceptfactuur klaar in WeFact."
+    if getattr(deal, "debtor_is_new", False):
+        return NEW_DEBTOR_TEXT
     problem = amount_problem(deal)
     if problem:
         Deal.objects.filter(pk=deal.pk).update(invoice_error=problem[:300])
@@ -785,6 +1008,19 @@ def _key(name):
     en zonder rechtsvorm."""
     words = "".join(ch if ch.isalnum() else " " for ch in name.lower()).split()
     return " ".join(word for word in words if word not in {"bv", "vof", "nv", "b", "v"})
+
+
+def find_relation(name):
+    """De bestaande relatie met deze naam (rechtsvorm en leestekens tellen niet
+    mee). Bij meer dan één: die uit WeFact, en anders de oudste."""
+    key = _key(str(name)) or str(name).strip().lower()
+    found = [
+        relation
+        for relation in Relation.objects.order_by("pk")
+        if (_key(relation.name) or relation.name.strip().lower()) == key
+    ]
+    linked = [relation for relation in found if relation.debtor_code]
+    return (linked or found or [None])[0]
 
 
 SYNC_CHUNK = 200

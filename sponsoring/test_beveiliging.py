@@ -11,7 +11,8 @@ from django.urls import reverse
 
 from festival.conftest import give, make_user
 from sponsoring.conftest import make_deal
-from sponsoring.models import Deal, FreeTicket, Package, Relation
+from sponsoring import services
+from sponsoring.models import Deal, DealLine, FreeTicket, Package, Relation, TicketType
 from uren.models import AuditEvent
 
 pytestmark = pytest.mark.django_db
@@ -96,15 +97,21 @@ def test_text_is_escaped_everywhere(client, organiser, edition, days):
     deal = make_deal(edition, relation, package, status=Deal.Status.AGREED)
     Deal.objects.filter(pk=deal.pk).update(note=evil, invoice_error=evil)
     row = FreeTicket.objects.create(edition=edition, name=evil, count=1, note=evil)
+    kind = TicketType.objects.create(edition=edition, name=evil, price=1)
+    DealLine.objects.create(deal=deal, kind="tickets", **services.ticket_line_values(kind, 2, 100))
+    services.sync_free_tickets(deal)
     pages = [
         reverse("sponsoring_home"),
         reverse("sponsoring_deals"),
         reverse("sponsoring_deal", args=[deal.pk]),
-        reverse("sponsoring_line_edit", args=[deal.lines.get().pk]),
+        reverse("sponsoring_line_edit", args=[deal.lines.first().pk]),
+        reverse("sponsoring_line_edit", args=[deal.lines.last().pk]),
         reverse("sponsoring_packages"),
         reverse("sponsoring_package_edit", args=[package.pk]),
         reverse("sponsoring_relations"),
         reverse("sponsoring_relation_edit", args=[relation.pk]),
+        reverse("sponsoring_ticket_types"),
+        reverse("sponsoring_ticket_type_edit", args=[kind.pk]),
         reverse("sponsoring_tickets"),
         reverse("sponsoring_ticket_edit", args=[row.pk]),
     ]
@@ -121,6 +128,7 @@ def test_pages_have_no_inline_style_or_script(client, organiser, edition, gold, 
         reverse("sponsoring_deals"),
         reverse("sponsoring_deal", args=[deal.pk]),
         reverse("sponsoring_packages"),
+        reverse("sponsoring_ticket_types"),
         reverse("sponsoring_relations"),
         reverse("sponsoring_settings"),
         reverse("sponsoring_import"),
@@ -155,10 +163,10 @@ def test_other_editions_are_out_of_reach(client, organiser, edition, gold, baker
 def test_the_audit_log_holds_no_names_or_addresses(client, organiser, edition, gold, days):
     """Het auditlog is niet te wissen: er horen geen persoonsgegevens in."""
     relation = Relation.objects.create(name="Geheim BV", contact_person="Piet Geheim", email="piet@geheim.example")
-    client.post(reverse("sponsoring_deals"), {"relation": relation.pk, "package": gold.pk, "status": "toegezegd"})
+    client.post(reverse("sponsoring_deals"), {"relation": relation.name, "package": gold.pk, "status": "toegezegd"})
     deal = Deal.objects.get()
     client.post(reverse("sponsoring_deal", args=[deal.pk]), {"note": "Belt liever na zessen", "logo_received": "on"})
-    client.post(reverse("sponsoring_relation_edit", args=[relation.pk]), {"contact_person": "Piet G.", "email": ""})
+    client.post(reverse("sponsoring_relation_edit", args=[relation.pk]), {"name": relation.name, "contact_person": "Piet G.", "email": ""})
     client.post(reverse("sponsoring_tickets"), {"category": "algemeen", "name": "Truus de Wit", "count": 2})
     client.post(reverse("sponsoring_deal_delete", args=[deal.pk]))
     events = AuditEvent.objects.filter(action__startswith="sponsoring.")

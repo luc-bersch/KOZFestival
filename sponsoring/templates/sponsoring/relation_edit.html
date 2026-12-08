@@ -8,7 +8,7 @@
 {% block content %}
 <div class="task-card">
   {% if relation.logo_hash %}<p class="relation-logo"><img src="{% url 'sponsoring_relation_logo' relation.pk relation.logo_hash %}" alt="Logo van {{ relation.name }}"></p>{% endif %}
-  <div class="task-tags">{% if relation.linked %}<span class="tag success">Gekoppeld aan WeFact</span>{% else %}<span class="tag warning">Niet gekoppeld aan WeFact</span>{% endif %}</div>
+  <div class="task-tags">{% if relation.linked %}<span class="tag success">Gekoppeld aan WeFact</span>{% else %}<span class="tag warning">Nog niet in WeFact</span>{% endif %}</div>
   <dl class="meta-list">
     <dt>Naam</dt><dd>{{ relation.name }}</dd>
     {% if relation.debtor_code %}<dt>Debiteur</dt><dd>{{ relation.debtor_code }}</dd>{% endif %}
@@ -17,7 +17,7 @@
 </div>
 {% if merge_form %}
 <section class="section">
-  <div class="section-head"><h2>Koppelen aan WeFact</h2>{% hulp "Deze relatie komt uit de Excel en heeft nog geen debiteurnummer. Staat het bedrijf al in WeFact, kies het dan hier: de deals verhuizen mee en deze losse relatie verdwijnt. Staat het er nog niet, maak het dan eerst aan in WeFact en haal de relaties opnieuw op." %}</div>
+  <div class="section-head"><h2>Koppelen aan WeFact</h2>{% hulp "Deze relatie heeft nog geen debiteurnummer. Staat het bedrijf al in WeFact, kies het dan hier: de deals verhuizen mee en deze losse relatie verdwijnt. Staat het er nog niet, dan hoef je niets te doen: bij de eerste factuur maakt de app de klant in WeFact aan met de gegevens hieronder." %}</div>
   <form method="post" action="{% url 'sponsoring_relation_merge' relation.pk %}" class="form-card" data-confirm="Koppelen aan de gekozen relatie uit WeFact?&#10;De deals van {{ relation.name }} verhuizen mee." data-confirm-label="Koppelen" data-confirm-danger="false">
     {% csrf_token %}
     {% include "uren/partials/form_fields.html" with form=merge_form %}
@@ -26,6 +26,7 @@
 </section>
 {% endif %}
 <section class="section">
+  {% if relation.missing_for_debtor %}<p class="banner warning"><span>Nog nodig voor de eerste factuur: {{ relation.missing_for_debtor|join:", " }}.</span></p>{% endif %}
   <div class="section-head"><h2>Gegevens</h2>{% hulp "Het logo en de website houd je alleen hier bij. De bezoekersapp toont het logo op de tegel Mede mogelijk gemaakt door zodra de sponsor een toegezegde deal heeft met een pakket dat daar recht op geeft. Valt de deal af, dan verdwijnt het logo vanzelf." %}</div>
   <form method="post" enctype="multipart/form-data" class="form-card">
     {% csrf_token %}

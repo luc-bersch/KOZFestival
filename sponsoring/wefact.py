@@ -163,27 +163,67 @@ def debtors():
         rows = data.get("debtors")
         if not isinstance(rows, list) or not rows:
             break
-        for row in rows:
-            if not isinstance(row, dict):
-                continue
-            code = text(row.get("DebtorCode"), 40)
-            if not code:
-                continue
-            person = " ".join(
-                part for part in (text(row.get("Initials"), 40), text(row.get("SurName"), 80)) if part
-            )
-            found.append(
-                {
-                    "id": text(row.get("Identifier"), 40),
-                    "code": code,
-                    "name": text(row.get("CompanyName")) or person or code,
-                    "person": person,
-                    "email": text(row.get("EmailAddress"), 254).split(";")[0].strip(),
-                }
-            )
+        found.extend(item for item in map(_debtor, rows) if item)
         # Door tot een lege pagina: WeFact kan minder per pagina geven dan
         # gevraagd, en dan zou de rest ongemerkt wegvallen.
         offset += len(rows)
+    return found
+
+
+def _debtor(row):
+    if not isinstance(row, dict):
+        return None
+    code = text(row.get("DebtorCode"), 40)
+    if not code:
+        return None
+    person = " ".join(
+        part for part in (text(row.get("Initials"), 40), text(row.get("SurName"), 80)) if part
+    )
+    return {
+        "id": text(row.get("Identifier"), 40),
+        "code": code,
+        "name": text(row.get("CompanyName")) or person or code,
+        "person": person,
+        "email": text(row.get("EmailAddress"), 254).split(";")[0].strip(),
+    }
+
+
+SEARCH_LIMIT = 100
+
+
+def find_debtors(name):
+    """De debiteuren waar deze naam in voorkomt (bedrijfsnaam of achternaam),
+    hoogstens ``SEARCH_LIMIT``: wie er zoveel terugkrijgt, heeft niet alles."""
+    data = call(
+        "debtor", "list", {"searchat": "CompanyName|SurName", "searchfor": name, "limit": SEARCH_LIMIT}
+    )
+    rows = data.get("debtors")
+    if not isinstance(rows, list):
+        return []
+    return [item for item in map(_debtor, rows) if item]
+
+
+def create_debtor(*, name, person="", email="", address="", zipcode="", city="", country="NL",
+                  coc_number="", vat_number=""):
+    """Maakt een klant aan in WeFact; het nummer deelt WeFact zelf uit.
+    Facturen gaan per e-mail."""
+    params = {
+        "CompanyName": name,
+        "SurName": person,
+        "EmailAddress": email,
+        "Address": address,
+        "ZipCode": zipcode,
+        "City": city,
+        "Country": country or "NL",
+        "CompanyNumber": coc_number,
+        "TaxNumber": vat_number,
+        "InvoiceMethod": 0,
+    }
+    data = call("debtor", "add", {key: value for key, value in params.items() if value != ""})
+    found = _debtor(data.get("debtor"))
+    if found is None:
+        # WeFact zei "gelukt" maar stuurde de klant niet mee.
+        raise WeFactUncertain("WeFact gaf geen klantnummer terug.")
     return found
 
 

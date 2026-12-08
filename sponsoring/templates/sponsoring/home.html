@@ -7,37 +7,18 @@
 {% block content %}
 {% include "festival/_tabs.html" %}
 {% include "sponsoring/_nav.html" with part="overzicht" %}
-{% if unlinked and wefact_ready %}<p class="banner warning"><span>{{ unlinked }} sponsor{{ unlinked|pluralize:"en" }} met een deal {{ unlinked|pluralize:"is,zijn" }} nog niet gekoppeld aan WeFact. Zonder koppeling kan er geen factuur komen.</span><a class="button text" href="{% url 'sponsoring_relations' %}?toon=los">Koppelen</a></p>{% endif %}
+{% if unlinked and wefact_ready %}<p class="banner warning"><span>{{ unlinked }} sponsor{{ unlinked|pluralize:"en" }} met een deal {{ unlinked|pluralize:"is,zijn" }} nog niet bekend in WeFact. Bij de eerste factuur maakt de app de klant daar aan; daarvoor zijn adres, postcode, plaats en e-mail nodig.</span><a class="button text" href="{% url 'sponsoring_relations' %}?toon=los">Bekijken</a></p>{% endif %}
 <div class="stats">
   <a class="stat attention" href="{% url 'sponsoring_deals' %}"><span class="stat-value is-money">{{ board.confirmed|euro }}</span><span class="stat-label">Toegezegd · {{ board.confirmed_count }} sponsor{{ board.confirmed_count|pluralize:"en" }}</span></a>
   <a class="stat" href="{% url 'sponsoring_deals' %}?status=betaald"><span class="stat-value is-money">{{ board.paid|euro }}</span><span class="stat-label">Betaald</span></a>
   <a class="stat" href="{% url 'sponsoring_deals' %}?status=gefactureerd"><span class="stat-value is-money">{{ board.outstanding|euro }}</span><span class="stat-label">Factuur verstuurd · {{ board.outstanding_count }}</span></a>
-  <a class="stat" href="{% url 'sponsoring_deals' %}?status=toegezegd"><span class="stat-value is-money">{{ board.to_invoice|euro }}</span><span class="stat-label">Nog te factureren · {{ board.to_invoice_count }}</span></a>
+  <a class="stat" href="{% url 'sponsoring_deals' %}?status=toegezegd"><span class="stat-value is-money">{{ board.to_invoice|euro }}</span><span class="stat-label">Nog te versturen · {{ board.to_invoice_count }}</span></a>
   <a class="stat" href="{% url 'sponsoring_deals' %}?status=voorgesteld"><span class="stat-value is-money">{{ board.proposed|euro }}</span><span class="stat-label">Voorgesteld · {{ board.proposed_count }}</span></a>
   <a class="stat" href="{% url 'sponsoring_tickets' %}"><span class="stat-value">{{ board.tickets }}</span><span class="stat-label">Vrijkaarten voor sponsoren</span></a>
 </div>
 
-{% if groups %}
-<section class="section">
-  <div class="section-head"><h2>Pakketten <span class="count">{{ board.sold_packages }} verkocht · {{ board.open_packages }} open</span></h2>{% hulp "Verkocht: toegezegd, gefactureerd of betaald. Open: wat er van een pakket met een vast aantal nog over is. In voorstel: zit in een deal die nog niet is toegezegd." %}</div>
-  {% if board.open_value %}<p class="muted small">Nog te verkopen aan pakketten met een vast aantal: {{ board.open_value|euro }}.</p>{% endif %}
-  <ul class="list">
-    {% for group in groups %}
-    <li class="list-group">{{ group.label }}</li>
-    {% for row in group.rows %}
-    <li>
-      <span class="item-lead small muted">{{ row.package.number|stringformat:"02d" }}</span>
-      <div class="item-main">
-        <span class="item-title">{{ row.package.name }}{% if row.over %}<span class="tag error">Te veel verkocht</span>{% elif row.full %}<span class="tag success">Uitverkocht</span>{% endif %}</span>
-        <span class="item-sub">{{ row.package.price|euro }}{% if row.sold %} · {{ row.sold }} verkocht ({{ row.revenue|euro }}){% endif %}{% if row.proposed %} · {{ row.proposed }} in voorstel{% endif %}</span>
-      </div>
-      <div class="item-trail package-left">{% if row.left is None %}<span class="small">Onbeperkt</span>{% else %}<strong>{{ row.left }} van {{ row.package.available }}</strong><span class="small">nog vrij</span>{% endif %}</div>
-    </li>
-    {% endfor %}
-    {% endfor %}
-  </ul>
-</section>
-{% else %}
-<div class="empty">{% icoon "geld" %}<strong>Nog geen pakketten</strong><p>Zet eerst de sponsorpakketten van deze editie klaar.</p><a class="button tonal" href="{% url 'sponsoring_packages' %}">Naar pakketten</a></div>
-{% endif %}
+<div class="sponsor-cta">
+  {% include "sponsoring/_deal_sheet.html" with look="button filled cta" label="Nieuwe deal" %}
+</div>
+<p class="muted small">{% if board.usage %}<a href="{% url 'sponsoring_packages' %}">Pakketten</a>: {{ board.sold_packages }} verkocht{% if board.open_packages %} · {{ board.open_packages }} nog vrij{% endif %}{% if board.open_value %} · nog te verkopen {{ board.open_value|euro }}{% endif %}.{% else %}Nog geen pakketten voor deze editie. <a href="{% url 'sponsoring_packages' %}">Zet ze klaar bij Pakketten.</a>{% endif %}</p>
 {% endblock %}

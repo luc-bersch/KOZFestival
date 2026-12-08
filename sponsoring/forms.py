@@ -5,10 +5,12 @@ from decimal import Decimal
 
 from django import forms
 from django.core.validators import MaxLengthValidator
+from django.db.models import Q
 
 from festival.limits import MAX_TEXT
 
-from .models import MAX_AMOUNT, AppLogo, Config, Deal, DealLine, FreeTicket, Package, Relation
+from . import services
+from .models import MAX_AMOUNT, AppLogo, Config, Deal, DealLine, FreeTicket, Package, Relation, TicketType
 
 
 class MoneyField(forms.DecimalField):
@@ -94,19 +96,46 @@ class RelationForm(forms.ModelForm):
 
     class Meta:
         model = Relation
-        fields = ["contact_person", "email", "website", "picture", "remove_picture", "note"]
+        fields = [
+            "name", "contact_person", "email", "address", "zipcode", "city", "country",
+            "coc_number", "vat_number", "website", "picture", "remove_picture", "note",
+        ]
         widgets = {
             "email": forms.EmailInput(attrs={"autocomplete": "off"}),
             "note": forms.Textarea(attrs={"rows": 3, "maxlength": MAX_TEXT}),
         }
 
+    # Staat de sponsor in WeFact, dan komen naam en adres daarvandaan.
+    OWN_ONLY = ("name", "address", "zipcode", "city", "country", "coc_number", "vat_number")
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["note"].validators.append(MaxLengthValidator(MAX_TEXT))
+        if self.instance.linked:
+            for name in self.OWN_ONLY:
+                del self.fields[name]
+        else:
+            self.fields["country"].required = False
         # Een adres zonder https:// ervoor krijgt https://, niet http://.
         self.fields["website"].assume_scheme = "https"
         if not self.instance.logo_hash:
             del self.fields["remove_picture"]
+
+    def clean_name(self):
+        name = " ".join(self.cleaned_data["name"].split())
+        other = services.find_relation(name)
+        if other is not None and other.pk != self.instance.pk:
+            raise forms.ValidationError("Er is al een relatie met deze naam.")
+        return name
+
+    def clean_country(self):
+        country = (self.cleaned_data.get("country") or "NL").strip().upper()
+        if not re.fullmatch(r"[A-Z]{2}", country):
+            raise forms.ValidationError("Geef de landcode van twee letters, bijvoorbeeld NL.")
+        return country
+
+    def clean_zipcode(self):
+        return " ".join(self.cleaned_data.get("zipcode", "").upper().split())
 
     def clean_website(self):
         url = self.cleaned_data.get("website", "")
@@ -132,11 +161,23 @@ class MergeForm(forms.Form):
 
 
 class DealForm(forms.Form):
-    """Een nieuwe deal: wie, en (als je wilt) meteen het eerste pakket."""
+    """Een nieuwe deal: wie, en (als je wilt) meteen het eerste pakket.
 
-    relation = forms.ModelChoiceField(
-        label="Sponsor", queryset=Relation.objects.none(), empty_label="Kies een relatie"
+    De sponsor is een zoekveld: typen laat de bekende relaties zien. Een naam
+    die er nog niet is, wordt een nieuwe relatie."""
+
+    relation = forms.CharField(
+        label="Sponsor",
+        max_length=160,
+        widget=forms.TextInput(
+            attrs={"list": "sponsor-namen", "autocomplete": "off", "placeholder": "Typ om te zoeken"}
+        ),
+        help_text="Kies een sponsor uit de lijst, of typ een nieuwe naam: die wordt dan aangemaakt.",
     )
+    contact_person = forms.CharField(
+        label="Contactpersoon", max_length=120, required=False, help_text="Alleen bij een nieuwe sponsor."
+    )
+    email = forms.EmailField(label="E-mail", required=False, help_text="Alleen bij een nieuwe sponsor.")
     package = forms.ModelChoiceField(
         label="Pakket", queryset=Package.objects.none(), required=False, empty_label="Later kiezen"
     )
@@ -148,9 +189,19 @@ class DealForm(forms.Form):
 
     def __init__(self, *args, edition, **kwargs):
         super().__init__(*args, **kwargs)
-        taken = Deal.objects.filter(edition=edition).values("relation_id")
-        self.fields["relation"].queryset = Relation.objects.exclude(pk__in=taken)
+        self.edition = edition
+        # De bestaande relatie met de getypte naam; None is een nieuwe sponsor.
+        self.existing = None
         self.fields["package"].queryset = Package.objects.filter(edition=edition, active=True)
+
+    def clean_relation(self):
+        name = " ".join(self.cleaned_data["relation"].split())
+        if not name:
+            raise forms.ValidationError("Vul de naam van de sponsor in.")
+        self.existing = services.find_relation(name)
+        if self.existing and Deal.objects.filter(edition=self.edition, relation=self.existing).exists():
+            raise forms.ValidationError(f"{self.existing.name} heeft al een deal in deze editie.")
+        return name
 
 
 class DealEditForm(forms.ModelForm):
@@ -200,15 +251,82 @@ class CustomLineForm(forms.Form):
 
 
 class TicketLineForm(forms.Form):
-    """Tickets die een sponsor erbij koopt: komen op de factuur tegen 9% btw
-    en zijn geen vrijkaarten."""
+    """Tickets van één soort bij een deal: tegen de gewone prijs, met korting
+    of gratis. Betaalde tickets komen op de factuur tegen 9% btw; gratis
+    tickets zijn vrijkaarten."""
 
-    description = forms.CharField(label="Omschrijving", max_length=200, initial="Entreetickets")
-    quantity = forms.IntegerField(label="Aantal tickets", min_value=1, max_value=5000)
-    unit_price = MoneyField(label="Prijs per ticket excl. btw")
+    NORMAL, DISCOUNT, FREE = "normaal", "korting", "gratis"
 
-    def clean_description(self):
-        return " ".join(self.cleaned_data["description"].split())
+    ticket_type = forms.ModelChoiceField(
+        label="Ticket", queryset=TicketType.objects.none(), empty_label="Kies een ticket"
+    )
+    count = forms.IntegerField(label="Aantal", min_value=1, max_value=2000, initial=1)
+    mode = forms.ChoiceField(
+        label="Prijs",
+        choices=[(NORMAL, "Gewone prijs"), (DISCOUNT, "Met korting"), (FREE, "Gratis (vrijkaarten)")],
+        initial=NORMAL,
+        widget=forms.RadioSelect,
+    )
+    discount = forms.IntegerField(
+        label="Korting in procenten",
+        min_value=1,
+        max_value=99,
+        required=False,
+        help_text="Alleen bij 'Met korting'. Bijvoorbeeld 20.",
+    )
+
+    def __init__(self, *args, edition, line=None, **kwargs):
+        if line is not None and line.ticket_type_id:
+            mode = self.FREE if line.discount == 100 else self.DISCOUNT if line.discount else self.NORMAL
+            kwargs.setdefault(
+                "initial",
+                {
+                    "ticket_type": line.ticket_type_id,
+                    "count": line.tickets,
+                    "mode": mode,
+                    "discount": line.discount if mode == self.DISCOUNT else None,
+                },
+            )
+        super().__init__(*args, **kwargs)
+        chosen = Q(active=True)
+        if line is not None and line.ticket_type_id:
+            chosen |= Q(pk=line.ticket_type_id)
+        self.fields["ticket_type"].queryset = TicketType.objects.filter(chosen, edition=edition)
+        self.fields["ticket_type"].label_from_instance = (
+            lambda item: f"{item.name} · € {item.price:.2f}".replace(".", ",")
+        )
+
+    def clean(self):
+        data = super().clean()
+        if data.get("mode") == self.DISCOUNT and not data.get("discount"):
+            self.add_error("discount", "Vul in hoeveel procent korting.")
+        if data.get("ticket_type") and data.get("count") and data["ticket_type"].price * data["count"] > MAX_AMOUNT:
+            self.add_error("count", "Dit bedrag is te groot voor één regel. Verdeel het over meer regels.")
+        return data
+
+    def values(self):
+        """Wat er op de regel komt te staan."""
+        data = self.cleaned_data
+        discount = {self.NORMAL: 0, self.FREE: 100}.get(data["mode"], data.get("discount") or 0)
+        return services.ticket_line_values(data["ticket_type"], data["count"], discount)
+
+
+class TicketTypeForm(forms.ModelForm):
+    class Meta:
+        model = TicketType
+        formfield_callback = _money
+        fields = ["name", "price", "position", "active"]
+
+    def __init__(self, *args, edition=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.edition = edition or getattr(self.instance, "edition", None)
+
+    def clean_name(self):
+        name = " ".join(self.cleaned_data["name"].split())
+        clash = TicketType.objects.filter(edition=self.edition, name__iexact=name).exclude(pk=self.instance.pk)
+        if clash.exists():
+            raise forms.ValidationError("Deze ticketsoort staat er al.")
+        return name
 
 
 class LineEditForm(forms.ModelForm):
@@ -220,7 +338,7 @@ class LineEditForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if self.instance.kind == DealLine.Kind.TICKETS:
-            # Bijgekochte tickets zijn geen vrijkaarten.
+            # Een regel met tickets van vóór de ticketsoorten: geen vrijkaarten.
             del self.fields["free_tickets"]
 
     def clean_description(self):
@@ -228,18 +346,18 @@ class LineEditForm(forms.ModelForm):
 
 
 class FreeTicketForm(forms.ModelForm):
-    """Een regel op de vrijkaartenlijst, met per showdag het aantal.
+    """Een regel op de vrijkaartenlijst, met per ticketsoort het aantal.
 
     Een regel die uit een deal komt volgt de deal: naam, aantal en categorie
-    liggen daar vast. De verdeling over de dagen is hier wel te zetten."""
+    liggen daar vast. De verdeling over de ticketsoorten is hier wel te zetten."""
 
     class Meta:
         model = FreeTicket
         fields = ["category", "name", "count", "handed_out", "note"]
 
-    def __init__(self, *args, days=(), **kwargs):
+    def __init__(self, *args, kinds=(), **kwargs):
         super().__init__(*args, **kwargs)
-        self.days = list(days)
+        self.kinds = list(kinds)
         self.from_deal = bool(self.instance.pk and self.instance.deal_id)
         if self.from_deal:
             for name in ("category", "name", "count"):
@@ -254,31 +372,31 @@ class FreeTicketForm(forms.ModelForm):
             ]
         current = {}
         if self.instance.pk:
-            current = {item.day_id: item.count for item in self.instance.days.all()}
-        for day in self.days:
-            self.fields[f"day_{day.pk}"] = forms.IntegerField(
-                label=f"Waarvan voor {day.name}",
+            current = {item.ticket_type_id: item.count for item in self.instance.types.all()}
+        for kind in self.kinds:
+            self.fields[f"type_{kind.pk}"] = forms.IntegerField(
+                label=f"Waarvan {kind.name}",
                 min_value=0,
                 max_value=2000,
                 required=False,
-                initial=current.get(day.pk) or None,
+                initial=current.get(kind.pk) or None,
             )
-        # Het vinkje en de notitie onderaan, na de dagen.
+        # Het vinkje en de notitie onderaan, na de soorten.
         for name in ("handed_out", "note"):
             self.fields[name] = self.fields.pop(name)
 
     def clean_name(self):
         return " ".join(self.cleaned_data["name"].split())
 
-    def day_counts(self):
-        return {day.pk: self.cleaned_data.get(f"day_{day.pk}") or 0 for day in self.days}
+    def type_counts(self):
+        return {kind.pk: self.cleaned_data.get(f"type_{kind.pk}") or 0 for kind in self.kinds}
 
     def clean(self):
         cleaned = super().clean()
         total = self.instance.count if self.from_deal else cleaned.get("count")
-        if total is not None and sum(self.day_counts().values()) > total:
+        if total is not None and sum(self.type_counts().values()) > total:
             raise forms.ValidationError(
-                f"Over de dagen zijn meer kaarten verdeeld dan het aantal ({total})."
+                f"Over de ticketsoorten zijn meer kaarten verdeeld dan het aantal ({total})."
             )
         return cleaned
 

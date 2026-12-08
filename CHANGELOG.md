@@ -1,5 +1,28 @@
 # Changelog
 
+## Sponsoring: tickets per soort, klant vanzelf in WeFact — 2026-12-08
+
+Migraties `sponsoring.0006` tot en met `0008`. Op verzoek van de eigenaar.
+
+- **Ticketsoorten** (Sponsoring, Tickets): KOZ Kids kind en ouder, KOZ Cantus,
+  KOZ Tribute, KOZ Festival en KOZ Weekender met hun gewone prijs inclusief
+  btw. De early-birdprijzen van de website zijn één keer ingelezen; KOZ Kids
+  staat op nul tot iemand de prijs invult.
+- **Tickets bij een deal**: kies een soort en het aantal, tegen de gewone
+  prijs, met een kortingspercentage of gratis. Gratis tickets zijn
+  vrijkaarten en staan meteen bij hun soort op de lijst.
+- **Vrijkaarten** verdeel je over ticketsoorten in plaats van showdagen; wat
+  er stond is omgezet.
+- **Nieuwe deal**: Sponsor is een zoekveld; een naam die er nog niet is wordt
+  een nieuwe sponsor. Het overzicht begint met de grote knop *Nieuwe deal*;
+  de lijst met pakketten staat alleen nog bij Pakketten.
+- **Klant in WeFact**: een sponsor die daar nog niet staat, wordt bij de
+  eerste factuur vanzelf aangemaakt. De app vraagt daarvoor adres, postcode,
+  plaats en e-mail bij de relatie.
+- Nieuwe status **Factuur in concept**, vanzelf zodra het concept in WeFact
+  staat. Verstuurd en betaald haalde de app al elk uur op.
+- Pakketten tonen *2 vrij · 0 van 2 verkocht* of *Uitverkocht*.
+
 ## Partnerlogo's uit Sponsoring — 2026-12-07
 
 Migraties `sponsoring.0004` en `0005`, `bezoekers.0010`. Op verzoek van de

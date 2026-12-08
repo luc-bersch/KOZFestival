@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_tickets
+from . import views, views_tickets, views_types
 
 urlpatterns = [
     path("sponsoring/", views.home, name="sponsoring_home"),
@@ -19,6 +19,22 @@ urlpatterns = [
         "sponsoring/pakketten/<int:package_id>/verwijderen/",
         views.package_delete,
         name="sponsoring_package_delete",
+    ),
+    path("sponsoring/ticketsoorten/", views_types.ticket_types, name="sponsoring_ticket_types"),
+    path(
+        "sponsoring/ticketsoorten/overnemen/",
+        views_types.ticket_types_copy,
+        name="sponsoring_ticket_types_copy",
+    ),
+    path(
+        "sponsoring/ticketsoorten/<int:type_id>/",
+        views_types.ticket_type_edit,
+        name="sponsoring_ticket_type_edit",
+    ),
+    path(
+        "sponsoring/ticketsoorten/<int:type_id>/verwijderen/",
+        views_types.ticket_type_delete,
+        name="sponsoring_ticket_type_delete",
     ),
     path("sponsoring/relaties/", views.relations, name="sponsoring_relations"),
     path("sponsoring/relaties/ophalen/", views.relations_sync, name="sponsoring_relations_sync"),

@@ -280,14 +280,7 @@ def _same_package(package, item):
 def _relation_for(name):
     """De bestaande relatie met deze naam. Bij meer dan één: die uit WeFact,
     en anders de oudste."""
-    key = _name_key(name)
-    found = [
-        relation
-        for relation in Relation.objects.order_by("pk")
-        if _name_key(relation.name) == key
-    ]
-    linked = [relation for relation in found if relation.debtor_code]
-    return (linked or found or [None])[0]
+    return services.find_relation(name)
 
 
 def load_payload(payload, user):
@@ -310,7 +303,13 @@ def save(rows, *, edition, actor):
     """Slaat de regels op die nog steeds nieuw zijn. Geeft het aantal deals terug."""
     parsed = judge([Row(line=index, data=row) for index, row in enumerate(rows, start=1)], edition)
     days = services.show_days(edition)
-    friday, saturday = _weekday_day(days, 4), _weekday_day(days, 5)
+    kinds = services.ticket_types(edition)
+    # De Excel kent vrijkaarten voor vrijdag en zaterdag; hier gaan ze per
+    # ticketsoort, dus de soort die bij die dag hoort.
+    friday, saturday = (
+        services.type_for_day(day, kinds) if day else None
+        for day in (_weekday_day(days, 4), _weekday_day(days, 5))
+    )
     added = 0
     with transaction.atomic():
         for row in parsed:
@@ -370,9 +369,9 @@ def save(rows, *, edition, actor):
                 if friday and data["friday"]:
                     counts[friday.pk] = data["friday"]
                 if saturday and data["saturday"]:
-                    counts[saturday.pk] = data["saturday"]
+                    counts[saturday.pk] = counts.get(saturday.pk, 0) + data["saturday"]
                 if counts and sum(counts.values()) <= ticket_row.count:
-                    services.set_day_counts(ticket_row, counts)
+                    services.set_type_counts(ticket_row, counts)
             added += 1
         if added:
             record_event(

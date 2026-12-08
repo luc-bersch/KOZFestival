@@ -1,8 +1,8 @@
 """De lijst met vrijkaarten: per categorie (algemeen, sponsoring,
-vrijwilligers) wie er hoeveel krijgt en voor welke dag.
+vrijwilligers) wie er hoeveel krijgt en van welke ticketsoort.
 
 De regels van sponsoren komen uit de deals en volgen die; hier zet je er
-alleen de verdeling over de dagen, het vinkje "uitgegeven" en een notitie bij.
+alleen de verdeling over de ticketsoorten, het vinkje "uitgegeven" en een notitie bij.
 Voorlopig is dit alleen registratie: de kaarten zelf maakt de ticketleverancier.
 """
 
@@ -25,8 +25,7 @@ def tickets(request):
     edition = Edition.current()
     if edition is None:
         return no_edition(request)
-    days = services.show_days(edition)
-    form = FreeTicketForm(request.POST or None, days=days, auto_id=NEW_IDS)
+    form = FreeTicketForm(request.POST or None, kinds=services.ticket_types(edition), auto_id=NEW_IDS)
     if request.method == "POST" and form.is_valid():
         if limits.room_left(
             request,
@@ -38,7 +37,7 @@ def tickets(request):
             row.edition = edition
             row.created_by = request.user
             row.save()
-            services.set_day_counts(row, form.day_counts())
+            services.set_type_counts(row, form.type_counts())
             # Geen naam: het auditlog is niet te wissen.
             record_event(
                 "sponsoring.ticket_created", target=row, details={"category": row.category, "count": row.count}
@@ -72,10 +71,12 @@ def _row(ticket_id):
 @org_required
 def ticket_edit(request, ticket_id):
     row = _row(ticket_id)
-    form = FreeTicketForm(request.POST or None, instance=row, days=services.show_days(row.edition))
+    form = FreeTicketForm(
+        request.POST or None, instance=row, kinds=services.ticket_types(row.edition, for_row=row)
+    )
     if request.method == "POST" and form.is_valid():
         row = form.save()
-        services.set_day_counts(row, form.day_counts())
+        services.set_type_counts(row, form.type_counts())
         if form.changed_data:
             record_event(
                 "sponsoring.ticket_updated", target=row, details={"fields": sorted(form.changed_data)}

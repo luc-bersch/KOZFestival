@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% load static festival_modules %}
+{% block title %}Ticketsoorten · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'sponsoring/sponsoring.css' %}">{% endblock %}
+{% block page_title %}Sponsoring{% endblock %}
+{% block page_actions %}
+{% hulp "De tickets van deze editie met hun gewone prijs, inclusief 9% btw. Bij een deal kies je een ticket en het aantal: tegen de gewone prijs, met korting of gratis. Een andere prijs geldt voor nieuwe regels; wat al in een deal staat blijft zoals afgesproken. De vrijkaartenlijst verdeelt haar kaarten over dezelfde tickets." %}
+<details class="sheet"{% if open_form %} open{% endif %}>
+  <summary class="fab">{% icoon "plus" %}Ticket</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Ticketsoort toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body">
+      {% csrf_token %}
+      {% include "uren/partials/form_fields.html" %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+    </form>
+  </div>
+</details>
+{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+{% include "sponsoring/_nav.html" with part="tickets" %}
+<section class="section">
+  <div class="section-head"><h2>Tickets {{ edition.name }} <span class="count">{{ items|length }}</span></h2></div>
+  {% if items %}
+  <ul class="list">
+    {% for item in items %}
+    <li id="ticketsoort-{{ item.pk }}">
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'sponsoring_ticket_type_edit' item.pk %}" data-dialog>{{ item.name }}</a>{% if not item.active %}<span class="tag neutral">Niet te kiezen</span>{% endif %}{% if not item.price %}<span class="tag warning">Nog geen prijs</span>{% endif %}</span>
+      </div>
+      <div class="item-trail"><span class="money">{{ item.price|euro }}</span></div>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="muted small">Prijzen zijn per ticket, inclusief 9% btw.</p>
+  {% else %}
+  <div class="empty">{% icoon "geld" %}<strong>Nog geen ticketsoorten voor {{ edition.name }}</strong>{% if previous %}<p>Neem de ticketsoorten van {{ previous.name }} over en pas de prijzen aan, of voeg er zelf een toe met de knop Ticket.</p>{% else %}<p>Voeg de eerste toe met de knop Ticket.</p>{% endif %}</div>
+  {% endif %}
+  {% if previous %}
+  <form method="post" action="{% url 'sponsoring_ticket_types_copy' %}" class="form-actions" data-confirm="Ticketsoorten van {{ previous.name }} overnemen?&#10;Namen die hier al staan blijven zoals ze zijn." data-confirm-label="Overnemen" data-confirm-danger="false">
+    {% csrf_token %}
+    <button class="button tonal" type="submit">{% icoon "kopie" %}Ticketsoorten van {{ previous.name }} overnemen</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}
