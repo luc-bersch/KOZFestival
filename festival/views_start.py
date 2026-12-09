@@ -20,6 +20,7 @@ from uren.models import CreditsPage, TimeEntry
 from uren.security import passkey_required
 from uren.timeutils import format_time
 
+from . import backstage
 from .access import can_see_bands, can_see_build, is_org_member
 from .models import Act, BuildList, Edition, EventDay, Task
 from .views_bands import in_running_order, with_progress
@@ -178,8 +179,11 @@ def start(request):
     if user.is_volunteer:
         context["clock"] = _clock(user)
         context["credits_visible"] = CreditsPage.objects.filter(pk=1, enabled=True).exists()
+    # Met Backstage staan de taken van de organisatie daar, niet in de crew-app.
+    context["show_tasks"] = show_org and not backstage.enabled()
     if show_org and edition:
-        context["tasks"] = _tasks(user, edition, today)
+        if context["show_tasks"]:
+            context["tasks"] = _tasks(user, edition, today)
         context["runsheet"] = _runsheet(edition)
     show_build = can_see_build(user)
     context["show_build"] = show_build

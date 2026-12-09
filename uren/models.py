@@ -2995,6 +2995,7 @@ class AuditEvent(models.Model):
         "festival.task_deleted": "Taak verwijderd",
         "festival.task_list_deleted": "Takenlijst verwijderd",
         "festival.auto_after_event_2027": "Takenlijst Na het festival automatisch klaargezet",
+        "festival.auto_after_event_2027_welzijnszorg": "Taak Welzijnszorg voor na afloop automatisch klaargezet",
         "festival.contact_created": "Contact toegevoegd",
         "festival.contact_updated": "Contact aangepast",
         "festival.contact_deleted": "Contact verwijderd",

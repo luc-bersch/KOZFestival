@@ -38,7 +38,7 @@
 </section>
 {% endif %}
 
-{% if show_org %}
+{% if show_tasks %}
 <section class="section">
   <div class="section-head"><h2>Mijn taken{% if tasks.open_total %} <span class="count">{{ tasks.open_total }}</span>{% endif %}</h2><a class="button text" href="{% url 'festival_tasks' %}">Alle taken</a></div>
   {% if not edition %}
@@ -103,7 +103,7 @@
 
 {% if show_build %}
 <section class="section">
-  <div class="section-head"><h2>Opbouw{% if build_lists.open %} <span class="count">{{ build_lists.open }}</span>{% endif %}</h2><a class="button text" href="{% url 'festival_build_lists' %}">Alle lijsten</a></div>
+  <div class="section-head"><h2>Bouw en breek{% if build_lists.open %} <span class="count">{{ build_lists.open }}</span>{% endif %}</h2><a class="button text" href="{% url 'festival_build_lists' %}">Alle checklists</a></div>
   {% if not edition %}
   <div class="empty">{% icoon "planning" %}<strong>Er is nog geen editie</strong></div>
   {% elif build_lists.items %}
@@ -122,9 +122,9 @@
   </ul>
   {% if build_lists.more %}<p class="intro"><a href="{% url 'festival_build_lists' %}">En nog {{ build_lists.more }} lijst{{ build_lists.more|pluralize:"en" }}</a></p>{% endif %}
   {% elif build_lists.total %}
-  <div class="empty">{% icoon "vink" %}<strong>Alle opbouwlijsten zijn af</strong></div>
+  <div class="empty">{% icoon "vink" %}<strong>Alle checklists zijn af</strong></div>
   {% else %}
-  <div class="empty">{% icoon "check" %}<strong>Nog geen opbouwlijsten</strong></div>
+  <div class="empty">{% icoon "check" %}<strong>Nog geen checklists</strong></div>
   {% endif %}
 </section>
 {% endif %}

@@ -157,13 +157,13 @@ def test_reminders_go_out_once_per_deadline(organiser, edition):
     )
     Task.objects.create(edition=edition, title="Van niemand", due_date=today)
 
-    assert notify.send_reminders() == {"te_laat": 1, "bijna": 1}
-    assert notify.send_reminders() == {"te_laat": 0, "bijna": 0}
+    assert notify.send_reminders() == {"te_laat": 1, "bijna": 1, "zonder_eigenaar": 0}
+    assert notify.send_reminders() == {"te_laat": 0, "bijna": 0, "zonder_eigenaar": 0}
     assert Notification.objects.filter(user=organiser).count() == 2
 
     soon.due_date = today + timedelta(days=2)
     soon.save()
-    assert notify.send_reminders() == {"te_laat": 0, "bijna": 1}
+    assert notify.send_reminders() == {"te_laat": 0, "bijna": 1, "zonder_eigenaar": 0}
     late.refresh_from_db()
     assert late.reminded_late_for == late.due_date
 

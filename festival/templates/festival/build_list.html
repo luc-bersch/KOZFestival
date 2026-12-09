@@ -5,10 +5,11 @@
 <link rel="stylesheet" href="{% static 'festival/festival.css' %}">
 <script src="{% static 'festival/upload.js' %}" defer></script>
 {% endblock %}
-{% block back %}{% terug 'festival_build_lists' 'Opbouw' %}{% endblock %}
+{% block back %}{% terug 'festival_build_lists' 'Bouw en breek' %}{% endblock %}
 {% block page_title %}{{ build_list.title }}{% endblock %}
 {% block body_class %}page-narrow{% endblock %}
 {% block page_actions %}
+{% if manage_url %}<a class="button text" href="{{ manage_url }}">{% icoon "potlood" %}Klaarzetten</a>{% endif %}
 {% if can_manage %}
 <details class="menu" data-dismiss-on-outside>
   <summary class="icon-button" aria-label="Meer voor deze lijst">{% icoon "meer" %}</summary>
@@ -16,14 +17,14 @@
     <a class="menu-item" href="{% url 'festival_build_list_edit' build_list.pk %}" data-dialog>{% icoon "potlood" %}Aanpassen</a>
     <form method="post" action="{% url 'festival_build_list_reset' build_list.pk %}" data-confirm="Alle vinkjes weghalen?&#10;De regels blijven staan." data-confirm-label="Weghalen" data-confirm-danger="false">{% csrf_token %}<button class="menu-item" type="submit">{% icoon "oefenen" %}Vinkjes weghalen</button></form>
     <hr>
-    <form method="post" action="{% url 'festival_build_list_delete' build_list.pk %}" data-confirm="Opbouwlijst verwijderen?&#10;Ook alle regels en foto's verdwijnen." data-confirm-label="Verwijderen">{% csrf_token %}<button class="menu-item danger" type="submit">{% icoon "prullenbak" %}Verwijderen</button></form>
+    <form method="post" action="{% url 'festival_build_list_delete' build_list.pk %}" data-confirm="Checklist verwijderen?&#10;Ook alle regels en foto's verdwijnen." data-confirm-label="Verwijderen">{% csrf_token %}<button class="menu-item danger" type="submit">{% icoon "prullenbak" %}Verwijderen</button></form>
   </div>
 </details>
 {% endif %}
 {% endblock %}
 {% block content %}
 <div class="task-card">
-  <div class="task-tags">{% if total and done == total %}<span class="tag success">Alles klaar</span>{% endif %}{% if build_list.yearly %}<span class="tag neutral">Elk jaar</span>{% endif %}</div>
+  <div class="task-tags"><span class="tag neutral">{{ build_list.get_kind_display }}</span>{% if total and done == total %}<span class="tag success">Alles klaar</span>{% endif %}{% if build_list.yearly %}<span class="tag neutral">Elk jaar</span>{% endif %}</div>
   <dl class="meta-list">
     {% if build_list.event_day %}<dt>Dag</dt><dd>{{ build_list.event_day }} · {{ build_list.event_day.date|datum }}</dd>{% endif %}
     {% if build_list.lead %}<dt>Aanspreekpunt</dt><dd>{{ build_list.lead }}</dd>{% endif %}

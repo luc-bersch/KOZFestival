@@ -119,9 +119,8 @@ def _log(task, actor, text):
     TaskEvent.objects.create(task=task, actor=actor, kind=TaskEvent.Kind.CHANGE, text=text)
 
 
-@bands_required
-def act_detail(request, act_id):
-    act = get_object_or_404(Act.objects.select_related("event_day", "host"), pk=act_id)
+def _rider_sections(act):
+    """De riderregels van een act, per soort, met de twee vinkjes erbij."""
     items = list(act.tasks.select_related("completed_by").order_by("pk"))
     for item in items:
         item.ready = item.status == Task.Status.DONE
@@ -138,6 +137,33 @@ def act_detail(request, act_id):
                     "ready": sum(1 for item in rows if item.ready),
                 }
             )
+    return items, sections
+
+
+@bands_required
+def rider_checklist(request, act_id):
+    """De rider als checklist bij Bouw en breek, in de crew-app: alleen wat er
+    klaar moet staan en de vinkjes. Contactgegevens van de band en het
+    klaarzetten zelf staan op Backstage, bij Bands."""
+    act = get_object_or_404(Act.objects.select_related("event_day"), pk=act_id)
+    items, sections = _rider_sections(act)
+    return render(
+        request,
+        "festival/rider_checklist.html",
+        {
+            "act": act,
+            "sections": sections,
+            "total": len(items),
+            "arranged": sum(1 for item in items if item.arranged),
+            "ready": sum(1 for item in items if item.ready),
+        },
+    )
+
+
+@bands_required
+def act_detail(request, act_id):
+    act = get_object_or_404(Act.objects.select_related("event_day", "host"), pk=act_id)
+    items, sections = _rider_sections(act)
     can_manage = is_org_member(request.user)
     return render(
         request,
@@ -342,7 +368,7 @@ def _rider_task(item_id):
 
 @require_POST
 @bands_required
-def rider_item_toggle(request, item_id, step):
+def rider_item_toggle(request, item_id, step, checklist=False):
     """Eén van de twee vinkjes zetten of weghalen: de kern van de module, voor
     iedereen die de bands mag zien. Geregeld is de taak op bezig, klaar is de
     taak klaar; geregeld weghalen zet hem weer open."""
@@ -367,6 +393,8 @@ def rider_item_toggle(request, item_id, step):
                 Task.Status.OPEN: "Weer opengezet",
             }[target],
         )
+    if checklist:
+        return to_anchor("festival_rider_checklist", item.act.pk, f"regel-{item.pk}")
     return _to_act(item.act, f"regel-{item.pk}")
 
 

@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}{% if current_list %}{{ current_list.name }}{% else %}Taken{% endif %} · {{ platform_name }}{% endblock %}
+{% block title %}{% if after %}Na afloop{% elif current_list %}{{ current_list.name }}{% else %}Vooraf{% endif %} · {{ platform_name }}{% endblock %}
 {% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
-{% block page_title %}{% if current_list %}{{ current_list.name }}{% else %}Taken{% endif %}{% endblock %}
+{% block page_title %}{% if after %}Na afloop{% elif current_list %}{{ current_list.name }}{% else %}Vooraf{% endif %}{% endblock %}
 {% block page_actions %}
-{% hulp "Kies bovenaan een lijst en daaronder een categorie. In een lijst typ je onder elke categorie direct een nieuwe taak; de rest vul je later in. Tik op een taak voor stappen, foto's en reacties, en op het vinkje als hij klaar is. Lijsten en categorieën maak je zelf, via Lijsten." %}
+{% if after %}{% hulp "Wat er na het festival nog moet gebeuren: bedanken, verantwoorden, facturen sturen. Deze taken komen elk jaar terug. Heeft een taak niemand die hem oppakt, dan krijgt de hele organisatie de herinnering." %}{% else %}{% hulp "De actielijst van de organisatie, bijvoorbeeld uit de vergadering. Kies bovenaan een lijst en daaronder een categorie. In een lijst typ je onder elke categorie direct een nieuwe taak; de rest vul je later in. Tik op een taak voor stappen, foto's en reacties, en op het vinkje als hij klaar is. Lijsten en categorieën maak je zelf, via Lijsten." %}{% endif %}
 <details class="sheet"{% if form.errors %} open{% endif %}>
   <summary class="fab">{% icoon "plus" %}Taak</summary>
   <div class="sheet-panel">
@@ -41,10 +41,12 @@
     </div>
   </details>
 </div>
+{% if not after %}
 <div class="chips" role="group" aria-label="Lijst">
   {% for chip in list_chips %}<a class="chip" href="{{ chip.url }}"{% if chip.current %} aria-current="true"{% endif %}>{{ chip.label }}{% if chip.count %} ({{ chip.count }}){% endif %}</a>{% endfor %}
   <a class="chip chip-action" href="{% url 'festival_task_lists' %}">{% icoon "potlood" %}Lijsten</a>
 </div>
+{% endif %}
 {% if current_list.description %}<p class="intro">{{ current_list.description }}</p>{% endif %}
 {% if category_chips and current_list or category_chips and loose %}
 <div class="chips" role="group" aria-label="Categorie">
@@ -53,12 +55,12 @@
 {% endif %}
 <form method="get" class="search-form" role="search">
   {% for key, value in hidden.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
-  <div class="field"><label class="visually-hidden" for="taak-zoek">Zoeken in taken</label><input id="taak-zoek" type="search" name="q" value="{{ query }}" placeholder="Zoeken in {% if current_list %}{{ current_list.name }}{% else %}taken{% endif %}"></div>
+  <div class="field"><label class="visually-hidden" for="taak-zoek">Zoeken in taken</label><input id="taak-zoek" type="search" name="q" value="{{ query }}" placeholder="Zoeken in {% if after %}na afloop{% elif current_list %}{{ current_list.name }}{% else %}taken{% endif %}"></div>
 </form>
 {% if not board and scope != "klaar" and not query %}
 <form class="inline-add alone quick-add" method="post" action="{% url 'festival_task_quick_add' %}">
   {% csrf_token %}
-  <input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="lijst" value="{{ quick.list }}"><input type="hidden" name="cat" value="{{ quick.cat }}"><input type="hidden" name="toon" value="{{ quick.scope }}">
+  <input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="lijst" value="{{ quick.list }}"><input type="hidden" name="cat" value="{{ quick.cat }}"><input type="hidden" name="toon" value="{{ quick.scope }}"><input type="hidden" name="fase" value="{{ quick.phase }}">
   <div class="field"><label class="visually-hidden" for="snel-taak">Nieuwe taak</label><input id="snel-taak" type="text" name="title" maxlength="160" placeholder="Nieuwe taak" enterkeyhint="done" required></div>
   <button class="button tonal" type="submit">{% icoon "plus" %}Taak</button>
 </form>
@@ -107,7 +109,7 @@
 </section>
 {% endfor %}
 {% else %}
-  <div class="empty">{% icoon "check" %}<strong>{% if query %}Geen taak gevonden voor "{{ query }}"{% elif scope == "mij" %}Je hebt hier geen open taken{% elif scope == "klaar" %}Nog niets afgerond{% else %}Er zijn geen open taken{% endif %}</strong>{% if scope != "klaar" and not query %}<p>Typ hierboven een taak, of gebruik de knop Taak voor alle velden.</p>{% endif %}</div>
+  <div class="empty">{% icoon "check" %}<strong>{% if query %}Geen taak gevonden voor "{{ query }}"{% elif scope == "mij" %}Je hebt hier geen open taken{% elif scope == "klaar" %}Nog niets afgerond{% elif after %}Nog niets voor na afloop{% else %}Er zijn geen open taken{% endif %}</strong>{% if scope != "klaar" and not query %}<p>Typ hierboven een taak, of gebruik de knop Taak voor alle velden.</p>{% endif %}</div>
 {% endif %}
-{% if not lists %}<p class="intro">Tip: deel de taken in met eigen <a href="{% url 'festival_task_lists' %}">lijsten en categorieën</a>, bijvoorbeeld Sponsoring of Productie.</p>{% endif %}
+{% if not lists and not after %}<p class="intro">Tip: deel de taken in met eigen <a href="{% url 'festival_task_lists' %}">lijsten en categorieën</a>, bijvoorbeeld Sponsoring of Productie.</p>{% endif %}
 {% endblock %}

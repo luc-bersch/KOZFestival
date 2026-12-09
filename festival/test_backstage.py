@@ -100,6 +100,9 @@ def test_without_the_setting_nothing_changes(client):
 @pytest.mark.parametrize(
     "path",
     [
+        "/organisatie/",
+        "/organisatie/taken/",
+        "/organisatie/taken/lijsten/",
         "/organisatie/sponsoring/",
         "/organisatie/sponsoring/deals/",
         "/organisatie/vrijkaarten/",
@@ -121,8 +124,8 @@ def test_organisation_screens_do_not_exist_on_the_crew_address(crew, organiser, 
     assert response["Location"] == f"https://{STAGE}{path}"
 
 
-def test_the_crew_address_keeps_hours_tasks_and_allowances(crew, organiser):
-    for path in ("/", "/organisatie/", "/organisatie/taken/", "/organisatie/opbouw/"):
+def test_the_crew_address_keeps_hours_checklists_and_allowances(crew, organiser):
+    for path in ("/", "/organisatie/opbouw/"):
         assert crew.get(path).status_code == 200, path
     # Vergoedingen vraagt een toestelbevestiging en blijft daarom hier.
     response = crew.get("/organisatie/inrichting/vergoedingen/")
@@ -130,7 +133,7 @@ def test_the_crew_address_keeps_hours_tasks_and_allowances(crew, organiser):
 
 
 @pytest.mark.parametrize(
-    "path", ["/organisatie/", "/organisatie/taken/", "/klokken/", "/beheer/", "/organisatie/inrichting/vergoedingen/"]
+    "path", ["/klokken/", "/beheer/", "/organisatie/inrichting/vergoedingen/"]
 )
 def test_crew_screens_do_not_exist_on_backstage(crew, stage, organiser, path):
     enter(crew, stage)
@@ -287,7 +290,7 @@ def test_the_crew_address_makes_no_ticket_without_a_browser_to_bind_it_to(crew, 
 
 
 @pytest.mark.parametrize(
-    "target", ["https://evil.example/", "//evil.example/", "/organisatie/taken/", "/beheer/", "javascript:alert(1)", ""]
+    "target", ["https://evil.example/", "//evil.example/", "/klokken/", "/beheer/", "javascript:alert(1)", ""]
 )
 def test_the_ticket_never_leads_anywhere_but_backstage(crew, stage, organiser, target):
     crew_url = begin(stage)
@@ -332,9 +335,9 @@ def test_logging_out_on_one_address_logs_out_on_both(crew, stage, organiser, whe
     assert Session.objects.count() == 3
     (crew if where == "crew" else stage).post("/uitloggen/")
     assert stage.get(HOME).status_code == 302
-    assert crew.get("/organisatie/taken/").status_code == 302
+    assert crew.get("/organisatie/opbouw/").status_code == 302
     # Alleen de eigen sessies; een ander blijft ingelogd.
-    assert bystander.get("/organisatie/taken/").status_code == 200
+    assert bystander.get("/organisatie/opbouw/").status_code == 200
 
 
 def test_someone_else_logging_in_on_the_crew_address_ends_backstage(crew, stage, organiser):
@@ -345,7 +348,7 @@ def test_someone_else_logging_in_on_the_crew_address_ends_backstage(crew, stage,
     other = make_user("ander")
     give(other)
     crew.post("/inloggen/", {"username": "ander", "password": "een-lang-testwachtwoord"})
-    assert crew.get("/organisatie/taken/").wsgi_request.user == other
+    assert crew.get("/organisatie/opbouw/").wsgi_request.user == other
     response = stage.get(HOME)
     assert response.status_code == 302 and response["Location"].startswith("/inloggen/")
     # En de nieuwe overstap levert het account van de ander op.
@@ -376,7 +379,7 @@ def test_a_backstage_session_is_worth_nothing_on_the_crew_address(crew, stage, o
     Session.objects.filter(session_key=crew.session.session_key).update(expire_date=timezone.now() - timedelta(seconds=1))
     thief = Client(HTTP_HOST=CREW)
     thief.cookies["sessionid"] = stolen
-    response = thief.get("/organisatie/taken/")
+    response = thief.get("/organisatie/opbouw/")
     assert response.status_code == 302 and response["Location"].startswith("/inloggen/")
     # De sessie is weg, dus ook geen nieuw kaartje voor Backstage.
     assert not Session.objects.filter(session_key=stolen).exists()
@@ -471,13 +474,47 @@ def test_old_ticket_numbers_are_cleaned_up(crew, stage, organiser):
 # --- Menu's en de geïnstalleerde app -----------------------------------------
 
 
-def test_the_crew_app_shows_only_hours_and_tasks(crew, organiser):
-    html = crew.get("/organisatie/taken/").content.decode()
+def test_the_crew_app_shows_only_hours_and_checklists(crew, organiser):
+    html = crew.get("/organisatie/opbouw/").content.decode()
     assert f"https://{STAGE}{HOME}" in html
-    for gone in ("Sponsoring", "Vrijkaarten", "Draaiboek", "Contacten", "Besluiten", "Bezoekersapp"):
+    for gone in ("Sponsoring", "Vrijkaarten", "Draaiboek", "Contacten", "Besluiten", "Bezoekersapp", "Vooraf", "Na afloop"):
         assert f">{gone}</a>" not in html and f"<span>{gone}</span>" not in html, gone
     start = crew.get("/").content.decode()
     assert f"https://{STAGE}{HOME}" in start
+
+
+# --- Checklists van bouw en breek: op beide adressen ------------------------
+
+
+def test_checklists_exist_on_both_addresses_but_are_managed_on_backstage(crew, stage, organiser):
+    from festival.models import BuildItem, BuildList, Edition
+
+    edition = Edition.current() or Edition.objects.create(name="KOZ 2027", is_current=True)
+    checklist = BuildList.objects.create(edition=edition, title="Mainstage", kind="afbraak")
+    item = BuildItem.objects.create(build_list=checklist, kind="doen", text="Kabels oprollen")
+    path = f"/organisatie/opbouw/{checklist.pk}/"
+    # In de crew-app: afvinken wel, aanpassen niet; wel een knop naar Backstage.
+    html = crew.get(path).content.decode()
+    assert "Kabels oprollen" in html and f"https://{STAGE}{path}" in html
+    assert crew.post(f"/organisatie/opbouw/{checklist.pk}/regel/", {"kind": "doen", "text": "x"}).status_code == 403
+    assert crew.post(f"/organisatie/opbouw/{checklist.pk}/verwijderen/").status_code == 403
+    assert BuildList.objects.filter(pk=checklist.pk).exists()
+    crew.post(f"/organisatie/opbouw/regel/{item.pk}/", {"done": "1"})
+    item.refresh_from_db()
+    assert item.done
+    # De overstap mag er uitkomen, en daar kan de organisatie aanpassen.
+    response = enter(crew, stage, path)
+    assert response["Location"] == path
+    assert stage.post(f"/organisatie/opbouw/{checklist.pk}/regel/", {"kind": "doen", "text": "Hekken"}).status_code == 302
+    assert checklist.items.filter(text="Hekken").exists()
+
+
+def test_tasks_of_the_organisation_live_on_backstage(crew, stage, organiser):
+    response = crew.get("/organisatie/taken/?fase=na")
+    assert response.status_code == 302 and response["Location"] == f"https://{STAGE}/organisatie/taken/?fase=na"
+    enter(crew, stage)
+    html = stage.get("/organisatie/taken/?fase=na").content.decode()
+    assert "Na afloop" in html and "Vooraf" in html and "Bouw en breek" in html
 
 
 def test_a_volunteer_sees_no_backstage_link(crew):

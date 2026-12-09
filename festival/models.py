@@ -183,6 +183,15 @@ class RiderKind(models.TextChoices):
 RIDER_CATEGORY = "Riders"
 
 
+class Phase(models.TextChoices):
+    """Bij welke lijst van de organisatie een taak hoort. Wat er tijdens bouw
+    en breek moet gebeuren staat niet hier maar in de checklists
+    (``BuildList``) en de riders."""
+
+    BEFORE = "vooraf", "Vooraf"
+    AFTER = "na", "Na afloop"
+
+
 class Task(models.Model):
     class Status(models.TextChoices):
         OPEN = "open", "Open"
@@ -206,6 +215,9 @@ class Task(models.Model):
         related_name="tasks",
     )
     title = models.CharField("taak", max_length=160)
+    phase = models.CharField(
+        "wanneer", max_length=8, choices=Phase.choices, default=Phase.BEFORE
+    )
     description = models.TextField("toelichting", blank=True)
     category = models.ForeignKey(
         Category,
@@ -475,16 +487,21 @@ class TaskEvent(models.Model):
 
 
 class BuildList(models.Model):
-    """Een opbouwlijst: wat er nodig is en wat er moet gebeuren op één plek.
+    """Een checklist voor bouw of breek: wat er nodig is en wat er moet gebeuren op één plek.
 
     Bijvoorbeeld "Mainstage" of "Entree". De organisatie zet de lijst klaar,
     de opbouwploeg vinkt af op het terrein.
     """
 
+    class Kind(models.TextChoices):
+        BUILD = "opbouw", "Opbouw"
+        TEARDOWN = "afbraak", "Afbraak"
+
     edition = models.ForeignKey(
         Edition, on_delete=models.CASCADE, related_name="build_lists"
     )
     title = models.CharField("naam", max_length=120)
+    kind = models.CharField("soort", max_length=8, choices=Kind.choices, default=Kind.BUILD)
     description = models.TextField("toelichting", blank=True)
     event_day = models.ForeignKey(
         EventDay,

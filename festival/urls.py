@@ -48,6 +48,20 @@ urlpatterns = [
     # Opbouwlijsten
     path("opbouw/", views_build.build_lists, name="festival_build_lists"),
     path("opbouw/<int:list_id>/", views_build.build_list_detail, name="festival_build_list"),
+    # De rider van een band als checklist (de band zelf staat onder bands/).
+    path("opbouw/band/<int:act_id>/", views_bands.rider_checklist, name="festival_rider_checklist"),
+    path(
+        "opbouw/band/regel/<int:item_id>/geregeld/",
+        views_bands.rider_item_toggle,
+        {"step": "geregeld", "checklist": True},
+        name="festival_checklist_rider_arranged",
+    ),
+    path(
+        "opbouw/band/regel/<int:item_id>/klaar/",
+        views_bands.rider_item_toggle,
+        {"step": "klaar", "checklist": True},
+        name="festival_checklist_rider_ready",
+    ),
     path("opbouw/<int:list_id>/aanpassen/", views_build.build_list_edit, name="festival_build_list_edit"),
     path("opbouw/<int:list_id>/verwijderen/", views_build.build_list_delete, name="festival_build_list_delete"),
     path("opbouw/<int:list_id>/opnieuw/", views_build.build_list_reset, name="festival_build_list_reset"),

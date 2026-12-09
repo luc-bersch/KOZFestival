@@ -81,6 +81,7 @@ PROTECTED = [
 # Gelijk aan festival/backstage.py: wat op Backstage staat als dat aan is.
 BACKSTAGE_PREFIXES = (
     "/organisatie/backstage/",
+    "/organisatie/taken/",
     "/organisatie/sponsoring/",
     "/organisatie/vrijkaarten/",
     "/organisatie/contacten/",
@@ -90,10 +91,13 @@ BACKSTAGE_PREFIXES = (
     "/organisatie/bezoekers/",
     "/organisatie/inrichting/",
 )
+BACKSTAGE_EXACT = ("/organisatie/",)
 BACKSTAGE_EXCEPTIONS = ("/organisatie/inrichting/vergoedingen/",)
 
 
 def on_backstage(path):
+    if path in BACKSTAGE_EXACT:
+        return True
     return path.startswith(BACKSTAGE_PREFIXES) and not path.startswith(BACKSTAGE_EXCEPTIONS)
 
 
@@ -224,7 +228,7 @@ class Check:
                 f"{path} stuurt naar inloggen",
                 f"{status} {target}",
             )
-        status, _, _ = self.request("/organisatie/taken/", data={"title": "rooktest"})
+        status, _, _ = self.request("/organisatie/opbouw/", data={"title": "rooktest"})
         self.ok(status == 403, "een formulier zonder CSRF-token wordt geweigerd", str(status))
         status, _, _ = self.request("/django-admin/")
         self.ok(status in (302, 404), "de Django-beheerpagina ligt niet open", str(status))
@@ -264,7 +268,7 @@ class Check:
             "een wachtwoord wordt hier niet aangenomen",
             str(status),
         )
-        for path in ("/klokken/", "/beheer/", "/organisatie/taken/", "/organisatie/inrichting/vergoedingen/"):
+        for path in ("/klokken/", "/beheer/", "/organisatie/inrichting/vergoedingen/"):
             status, headers, _ = self.request(path, base=base)
             target = headers.get("Location", "")
             self.ok(status == 302 and target == self.base + path, f"{path} bestaat hier niet en gaat naar de crew-app", f"{status} {target}")

@@ -5,6 +5,7 @@ Opbouw (de opbouwploeg, de organisatie en beheerders) kan ze bekijken en
 afvinken.
 """
 
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Max, Q
@@ -14,17 +15,32 @@ from django.views.decorators.http import require_GET, require_POST
 
 from uren.audit import record_event
 
-from . import limits
-from .access import build_required, is_org_member
+from . import backstage, limits
+from .access import build_required, can_see_bands, is_org_member
 from .files import MAX_FILES_PER_UPLOAD, fetch, serve, store_uploads
 from .forms import BuildItemForm, BuildListForm
-from .models import BuildAttachment, BuildItem, BuildList, Edition
+from .models import Act, BuildAttachment, BuildItem, BuildList, Edition
 from .shortcuts import no_edition, to_anchor, wanted
 
 
-def _manager_only(request):
-    """Klaarzetten en aanpassen is aan de organisatie."""
+def can_manage_here(request):
+    """Klaarzetten en aanpassen is aan de organisatie, en gebeurt op
+    Backstage: in de crew-app vink je alleen af. Zonder Backstage is er maar
+    één adres en kan het daar."""
     if not is_org_member(request.user):
+        return False
+    return not backstage.enabled() or bool(getattr(request, "on_backstage", False))
+
+
+def _manage_url(request):
+    """Voor de organisatie in de crew-app: hetzelfde scherm op Backstage."""
+    if backstage.enabled() and not getattr(request, "on_backstage", False) and is_org_member(request.user):
+        return f"https://{settings.BACKSTAGE_HOST}{request.path}"
+    return ""
+
+
+def _manager_only(request):
+    if not can_manage_here(request):
         raise PermissionDenied
 
 
@@ -44,7 +60,7 @@ def build_lists(request):
     edition = Edition.current()
     if edition is None:
         return no_edition(request)
-    can_manage = is_org_member(request.user)
+    can_manage = can_manage_here(request)
 
     form = BuildListForm(request.POST or None, edition=edition) if can_manage else None
     if request.method == "POST":
@@ -59,7 +75,7 @@ def build_lists(request):
             build_list.edition = edition
             build_list.created_by = request.user
             build_list.save()
-            messages.success(request, "De opbouwlijst is toegevoegd.")
+            messages.success(request, "De checklist is toegevoegd.")
             return _to_list(build_list)
 
     lists = list(
@@ -67,14 +83,32 @@ def build_lists(request):
             BuildList.objects.filter(edition=edition).select_related("event_day", "lead")
         ).order_by("title")
     )
-    groups = {}
-    for item in lists:
-        if item.event_day:
-            key = (0, str(item.event_day.date), item.event_day.name)
-            heading = item.event_day
-        else:
-            key, heading = (1, "", ""), "Zonder dag"
-        groups.setdefault(key, {"heading": heading, "lists": []})["lists"].append(item)
+    sections = []
+    for kind, title in BuildList.Kind.choices:
+        groups = {}
+        for item in lists:
+            if item.kind != kind:
+                continue
+            if item.event_day:
+                key = (0, str(item.event_day.date), item.event_day.name)
+                heading = item.event_day
+            else:
+                key, heading = (1, "", ""), "Zonder dag"
+            groups.setdefault(key, {"heading": heading, "lists": []})["lists"].append(item)
+        if groups:
+            sections.append({"title": title, "groups": [groups[key] for key in sorted(groups)]})
+    # De rider van een band is ook een checklist, voor wie de bands mag zien.
+    acts = []
+    if can_see_bands(request.user):
+        from .views_bands import in_running_order, with_progress
+
+        acts = [
+            act
+            for act in in_running_order(
+                with_progress(Act.objects.filter(edition=edition).select_related("event_day"))
+            )
+            if act.item_total
+        ]
 
     return render(
         request,
@@ -83,7 +117,9 @@ def build_lists(request):
             "edition": edition,
             "form": form,
             "can_manage": can_manage,
-            "groups": [groups[key] for key in sorted(groups)],
+            "manage_url": _manage_url(request),
+            "sections": sections,
+            "acts": acts,
         },
     )
 
@@ -107,11 +143,12 @@ def build_list_detail(request, list_id):
     ]
     for section in sections:
         section["done"] = sum(1 for item in section["items"] if item.done)
-    can_manage = is_org_member(request.user)
+    can_manage = can_manage_here(request)
     return render(
         request,
         "festival/build_list.html",
         {
+            "manage_url": _manage_url(request),
             "build_list": build_list,
             "sections": sections,
             "total": len(items),

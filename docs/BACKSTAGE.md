@@ -1,7 +1,8 @@
 # Backstage
 
 De organisatie op een eigen adres: `backstage.koz-festival.nl`. De crew-app
-(`crew.koz-festival.nl`) is voor vrijwilligers en gaat over uren en taken.
+(`crew.koz-festival.nl`) is voor vrijwilligers en gaat over uren en de
+checklists van bouw en breek.
 Het is één installatie en één database; elk adres toont alleen zijn eigen
 schermen. De code staat in `festival/backstage.py`, de tests in
 `festival/test_backstage.py`.
@@ -12,8 +13,14 @@ Zonder de variabele `BACKSTAGE_HOST` staat het uit en is alles zoals het was.
 
 | Adres | Schermen |
 | --- | --- |
-| crew-app | Start, Klokken, Mijn uren, Tegoeden, Check, Taken (Mijn week, Taken, Opbouw), Beheer, Mijn account, Vergoedingen |
-| Backstage | Sponsoring, Vrijkaarten, Contacten, Draaiboek, Bands, Bezoekersapp, Besluiten, Inrichting |
+| crew-app | Start, Klokken, Mijn uren, Tegoeden, Check, Bouw en breek (afvinken), Beheer, Mijn account, Vergoedingen |
+| Backstage | Taken (Mijn week, Vooraf, Bouw en breek, Na afloop), Sponsoring, Vrijkaarten, Contacten, Draaiboek, Bands, Bezoekersapp, Besluiten, Inrichting |
+| beide | Bouw en breek (`/organisatie/opbouw/`): de crew vinkt af in de crew-app, de organisatie zet klaar op Backstage |
+
+Mijn week is precies `/organisatie/` (`BACKSTAGE_EXACT`), zodat de rest onder
+`/organisatie/` zijn eigen plek houdt. De checklists staan in
+`BOTH_PREFIXES`: op het crew-adres kun je er alleen afvinken, met de knop
+Klaarzetten naar hetzelfde scherm op Backstage (`views_build.can_manage_here`).
 
 De indeling gaat op het pad (`BACKSTAGE_PREFIXES`). Een oude link of
 bladwijzer naar een scherm op het verkeerde adres gaat vanzelf door naar het

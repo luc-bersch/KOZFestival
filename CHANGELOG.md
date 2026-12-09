@@ -1,5 +1,26 @@
 # Changelog
 
+## Taken in drie fases — 2026-12-09
+
+Op verzoek van de eigenaar. Migraties: `festival` 0016 (fase bij een taak,
+soort bij een checklist) en 0017 (de lijst Na het festival wordt de fase Na
+afloop).
+
+- **Vooraf, Bouw en breek, Na afloop.** De taken van de organisatie staan in
+  drie tabbladen naast Mijn week. Vooraf is de actielijst (met eigen lijsten
+  en categorieën), Na afloop wat er na het festival nog moet.
+- **Taken staan op Backstage.** Mijn week, Vooraf en Na afloop zijn verhuisd
+  van de crew-app naar Backstage; een oude link gaat vanzelf mee.
+- **Bouw en breek: checklists in de crew-app.** Opbouwlijsten heten nu
+  checklists en zijn er voor de opbouw of de afbraak. De rider van elke band
+  staat erbij als checklist (voor wie de bands mag zien). Klaarzetten gebeurt
+  op Backstage; in de crew-app vink je af.
+- **Na afloop**: taken komen elk jaar terug, met de deadline twee weken na
+  de laatste showdag. Heeft niemand een taak opgepakt, dan krijgt de hele
+  organisatie de herinnering. Nieuw klaargezet: Stichting Welzijnszorg (foto
+  en artikel van de KOZ Kids-middag delen en de factuur van € 7.500 sturen).
+- Riderregels staan niet meer tussen de gewone taken.
+
 ## Riders uitlezen, bedrijfsgegevens opzoeken, gebruiksgemak — 2026-12-08
 
 Op verzoek van de eigenaar. Migraties: `sponsoring` 0009 (telefoon bij een

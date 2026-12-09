@@ -17,6 +17,7 @@ SECTIONS = {
     "festival_build_lists": "opbouw",
     "festival_build_list": "opbouw",
     "festival_build_list_edit": "opbouw",
+    "festival_rider_checklist": "opbouw",
     "festival_acts": "bands",
     "festival_act": "bands",
     "festival_act_edit": "bands",
@@ -79,5 +80,7 @@ def navigation(request):
         # module heeft, krijgt er een eigen tab voor.
         "nav_in_organisation": section in ORGANISATION_SECTIONS,
         "nav_in_build": section == "opbouw",
+        # De tabbladen van de taken: Mijn week, Vooraf, Bouw en breek, Na afloop.
+        "nav_task_tabs": section in {"week", "taken", "opbouw"},
         "nav_in_bands": section == "bands",
     }

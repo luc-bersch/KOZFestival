@@ -186,4 +186,33 @@ def test_start_screen_shows_open_lists_to_the_crew(client, build_list, crew):
     assert f'href="{reverse("festival_build_lists")}"' in bar and f'href="{reverse("festival_home")}"' not in bar
 
     build_list.items.update(done=True)
-    assert "Alle opbouwlijsten zijn af" in client.get(reverse("start")).content.decode()
+    assert "Alle checklists zijn af" in client.get(reverse("start")).content.decode()
+
+
+def test_build_and_teardown_are_separate_and_riders_are_checklists(client, organiser, edition):
+    from festival.models import Act, BuildList, Task
+
+    BuildList.objects.create(edition=edition, title="Hekken plaatsen", kind="opbouw")
+    BuildList.objects.create(edition=edition, title="Hekken ophalen", kind="afbraak")
+    act = Act.objects.create(edition=edition, name="De Band")
+    line = Task.objects.create(edition=edition, act=act, title="Handdoeken", rider_kind="backstage")
+    html = client.get(reverse("festival_build_lists")).content.decode()
+    assert html.index("<h2>Opbouw</h2>") < html.index("Hekken plaatsen") < html.index("<h2>Afbraak</h2>") < html.index("Hekken ophalen")
+    assert "Riders" in html and reverse("festival_rider_checklist", args=[act.pk]) in html
+    # De rider als checklist: afvinken in twee stappen, terug naar dezelfde lijst.
+    page = client.get(reverse("festival_rider_checklist", args=[act.pk])).content.decode()
+    assert "Handdoeken" in page
+    response = client.post(reverse("festival_checklist_rider_ready", args=[line.pk]), {"done": "1"})
+    assert response["Location"].startswith(reverse("festival_rider_checklist", args=[act.pk]))
+    line.refresh_from_db()
+    assert line.status == "klaar"
+
+
+def test_the_build_crew_ticks_riders_only_with_the_bands_module(client, edition, crew):
+    from festival.models import Act, Task
+
+    act = Act.objects.create(edition=edition, name="De Band")
+    line = Task.objects.create(edition=edition, act=act, title="Handdoeken", rider_kind="backstage")
+    assert "Riders" not in client.get(reverse("festival_build_lists")).content.decode()
+    assert client.get(reverse("festival_rider_checklist", args=[act.pk])).status_code == 403
+    assert client.post(reverse("festival_checklist_rider_ready", args=[line.pk]), {"done": "1"}).status_code == 403

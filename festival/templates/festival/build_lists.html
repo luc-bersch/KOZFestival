@@ -1,16 +1,17 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}Opbouw · {{ platform_name }}{% endblock %}
+{% block title %}Bouw en breek · {{ platform_name }}{% endblock %}
 {% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
-{% block page_title %}Opbouw{% endblock %}
+{% block page_title %}Bouw en breek{% endblock %}
 {% block page_actions %}
-{% hulp "Per plek op het terrein een lijst met wat er nodig is en wat er moet gebeuren. Tik op een lijst en vink af wat klaar is." %}
+{% hulp "De checklists voor de opbouw en de afbraak, per plek op het terrein, en de rider van elke band. Tik op een lijst en vink af wat klaar is." %}
+{% if manage_url %}<a class="button text" href="{{ manage_url }}">{% icoon "potlood" %}Klaarzetten</a>{% endif %}
 {% if can_manage %}
 <details class="sheet"{% if form.errors %} open{% endif %}>
-  <summary class="fab">{% icoon "plus" %}Lijst</summary>
+  <summary class="fab">{% icoon "plus" %}Checklist</summary>
   <div class="sheet-panel">
     <div class="sheet-handle" aria-hidden="true"></div>
-    <header class="dialog-head"><h2>Opbouwlijst toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <header class="dialog-head"><h2>Checklist toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
     <form method="post" class="dialog-body">
       {% csrf_token %}
       {% include "uren/partials/form_fields.html" %}
@@ -22,24 +23,46 @@
 {% endblock %}
 {% block content %}
 {% include "festival/_tabs.html" %}
-{% if groups %}
-<ul class="list">
-  {% for group in groups %}
-    <li class="list-group">{% if group.heading.date %}{{ group.heading.name }} · {{ group.heading.date|datum }}{% else %}{{ group.heading }}{% endif %}</li>
-    {% for item in group.lists %}
+{% for section in sections %}
+<section class="section">
+  <div class="section-head"><h2>{{ section.title }}</h2></div>
+  <ul class="list">
+    {% for group in section.groups %}
+      <li class="list-group">{% if group.heading.date %}{{ group.heading.name }} · {{ group.heading.date|datum }}{% else %}{{ group.heading }}{% endif %}</li>
+      {% for item in group.lists %}
+      <li>
+        <span class="item-lead icon-tile">{% if item.item_total and item.item_done == item.item_total %}{% icoon "vink" %}{% else %}{% icoon "check" %}{% endif %}</span>
+        <div class="item-main">
+          <span class="item-title"><a class="item-link" href="{% url 'festival_build_list' item.pk %}">{{ item.title }}</a>{% if item.item_total and item.item_done == item.item_total %}<span class="tag success">Klaar</span>{% endif %}</span>
+          <span class="item-sub">{% if item.item_total %}{{ item.item_done }} van {{ item.item_total }} afgevinkt{% else %}Nog geen regels{% endif %}{% if item.lead %} · {{ item.lead }}{% endif %}</span>
+          {% if item.item_total %}<progress class="task-progress" value="{{ item.item_done }}" max="{{ item.item_total }}" aria-label="{{ item.item_done }} van {{ item.item_total }} afgevinkt"></progress>{% endif %}
+        </div>
+        {% icoon "verder" "chevron" %}
+      </li>
+      {% endfor %}
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% if acts %}
+<section class="section">
+  <div class="section-head"><h2>Riders</h2></div>
+  <ul class="list">
+    {% for act in acts %}
     <li>
-      <span class="item-lead icon-tile">{% if item.item_total and item.item_done == item.item_total %}{% icoon "vink" %}{% else %}{% icoon "check" %}{% endif %}</span>
+      <span class="item-lead icon-tile">{% if act.item_ready == act.item_total %}{% icoon "vink" %}{% else %}{% icoon "muziek" %}{% endif %}</span>
       <div class="item-main">
-        <span class="item-title"><a class="item-link" href="{% url 'festival_build_list' item.pk %}">{{ item.title }}</a>{% if item.item_total and item.item_done == item.item_total %}<span class="tag success">Klaar</span>{% endif %}</span>
-        <span class="item-sub">{% if item.item_total %}{{ item.item_done }} van {{ item.item_total }} afgevinkt{% else %}Nog geen regels{% endif %}{% if item.lead %} · {{ item.lead }}{% endif %}</span>
-        {% if item.item_total %}<progress class="task-progress" value="{{ item.item_done }}" max="{{ item.item_total }}" aria-label="{{ item.item_done }} van {{ item.item_total }} afgevinkt"></progress>{% endif %}
+        <span class="item-title"><a class="item-link" href="{% url 'festival_rider_checklist' act.pk %}">{{ act.name }}</a>{% if act.item_ready == act.item_total %}<span class="tag success">Klaar</span>{% endif %}</span>
+        <span class="item-sub">{{ act.item_ready }} van {{ act.item_total }} klaar{% if act.event_day %} · {{ act.event_day }}{% endif %}{% if act.start_time %} {{ act.start_time|time:"H:i" }}{% endif %}</span>
+        <progress class="task-progress" value="{{ act.item_ready }}" max="{{ act.item_total }}" aria-label="{{ act.item_ready }} van {{ act.item_total }} klaar"></progress>
       </div>
       {% icoon "verder" "chevron" %}
     </li>
     {% endfor %}
-  {% endfor %}
-</ul>
-{% else %}
-  <div class="empty">{% icoon "check" %}<strong>Nog geen opbouwlijsten</strong>{% if can_manage %}<p>Maak een lijst per plek, bijvoorbeeld Mainstage of Entree.</p>{% else %}<p>De organisatie zet de lijsten klaar.</p>{% endif %}</div>
+  </ul>
+</section>
+{% endif %}
+{% if not sections and not acts %}
+  <div class="empty">{% icoon "check" %}<strong>Nog geen checklists</strong>{% if can_manage %}<p>Maak een checklist per plek, bijvoorbeeld Mainstage of Entree, voor de opbouw of de afbraak.</p>{% else %}<p>De organisatie zet de checklists klaar.</p>{% endif %}</div>
 {% endif %}
 {% endblock %}

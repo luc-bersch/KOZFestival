@@ -11,6 +11,7 @@
 </div>
 <ul class="list start-links">
   {% if show_org %}
+  <li><span class="item-lead icon-tile">{% icoon "beschikbaar" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_home' %}">Taken</a></span><span class="item-sub">Vooraf, bouw en breek en na afloop</span></div>{% icoon "verder" "chevron" %}</li>
   <li><span class="item-lead icon-tile">{% icoon "geld" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'sponsoring_home' %}">Sponsoring</a></span><span class="item-sub">Deals, pakketten en facturen</span></div>{% icoon "verder" "chevron" %}</li>
   <li><span class="item-lead icon-tile">{% icoon "pasje" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'sponsoring_tickets' %}">Vrijkaarten</a></span><span class="item-sub">Wie er kaarten krijgt en wat is uitgegeven</span></div>{% icoon "verder" "chevron" %}</li>
   <li><span class="item-lead icon-tile">{% icoon "telefoon" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_contacts' %}">Contacten</a></span><span class="item-sub">Leveranciers, sponsoren en wie je moet kunnen bellen</span></div>{% icoon "verder" "chevron" %}</li>
@@ -24,6 +25,6 @@
   {% if show_admin %}
   <li><span class="item-lead icon-tile">{% icoon "instellingen" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_setup' %}">Inrichting</a></span><span class="item-sub">Editie, dagen en categorieën</span></div>{% icoon "verder" "chevron" %}</li>
   {% endif %}
-  <li><span class="item-lead icon-tile">{% icoon "crew" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{{ crew_url }}">Crew-app</a></span><span class="item-sub">Uren, taken en opbouw</span></div>{% icoon "verder" "chevron" %}</li>
+  <li><span class="item-lead icon-tile">{% icoon "crew" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{{ crew_url }}">Crew-app</a></span><span class="item-sub">Uren en de checklists van bouw en breek</span></div>{% icoon "verder" "chevron" %}</li>
 </ul>
 {% endblock %}

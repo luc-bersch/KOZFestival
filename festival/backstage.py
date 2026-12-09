@@ -1,8 +1,9 @@
 """Backstage: de schermen van de organisatie op een eigen adres.
 
-De crew-app (``CREW_HOST``) is voor vrijwilligers: uren en taken. Wat alleen
-de organisatie aangaat (sponsoring, vrijkaarten, contacten, besluiten,
-draaiboek, bands, het beheer van de bezoekersapp, Inrichting) staat op
+De crew-app (``CREW_HOST``) is voor vrijwilligers: uren en de checklists van
+bouw en breek. Wat alleen de organisatie aangaat (de taken van vooraf en na
+afloop, sponsoring, vrijkaarten, contacten, besluiten, draaiboek, bands, het
+beheer van de bezoekersapp, Inrichting) staat op
 ``BACKSTAGE_HOST``, bijvoorbeeld backstage.koz-festival.nl. Het is dezelfde
 installatie en dezelfde database; elk adres toont alleen zijn eigen schermen.
 Zonder ``BACKSTAGE_HOST`` verandert er niets.
@@ -72,6 +73,7 @@ from .models import HandoffNonce
 # Wat op Backstage staat. Alles daarbuiten is van de crew-app.
 BACKSTAGE_PREFIXES = (
     "/organisatie/backstage/",
+    "/organisatie/taken/",
     "/organisatie/sponsoring/",
     "/organisatie/vrijkaarten/",
     "/organisatie/contacten/",
@@ -81,6 +83,12 @@ BACKSTAGE_PREFIXES = (
     "/organisatie/bezoekers/",
     "/organisatie/inrichting/",
 )
+# Mijn week van de organisatie: alleen dit ene pad, niet alles eronder.
+BACKSTAGE_EXACT = ("/organisatie/",)
+# Checklists voor bouw en breek: de organisatie zet ze klaar op Backstage, de
+# crew vinkt af in de crew-app. Het zijn dezelfde schermen op beide adressen;
+# aanpassen kan alleen op Backstage (festival/views_build.py).
+BOTH_PREFIXES = ("/organisatie/opbouw/",)
 # Vraagt een toestelbevestiging (passkey) en blijft dus op het crew-adres.
 CREW_EXCEPTIONS = ("/organisatie/inrichting/vergoedingen/",)
 # Bestaat op beide adressen: bestanden, de overstap zelf, afmelden, de
@@ -134,11 +142,20 @@ def home_for(user):
 
 def side(path):
     """``"backstage"``, ``"crew"`` of ``"shared"`` voor dit pad."""
-    if path.startswith(SHARED_PREFIXES):
+    if path.startswith(SHARED_PREFIXES) or path.startswith(BOTH_PREFIXES):
         return "shared"
+    if path in BACKSTAGE_EXACT:
+        return "backstage"
     if path.startswith(BACKSTAGE_PREFIXES) and not path.startswith(CREW_EXCEPTIONS):
         return "backstage"
     return "crew"
+
+
+def exists_on_backstage(path):
+    """Mag de overstap hier uitkomen? Een scherm van Backstage zelf, of een
+    checklist (die staat op beide adressen)."""
+    bare = path.split("?", 1)[0].split("#", 1)[0]
+    return side(bare) == "backstage" or bare.startswith(BOTH_PREFIXES)
 
 
 def _local_path(value, fallback):
@@ -253,7 +270,7 @@ def handoff(request):
     if not enabled() or request.on_backstage:
         raise Http404
     path = _local_path(request.GET.get("pad"), HOME)
-    if side(path) != "backstage":
+    if not exists_on_backstage(path):
         path = HOME
     state_hash = request.GET.get("s", "")
     if len(state_hash) != 64 or not all(ch in "0123456789abcdef" for ch in state_hash):
@@ -266,7 +283,7 @@ def handoff(request):
         # (DialogRedirectMiddleware); het kaartje hoort alleen in de adresbalk.
         raise PermissionDenied
     if not is_org_member(request.user):
-        path = BANDS_HOME if not path.startswith(BANDS_HOME) else path
+        path = BANDS_HOME if not path.startswith((BANDS_HOME, *BOTH_PREFIXES)) else path
     nonce = secrets.token_urlsafe(24)
     HandoffNonce.objects.filter(created_at__lt=timezone.now() - timedelta(hours=1)).delete()
     HandoffNonce.objects.create(nonce=nonce, session_key=request.session.session_key)
@@ -336,7 +353,7 @@ def arrive(request):
     request.session[LINK_KEY] = crew_session
     record_event("festival.backstage_entered", actor=user, target=user)
     safe = _local_path(path, HOME)
-    response = _redirect(safe if side(safe) == "backstage" else home_for(user))
+    response = _redirect(safe if exists_on_backstage(safe) else home_for(user))
     response.delete_cookie(state_cookie())
     return response
 
@@ -360,6 +377,7 @@ def context(request):
         values["crew_url"] = f"https://{settings.CREW_HOST}/"
         values["backstage_url"] = f"https://{settings.BACKSTAGE_HOST}{HOME}"
         values["backstage_bands_url"] = f"https://{settings.BACKSTAGE_HOST}{BANDS_HOME}"
+        values["backstage_origin"] = f"https://{settings.BACKSTAGE_HOST}"
     if on_backstage:
         values["platform_name"] = NAME
         user = getattr(request, "user", None)

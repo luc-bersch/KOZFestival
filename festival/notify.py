@@ -12,8 +12,8 @@ from django.utils import timezone
 
 from uren.push import notify
 
-from .access import is_org_member
-from .models import Task
+from .access import is_org_member, org_users
+from .models import Phase, Task
 
 KIND = "festival_taak"
 F_DUE = F("due_date")
@@ -85,5 +85,38 @@ def send_reminders(today=None):
         task.reminded_soon_for = task.due_date
         task.save(update_fields=["reminded_soon_for"])
         soon += 1
-    return {"te_laat": late, "bijna": soon}
+    everyone = _remind_everyone(today, window)
+    return {"te_laat": late, "bijna": soon, "zonder_eigenaar": everyone}
+
+
+def _remind_everyone(today, window):
+    """Een taak voor na afloop zonder eigenaar mag niet stil blijven liggen:
+    dan krijgt de hele organisatie de herinnering. Ook één keer per deadline."""
+    loose = Task.objects.exclude(status=Task.Status.DONE).filter(
+        assignee__isnull=True,
+        due_date__isnull=False,
+        edition__is_current=True,
+        phase=Phase.AFTER,
+        act__isnull=True,
+    )
+    people = None
+    count = 0
+    for task in loose.filter(due_date__lte=window):
+        late = task.due_date < today
+        field = "reminded_late_for" if late else "reminded_soon_for"
+        if getattr(task, field) == task.due_date:
+            continue
+        if people is None:
+            people = list(org_users())
+        if late:
+            title, body = "Taak na afloop is te laat", f"{task.title} had op {task.due_date:%d-%m-%Y} klaar moeten zijn. Niemand heeft hem nog opgepakt."
+        else:
+            when = "vandaag" if task.due_date == today else f"op {task.due_date:%d-%m-%Y}"
+            title, body = "Taak na afloop moet bijna klaar zijn", f"{task.title} moet {when} klaar zijn. Niemand heeft hem nog opgepakt."
+        if not [sent for sent in (_send(task, user, title, body) for user in people) if sent]:
+            continue
+        setattr(task, field, task.due_date)
+        task.save(update_fields=[field])
+        count += 1
+    return count
 

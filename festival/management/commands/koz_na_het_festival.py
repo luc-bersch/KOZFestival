@@ -1,57 +1,65 @@
-"""Eén keer: de takenlijst "Na het festival" klaarzetten (6 december 2026).
+"""Eén keer: taken klaarzetten voor na afloop van het festival.
 
-Op verzoek van de eigenaar: een checklist in het organisatiedeel voor wat er ná
-het evenement nog moet gebeuren, zoals foto's delen met partijen die subsidie
-gaven. Dat is een gewone takenlijst (Taken, lijst "Na het festival"), zodat
-afvinken, toewijzen, herinneringen en "jaarlijkse taak" er vanzelf bij horen.
+Op verzoek van de eigenaar: wat er ná het evenement nog moet gebeuren, zoals
+foto's delen met partijen die subsidie gaven en de factuur sturen. Dat zijn
+gewone taken in de fase Na afloop (Backstage, Taken), zodat afvinken,
+toewijzen en herinneringen er vanzelf bij horen. Ze komen elk jaar terug.
 
-De eerste taak komt uit de toezegging van ASML. De deadline staat voorlopig op
-twee weken na de laatste showdag, als die bekend is; de organisatie past hem
-aan als dat anders moet.
+De deadline staat op twee weken na de laatste showdag, als die bekend is; de
+organisatie past hem aan als dat anders moet. Een taak zonder eigenaar
+herinnert de hele organisatie (festival/notify.py).
 
 Draait bij elke start (scripts/railway_start.sh), maar doet alleen iets voor
-de editie KOZ 2027 en zolang er geen regel ``festival.auto_after_event_2027``
-in het auditlog staat. Wie de lijst of de taak daarna aanpast of weghaalt,
-houdt zijn eigen versie.
+de editie KOZ 2027, en elke groep taken één keer: zolang zijn regel niet in
+het auditlog staat. Wie een taak daarna aanpast of weghaalt, houdt zijn eigen
+versie.
 """
 
 from datetime import timedelta
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
-from django.db.models import Max
 
-from festival.models import Edition, EventDay, Task, TaskEvent, TaskList
+from festival.models import Edition, EventDay, Phase, Task, TaskEvent
 from uren.audit import record_event
 from uren.models import AuditEvent
 
 MARKER = "festival.auto_after_event_2027"
+MARKER_WELZIJNSZORG = "festival.auto_after_event_2027_welzijnszorg"
 EDITION = "KOZ 2027"
-LIST_NAME = "Na het festival"
-LIST_DESCRIPTION = "Wat er na afloop nog moet gebeuren: verantwoorden, bedanken en afronden."
 
-TASKS = [
-    (
-        "Foto's delen met ASML (subsidie)",
-        "Stuur na afloop een foto van het festival naar community.engagement@asml.com, "
-        "en plaats een bericht op social media met #supportedbyASML.\n\n"
-        "Uit de toezegging van ASML:\n"
-        "\"Ten slotte nodigen we u uit een foto van uw event/project/initiatief met ons te delen via "
-        "community.engagement@asml.com! Als u een post plaatst op social media met #supportedbyASML "
-        "kunnen wij, en onze volgers, zien wat voor mooie dingen u bereikt heeft.\"",
-    ),
-]
+# Per auditregel de taken die daarbij horen.
+BATCHES = {
+    MARKER: [
+        (
+            "Foto's delen met ASML (subsidie)",
+            "Stuur na afloop een foto van het festival naar community.engagement@asml.com, "
+            "en plaats een bericht op social media met #supportedbyASML.\n\n"
+            "Uit de toezegging van ASML:\n"
+            "\"Ten slotte nodigen we u uit een foto van uw event/project/initiatief met ons te delen via "
+            "community.engagement@asml.com! Als u een post plaatst op social media met #supportedbyASML "
+            "kunnen wij, en onze volgers, zien wat voor mooie dingen u bereikt heeft.\"",
+        ),
+    ],
+    MARKER_WELZIJNSZORG: [
+        (
+            "Stichting Welzijnszorg: foto en artikel KOZ Kids delen en factuur sturen",
+            "Deel na afloop een foto en een kort artikel van de KOZ Kids-middag met Stichting "
+            "Welzijnszorg, en stuur meteen de factuur van € 7.500 mee.\n\n"
+            "Het mailadres volgt nog; zet het hier zodra het bekend is.",
+        ),
+    ],
+}
 
 
 class Command(BaseCommand):
-    help = "Zet de takenlijst 'Na het festival' één keer klaar (zie de uitleg in het bestand)."
+    help = "Zet de taken voor na afloop één keer klaar (zie de uitleg in het bestand)."
 
     def handle(self, *args, **options):
         edition = Edition.current()
         if edition is None or edition.name != EDITION:
             return
-        if AuditEvent.objects.filter(action=MARKER).exists():
-            return
+        done = set(AuditEvent.objects.filter(action__in=BATCHES).values_list("action", flat=True))
         last_show = (
             EventDay.objects.filter(edition=edition, kind=EventDay.Kind.SHOW)
             .order_by("-date")
@@ -59,27 +67,25 @@ class Command(BaseCommand):
             .first()
         )
         due = last_show + timedelta(days=14) if last_show else None
-        with transaction.atomic():
-            task_list = TaskList.objects.filter(name__iexact=LIST_NAME).first()
-            if task_list is None:
-                position = (TaskList.objects.aggregate(last=Max("position"))["last"] or 0) + 1
-                task_list = TaskList.objects.create(
-                    name=LIST_NAME, description=LIST_DESCRIPTION, position=position
-                )
-            created = 0
-            for title, description in TASKS:
-                if Task.objects.filter(edition=edition, task_list=task_list, title=title).exists():
-                    continue
-                task = Task.objects.create(
-                    edition=edition,
-                    task_list=task_list,
-                    title=title,
-                    description=description,
-                    due_date=due,
-                )
-                TaskEvent.objects.create(
-                    task=task, kind=TaskEvent.Kind.CHANGE, text="Taak klaargezet bij de lijst Na het festival"
-                )
-                created += 1
-            record_event(MARKER, target=edition, details={"tasks": created})
-        self.stdout.write(f"Na het festival klaargezet: {created} taak")
+        for marker, tasks in BATCHES.items():
+            if marker in done:
+                continue
+            with transaction.atomic():
+                created = 0
+                for title, description in tasks:
+                    if Task.objects.filter(edition=edition, title=title).exists():
+                        continue
+                    task = Task.objects.create(
+                        edition=edition,
+                        phase=Phase.AFTER,
+                        title=title,
+                        description=description,
+                        due_date=due,
+                        yearly=True,
+                    )
+                    TaskEvent.objects.create(
+                        task=task, kind=TaskEvent.Kind.CHANGE, text="Taak klaargezet voor na afloop"
+                    )
+                    created += 1
+                record_event(marker, target=edition, details={"tasks": created})
+            self.stdout.write(f"Na afloop klaargezet: {created} taak")

@@ -24,9 +24,16 @@ Een module toevoegen: een waarde in `ModuleAccess.Module`, een regel in
 routes in `festival/urls.py`. De vinkjes onder Crew verschijnen vanzelf.
 
 Sponsoring en vrijkaarten staan in de Django-app `sponsoring/`, onder dezelfde
-module Organisatie; zie `docs/SPONSORING.md`. De lijst *Na het festival* (wat
-er na afloop nog moet: verantwoorden, bedanken, afronden) is een gewone
-takenlijst, één keer klaargezet door `koz_na_het_festival`.
+module Organisatie; zie `docs/SPONSORING.md`. 
+
+**Drie soorten taken.** *Vooraf* is de actielijst van de organisatie (uit
+vergaderingen), in te delen in eigen lijsten. *Bouw en breek* zijn de
+checklists per plek, voor de opbouw of de afbraak (`BuildList.kind`), plus de
+rider van elke band; de crew vinkt ze af in de crew-app. *Na afloop* is wat er
+na het festival nog moet (bedanken, verantwoorden, facturen); die taken komen
+elk jaar terug, en een taak zonder eigenaar herinnert de hele organisatie.
+Vooraf en na afloop zijn `Task.phase`; `koz_na_het_festival` zet één keer de
+taken voor ASML en Stichting Welzijnszorg klaar.
 
 De bezoekersapp (voor het publiek, op een eigen adres) en het beheer daarvan
 staan in de Django-app `bezoekers/`; zie `docs/BEZOEKERS.md`.

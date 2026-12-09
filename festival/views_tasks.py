@@ -29,6 +29,7 @@ from .models import (
     Category,
     Decision,
     Edition,
+    Phase,
     EventDay,
     Subtask,
     Task,
@@ -167,7 +168,7 @@ def home(request):
             ],
             "nothing_now": shown == 0,
             "later_count": len(mine) - shown,
-            "unassigned_count": Task.objects.filter(edition=edition, assignee__isnull=True)
+            "unassigned_count": Task.objects.filter(edition=edition, assignee__isnull=True, act__isnull=True)
             .exclude(status=Task.Status.DONE)
             .count(),
             "next_day": next_day,
@@ -200,13 +201,24 @@ def tasks(request):
     edition = Edition.current()
     if edition is None:
         return no_edition(request)
-    lists = list(TaskList.objects.all())
+    # Twee lijsten van de organisatie: wat er vooraf moet gebeuren (de
+    # actielijst, in te delen in lijsten) en wat er na afloop nog moet.
+    phase = request.GET.get("fase", "")
+    if phase not in Phase.values:
+        phase = Phase.BEFORE
+    after = phase == Phase.AFTER
+    lists = [] if after else list(TaskList.objects.all())
     current, loose = _chosen_list(request, lists)
 
     form = TaskForm(
         request.POST or None,
         edition=edition,
-        initial={"assignee": request.user.pk, "task_list": current.pk if current else None},
+        initial={
+            "assignee": request.user.pk,
+            "task_list": current.pk if current else None,
+            "phase": phase,
+            "yearly": after,
+        },
         auto_id=NEW_IDS,
     )
     if (
@@ -233,13 +245,14 @@ def tasks(request):
     in_list = current is not None or loose
     scope = request.GET.get("toon", "")
     if scope not in {"mij", "alle", "klaar"}:
-        scope = "alle" if in_list else "mij"
+        scope = "alle" if in_list or after else "mij"
     grouping = request.GET.get("per", "")
     if grouping not in GROUPINGS:
         grouping = "categorie" if current else "datum"
     query = search_term(request)
 
-    in_edition = Task.objects.filter(edition=edition)
+    # Riderregels zijn ook taken, maar horen bij hun band (Bouw en breek).
+    in_edition = Task.objects.filter(edition=edition, phase=phase, act__isnull=True)
     scoped = in_edition
     if current:
         scoped = scoped.filter(task_list=current)
@@ -321,7 +334,14 @@ def tasks(request):
         .order_by()
     )
     chosen = str(current.pk) if current else ("geen" if loose else "")
-    params = {"lijst": chosen, "cat": cat, "toon": scope, "per": grouping, "q": query}
+    params = {
+        "fase": phase if after else "",
+        "lijst": chosen,
+        "cat": cat,
+        "toon": scope,
+        "per": grouping,
+        "q": query,
+    }
     list_chips = [
         {
             "label": "Alle taken",
@@ -379,6 +399,8 @@ def tasks(request):
             "counts": counts,
             "groups": groups,
             "lists": lists,
+            "task_phase": phase,
+            "after": after,
             "current_list": current,
             "loose": loose,
             "board": board,
@@ -408,6 +430,7 @@ def tasks(request):
                 "list": chosen if current else "",
                 "cat": category.pk if category else "",
                 "scope": scope,
+                "phase": phase,
             },
         },
     )
@@ -429,6 +452,11 @@ def task_quick_add(request):
     category = Category.objects.filter(pk=as_id(request.POST.get("cat")), active=True).first()
     if category is not None and category.task_list_id:
         task_list = category.task_list  # de categorie bepaalt de lijst
+    after = request.POST.get("fase") == Phase.AFTER
+    if after:
+        task_list = None
+        if category is not None and category.task_list_id:
+            category = None
     if limits.room_left(
         request, Task.objects.filter(edition=edition).count(), limits.MAX_TASKS_PER_EDITION, "taken"
     ):
@@ -437,6 +465,9 @@ def task_quick_add(request):
             title=title,
             task_list=task_list,
             category=category,
+            phase=Phase.AFTER if after else Phase.BEFORE,
+            # Wat na afloop moet, moet dat volgend jaar meestal weer.
+            yearly=after,
             # Wie in "Van mij" typt, bedoelt een taak voor zichzelf; anders
             # zou hij meteen uit beeld verdwijnen.
             assignee=request.user if request.POST.get("toon") == "mij" else None,
@@ -463,6 +494,7 @@ def task_detail(request, task_id):
         "festival/task_detail.html",
         {
             "task": task,
+            "task_phase": task.phase,
             "subtasks": subtasks,
             "subtasks_done": sum(1 for item in subtasks if item.done),
             "attachments": task.attachments.defer("data", "thumbnail").select_related("uploaded_by"),

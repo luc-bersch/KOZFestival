@@ -149,12 +149,12 @@ def test_a_reminder_that_was_not_sent_is_not_marked_as_sent(organiser, edition):
     outsider = make_user("weg")
     yesterday = timezone.localdate() - timedelta(days=1)
     task = Task.objects.create(edition=edition, title="Laat", assignee=outsider, due_date=yesterday)
-    assert notify.send_reminders() == {"te_laat": 0, "bijna": 0}
+    assert notify.send_reminders() == {"te_laat": 0, "bijna": 0, "zonder_eigenaar": 0}
     task.refresh_from_db()
     assert task.reminded_late_for is None
     # Hoort hij er (weer) bij, dan komt de herinnering alsnog.
     give(outsider)
-    assert notify.send_reminders() == {"te_laat": 1, "bijna": 0}
+    assert notify.send_reminders() == {"te_laat": 1, "bijna": 0, "zonder_eigenaar": 0}
     assert Notification.objects.filter(user=outsider).count() == 1
     assert ModuleAccess.objects.filter(user=outsider).exists()
 

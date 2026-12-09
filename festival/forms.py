@@ -14,6 +14,7 @@ from .models import (
     Decision,
     Edition,
     EventDay,
+    Phase,
     RiderKind,
     RunItem,
     Subtask,
@@ -67,7 +68,7 @@ class TaskForm(_EditionScopedForm):
     class Meta:
         model = Task
         fields = [
-            "title", "task_list", "category", "assignee", "due_date", "priority",
+            "title", "phase", "task_list", "category", "assignee", "due_date", "priority",
             "event_day", "yearly", "description",
         ]
         widgets = {
@@ -83,6 +84,9 @@ class TaskForm(_EditionScopedForm):
         self.fields["assignee"].queryset = users
         self.fields["assignee"].empty_label = "Nog niemand"
         self.fields["task_list"].empty_label = "Geen lijst"
+        # Wie het niet kiest (snel toevoegen, een oud formulier), houdt wat er
+        # al stond: een nieuwe taak is van vooraf.
+        self.fields["phase"].required = False
         self.fields["category"].label_from_instance = lambda category: (
             f"{category.task_list} · {category.name}" if category.task_list_id else category.name
         )
@@ -98,11 +102,18 @@ class TaskForm(_EditionScopedForm):
 
     def clean(self):
         data = super().clean()
+        if not data.get("phase"):
+            data["phase"] = self.instance.phase or Phase.BEFORE
         category = data.get("category")
         # De categorie bepaalt de lijst: zo kan een taak nooit in lijst A staan
         # met een categorie van lijst B.
         if category is not None and category.task_list_id:
             data["task_list"] = category.task_list
+        if data.get("phase") == Phase.AFTER:
+            # Lijsten delen de actielijst van vooraf in; na afloop is één lijst.
+            data["task_list"] = None
+            if category is not None and category.task_list_id:
+                data["category"] = None
         return data
 
 
@@ -216,7 +227,7 @@ class ListCategoryForm(forms.ModelForm):
 class BuildListForm(forms.ModelForm):
     class Meta:
         model = BuildList
-        fields = ["title", "event_day", "lead", "yearly", "description"]
+        fields = ["title", "kind", "event_day", "lead", "yearly", "description"]
         widgets = {
             "title": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld Mainstage of Entree"}),
             "description": forms.Textarea(attrs={"rows": 3, "maxlength": MAX_TEXT}),
@@ -226,12 +237,17 @@ class BuildListForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["event_day"].queryset = EventDay.objects.filter(edition=edition)
         self.fields["event_day"].empty_label = "Geen bepaalde dag"
+        self.fields["event_day"].label = "Dag"
+        self.fields["kind"].required = False
         current = self.instance.lead_id if self.instance.pk else None
         users = build_users()
         users = keeping(users, current)
         self.fields["lead"].queryset = users
         self.fields["lead"].empty_label = "Niemand"
         self.fields["description"].validators.append(MaxLengthValidator(MAX_TEXT))
+
+    def clean_kind(self):
+        return self.cleaned_data.get("kind") or self.instance.kind or BuildList.Kind.BUILD
 
 
 class BuildItemForm(forms.ModelForm):

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Rider {{ act.name }} · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
+{% block back %}{% terug 'festival_build_lists' 'Bouw en breek' %}{% endblock %}
+{% block page_title %}{{ act.name }}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block page_actions %}
+{% hulp "De rider van deze band: wat er klaar moet staan. Vink Geregeld aan als het besteld of afgesproken is, en Klaar als het er echt staat." %}
+{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+<div class="task-card">
+  <div class="task-tags"><span class="tag neutral">Rider</span>{% if total and ready == total %}<span class="tag success">Alles klaar</span>{% endif %}</div>
+  <dl class="meta-list">
+    {% if act.event_day %}<dt>Dag</dt><dd>{{ act.event_day }} · {{ act.event_day.date|datum }}{% if act.start_time %} · {{ act.start_time|time:"H:i" }}{% endif %}</dd>{% endif %}
+    {% if act.stage %}<dt>Podium</dt><dd>{{ act.stage }}</dd>{% endif %}
+    <dt>Voortgang</dt><dd>{% if total %}{{ arranged }} geregeld · {{ ready }} van {{ total }} klaar{% else %}Nog geen regels{% endif %}</dd>
+  </dl>
+  {% if total %}<progress class="build-progress" value="{{ ready }}" max="{{ total }}" aria-label="{{ ready }} van {{ total }} klaar"></progress>{% endif %}
+</div>
+{% for section in sections %}
+<section class="section" id="soort-{{ section.kind }}">
+  <div class="section-head"><h2>{{ section.title }} <span class="count">{{ section.ready }}/{{ section.items|length }}</span></h2></div>
+  <ul class="rider-items">
+    {% for item in section.items %}
+    <li id="regel-{{ item.pk }}" class="rider-item{% if item.ready %} is-ready{% endif %}">
+      <div class="build-text">
+        <span class="build-what">{{ item.title }}</span>
+        {% if item.description %}<span class="build-note">{{ item.description|truncatechars:200 }}</span>{% endif %}
+        {% if item.ready and item.completed_by %}<span class="build-note">Klaar: {{ item.completed_by }}{% if item.completed_at %} · {{ item.completed_at|moment }}{% endif %}</span>{% endif %}
+      </div>
+      <form method="post" action="{% url 'festival_checklist_rider_arranged' item.pk %}">{% csrf_token %}<input type="hidden" name="done" value="{{ item.arranged|yesno:'0,1' }}">
+        <button class="rider-tick{% if item.arranged %} is-on{% endif %}" type="submit" aria-pressed="{{ item.arranged|yesno:'true,false' }}" aria-label="Geregeld: {{ item.title }}">
+          <span class="build-box" aria-hidden="true">{% if item.arranged %}{% icoon "vink" %}{% endif %}</span><span class="rider-step" aria-hidden="true">Geregeld</span>
+        </button>
+      </form>
+      <form method="post" action="{% url 'festival_checklist_rider_ready' item.pk %}">{% csrf_token %}<input type="hidden" name="done" value="{{ item.ready|yesno:'0,1' }}">
+        <button class="rider-tick{% if item.ready %} is-on{% endif %}" type="submit" aria-pressed="{{ item.ready|yesno:'true,false' }}" aria-label="Klaar: {{ item.title }}">
+          <span class="build-box" aria-hidden="true">{% if item.ready %}{% icoon "vink" %}{% endif %}</span><span class="rider-step" aria-hidden="true">Klaar</span>
+        </button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% empty %}
+<div class="empty">{% icoon "muziek" %}<strong>Nog geen rider</strong><p>De organisatie zet de rider klaar.</p></div>
+{% endfor %}
+{% endblock %}
