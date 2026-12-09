@@ -50,13 +50,24 @@
       <li><a href="{% url 'festival_contacts' %}"{% if nav_festival_section == 'contacten' %} aria-current="page"{% endif %}>{% icoon "telefoon" %}<span>Contacten</span></a></li>
       <li><a href="{% url 'festival_runsheet' %}"{% if nav_festival_section == 'draaiboek' %} aria-current="page"{% endif %}>{% icoon "planning" %}<span>Draaiboek</span></a></li>
       {% endif %}
-      <li><a href="{% url 'festival_acts' %}"{% if nav_festival_section == 'bands' %} aria-current="page"{% endif %}>{% icoon "muziek" %}<span>Bands</span></a></li>
+      {% if nav_can_bands %}<li><a href="{% url 'festival_acts' %}"{% if nav_festival_section == 'bands' %} aria-current="page"{% endif %}>{% icoon "muziek" %}<span>Bands</span></a></li>{% endif %}
       {% if nav_is_org %}
       <li><a href="{% url 'bezoekers_timetable' %}"{% if nav_festival_section == 'bezoekers' %} aria-current="page"{% endif %}>{% icoon "toestel" %}<span>Bezoekersapp</span></a></li>
       <li><a href="{% url 'festival_decisions' %}"{% if nav_festival_section == 'besluiten' %} aria-current="page"{% endif %}>{% icoon "info" %}<span>Besluiten</span></a></li>
       {% endif %}
       {% if nav_is_admin %}<li><a href="{% url 'festival_setup' %}"{% if nav_festival_section == 'inrichting' %} aria-current="page"{% endif %}>{% icoon "instellingen" %}<span>Inrichting</span></a></li>{% endif %}
+      {% if nav_is_controller %}<li><a href="{% url 'round_start' %}"{% if nav_active == 'round_start' %} aria-current="page"{% endif %}>{% icoon "check" %}<span>Controle</span></a></li>{% endif %}
     </ul>
+    {% if nav_is_admin %}
+    <p class="drawer-heading">Beheer</p>
+    <ul class="drawer-list">
+      <li><a href="{% url 'admin_dashboard' %}"{% if nav_admin_section == 'overzicht' %} aria-current="page"{% endif %}>{% icoon "overzicht" %}<span>Overzicht</span>{% if nav_review_count %}<span class="nav-count" aria-label="{{ nav_review_count }} te beoordelen">{{ nav_review_count }}</span>{% endif %}</a></li>
+      <li><a href="{% url 'admin_shifts' %}"{% if nav_admin_section == 'planning' %} aria-current="page"{% endif %}>{% icoon "planning" %}<span>Planning</span></a></li>
+      <li><a href="{% url 'admin_accounts' %}"{% if nav_admin_section == 'crew' %} aria-current="page"{% endif %}>{% icoon "crew" %}<span>Crew</span>{% if nav_crew_count %}<span class="nav-count" aria-label="{{ nav_crew_count }} wacht op jou">{{ nav_crew_count }}</span>{% endif %}</a></li>
+      <li><a href="{% url 'credit_balances' %}"{% if nav_admin_section == 'tegoeden' %} aria-current="page"{% endif %}>{% icoon "tegoed" %}<span>Tegoeden</span></a></li>
+      <li><a href="{% url 'admin_settings' %}"{% if nav_admin_section == 'instellingen' %} aria-current="page"{% endif %}>{% icoon "instellingen" %}<span>Instellingen</span></a></li>
+    </ul>
+    {% endif %}
     <ul class="drawer-list drawer-foot">
       <li><a href="{{ crew_url }}">{% icoon "crew" %}<span>Crew-app</span></a></li>
       <li><form action="{% url 'logout' %}" method="post">{% csrf_token %}<button type="submit">{% icoon "afmelden" %}<span>Afmelden</span></button></form></li>
@@ -69,9 +80,11 @@
     <a href="{% url 'festival_backstage_start' %}"{% if nav_festival_section == 'backstage' or nav_festival_section == 'contacten' or nav_festival_section == 'bezoekers' or nav_festival_section == 'besluiten' or nav_festival_section == 'inrichting' or nav_festival_section == 'draaiboek' or nav_festival_section == 'activiteiten' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "start" %}</span><span>Start</span></a>
     <a href="{% url 'festival_home' %}"{% if nav_task_tabs %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "beschikbaar" %}</span><span>Taken</span></a>
     <a href="{% url 'sponsoring_home' %}"{% if nav_festival_section == 'sponsoring' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "geld" %}</span><span>Sponsors</span></a>
-    <a href="{% url 'sponsoring_tickets' %}"{% if nav_festival_section == 'vrijkaarten' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "pasje" %}</span><span>Kaarten</span></a>
+    {# Voor een beheerder staat Beheer op de plek van Kaarten; Vrijkaarten staat op Start. #}
+    {% if nav_is_admin %}<a href="{% url 'admin_dashboard' %}"{% if nav_admin_section %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "overzicht" %}{% if nav_review_count or nav_crew_count %}<span class="nav-dot" aria-hidden="true"></span>{% endif %}</span><span>Beheer</span></a>{% else %}<a href="{% url 'sponsoring_tickets' %}"{% if nav_festival_section == 'vrijkaarten' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "pasje" %}</span><span>Kaarten</span></a>{% endif %}
     {% endif %}
-    <a href="{% url 'festival_acts' %}"{% if nav_festival_section == 'bands' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "muziek" %}</span><span>Bands</span></a>
+    {% if nav_can_bands %}<a href="{% url 'festival_acts' %}"{% if nav_festival_section == 'bands' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "muziek" %}</span><span>Bands</span></a>{% endif %}
+    {% if nav_is_controller and not nav_is_org %}<a href="{% url 'round_start' %}"{% if nav_active == 'round_start' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "check" %}</span><span>Controle</span></a>{% endif %}
     {% if not nav_is_org %}<a href="{{ crew_url }}"><span class="nav-pill">{% icoon "crew" %}</span><span>Crew</span></a>{% endif %}
   </nav>
   {% elif user.is_authenticated and not hide_navigation %}
@@ -85,7 +98,7 @@
       {% if nav_is_volunteer or nav_is_admin %}<li><a href="{% url 'dashboard' %}"{% if nav_active == 'dashboard' %} aria-current="page"{% endif %}>{% icoon "klok" %}<span>Klokken</span></a></li>{% endif %}
       {% if nav_is_volunteer %}<li><a href="{% url 'my_hours' %}"{% if nav_active == 'my_hours' or nav_active == 'manual_entry' %} aria-current="page"{% endif %}>{% icoon "uren" %}<span>Mijn uren</span></a></li>{% endif %}
       {% if nav_credits_visible %}<li><a href="{% url 'credits' %}"{% if nav_active == 'credits' %} aria-current="page"{% endif %}>{% icoon "tegoed" %}<span>{% if nav_is_admin %}Mijn tegoeden{% else %}Tegoeden{% endif %}</span></a></li>{% endif %}
-      {% if nav_is_controller %}<li><a href="{% url 'round_start' %}"{% if nav_active == 'round_start' %} aria-current="page"{% endif %}>{% icoon "check" %}<span>Check</span></a></li>{% endif %}
+      {% if nav_is_controller %}<li><a href="{{ admin_origin }}{% url 'round_start' %}"{% if nav_active == 'round_start' %} aria-current="page"{% endif %}>{% icoon "check" %}<span>Check</span></a></li>{% endif %}
       {% if nav_is_org and not backstage_enabled %}<li><a href="{% url 'festival_home' %}"{% if nav_in_organisation %} aria-current="page"{% endif %}>{% icoon "beschikbaar" %}<span>Organisatie</span></a></li>{% endif %}
       {% if nav_can_build %}<li><a href="{% url 'festival_build_lists' %}"{% if nav_in_build %} aria-current="page"{% endif %}>{% icoon "check" %}<span>Bouw en breek</span></a></li>{% endif %}
       {% if nav_can_bands and not backstage_enabled %}<li><a href="{% url 'festival_acts' %}"{% if nav_in_bands %} aria-current="page"{% endif %}>{% icoon "muziek" %}<span>Bands</span></a></li>{% endif %}
@@ -95,11 +108,11 @@
     {% if nav_is_admin %}
     <p class="drawer-heading">Beheer</p>
     <ul class="drawer-list">
-      <li><a href="{% url 'admin_dashboard' %}"{% if nav_admin_section == 'overzicht' %} aria-current="page"{% endif %}>{% icoon "overzicht" %}<span>Overzicht</span>{% if nav_review_count %}<span class="nav-count" aria-label="{{ nav_review_count }} te beoordelen">{{ nav_review_count }}</span>{% endif %}</a></li>
-      <li><a href="{% url 'admin_shifts' %}"{% if nav_admin_section == 'planning' %} aria-current="page"{% endif %}>{% icoon "planning" %}<span>Planning</span></a></li>
-      <li><a href="{% url 'admin_accounts' %}"{% if nav_admin_section == 'crew' %} aria-current="page"{% endif %}>{% icoon "crew" %}<span>Crew</span>{% if nav_crew_count %}<span class="nav-count" aria-label="{{ nav_crew_count }} wacht op jou">{{ nav_crew_count }}</span>{% endif %}</a></li>
-      <li><a href="{% url 'credit_balances' %}"{% if nav_admin_section == 'tegoeden' %} aria-current="page"{% endif %}>{% icoon "tegoed" %}<span>Tegoeden</span></a></li>
-      <li><a href="{% url 'admin_settings' %}"{% if nav_admin_section == 'instellingen' %} aria-current="page"{% endif %}>{% icoon "instellingen" %}<span>Instellingen</span></a></li>
+      <li><a href="{{ admin_origin }}{% url 'admin_dashboard' %}"{% if nav_admin_section == 'overzicht' %} aria-current="page"{% endif %}>{% icoon "overzicht" %}<span>Overzicht</span>{% if nav_review_count %}<span class="nav-count" aria-label="{{ nav_review_count }} te beoordelen">{{ nav_review_count }}</span>{% endif %}</a></li>
+      <li><a href="{{ admin_origin }}{% url 'admin_shifts' %}"{% if nav_admin_section == 'planning' %} aria-current="page"{% endif %}>{% icoon "planning" %}<span>Planning</span></a></li>
+      <li><a href="{{ admin_origin }}{% url 'admin_accounts' %}"{% if nav_admin_section == 'crew' %} aria-current="page"{% endif %}>{% icoon "crew" %}<span>Crew</span>{% if nav_crew_count %}<span class="nav-count" aria-label="{{ nav_crew_count }} wacht op jou">{{ nav_crew_count }}</span>{% endif %}</a></li>
+      <li><a href="{{ admin_origin }}{% url 'credit_balances' %}"{% if nav_admin_section == 'tegoeden' %} aria-current="page"{% endif %}>{% icoon "tegoed" %}<span>Tegoeden</span></a></li>
+      <li><a href="{{ admin_origin }}{% url 'admin_settings' %}"{% if nav_admin_section == 'instellingen' %} aria-current="page"{% endif %}>{% icoon "instellingen" %}<span>Instellingen</span></a></li>
     </ul>
     {% endif %}
     <ul class="drawer-list drawer-foot">
@@ -113,7 +126,7 @@
     <a href="{{ home_url }}"{% if nav_festival_section == 'start' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "start" %}</span><span>Start</span></a>
     {% if nav_is_volunteer %}<a href="{% url 'dashboard' %}"{% if nav_active == 'dashboard' or nav_active == "my_hours" or nav_active == "manual_entry" or nav_active == "credits" or nav_active == "availability" or nav_active == "activities" %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "klok" %}</span><span>Klokken</span></a>{% endif %}
     {% if nav_is_org and not backstage_enabled %}<a href="{% url 'festival_home' %}"{% if nav_in_organisation or nav_in_build or nav_in_bands %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "beschikbaar" %}</span><span>Taken</span></a>{% else %}{% if nav_can_build %}<a href="{% url 'festival_build_lists' %}"{% if nav_in_build %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "check" %}</span><span>Checklists</span></a>{% endif %}{% if nav_can_bands and not nav_is_org %}<a href="{% if backstage_enabled %}{{ backstage_bands_url }}{% else %}{% url 'festival_acts' %}{% endif %}"{% if nav_in_bands %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "muziek" %}</span><span>Bands</span></a>{% endif %}{% endif %}
-    {% if nav_is_admin %}<a href="{% url 'admin_dashboard' %}"{% if nav_active == 'admin_dashboard' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "overzicht" %}{% if nav_review_count or nav_crew_count %}<span class="nav-dot" aria-hidden="true"></span>{% endif %}</span><span>Beheer</span></a>{% endif %}
+    {% if nav_is_admin %}<a href="{{ admin_origin }}{% url 'admin_dashboard' %}"{% if nav_active == 'admin_dashboard' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "overzicht" %}{% if nav_review_count or nav_crew_count %}<span class="nav-dot" aria-hidden="true"></span>{% endif %}</span><span>Beheer</span></a>{% endif %}
     <a href="{% url 'passkey_manage' %}"{% if nav_active == 'passkey_manage' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "ik" %}</span><span>Ik</span></a>
   </nav>
   {% endif %}

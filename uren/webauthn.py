@@ -55,8 +55,18 @@ def active_recovery(request, *, for_update=False):
     return queryset.first()
 
 
+def counted_passkeys(user):
+    """De passkeys die meetellen: niet die van een vorig adres
+    (PlatformSettings.passkey_rp_changed_at). Die werken niet meer en zijn
+    ingetrokken; zonder deze grens moest iedereen die er een had eerst herstel
+    vragen bij een beheerder, en een enige beheerder kon dat nooit."""
+    passkeys = Passkey.objects.filter(user=user)
+    moved = PlatformSettings.objects.filter(pk=1).values_list("passkey_rp_changed_at", flat=True).first()
+    return passkeys.filter(created_at__gte=moved) if moved else passkeys
+
+
 def registration_options(request):
-    passkeys = request.user.passkeys.all()
+    passkeys = counted_passkeys(request.user)
     has_history = passkeys.exists()
     has_active = passkeys.filter(revoked_at__isnull=True).exists()
     recovery = active_recovery(request)
@@ -111,7 +121,7 @@ def complete_registration(request, credential, name):
             raise ValidationError("Deze koppellink is inmiddels verlopen of gebruikt.")
         if recovery_session and not recovery:
             raise ValidationError("Deze herstelsessie is inmiddels verlopen of gebruikt.")
-        passkeys = Passkey.objects.filter(user=request.user)
+        passkeys = counted_passkeys(request.user)
         has_history = passkeys.exists()
         has_active = passkeys.filter(revoked_at__isnull=True).exists()
         if has_history and not pairing and not recovery:
@@ -128,7 +138,7 @@ def complete_registration(request, credential, name):
             credential=credential,
             expected_challenge=bytes.fromhex(challenge_hex),
             expected_rp_id=settings.PASSKEY_RP_ID,
-            expected_origin=settings.PASSKEY_ORIGIN,
+            expected_origin=settings.PASSKEY_ORIGINS,
             require_user_verification=True,
         )
         passkey = Passkey.objects.create(
@@ -200,7 +210,7 @@ def complete_authentication(request, credential):
         credential=credential,
         expected_challenge=bytes.fromhex(challenge_hex),
         expected_rp_id=settings.PASSKEY_RP_ID,
-        expected_origin=settings.PASSKEY_ORIGIN,
+        expected_origin=settings.PASSKEY_ORIGINS,
         credential_public_key=bytes(passkey.public_key),
         credential_current_sign_count=passkey.sign_count,
         require_user_verification=True,
@@ -286,7 +296,7 @@ def complete_login(request, credential):
             credential=credential,
             expected_challenge=bytes.fromhex(challenge_hex),
             expected_rp_id=settings.PASSKEY_RP_ID,
-            expected_origin=settings.PASSKEY_ORIGIN,
+            expected_origin=settings.PASSKEY_ORIGINS,
             credential_public_key=bytes(passkey.public_key),
             credential_current_sign_count=passkey.sign_count,
             require_user_verification=True,

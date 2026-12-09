@@ -13,10 +13,12 @@ bestaat op het crew-adres niet: wie is ingelogd gaat via de overstap naar
 Backstage, wie dat niet is naar de inlogpagina. Andersom gaat een pad van de
 crew-app op Backstage naar het crew-adres.
 
-**Inloggen gebeurt alleen op het crew-adres.** Daar hangen de passkeys aan
-(``PASSKEY_RP_ID``), en zo is er één plek met de inloglimieten. Beheer (uren,
-accounts, uitbetalen) en Vergoedingen vragen een toestelbevestiging en blijven
-daarom ook daar.
+**Inloggen gebeurt alleen op het crew-adres**, zodat er één plek is met de
+inloglimieten. Beheer (uren, accounts, uitbetalen), Vergoedingen en de
+controlerondes staan op Backstage. Ze vragen een bevestiging met een toestel;
+dat kan daar omdat de passkeys voor het gedeelde domein gelden
+(``PASSKEY_RP_ID`` = koz-festival.nl, ``PASSKEY_ORIGINS`` met beide adressen).
+Die bevestiging geldt per adres: wie op Backstage iets beheert, bevestigt daar.
 
 **De overstap** deelt geen cookie: een sessiecookie voor heel
 koz-festival.nl zou ook naar de publiekssite en elk ander subdomein gaan. In
@@ -39,7 +41,8 @@ leeft zolang de sessie bestaat waarmee het kaartje is gemaakt. Afmelden op het
 crew-adres, daar als iemand anders inloggen, een ander wachtwoord of een
 verlopen sessie beëindigt dus ook Backstage; wie nog is ingelogd, stapt bij de
 volgende klik vanzelf opnieuw over. Afmelden op Backstage meldt ook het
-crew-adres af. De bevestiging met een toestel gaat niet mee.
+crew-adres af. De bevestiging met een toestel gaat niet mee: die doe je op
+Backstage opnieuw.
 """
 
 import hashlib
@@ -72,6 +75,8 @@ from .models import HandoffNonce
 
 # Wat op Backstage staat. Alles daarbuiten is van de crew-app.
 BACKSTAGE_PREFIXES = (
+    "/beheer/",
+    "/controle/",
     "/organisatie/backstage/",
     "/organisatie/taken/",
     "/organisatie/activiteiten/",
@@ -90,8 +95,11 @@ BACKSTAGE_EXACT = ("/organisatie/",)
 # crew vinkt af in de crew-app. Het zijn dezelfde schermen op beide adressen;
 # aanpassen kan alleen op Backstage (festival/views_build.py).
 BOTH_PREFIXES = ("/organisatie/opbouw/",)
-# Vraagt een toestelbevestiging (passkey) en blijft dus op het crew-adres.
-CREW_EXCEPTIONS = ("/organisatie/inrichting/vergoedingen/",)
+# Schermen die een bevestiging met een toestel vragen. Ze staan alleen op
+# Backstage als de passkeys daar ook werken (PASSKEY_RP_ID = het gedeelde
+# domein, ``covers``); anders blijven ze op het crew-adres. Zo maakt het niet
+# uit of de code of de variabele eerst verandert.
+PASSKEY_PREFIXES = ("/beheer/", "/controle/", "/organisatie/inrichting/vergoedingen/")
 # Bestaat op beide adressen: bestanden, de overstap zelf, afmelden, de
 # onderdelen van de geïnstalleerde app en de gelezen-vinkjes van meldingen.
 SHARED_PREFIXES = (
@@ -105,8 +113,12 @@ SHARED_PREFIXES = (
     "/merk/",
     "/offline/",
     "/api/meldingen/",
+    # De bevestiging met een toestel bij een beheeractie, op beide adressen.
+    "/api/passkeys/bevestiging/",
 )
 HOME = "/organisatie/sponsoring/"
+CHECK_PREFIX = "/controle/"
+CHECK_HOME = "/controle/rondes/starten/"
 # Het startscherm met alle onderdelen; daar wijst het logo en de knop Start heen.
 START = "/organisatie/backstage/"
 BANDS_HOME = "/organisatie/bands/"
@@ -130,15 +142,53 @@ def enabled():
     return bool(settings.BACKSTAGE_HOST)
 
 
+def covers(address):
+    """Geldt een passkey voor ``address`` op het crew-adres, en met Backstage
+    ook daar? Dat is zo voor het crew-adres zelf (zonder Backstage) en voor
+    het gedeelde domein erboven (koz-festival.nl). Het moet een domein zijn
+    dat je kunt registreren: een browser weigert ``nl`` of ``up.railway.app``."""
+    hosts = [h for h in (settings.CREW_HOST, settings.BACKSTAGE_HOST) if h]
+    if not hosts or "." not in (address or ""):
+        return False
+    return all(host == address or host.endswith("." + address) for host in hosts)
+
+
+def passkey_domain():
+    """Wat PASSKEY_RP_ID moet zijn: met Backstage het gedeelde domein."""
+    if settings.BACKSTAGE_HOST and settings.CREW_HOST.count(".") >= 2:
+        return settings.CREW_HOST.split(".", 1)[1]
+    return settings.CREW_HOST
+
+
+def _controller(user):
+    return bool(getattr(user, "is_controller", False)) and user.is_active_operator
+
+
 def may_enter(user):
-    """Wie op Backstage iets te zoeken heeft: de organisatie, en wie alleen de
-    module Bands heeft (die schermen staan daar). Elk scherm controleert daarna
-    zelf zijn eigen recht."""
-    return is_org_member(user) or can_see_bands(user)
+    """Wie op Backstage iets te zoeken heeft: de organisatie (beheerders horen
+    daar altijd bij), wie de module Bands heeft en wie aanwezigheid
+    controleert. Elk scherm controleert daarna zelf zijn eigen recht."""
+    return is_org_member(user) or can_see_bands(user) or _controller(user)
 
 
 def home_for(user):
-    return HOME if is_org_member(user) else BANDS_HOME
+    if is_org_member(user):
+        return HOME
+    return BANDS_HOME if can_see_bands(user) else CHECK_HOME
+
+
+def path_for(user, path):
+    """Waar de overstap mag uitkomen voor wie niet bij de organisatie hoort:
+    alleen bij de schermen die hij mag zien, anders bij zijn eigen begin."""
+    if is_org_member(user):
+        return path
+    if path.startswith(BANDS_HOME) and can_see_bands(user):
+        return path
+    if path.startswith(CHECK_PREFIX) and _controller(user):
+        return path
+    if path.startswith(BOTH_PREFIXES):
+        return path
+    return home_for(user)
 
 
 def side(path):
@@ -147,7 +197,9 @@ def side(path):
         return "shared"
     if path in BACKSTAGE_EXACT:
         return "backstage"
-    if path.startswith(BACKSTAGE_PREFIXES) and not path.startswith(CREW_EXCEPTIONS):
+    if path.startswith(PASSKEY_PREFIXES) and not covers(settings.PASSKEY_RP_ID):
+        return "crew"
+    if path.startswith(BACKSTAGE_PREFIXES):
         return "backstage"
     return "crew"
 
@@ -283,8 +335,7 @@ def handoff(request):
         # Een dialoogverzoek krijgt doorverwijzingen als leesbare kop terug
         # (DialogRedirectMiddleware); het kaartje hoort alleen in de adresbalk.
         raise PermissionDenied
-    if not is_org_member(request.user):
-        path = BANDS_HOME if not path.startswith((BANDS_HOME, *BOTH_PREFIXES)) else path
+    path = path_for(request.user, path)
     nonce = secrets.token_urlsafe(24)
     HandoffNonce.objects.filter(created_at__lt=timezone.now() - timedelta(hours=1)).delete()
     HandoffNonce.objects.create(nonce=nonce, session_key=request.session.session_key)
@@ -379,6 +430,9 @@ def context(request):
         values["backstage_url"] = f"https://{settings.BACKSTAGE_HOST}{HOME}"
         values["backstage_bands_url"] = f"https://{settings.BACKSTAGE_HOST}{BANDS_HOME}"
         values["backstage_origin"] = f"https://{settings.BACKSTAGE_HOST}"
+        # Voor de links naar Beheer en Controle in de crew-app.
+        if covers(settings.PASSKEY_RP_ID) and not on_backstage:
+            values["admin_origin"] = values["backstage_origin"]
     if on_backstage:
         values["platform_name"] = NAME
         user = getattr(request, "user", None)

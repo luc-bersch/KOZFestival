@@ -9,6 +9,7 @@ aan.
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from django.urls import reverse
 from django.contrib.sessions.models import Session
 from django.test import Client, override_settings
 
@@ -26,7 +27,9 @@ HOME = "/organisatie/sponsoring/"
 
 @pytest.fixture(autouse=True)
 def two_hosts():
-    with override_settings(CREW_HOST=CREW, BACKSTAGE_HOST=STAGE, ALLOWED_HOSTS=[CREW, STAGE, "testserver"]):
+    with override_settings(
+        CREW_HOST=CREW, BACKSTAGE_HOST=STAGE, ALLOWED_HOSTS=[CREW, STAGE, "testserver"], PASSKEY_RP_ID="koz.test"
+    ):
         yield
 
 
@@ -103,6 +106,11 @@ def test_without_the_setting_nothing_changes(client):
         "/organisatie/",
         "/organisatie/taken/",
         "/organisatie/taken/lijsten/",
+        "/organisatie/activiteiten/",
+        "/organisatie/inrichting/vergoedingen/",
+        "/beheer/",
+        "/beheer/planning/",
+        "/controle/rondes/starten/",
         "/organisatie/sponsoring/",
         "/organisatie/sponsoring/deals/",
         "/organisatie/vrijkaarten/",
@@ -124,16 +132,13 @@ def test_organisation_screens_do_not_exist_on_the_crew_address(crew, organiser, 
     assert response["Location"] == f"https://{STAGE}{path}"
 
 
-def test_the_crew_address_keeps_hours_checklists_and_allowances(crew, organiser):
-    for path in ("/", "/organisatie/opbouw/"):
+def test_the_crew_address_keeps_hours_checklists_and_login(crew, organiser):
+    for path in ("/", "/organisatie/opbouw/", "/activiteiten/", "/passkeys/"):
         assert crew.get(path).status_code == 200, path
-    # Vergoedingen vraagt een toestelbevestiging en blijft daarom hier.
-    response = crew.get("/organisatie/inrichting/vergoedingen/")
-    assert response.status_code != 302 or STAGE not in response["Location"]
 
 
 @pytest.mark.parametrize(
-    "path", ["/klokken/", "/beheer/", "/organisatie/inrichting/vergoedingen/"]
+    "path", ["/klokken/", "/mijn-uren/", "/passkeys/", "/activiteiten/", "/beschikbaarheid/"]
 )
 def test_crew_screens_do_not_exist_on_backstage(crew, stage, organiser, path):
     enter(crew, stage)
@@ -290,7 +295,7 @@ def test_the_crew_address_makes_no_ticket_without_a_browser_to_bind_it_to(crew, 
 
 
 @pytest.mark.parametrize(
-    "target", ["https://evil.example/", "//evil.example/", "/klokken/", "/beheer/", "javascript:alert(1)", ""]
+    "target", ["https://evil.example/", "//evil.example/", "/klokken/", "/passkeys/", "javascript:alert(1)", ""]
 )
 def test_the_ticket_never_leads_anywhere_but_backstage(crew, stage, organiser, target):
     crew_url = begin(stage)
@@ -543,3 +548,92 @@ def test_forms_may_follow_the_step_over_and_nothing_else():
     code = code.replace("os.environ['BACKSTAGE_HOST']='backstage.koz.test';", "os.environ.pop('BACKSTAGE_HOST', None);")
     policy = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout  # noqa: S603
     assert "form-action 'self';" in policy
+
+
+# --- Beheer en controle op Backstage -----------------------------------------
+
+
+def test_the_device_confirmation_works_on_both_addresses(crew, stage, organiser):
+    """De bevestiging met een toestel bij een beheeractie bestaat op beide
+    adressen: ze wordt niet naar het andere adres gestuurd."""
+    assert backstage.side("/api/passkeys/bevestiging/start/") == "shared"
+    assert backstage.side("/api/passkeys/bevestiging/voltooien/") == "shared"
+    enter(crew, stage)
+    answers = [client.post("/api/passkeys/bevestiging/start/").status_code for client in (crew, stage)]
+    # Zonder passkey krijgt ieder adres hetzelfde antwoord van dezelfde view.
+    assert answers[0] == answers[1] and answers[0] not in (301, 302, 404, 500), answers
+
+
+def test_an_admin_manages_on_backstage(crew, stage):
+    admin = make_user("baas", is_admin=True)
+    crew.force_login(admin)
+    response = crew.get("/beheer/")
+    assert response.status_code == 302 and response["Location"] == f"https://{STAGE}/beheer/"
+    enter(crew, stage, "/beheer/")
+    assert stage.get("/beheer/").status_code == 200
+    html = stage.get("/organisatie/backstage/").content.decode()
+    assert f'href="{reverse("admin_dashboard")}"' in html
+
+
+def test_a_controller_reaches_only_the_rounds(crew, stage):
+    controller = make_user("controleur", is_controller=True)
+    crew.force_login(controller)
+    assert backstage.may_enter(controller)
+    response = enter(crew, stage, "/controle/rondes/starten/")
+    assert response["Location"] == "/controle/rondes/starten/"
+    assert stage.get("/controle/rondes/starten/").status_code == 200
+    # Sponsoring en beheer zijn niet voor hem.
+    assert stage.get(HOME).status_code == 403
+    assert stage.get("/beheer/").status_code == 403
+    # Een overstap naar Sponsoring komt bij de rondes uit.
+    assert backstage.path_for(controller, HOME) == backstage.CHECK_HOME
+    assert backstage.path_for(controller, "/beheer/") == backstage.CHECK_HOME
+
+
+def test_the_controller_finds_the_rounds_on_the_start_screen(crew, stage):
+    controller = make_user("controleur2", is_controller=True)
+    give(controller)
+    crew.force_login(controller)
+    enter(crew, stage, "/organisatie/backstage/")
+    assert f'href="{reverse("round_start")}"' in stage.get("/organisatie/backstage/").content.decode()
+
+
+def test_a_volunteer_still_cannot_enter_backstage():
+    assert not backstage.may_enter(make_user("vrijwilliger"))
+
+
+def test_links_made_on_backstage_point_to_the_crew_address(rf):
+    from uren.views import crew_absolute_uri
+
+    request = rf.get("/beheer/", HTTP_HOST=STAGE)
+    request.on_backstage = True
+    assert crew_absolute_uri(request, "/uitnodiging/abc/") == f"https://{CREW}/uitnodiging/abc/"
+    request = rf.get("/beheer/", HTTP_HOST=CREW)
+    request.on_backstage = False
+    assert crew_absolute_uri(request, "/uitnodiging/abc/") == f"http://{CREW}/uitnodiging/abc/"
+
+
+def test_admin_stays_on_the_crew_address_until_passkeys_cover_backstage(crew, settings):
+    """Zolang PASSKEY_RP_ID nog het crew-adres is, werkt een passkey niet op
+    Backstage: beheer blijft dan op het crew-adres. De volgorde van uitrollen
+    en de variabele zetten maakt zo niet uit."""
+    settings.PASSKEY_RP_ID = CREW
+    for path in ("/beheer/", "/controle/rondes/starten/", "/organisatie/inrichting/vergoedingen/"):
+        assert backstage.side(path) == "crew", path
+    assert backstage.side(HOME) == "backstage"
+    admin = make_user("baas2", is_admin=True)
+    crew.force_login(admin)
+    assert crew.get("/beheer/").status_code == 200
+    settings.PASSKEY_RP_ID = "koz.test"
+    assert backstage.side("/beheer/") == "backstage"
+
+
+def test_a_member_of_the_organisation_is_no_admin_on_backstage(crew, stage, organiser):
+    enter(crew, stage)
+    assert stage.get("/beheer/").status_code == 403
+
+
+def test_bands_only_cannot_reach_the_rounds():
+    user = make_user("bandjes")
+    give(user, "bands")
+    assert backstage.path_for(user, "/controle/rondes/starten/") == backstage.BANDS_HOME

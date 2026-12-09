@@ -427,6 +427,12 @@ MANUAL_ENTRY_FUTURE_TOLERANCE_MINUTES = int(
 PASSKEY_RP_ID = os.environ.get("PASSKEY_RP_ID", "localhost")
 PASSKEY_RP_NAME = os.environ.get("PASSKEY_RP_NAME", "FeestBouwers")
 PASSKEY_ORIGIN = os.environ.get("PASSKEY_ORIGIN", "http://localhost:8000")
+# De adressen waarop een passkey gebruikt mag worden: het crew-adres en, met
+# Backstage, ook dat (beheer staat daar). Dat werkt alleen als PASSKEY_RP_ID
+# het gedeelde domein is (koz-festival.nl), niet een van de twee adressen.
+PASSKEY_ORIGINS = [origin.strip() for origin in PASSKEY_ORIGIN.split(",") if origin.strip()]
+if BACKSTAGE_HOST and f"https://{BACKSTAGE_HOST}" not in PASSKEY_ORIGINS:
+    PASSKEY_ORIGINS.append(f"https://{BACKSTAGE_HOST}")
 PASSKEY_RECENT_SECONDS = int(os.environ.get("PASSKEY_RECENT_SECONDS", "900"))
 QR_WINDOW_SECONDS = 20
 # Seconds a code stays valid after its window closes, for scans that left the

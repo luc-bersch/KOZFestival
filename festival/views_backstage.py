@@ -19,5 +19,6 @@ def start(request):
             "first_name": (user.get_full_name() or user.username).split()[0],
             "show_org": is_org_member(user),
             "show_admin": user.is_admin,
+            "show_check": user.is_controller and user.is_active_operator,
         },
     )

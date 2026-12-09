@@ -180,8 +180,8 @@
     <a class="quick-tile" href="{% url 'activities' %}">{% icoon "crew" %}<span>Activiteiten</span></a>
     {% if credits_visible %}<a class="quick-tile" href="{% url 'credits' %}">{% icoon "tegoed" %}<span>Tegoeden</span></a>{% endif %}
     {% endif %}
-    {% if show_check %}<a class="quick-tile" href="{% url 'round_start' %}">{% icoon "check" %}<span>Aanwezigheid controleren</span></a>{% endif %}
-    {% if show_admin %}<a class="quick-tile" href="{% url 'admin_dashboard' %}">{% icoon "overzicht" %}<span>Beheer</span>{% if nav_review_count %}<span class="tag warning">{{ nav_review_count }} te beoordelen</span>{% endif %}</a>{% endif %}
+    {% if show_check %}<a class="quick-tile" href="{{ admin_origin }}{% url 'round_start' %}">{% icoon "check" %}<span>Aanwezigheid controleren</span></a>{% endif %}
+    {% if show_admin %}<a class="quick-tile" href="{{ admin_origin }}{% url 'admin_dashboard' %}">{% icoon "overzicht" %}<span>Beheer</span>{% if nav_review_count %}<span class="tag warning">{{ nav_review_count }} te beoordelen</span>{% endif %}</a>{% endif %}
     {% if show_admin and not show_hours %}<a class="quick-tile" href="{% url 'dashboard' %}">{% icoon "klok" %}<span>Klokken</span></a>{% endif %}
   </nav>
 </section>

@@ -32,6 +32,7 @@ PROTECTED = [
     "/klokken/",
     "/mijn-uren/",
     "/beheer/",
+    "/controle/rondes/starten/",
     "/organisatie/",
     "/organisatie/taken/",
     "/organisatie/opbouw/",
@@ -83,6 +84,8 @@ PROTECTED = [
 ]
 # Gelijk aan festival/backstage.py: wat op Backstage staat als dat aan is.
 BACKSTAGE_PREFIXES = (
+    "/beheer/",
+    "/controle/",
     "/organisatie/backstage/",
     "/organisatie/taken/",
     "/organisatie/activiteiten/",
@@ -96,7 +99,7 @@ BACKSTAGE_PREFIXES = (
     "/organisatie/inrichting/",
 )
 BACKSTAGE_EXACT = ("/organisatie/",)
-BACKSTAGE_EXCEPTIONS = ("/organisatie/inrichting/vergoedingen/",)
+BACKSTAGE_EXCEPTIONS = ()
 
 
 def on_backstage(path):
@@ -274,7 +277,7 @@ class Check:
             "een wachtwoord wordt hier niet aangenomen",
             str(status),
         )
-        for path in ("/klokken/", "/beheer/", "/organisatie/inrichting/vergoedingen/"):
+        for path in ("/klokken/", "/mijn-uren/", "/passkeys/"):
             status, headers, _ = self.request(path, base=base)
             target = headers.get("Location", "")
             self.ok(status == 302 and target == self.base + path, f"{path} bestaat hier niet en gaat naar de crew-app", f"{status} {target}")

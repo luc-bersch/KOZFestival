@@ -17,6 +17,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
+from festival.backstage import covers
 from uren.audit import record_event
 from uren.models import Passkey, PlatformSettings
 
@@ -66,7 +67,7 @@ class Command(BaseCommand):
         ander adres de oude passkeys in."""
         if not address or "." not in address or address == "localhost":
             return False
-        return not settings.CREW_HOST or address == settings.CREW_HOST
+        return not settings.CREW_HOST or covers(address)
 
     def _address(self, platform):
         current = settings.PASSKEY_RP_ID
@@ -83,8 +84,12 @@ class Command(BaseCommand):
             )
             return
         revoked = 0
+        update = ["passkey_rp_id"]
         if previous:
-            revoked = Passkey.objects.filter(revoked_at__isnull=True).update(revoked_at=timezone.now())
+            moment = timezone.now()
+            revoked = Passkey.objects.filter(revoked_at__isnull=True).update(revoked_at=moment)
+            platform.passkey_rp_changed_at = moment
+            update.append("passkey_rp_changed_at")
             record_event(
                 "passkey.revoked_new_address",
                 target=platform,
@@ -92,7 +97,7 @@ class Command(BaseCommand):
                 details={"old": previous, "new": current, "passkeys": revoked},
             )
         platform.passkey_rp_id = current
-        platform.save(update_fields=("passkey_rp_id",))
+        platform.save(update_fields=update)
         self.stdout.write(
             f"Passkeys: adres {current}" + (f", {revoked} van {previous} ingetrokken." if previous else " onthouden.")
         )

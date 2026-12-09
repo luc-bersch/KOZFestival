@@ -18,14 +18,18 @@
   <li><span class="item-lead icon-tile">{% icoon "telefoon" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_contacts' %}">Contacten</a></span><span class="item-sub">Leveranciers, sponsoren en wie je moet kunnen bellen</span></div>{% icoon "verder" "chevron" %}</li>
   <li><span class="item-lead icon-tile">{% icoon "planning" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_runsheet' %}">Draaiboek</a></span><span class="item-sub">Wat er wanneer gebeurt, per dag</span></div>{% icoon "verder" "chevron" %}</li>
   {% endif %}
-  <li><span class="item-lead icon-tile">{% icoon "muziek" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_acts' %}">Bands</a></span><span class="item-sub">Per band de rider als afvinklijst</span></div>{% icoon "verder" "chevron" %}</li>
+  {% if nav_can_bands %}<li><span class="item-lead icon-tile">{% icoon "muziek" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_acts' %}">Bands</a></span><span class="item-sub">Per band de rider als afvinklijst</span></div>{% icoon "verder" "chevron" %}</li>{% endif %}
   {% if show_org %}
   <li><span class="item-lead icon-tile">{% icoon "toestel" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'bezoekers_timetable' %}">Bezoekersapp</a></span><span class="item-sub">Programma, plattegrond en berichten voor bezoekers</span></div>{% icoon "verder" "chevron" %}</li>
   <li><span class="item-lead icon-tile">{% icoon "info" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_decisions' %}">Besluiten</a></span><span class="item-sub">Wat er is afgesproken</span></div>{% icoon "verder" "chevron" %}</li>
   {% endif %}
   {% if show_admin %}
+  <li><span class="item-lead icon-tile">{% icoon "overzicht" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'admin_dashboard' %}">Beheer</a></span><span class="item-sub">Uren, crew, planning, tegoeden en uitbetalen</span></div>{% icoon "verder" "chevron" %}</li>
   <li><span class="item-lead icon-tile">{% icoon "instellingen" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_setup' %}">Inrichting</a></span><span class="item-sub">Editie, dagen en categorieën</span></div>{% icoon "verder" "chevron" %}</li>
   {% endif %}
-  <li><span class="item-lead icon-tile">{% icoon "crew" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{{ crew_url }}">Crew-app</a></span><span class="item-sub">Uren en de checklists van bouw en breek</span></div>{% icoon "verder" "chevron" %}</li>
+  {% if show_check %}
+  <li><span class="item-lead icon-tile">{% icoon "check" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'round_start' %}">Controle</a></span><span class="item-sub">Aanwezigheid controleren</span></div>{% icoon "verder" "chevron" %}</li>
+  {% endif %}
+  <li><span class="item-lead icon-tile">{% icoon "crew" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{{ crew_url }}">Crew-app</a></span><span class="item-sub">Klokken, mijn uren en de checklists van bouw en breek</span></div>{% icoon "verder" "chevron" %}</li>
 </ul>
 {% endblock %}

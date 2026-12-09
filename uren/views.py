@@ -212,6 +212,16 @@ from .services import (
 from . import webauthn as passkey_service
 from .security import parse_sdm_counter
 
+
+def crew_absolute_uri(request, location):
+    """Een volledige link die buiten de app wordt gebruikt: in een uitnodiging,
+    een wachtwoordlink, een kiosk, een poster of een NFC-sticker. Die horen
+    altijd bij het crew-adres, ook als de beheerder ze op Backstage maakt; daar
+    wordt ingelogd en geklokt, en een sticker kun je niet meer veranderen."""
+    if getattr(request, "on_backstage", False) and settings.CREW_HOST:
+        return f"https://{settings.CREW_HOST}{location}"
+    return request.build_absolute_uri(location)
+
 logger = logging.getLogger(__name__)
 
 
@@ -2645,7 +2655,7 @@ def passkey_manage(request):
     passkeys = request.user.passkeys.order_by(
         F("revoked_at").asc(nulls_first=True), "-created_at"
     )
-    has_passkey_history = passkeys.exists()
+    has_passkey_history = passkey_service.counted_passkeys(request.user).exists()
     has_active_passkey = passkeys.filter(revoked_at__isnull=True).exists()
     has_active_recovery = bool(passkey_service.active_recovery(request))
     has_active_pairing = bool(passkey_service.active_pairing(request))
@@ -2843,7 +2853,8 @@ def passkey_pairing_create(request):
         token_hash=hash_token(raw),
         expires_at=now + timedelta(minutes=10),
     )
-    pairing_url = request.build_absolute_uri(
+    pairing_url = crew_absolute_uri(
+        request,
         reverse("passkey_pairing_claim", args=[raw])
     )
     image = qrcode.make(
@@ -3067,7 +3078,8 @@ def passkey_recovery_approve(request, recovery_id):
                 "Passkeyherstel voor een beheerder",
                 f"{request.user.get_full_name()} keurde het passkeyherstel van beheerder {recovery.user.get_full_name()} goed.",
             )
-    recovery_url = request.build_absolute_uri(
+    recovery_url = crew_absolute_uri(
+        request,
         reverse("passkey_recovery_authorize", args=[raw])
     )
     return render(
@@ -4742,7 +4754,8 @@ def admin_password_reset_create(request, user_id):
             "Herstellink voor een beheerder",
             f"{request.user.get_full_name()} maakte een wachtwoordherstellink voor beheerder {user.get_full_name()}.",
         )
-    reset_url = request.build_absolute_uri(
+    reset_url = crew_absolute_uri(
+        request,
         reverse("admin_password_reset_confirm", args=[raw])
     )
     return render(
@@ -5096,7 +5109,7 @@ def invitation_create(request):
             "expires_at": expires_at.isoformat(),
         },
     )
-    invite_url = request.build_absolute_uri(reverse("invitation_accept", args=[raw]))
+    invite_url = crew_absolute_uri(request, reverse("invitation_accept", args=[raw]))
     return render(
         request,
         "uren/device_created.html",
@@ -5512,7 +5525,8 @@ def kiosk_create(request):
     kiosk.enrollment_expires_at = timezone.now() + timedelta(minutes=15)
     kiosk.save()
     record_event("kiosk.created", target=kiosk)
-    enrollment_url = request.build_absolute_uri(
+    enrollment_url = crew_absolute_uri(
+        request,
         reverse("kiosk_enroll", args=[kiosk.pk, raw])
     )
     return render(
@@ -5564,7 +5578,8 @@ def kiosk_reenroll(request, kiosk_id):
         )
     )
     record_event("kiosk.reenrollment_created", target=kiosk)
-    enrollment_url = request.build_absolute_uri(
+    enrollment_url = crew_absolute_uri(
+        request,
         reverse("kiosk_enroll", args=[kiosk.pk, raw])
     )
     return render(
@@ -6149,7 +6164,7 @@ def kiosk_qr_api(request, kiosk_id):
         return limited
     now = timezone.now()
     token, payload = issue_qr_payload(kiosk, now=now)
-    scan_url = request.build_absolute_uri(f"{reverse('qr_scan')}?code={token}")
+    scan_url = crew_absolute_uri(request, f"{reverse('qr_scan')}?code={token}")
     return JsonResponse(
         {
             "window": payload["window"],
@@ -6160,7 +6175,7 @@ def kiosk_qr_api(request, kiosk_id):
             "ttl": max(0, int(payload["exp"] - now.timestamp())),
             "window_seconds": settings.QR_WINDOW_SECONDS,
             "scan_url": scan_url,
-            "image_url": request.build_absolute_uri(f"{reverse('kiosk_qr_image')}?data={token}"),
+            "image_url": crew_absolute_uri(request, f"{reverse('kiosk_qr_image')}?data={token}"),
             "location": kiosk.location.name,
             "mode": kiosk.get_clock_mode_display(),
         }
@@ -6375,7 +6390,7 @@ def kiosk_qr_image(request):
     limited = enforce(request, KIOSK_REFRESH, f"kiosk-image-ip:{ip_identity(request)}")
     if limited:
         return limited
-    scan_url = request.build_absolute_uri(f"{reverse('qr_scan')}?code={token}")
+    scan_url = crew_absolute_uri(request, f"{reverse('qr_scan')}?code={token}")
     image = qrcode.make(scan_url, image_factory=qrcode.image.svg.SvgPathImage, box_size=12, border=2)
     output = io.BytesIO()
     image.save(output)
@@ -6610,12 +6625,13 @@ def _provisioning_deep_link(request, raw):
         # serveradres af uit de geverifieerde origin van de link zelf. Zet deze
         # schakelaar pas om wanneer elk beheertoestel de nieuwe app heeft.
         return (
-            request.build_absolute_uri(
+            crew_absolute_uri(
+        request,
                 reverse("tag_provision_applink", args=[raw])
             ),
             "app_link",
         )
-    api_url = request.build_absolute_uri(reverse("tag_provision_api"))
+    api_url = crew_absolute_uri(request, reverse("tag_provision_api"))
     return (
         f"feestbouwers://provision?token={raw}&api={quote(api_url, safe='')}",
         "custom_scheme",
@@ -6744,11 +6760,12 @@ def tag_provision_api(request):
             "key_version": transition.key_version,
             "factory_keys": transition.factory_keys,
             "completed": bool(transition.completed_at),
-            "sdm_url": request.build_absolute_uri(
+            "sdm_url": crew_absolute_uri(
+        request,
                 reverse("badge_tap" if kind == "badge" else "nfc_tap")
             )
             + "?uid=00000000000000&ctr=000000&cmac=0000000000000000",
-            "validation_url": request.build_absolute_uri(reverse("tag_validate_api")),
+            "validation_url": crew_absolute_uri(request, reverse("tag_validate_api")),
             "lock_ndef": True,
         }
     )
@@ -7133,7 +7150,7 @@ def welcome(request):
     """
     if not request.user.is_active_operator:
         return redirect("dashboard")
-    passkeys = request.user.passkeys.all()
+    passkeys = passkey_service.counted_passkeys(request.user)
     has_active_passkey = passkeys.filter(revoked_at__isnull=True).exists()
     has_history = passkeys.exists()
     needs_payout = payout_account_missing(request.user) or (
@@ -7308,11 +7325,12 @@ def _closing_steps(pending_count):
 def _poster_link(request):
     """The link on the poster: a same-site URL the admin pasted, or the home page."""
     raw = (request.GET.get("link") or "").strip()
-    home = request.build_absolute_uri(reverse("dashboard"))
+    home = crew_absolute_uri(request, reverse("dashboard"))
     if not raw:
         return home
     parts = urlsplit(raw)
-    if parts.scheme in ("http", "https") and parts.netloc == request.get_host():
+    allowed = settings.CREW_HOST or request.get_host()
+    if parts.scheme in ("http", "https") and parts.netloc == allowed:
         return raw
     return None
 

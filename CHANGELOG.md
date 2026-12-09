@@ -1,5 +1,30 @@
 # Changelog
 
+## Beheer naar Backstage — 2026-12-09
+
+Op verzoek van de eigenaar (passkeys optie A). Migratie: `uren` 0064.
+
+- **Beheer** (Overzicht, Planning, Crew, Tegoeden, Uitbetalen, Instellingen,
+  Apparaten), **Vergoedingen** en de **controlerondes** staan op Backstage.
+  Oude links gaan vanzelf door. In de crew-app blijven klokken, uren,
+  activiteiten, checklists afvinken, inloggen en toestel koppelen.
+- **Passkeys** gelden voor het gedeelde domein (`PASSKEY_RP_ID` =
+  `koz-festival.nl`), zodat de bevestiging ook op Backstage werkt. Bij de
+  overstap worden de oude passkeys ingetrokken; iedereen koppelt één keer
+  opnieuw. Tot dan vragen beheeracties (bij optioneel beleid) geen
+  bevestiging, dus beheerders koppelen direct opnieuw.
+- Op het startscherm van Backstage staat Controle voor wie controleert.
+- Na een adreswissel tellen oude passkeys niet meer als "eerder gekoppeld":
+  koppelen kan direct, zonder herstel via een beheerder.
+- Zolang `PASSKEY_RP_ID` Backstage niet dekt, blijft beheer op het
+  crew-adres; uitrollen en de variabele zetten kan in elke volgorde.
+- Wie alleen aanwezigheid controleert, komt op Backstage alleen bij de
+  rondes.
+- Links voor buiten de app (uitnodiging, wachtwoordlink, kiosk, poster,
+  NFC-sticker) wijzen altijd naar het crew-adres.
+- Backstage-menu: kopje Beheer en Controle; in de onderbalk staat voor een
+  beheerder Beheer op de plek van Kaarten.
+
 ## Activiteiten met inschrijven — 2026-12-09
 
 Op verzoek van de eigenaar. Migratie: `festival` 0018.

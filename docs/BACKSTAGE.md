@@ -13,8 +13,8 @@ Zonder de variabele `BACKSTAGE_HOST` staat het uit en is alles zoals het was.
 
 | Adres | Schermen |
 | --- | --- |
-| crew-app | Start, Klokken, Mijn uren, Tegoeden, Check, Bouw en breek (afvinken), Beheer, Mijn account, Vergoedingen |
-| Backstage | Taken (Mijn week, Vooraf, Bouw en breek, Na afloop), Sponsoring, Vrijkaarten, Contacten, Draaiboek, Bands, Bezoekersapp, Besluiten, Inrichting |
+| crew-app | Start, Klokken, Mijn uren, Activiteiten, Beschikbaarheid, Tegoeden, Bouw en breek (afvinken), Mijn account (toestel koppelen), inloggen |
+| Backstage | Taken (Mijn week, Vooraf, Bouw en breek, Na afloop), Activiteiten (openzetten), Sponsoring, Vrijkaarten, Contacten, Draaiboek, Bands, Bezoekersapp, Besluiten, Inrichting, Vergoedingen, Beheer (`/beheer/`: Overzicht, Planning, Crew, Tegoeden, Uitbetalen, Instellingen, Apparaten), Controle (`/controle/`) |
 | beide | Bouw en breek (`/organisatie/opbouw/`): de crew vinkt af in de crew-app, de organisatie zet klaar op Backstage |
 
 Mijn week is precies `/organisatie/` (`BACKSTAGE_EXACT`), zodat de rest onder
@@ -26,9 +26,27 @@ De indeling gaat op het pad (`BACKSTAGE_PREFIXES`). Een oude link of
 bladwijzer naar een scherm op het verkeerde adres gaat vanzelf door naar het
 goede adres, met hetzelfde pad. Een formulier gaat daarbij niet mee.
 
-Beheer (uren, accounts, uitbetalen) en Vergoedingen vragen een bevestiging met
-een toestel (passkey). Passkeys horen bij één adres, het crew-adres, en daarom
-blijven die schermen daar.
+Beheer (uren, accounts, uitbetalen), Vergoedingen en de controlerondes vragen
+een bevestiging met een toestel (passkey). Dat kan op Backstage omdat de
+passkeys voor het gedeelde domein gelden:
+
+- `PASSKEY_RP_ID` = `koz-festival.nl` (niet `crew.koz-festival.nl`).
+- `PASSKEY_ORIGIN` = `https://crew.koz-festival.nl`; het Backstage-adres komt
+  er vanzelf bij (`settings.PASSKEY_ORIGINS`).
+- Zolang `PASSKEY_RP_ID` die twee adressen niet dekt (`backstage.covers`),
+  blijven Beheer, Controle en Vergoedingen op het crew-adres
+  (`PASSKEY_PREFIXES`). Code en variabele kunnen dus in elke volgorde.
+- De overstap van `crew.koz-festival.nl` naar `koz-festival.nl` trekt de oude
+  passkeys in (`koz_passkeybeleid`, bij de start): ze werken op het nieuwe
+  adres niet meer. Het moment staat in `passkey_rp_changed_at`; passkeys van
+  daarvoor tellen niet als "eerder gekoppeld". Iedereen koppelt zijn toestel
+  dus zelf opnieuw (Mijn account op het crew-adres), zonder herstel.
+- De bevestiging geldt per adres en gaat niet mee met de overstap.
+- Wie aanwezigheid controleert maar niet bij de organisatie hoort, mag op
+  Backstage alleen de controlerondes zien.
+- Links die buiten de app gebruikt worden (uitnodiging, wachtwoordlink,
+  kiosk, poster, NFC-sticker) wijzen altijd naar het crew-adres, ook als ze
+  op Backstage gemaakt worden (`uren.views.crew_absolute_uri`).
 
 Een nieuw scherm voor de organisatie hoort onder een van de voorvoegsels in
 `BACKSTAGE_PREFIXES`, of je voegt het voorvoegsel toe (ook in
@@ -39,8 +57,9 @@ Een nieuw scherm voor de organisatie hoort onder een van de voorvoegsels in
 `/organisatie/backstage/` is het startscherm: alle onderdelen onder elkaar,
 voor wie de module heeft. Het logo en de knop Start wijzen daarheen. De
 onderbalk op een telefoon heeft vijf plaatsen (Start, Taken, Sponsors, Kaarten,
-Bands); Activiteiten, Contacten, Draaiboek, Bezoekersapp, Besluiten en
-Inrichting bereik je via Start. Op Backstage staat er geen rij tabbladen boven de pagina.
+Bands); voor een beheerder staat Beheer op de plek van Kaarten. Activiteiten,
+Vrijkaarten, Contacten, Draaiboek, Bezoekersapp, Besluiten, Inrichting en
+Controle bereik je via Start. Op Backstage staat er geen rij tabbladen boven de pagina.
 
 ## Inloggen en de overstap
 
@@ -99,6 +118,7 @@ doorverwijzen. Daarom staan met Backstage de twee eigen adressen in
 2. Wacht tot `https://backstage.koz-festival.nl` antwoordt.
 3. Variabele `BACKSTAGE_HOST` = `backstage.koz-festival.nl`. `CREW_HOST`
    moet al gezet zijn. `ALLOWED_HOSTS` hoeft niet te worden aangepast.
+   Zet tegelijk `PASSKEY_RP_ID` op `koz-festival.nl` (zie boven).
 4. Inrichting, Beveiliging meldt het adres. `scripts\koz_check.ps1 -Live`
    loopt Backstage vanzelf mee na.
 

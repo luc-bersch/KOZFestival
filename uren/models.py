@@ -1658,6 +1658,10 @@ class PlatformSettings(models.Model):
     # Het adres (PASSKEY_RP_ID) waarvoor de gekoppelde passkeys gelden. Verandert
     # het adres, dan werken ze niet meer en trekt koz_passkeybeleid ze in.
     passkey_rp_id = models.CharField(max_length=253, blank=True)
+    # Wanneer dat adres voor het laatst veranderde. Passkeys van daarvoor
+    # tellen niet als "eerder gekoppeld": wie er een had, koppelt gewoon
+    # opnieuw, zonder herstel via een beheerder.
+    passkey_rp_changed_at = models.DateTimeField(null=True, blank=True)
     # De rekening waarvandaan wordt betaald. Staat in beheer en niet in de
     # omgevingsvariabelen: een penningmeester hoort hier zelf bij te kunnen.
     payout_debtor_name = models.CharField(

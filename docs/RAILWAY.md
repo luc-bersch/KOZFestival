@@ -27,7 +27,7 @@ De deploy-log meldt bij elke start of de sleutels nog uit de database komen.
 | `DEBUG` | `0` |
 | `ALLOWED_HOSTS` | de domeinen, nu `crew.koz-festival.nl,kozfestival-production.up.railway.app` |
 | `CSRF_TRUSTED_ORIGINS` | `https://` + het domein |
-| `PASSKEY_RP_ID` | het domein |
+| `PASSKEY_RP_ID` | het domein; met Backstage het gedeelde domein (`koz-festival.nl`, zie `docs/BACKSTAGE.md`) |
 | `PASSKEY_ORIGIN` | `https://` + het domein |
 | `PASSKEY_RP_NAME` | `KOZ Festival` |
 | `TRUST_PROXY_HEADERS` | `1` |
@@ -67,7 +67,7 @@ oude adres werken dus gewoon. Volgorde:
 2. Wacht tot `https://crew.koz-festival.nl` het inlogscherm geeft.
 3. Variabelen: `ALLOWED_HOSTS` = beide adressen,
    `CSRF_TRUSTED_ORIGINS` = `https://crew.koz-festival.nl`,
-   `PASSKEY_RP_ID` = `crew.koz-festival.nl`,
+   `PASSKEY_RP_ID` = `crew.koz-festival.nl` (met Backstage: `koz-festival.nl`),
    `PASSKEY_ORIGIN` = `https://crew.koz-festival.nl`,
    `CREW_HOST` = `crew.koz-festival.nl`,
    `CREW_OLD_HOSTS` = `kozfestival-production.up.railway.app`.
@@ -91,8 +91,10 @@ vervallen. Terugzetten kan onder Instellingen, Beveiliging.
 
 Wie een telefoon koppelt, kan op het inlogscherm **Inloggen met je telefoon**
 kiezen: zonder gebruikersnaam en wachtwoord. Een passkey hoort bij het adres
-(`PASSKEY_RP_ID`); na de verhuizing naar crew.koz-festival.nl koppelt iedereen
-opnieuw.
+(`PASSKEY_RP_ID`); na de verhuizing naar crew.koz-festival.nl, en weer na de
+overstap naar koz-festival.nl (Beheer op Backstage), koppelt iedereen opnieuw.
+Tot een beheerder opnieuw koppelt, vragen zijn beheeracties bij optioneel
+beleid geen bevestiging: koppel dus direct na de overstap opnieuw.
 
 ## Verschillen met een eigen server
 

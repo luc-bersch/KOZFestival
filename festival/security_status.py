@@ -7,6 +7,7 @@ staan op het scherm Inrichting, alleen voor beheerders.
 
 import os
 
+from festival import backstage
 from uren.middleware import request_ip
 
 
@@ -91,8 +92,8 @@ def _crew_host(request):
     here, _ = split_domain_port(request.get_host())
     if here != settings.CREW_HOST and here != settings.BACKSTAGE_HOST:
         items.append({"level": "warning", "text": f"Je gebruikt de app op {here}, maar het crew-adres is {settings.CREW_HOST}."})
-    if settings.PASSKEY_RP_ID != settings.CREW_HOST:
-        items.append({"level": "warning", "text": f"PASSKEY_RP_ID is {settings.PASSKEY_RP_ID}; zet daar {settings.CREW_HOST}, anders werken nieuwe passkeys niet."})
+    if not backstage.covers(settings.PASSKEY_RP_ID):
+        items.append({"level": "warning", "text": f"PASSKEY_RP_ID is {settings.PASSKEY_RP_ID}; zet daar {backstage.passkey_domain()}, anders werken passkeys niet op elk adres."})
     old = ", ".join(settings.CREW_OLD_HOSTS) or "geen"
     items.append({"level": "info", "text": f"De crew-app staat op {settings.CREW_HOST}. Doorverwijzing vanaf: {old}."})
     if settings.BACKSTAGE_HOST:

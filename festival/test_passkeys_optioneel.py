@@ -150,7 +150,7 @@ def verified(monkeypatch):
         # De app geeft de juiste uitdaging, het juiste adres en de sleutel van
         # precies deze passkey mee.
         assert kwargs["expected_rp_id"] == settings.PASSKEY_RP_ID
-        assert kwargs["expected_origin"] == settings.PASSKEY_ORIGIN
+        assert kwargs["expected_origin"] == settings.PASSKEY_ORIGINS
         assert kwargs["require_user_verification"] is True
         assert kwargs["expected_challenge"] == bytes.fromhex(check.challenge)
         assert kwargs["credential_public_key"] == b"test-public-key"
@@ -408,3 +408,70 @@ def test_a_missing_or_mistyped_address_revokes_nothing(settings, address, crew_h
     call_command("koz_passkeybeleid")
     key.refresh_from_db()
     assert key.revoked_at is None
+
+
+def test_the_shared_domain_is_a_real_move(settings):
+    """Beheer staat op Backstage: de passkeys gaan van crew.koz-festival.nl
+    naar het gedeelde domein. De oude werken daar niet en worden ingetrokken."""
+    PlatformSettings.objects.filter(pk=1).delete()
+    key = passkey(make_user("vrijwilliger"))
+    settings.CREW_HOST = "crew.koz-festival.nl"
+    settings.BACKSTAGE_HOST = "backstage.koz-festival.nl"
+    settings.PASSKEY_RP_ID = "crew.koz-festival.nl"
+    call_command("koz_passkeybeleid")
+    settings.PASSKEY_RP_ID = "koz-festival.nl"
+    call_command("koz_passkeybeleid")
+    key.refresh_from_db()
+    assert key.revoked_at is not None
+    assert PlatformSettings.objects.get(pk=1).passkey_rp_id == "koz-festival.nl"
+
+
+@pytest.mark.parametrize("address, expected", [
+    ("koz-festival.nl", True),
+    ("crew.koz-festival.nl", False),      # werkt niet op Backstage
+    ("backstage.koz-festival.nl", False),
+    ("festival.nl", False),               # geen domein van ons ("koz-festival.nl" eindigt niet op ".festival.nl")
+    ("evil-koz-festival.nl", False),
+])
+def test_which_address_covers_both(settings, address, expected):
+    from festival.backstage import covers
+
+    settings.CREW_HOST = "crew.koz-festival.nl"
+    settings.BACKSTAGE_HOST = "backstage.koz-festival.nl"
+    assert covers(address) is expected
+
+
+def test_without_backstage_only_the_crew_address_covers(settings):
+    from festival.backstage import covers, passkey_domain
+
+    settings.CREW_HOST = "crew.koz-festival.nl"
+    settings.BACKSTAGE_HOST = ""
+    assert covers("crew.koz-festival.nl") and covers("koz-festival.nl")
+    assert passkey_domain() == "crew.koz-festival.nl"
+    settings.CREW_HOST = ""
+    assert not covers("koz-festival.nl")
+    settings.CREW_HOST, settings.BACKSTAGE_HOST = "crew.koz-festival.nl", "backstage.koz-festival.nl"
+    assert passkey_domain() == "koz-festival.nl"
+
+
+def test_after_a_move_everyone_links_again_without_help(client, settings):
+    """Na de overstap naar een ander adres zijn de oude passkeys ingetrokken.
+    Wie er een had, kan zelf een nieuw toestel koppelen: geen herstel nodig."""
+    from uren import webauthn
+
+    PlatformSettings.objects.filter(pk=1).delete()
+    user = make_user("vrijwilliger")
+    passkey(user)
+    settings.CREW_HOST = "crew.koz-festival.nl"
+    settings.BACKSTAGE_HOST = "backstage.koz-festival.nl"
+    settings.PASSKEY_RP_ID = "crew.koz-festival.nl"
+    call_command("koz_passkeybeleid")
+    assert webauthn.counted_passkeys(user).exists()
+    settings.PASSKEY_RP_ID = "koz-festival.nl"
+    call_command("koz_passkeybeleid")
+    assert not webauthn.counted_passkeys(user).exists()
+    client.force_login(user)
+    response = client.post("/api/passkeys/registratie/start/")
+    assert response.status_code == 200, response.content
+    page = client.get("/passkeys/").content.decode()
+    assert "Vraag eerst hulp" not in page
