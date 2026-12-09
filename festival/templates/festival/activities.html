@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Activiteiten · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
+{% block page_title %}Mijn uren{% endblock %}
+{% block page_actions %}{% hulp "Klussen waarvoor de organisatie mensen zoekt. Schrijf je in met één tik; is het vol, dan kom je op de wachtlijst en hoor je het als er plek vrijkomt. Afmelden kan altijd. De dag ervoor krijg je een herinnering." %}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block content %}
+{% include "uren/_hours_tabs.html" with active="activiteiten" %}
+{% for activity in items %}
+<section class="section activity" id="activiteit-{{ activity.pk }}">
+  <div class="section-head">
+    <h2>{{ activity.title }}</h2>
+    {% if activity.my_status == "mee" %}<span class="tag success">Je gaat mee</span>{% elif activity.my_status == "wacht" %}<span class="tag warning">Wachtlijst {{ activity.my_place }}</span>{% elif activity.full %}<span class="tag neutral">Vol</span>{% endif %}
+  </div>
+  <p class="item-sub">{{ activity.date|datum }}{% if activity.start_time %} · {{ activity.start_time|time:"H:i" }}{% if activity.end_time %}–{{ activity.end_time|time:"H:i" }}{% endif %}{% endif %}{% if activity.location %} · {{ activity.location }}{% endif %}</p>
+  {% if activity.description %}<p class="intro">{{ activity.description|linebreaksbr }}</p>{% endif %}
+  <p class="activity-count"><strong>{{ activity.going|length }} van {{ activity.needed }}</strong> ingeschreven{% if activity.waiting %} · {{ activity.waiting|length }} op de wachtlijst{% endif %}</p>
+  <progress class="task-progress" value="{{ activity.going|length }}" max="{{ activity.needed }}" aria-label="{{ activity.going|length }} van {{ activity.needed }} ingeschreven"></progress>
+  {% if activity.going %}
+  {% if activity.going|length <= names_shown %}
+  <p class="item-sub">Komen: {% for signup in activity.going %}{{ signup.volunteer }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+  {% else %}
+  <details class="activity-names"><summary>Wie komen er?</summary><p class="item-sub">{% for signup in activity.going %}{{ signup.volunteer }}{% if not forloop.last %}, {% endif %}{% endfor %}</p></details>
+  {% endif %}
+  {% endif %}
+  {% if activity.waiting %}<details class="activity-names"><summary>Wachtlijst ({{ activity.waiting|length }})</summary><p class="item-sub">{% for signup in activity.waiting %}{{ signup.volunteer }}{% if not forloop.last %}, {% endif %}{% endfor %}</p></details>{% endif %}
+  <div class="form-actions">
+    {% if activity.my_status %}
+    <form method="post" action="{% url 'activity_cancel' activity.pk %}" data-confirm="Afmelden voor {{ activity.title }}?" data-confirm-label="Afmelden" data-confirm-danger="false">{% csrf_token %}<button class="button tonal" type="submit">Afmelden</button></form>
+    {% else %}
+    <form method="post" action="{% url 'activity_signup' activity.pk %}">{% csrf_token %}<button class="button tonal" type="submit">{% if activity.full %}Op de wachtlijst{% else %}Inschrijven{% endif %}</button></form>
+    {% endif %}
+  </div>
+</section>
+{% empty %}
+<div class="empty">{% icoon "crew" %}<strong>Er staan geen activiteiten open</strong><p>Zodra de organisatie een klus klaarzet, kun je je hier inschrijven.</p></div>
+{% endfor %}
+{% endblock %}

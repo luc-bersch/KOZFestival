@@ -8,6 +8,8 @@ SECTIONS = {
     "start": "start",
     "festival_home": "week",
     "festival_backstage_start": "backstage",
+    "festival_activities": "activiteiten",
+    "festival_activity": "activiteiten",
     "festival_tasks": "taken",
     "festival_task": "taken",
     "festival_task_edit": "taken",

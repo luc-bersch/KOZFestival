@@ -18,6 +18,7 @@ NAV_SECTIONS = {
     "round_detail": "round_start",
     "credits": "credits",
     "availability": "availability",
+    "activities": "activities",
     "passkey_manage": "passkey_manage",
     "passkey_pairing_create": "passkey_manage",
     "passkey_pairing_finish": "passkey_manage",

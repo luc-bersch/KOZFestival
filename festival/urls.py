@@ -2,6 +2,7 @@ from django.urls import path
 
 from . import (
     views,
+    views_activities,
     views_allowance,
     views_backstage,
     views_bands,
@@ -77,6 +78,11 @@ urlpatterns = [
         name="festival_build_attachment_thumb",
     ),
     path("opbouw/bijlage/<int:attachment_id>/verwijderen/", views_build.build_attachment_delete, name="festival_build_attachment_delete"),
+    # Activiteiten met inschrijven (klaarzetten; inschrijven staat in urls_crew)
+    path("activiteiten/", views_activities.activity_admin, name="festival_activities"),
+    path("activiteiten/<int:activity_id>/", views_activities.activity_detail, name="festival_activity"),
+    path("activiteiten/<int:activity_id>/verwijderen/", views_activities.activity_delete, name="festival_activity_delete"),
+    path("activiteiten/inschrijving/<int:signup_id>/afmelden/", views_activities.activity_signup_remove, name="festival_activity_signup_remove"),
     # Bands en riders
     path("bands/", views_bands.acts, name="festival_acts"),
     path("bands/<int:act_id>/", views_bands.act_detail, name="festival_act"),

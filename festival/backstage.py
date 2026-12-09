@@ -74,6 +74,7 @@ from .models import HandoffNonce
 BACKSTAGE_PREFIXES = (
     "/organisatie/backstage/",
     "/organisatie/taken/",
+    "/organisatie/activiteiten/",
     "/organisatie/sponsoring/",
     "/organisatie/vrijkaarten/",
     "/organisatie/contacten/",

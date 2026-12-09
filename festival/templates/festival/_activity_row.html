@@ -1,0 +1,9 @@
+<li>
+  <span class="item-lead icon-tile">{% if activity.full %}{% icoon "vink" %}{% else %}{% icoon "crew" %}{% endif %}</span>
+  <div class="item-main">
+    <span class="item-title"><a class="item-link" href="{% url 'festival_activity' activity.pk %}">{{ activity.title }}</a>{% if activity.full %}<span class="tag success">Vol</span>{% endif %}{% if activity.waiting %}<span class="tag warning">{{ activity.waiting|length }} wachten</span>{% endif %}</span>
+    <span class="item-sub">{{ activity.date|datum }}{% if activity.start_time %} · {{ activity.start_time|time:"H:i" }}{% endif %} · {{ activity.going|length }} van {{ activity.needed }}{% if activity.location %} · {{ activity.location }}{% endif %}</span>
+    <progress class="task-progress" value="{{ activity.going|length }}" max="{{ activity.needed }}" aria-label="{{ activity.going|length }} van {{ activity.needed }} ingeschreven"></progress>
+  </div>
+  {% icoon "verder" "chevron" %}
+</li>

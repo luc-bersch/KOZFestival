@@ -1,12 +1,20 @@
 from django import forms
 from django.contrib.auth import get_user_model
-from django.core.validators import MaxLengthValidator, RegexValidator, URLValidator
+from django.core.validators import (
+    MaxLengthValidator,
+    MaxValueValidator,
+    MinValueValidator,
+    RegexValidator,
+    URLValidator,
+)
 from django.db.models import F, Q
+from django.utils import timezone
 
 from .access import band_users, build_users, org_users
 from .limits import MAX_TEXT
 from .models import (
     Act,
+    Activity,
     BuildItem,
     BuildList,
     Category,
@@ -410,3 +418,42 @@ class ContactForm(forms.ModelForm):
 
     def clean_phone(self):
         return " ".join(self.cleaned_data["phone"].split())
+
+
+class ActivityForm(forms.ModelForm):
+    announce = forms.BooleanField(
+        label="Meld het aan alle vrijwilligers",
+        required=False,
+        help_text="Ze krijgen een melding in de app en op hun telefoon.",
+    )
+
+    class Meta:
+        model = Activity
+        fields = ["title", "date", "start_time", "end_time", "location", "needed", "description"]
+        widgets = {
+            "title": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld Panelen maken"}),
+            "date": forms.DateInput(**DATE),
+            "start_time": forms.TimeInput(**TIME),
+            "end_time": forms.TimeInput(**TIME),
+            "location": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld de loods"}),
+            "needed": forms.NumberInput(attrs={"min": 1, "max": 200}),
+            "description": forms.Textarea(attrs={"rows": 3, "maxlength": MAX_TEXT}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["needed"].validators += [MinValueValidator(1), MaxValueValidator(200)]
+        self.fields["description"].validators.append(MaxLengthValidator(MAX_TEXT))
+        if self.instance.pk:
+            # Alleen bij openzetten: een aanpassing meldt het al aan wie meedoet.
+            del self.fields["announce"]
+
+    def clean_title(self):
+        return " ".join(self.cleaned_data["title"].split())
+
+    def clean_date(self):
+        date = self.cleaned_data["date"]
+        # Ook bij aanpassen: in het verleden kan niemand zich nog afmelden.
+        if date < timezone.localdate() and (not self.instance.pk or "date" in self.changed_data):
+            raise forms.ValidationError("Kies een dag vanaf vandaag.")
+        return date

@@ -35,6 +35,12 @@ elk jaar terug, en een taak zonder eigenaar herinnert de hele organisatie.
 Vooraf en na afloop zijn `Task.phase`; `koz_na_het_festival` zet één keer de
 taken voor ASML en Stichting Welzijnszorg klaar.
 
+**Activiteiten** (`festival/activities.py`, `views_activities.py`): klussen
+naast de bouwdagen met een aantal plekken. Klaarzetten op Backstage
+(`/organisatie/activiteiten/`), inschrijven in de crew-app (`/activiteiten/`,
+`festival/urls_crew.py`). Wie meegaat volgt uit de volgorde van inschrijven;
+de rest staat op de wachtlijst en schuift vanzelf door.
+
 De bezoekersapp (voor het publiek, op een eigen adres) en het beheer daarvan
 staan in de Django-app `bezoekers/`; zie `docs/BEZOEKERS.md`.
 

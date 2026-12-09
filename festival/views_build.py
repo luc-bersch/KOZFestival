@@ -69,7 +69,7 @@ def build_lists(request):
             request,
             BuildList.objects.filter(edition=edition).count(),
             limits.MAX_BUILD_LISTS_PER_EDITION,
-            "opbouwlijsten",
+            "checklists",
         ):
             build_list = form.save(commit=False)
             build_list.edition = edition
@@ -170,7 +170,7 @@ def build_list_edit(request, list_id):
     )
     if request.method == "POST" and form.is_valid():
         form.save()
-        messages.success(request, "De opbouwlijst is bijgewerkt.")
+        messages.success(request, "De checklist is bijgewerkt.")
         return _to_list(build_list)
     return render(
         request,

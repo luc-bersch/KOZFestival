@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ activity.title }} · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
+{% block back %}{% terug 'festival_activities' 'Activiteiten' %}{% endblock %}
+{% block page_title %}{{ activity.title }}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block page_actions %}
+<details class="menu" data-dismiss-on-outside>
+  <summary class="icon-button" aria-label="Meer voor deze activiteit">{% icoon "meer" %}</summary>
+  <div class="menu-panel">
+    <form method="post" action="{% url 'festival_activity_delete' activity.pk %}" data-confirm="Activiteit weghalen?&#10;Wie zich inschreef, krijgt bericht dat het niet doorgaat." data-confirm-label="Weghalen">{% csrf_token %}<button class="menu-item danger" type="submit">{% icoon "prullenbak" %}Weghalen</button></form>
+  </div>
+</details>
+{% endblock %}
+{% block content %}
+<div class="task-card">
+  <div class="task-tags">{% if activity.full %}<span class="tag success">Vol</span>{% else %}<span class="tag neutral">Nog {{ activity.spots_left }} plek{{ activity.spots_left|pluralize:"ken" }}</span>{% endif %}</div>
+  <dl class="meta-list">
+    <dt>Wanneer</dt><dd>{{ activity.date|datum }}{% if activity.start_time %} · {{ activity.start_time|time:"H:i" }}{% if activity.end_time %}–{{ activity.end_time|time:"H:i" }}{% endif %}{% endif %}</dd>
+    {% if activity.location %}<dt>Waar</dt><dd>{{ activity.location }}</dd>{% endif %}
+    <dt>Ingeschreven</dt><dd>{{ activity.going|length }} van {{ activity.needed }}{% if activity.waiting %} · {{ activity.waiting|length }} op de wachtlijst{% endif %}</dd>
+  </dl>
+  <progress class="build-progress" value="{{ activity.going|length }}" max="{{ activity.needed }}" aria-label="{{ activity.going|length }} van {{ activity.needed }} ingeschreven"></progress>
+</div>
+<section class="section">
+  <div class="section-head"><h2>Komen <span class="count">{{ activity.going|length }}</span></h2></div>
+  {% if activity.going %}
+  <ul class="list dense">
+    {% for signup in activity.going %}
+    <li>
+      <div class="item-main"><span class="item-title">{{ signup.volunteer }}</span><span class="item-sub">Ingeschreven {{ signup.created_at|moment }}</span></div>
+      {% if not activity.over %}<div class="item-trail"><form method="post" action="{% url 'festival_activity_signup_remove' signup.pk %}" data-confirm="{{ signup.volunteer }} afmelden?&#10;Die persoon krijgt bericht." data-confirm-label="Afmelden">{% csrf_token %}<button class="icon-button" type="submit" aria-label="{{ signup.volunteer }} afmelden">{% icoon "kruis" %}</button></form></div>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="intro">Nog niemand.</p>{% endif %}
+</section>
+{% if activity.waiting %}
+<section class="section">
+  <div class="section-head"><h2>Wachtlijst <span class="count">{{ activity.waiting|length }}</span></h2></div>
+  <ol class="list dense">
+    {% for signup in activity.waiting %}
+    <li>
+      <div class="item-main"><span class="item-title">{{ signup.volunteer }}</span><span class="item-sub">Ingeschreven {{ signup.created_at|moment }}</span></div>
+      {% if not activity.over %}<div class="item-trail"><form method="post" action="{% url 'festival_activity_signup_remove' signup.pk %}" data-confirm="{{ signup.volunteer }} van de wachtlijst halen?" data-confirm-label="Afmelden">{% csrf_token %}<button class="icon-button" type="submit" aria-label="{{ signup.volunteer }} afmelden">{% icoon "kruis" %}</button></form></div>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+<section class="section">
+  <div class="section-head"><h2>Aanpassen</h2></div>
+  <form method="post">
+    {% csrf_token %}
+    {% include "uren/partials/form_fields.html" %}
+    <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Opslaan</button></div>
+  </form>
+  <p class="intro">Meer mensen nodig? Wie op de wachtlijst staat, schuift dan vanzelf door en krijgt bericht.</p>
+</section>
+{% endblock %}

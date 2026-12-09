@@ -1,5 +1,25 @@
 # Changelog
 
+## Activiteiten met inschrijven — 2026-12-09
+
+Op verzoek van de eigenaar. Migratie: `festival` 0018.
+
+- **Activiteiten**: naast de bouwdagen zet de organisatie op Backstage een
+  klus open met datum, tijd, plek en hoeveel mensen er nodig zijn
+  (bijvoorbeeld: 5 januari panelen maken, 5 mensen).
+- Vrijwilligers schrijven zich in de crew-app in (Mijn uren, Activiteiten)
+  en zien wie er nog meer komt. Is het vol, dan komen ze op de wachtlijst en
+  schuiven ze vanzelf door als er plek vrijkomt; ze krijgen dan bericht.
+- Afmelden kan altijd. De organisatie kan iemand afmelden of de activiteit
+  weghalen; wie zich inschreef, hoort het.
+- Bij openzetten kun je het aan alle vrijwilligers melden (staat aan).
+- Verandert de dag, tijd of plek, dan hoort iedereen die zich inschreef het.
+- Wie stopt (account geblokkeerd of verwijderd), houdt geen plek bezet.
+- De avond ervoor (vanaf 17:00) een herinnering aan wie meegaat.
+- Herinneringen (ook die van taken) gaan niet meer 's nachts: tussen 22:00 en
+  08:00 wacht `festival_herinneringen` tot de ochtend.
+- Taken: "zonder verantwoordelijke" op Mijn week telt alleen Vooraf.
+
 ## Taken in drie fases — 2026-12-09
 
 Op verzoek van de eigenaar. Migraties: `festival` 0016 (fase bij een taak,

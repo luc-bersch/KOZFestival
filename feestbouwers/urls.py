@@ -26,6 +26,7 @@ urlpatterns = [
     path("organisatie/bezoekers/", include("bezoekers.urls")),
     path("organisatie/", include("sponsoring.urls")),
     path("organisatie/", include("festival.urls")),
+    path("", include("festival.urls_crew")),
     path("", include("uren.urls")),
 ]
 

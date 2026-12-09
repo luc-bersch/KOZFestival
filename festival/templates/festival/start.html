@@ -177,6 +177,7 @@
     {% if show_hours %}
     <a class="quick-tile" href="{% url 'my_hours' %}">{% icoon "uren" %}<span>Mijn uren</span></a>
     <a class="quick-tile" href="{% url 'availability' %}">{% icoon "kalender-plus" %}<span>Beschikbaarheid</span></a>
+    <a class="quick-tile" href="{% url 'activities' %}">{% icoon "crew" %}<span>Activiteiten</span></a>
     {% if credits_visible %}<a class="quick-tile" href="{% url 'credits' %}">{% icoon "tegoed" %}<span>Tegoeden</span></a>{% endif %}
     {% endif %}
     {% if show_check %}<a class="quick-tile" href="{% url 'round_start' %}">{% icoon "check" %}<span>Aanwezigheid controleren</span></a>{% endif %}

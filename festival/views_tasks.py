@@ -14,7 +14,7 @@ from django.db.models import (
     When,
 )
 from django.db.models.functions import Coalesce
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, render
 from django.utils.http import urlencode
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
@@ -168,7 +168,9 @@ def home(request):
             ],
             "nothing_now": shown == 0,
             "later_count": len(mine) - shown,
-            "unassigned_count": Task.objects.filter(edition=edition, assignee__isnull=True, act__isnull=True)
+            "unassigned_count": Task.objects.filter(
+                edition=edition, assignee__isnull=True, act__isnull=True, phase=Phase.BEFORE
+            )
             .exclude(status=Task.Status.DONE)
             .count(),
             "next_day": next_day,
@@ -552,7 +554,7 @@ def task_edit(request, task_id):
             notify.task_assigned(task, request.user)
         messages.success(request, "De taak is bijgewerkt.")
         return _to_task(task)
-    return render(request, "festival/task_edit.html", {"form": form, "task": task})
+    return render(request, "festival/task_edit.html", {"form": form, "task": task, "task_phase": task.phase})
 
 
 @require_POST

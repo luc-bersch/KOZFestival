@@ -77,11 +77,15 @@ PROTECTED = [
     "/organisatie/sponsoring/instellingen/",
     "/organisatie/vrijkaarten/",
     "/organisatie/vrijkaarten/1/",
+    "/organisatie/activiteiten/",
+    "/organisatie/activiteiten/1/",
+    "/activiteiten/",
 ]
 # Gelijk aan festival/backstage.py: wat op Backstage staat als dat aan is.
 BACKSTAGE_PREFIXES = (
     "/organisatie/backstage/",
     "/organisatie/taken/",
+    "/organisatie/activiteiten/",
     "/organisatie/sponsoring/",
     "/organisatie/vrijkaarten/",
     "/organisatie/contacten/",
@@ -103,6 +107,8 @@ def on_backstage(path):
 
 PAGES_AFTER_LOGIN = [
     "/",
+    "/activiteiten/",
+    "/organisatie/activiteiten/",
     "/organisatie/",
     "/organisatie/taken/",
     "/organisatie/taken/lijsten/",

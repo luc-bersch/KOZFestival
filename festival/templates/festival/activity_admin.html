@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Activiteiten · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
+{% block page_title %}Activiteiten{% endblock %}
+{% block page_actions %}
+{% hulp "Klussen naast de bouwdagen, zoals panelen maken. Zet erbij hoeveel mensen je nodig hebt; vrijwilligers schrijven zich in de crew-app in, onder Mijn uren. Is het vol, dan komen ze op de wachtlijst en schuiven ze vanzelf door. Iedereen krijgt de dag ervoor een herinnering." %}
+<details class="sheet"{% if form.errors %} open{% endif %}>
+  <summary class="fab">{% icoon "plus" %}Activiteit</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Activiteit openzetten</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body">
+      {% csrf_token %}
+      {% include "uren/partials/form_fields.html" %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Openzetten</button></div>
+    </form>
+  </div>
+</details>
+{% endblock %}
+{% block content %}
+{% if items %}
+<ul class="list">
+  {% for activity in items %}{% include "festival/_activity_row.html" %}{% endfor %}
+</ul>
+{% else %}
+<div class="empty">{% icoon "crew" %}<strong>Geen activiteiten open</strong><p>Zet een klus open met de knop Activiteit, bijvoorbeeld: 5 januari panelen maken, 5 mensen nodig.</p></div>
+{% endif %}
+{% if past %}
+<section class="section">
+  <div class="section-head"><h2>Geweest</h2></div>
+  <ul class="list">{% for activity in past %}{% include "festival/_activity_row.html" %}{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

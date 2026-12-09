@@ -835,3 +835,59 @@ class HandoffNonce(models.Model):
 
     def __str__(self):
         return self.nonce[:8]
+
+
+class Activity(models.Model):
+    """Een klus waarvoor de organisatie mensen zoekt, los van de bouwdagen:
+    "5 januari panelen maken, 5 mensen nodig". Vrijwilligers schrijven zich in
+    de crew-app in; wie er niet meer bij past, komt op de wachtlijst en schuift
+    vanzelf door als er plek vrijkomt (``festival/activities.py``)."""
+
+    title = models.CharField("wat", max_length=120)
+    date = models.DateField("datum")
+    start_time = models.TimeField("van", null=True, blank=True)
+    end_time = models.TimeField("tot", null=True, blank=True)
+    location = models.CharField("waar", max_length=120, blank=True)
+    description = models.TextField("toelichting", blank=True)
+    needed = models.PositiveSmallIntegerField("mensen nodig", default=5)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        editable=False,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["date", models.F("start_time").asc(nulls_first=True), "title"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(needed__gte=1) & Q(needed__lte=200), name="festival_activity_needed"
+            )
+        ]
+
+    def __str__(self):
+        return self.title
+
+
+class ActivitySignup(models.Model):
+    """Iemand die zich voor een activiteit heeft ingeschreven. De volgorde van
+    inschrijven beslist: de eerste ``needed`` gaan mee, de rest wacht."""
+
+    activity = models.ForeignKey(Activity, on_delete=models.CASCADE, related_name="signups")
+    volunteer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="activity_signups"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    # De herinnering de dag ervoor is verstuurd.
+    reminded = models.BooleanField(default=False, editable=False)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["activity", "volunteer"], name="festival_one_signup_each")
+        ]
+
+    def __str__(self):
+        return f"{self.volunteer_id} @ {self.activity_id}"

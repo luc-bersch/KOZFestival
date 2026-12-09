@@ -38,9 +38,9 @@ Een nieuw scherm voor de organisatie hoort onder een van de voorvoegsels in
 
 `/organisatie/backstage/` is het startscherm: alle onderdelen onder elkaar,
 voor wie de module heeft. Het logo en de knop Start wijzen daarheen. De
-onderbalk op een telefoon heeft vijf plaatsen (Start, Sponsors, Kaarten, Bands,
-Draaiboek); Contacten, Bezoekersapp, Besluiten en Inrichting bereik je via
-Start. Op Backstage staat er geen rij tabbladen boven de pagina.
+onderbalk op een telefoon heeft vijf plaatsen (Start, Taken, Sponsors, Kaarten,
+Bands); Activiteiten, Contacten, Draaiboek, Bezoekersapp, Besluiten en
+Inrichting bereik je via Start. Op Backstage staat er geen rij tabbladen boven de pagina.
 
 ## Inloggen en de overstap
 

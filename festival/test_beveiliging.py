@@ -45,6 +45,32 @@ def festival_routes():
 # --- Toegang -----------------------------------------------------------------
 
 
+def crew_routes():
+    """De routes van de festival-app in de crew-app (voor vrijwilligers)."""
+    from festival import urls_crew
+
+    for pattern in urls_crew.urlpatterns:
+        kwargs = {name: 999_999 for name in pattern.pattern.converters}
+        yield pattern.name, reverse(pattern.name, kwargs=kwargs)
+
+
+def test_crew_routes_ask_for_an_active_volunteer(client):
+    for name, url in crew_routes():
+        for method in (client.get, client.post):
+            response = method(url)
+            assert response.status_code in (302, 405), f"{name} is bereikbaar zonder login"
+            if response.status_code == 302:
+                assert response["Location"].startswith(reverse("login")), name
+    client.force_login(make_user("wachtend", status="pending"))
+    for name, url in crew_routes():
+        for method in (client.get, client.post):
+            assert method(url).status_code in (302, 403, 405), name
+            assert method(url).status_code != 200, name
+    client.force_login(make_user("geen-vrijwilliger", is_volunteer=False))
+    for name, url in crew_routes():
+        assert client.get(url).status_code in (403, 405), name
+
+
 def test_every_route_sends_visitors_to_the_login_page(client):
     for name, url in festival_routes():
         for method in (client.get, client.post):
