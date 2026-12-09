@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Voorstel · {{ meeting.title }} · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><script src="{% static 'festival/busy.js' %}" defer></script>{% endblock %}
+{% block back %}{% terug 'festival_meeting' meeting.title meeting.pk %}{% endblock %}
+{% block page_title %}Voorstel uit de notulen{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block page_actions %}{% hulp "Dit is een voorstel van een AI-dienst. Haal het vinkje weg bij wat niet klopt, en pas de tekst, de persoon of de datum aan waar nodig. Pas na Overnemen staan de acties bij Taken (Vooraf) en de besluiten bij Besluiten. Wie een actie krijgt, krijgt daar een melding van." %}{% endblock %}
+{% block content %}
+<p class="banner info"><span>{{ decisions|length }} besluit{{ decisions|length|pluralize:"en" }}, {{ actions|length }} actie{{ actions|length|pluralize:"s" }} en {{ points|length }} open punt{{ points|length|pluralize:"en" }} gevonden. Er is nog niets opgeslagen.</span></p>
+<form method="post" action="{% url 'festival_meeting_import' meeting.pk %}" data-busy-text="Bezig met overnemen.">
+  {% csrf_token %}
+  {% if actions %}
+  <section class="section">
+    <div class="section-head"><h2>Acties <span class="count">{{ actions|length }}</span></h2></div>
+    <ul class="list proposal-list">
+      {% for item in actions %}
+      <li class="proposal">
+        <label class="proposal-pick"><input type="checkbox" name="actie" value="{{ forloop.counter0 }}"{% if not item.known %} checked{% endif %}><span>Overnemen{% if item.known %} · staat er al{% endif %}</span></label>
+        <div class="field"><label for="actie-{{ forloop.counter0 }}-title">Actie</label><input id="actie-{{ forloop.counter0 }}-title" name="actie-{{ forloop.counter0 }}-title" value="{{ item.title }}" maxlength="160"></div>
+        <div class="proposal-row">
+          <div class="field"><label for="actie-{{ forloop.counter0 }}-assignee">Wie</label>
+            <select id="actie-{{ forloop.counter0 }}-assignee" name="actie-{{ forloop.counter0 }}-assignee">
+              <option value="">Nog niemand</option>
+              {% for person in people %}<option value="{{ person.pk }}"{% if person.pk == item.person %} selected{% endif %}>{{ person }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="field"><label for="actie-{{ forloop.counter0 }}-due_date">Klaar vóór</label><input id="actie-{{ forloop.counter0 }}-due_date" type="date" name="actie-{{ forloop.counter0 }}-due_date" value="{{ item.due|date:'Y-m-d' }}"></div>
+        </div>
+        {% if item.note %}<div class="field"><label for="actie-{{ forloop.counter0 }}-note">Toelichting</label><input id="actie-{{ forloop.counter0 }}-note" name="actie-{{ forloop.counter0 }}-note" value="{{ item.note }}" maxlength="500"></div>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+  {% if decisions %}
+  <section class="section">
+    <div class="section-head"><h2>Besluiten <span class="count">{{ decisions|length }}</span></h2></div>
+    <ul class="list proposal-list">
+      {% for item in decisions %}
+      <li class="proposal">
+        <label class="proposal-pick"><input type="checkbox" name="besluit" value="{{ forloop.counter0 }}"{% if not item.known %} checked{% endif %}><span>Overnemen{% if item.known %} · staat er al{% endif %}</span></label>
+        <div class="field"><label for="besluit-{{ forloop.counter0 }}-title">Onderwerp</label><input id="besluit-{{ forloop.counter0 }}-title" name="besluit-{{ forloop.counter0 }}-title" value="{{ item.title }}" maxlength="160"></div>
+        <div class="field"><label for="besluit-{{ forloop.counter0 }}-text">Besluit</label><textarea id="besluit-{{ forloop.counter0 }}-text" name="besluit-{{ forloop.counter0 }}-text" rows="3" maxlength="5000">{{ item.text }}</textarea></div>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+  {% if points %}
+  <section class="section">
+    <div class="section-head"><h2>Open punten <span class="count">{{ points|length }}</span></h2></div>
+    <ul class="list proposal-list">
+      {% for item in points %}
+      <li class="proposal">
+        <label class="proposal-pick"><input type="checkbox" name="punt" value="{{ forloop.counter0 }}"{% if not item.known %} checked{% endif %}><span>Overnemen{% if item.known %} · staat er al{% endif %}</span></label>
+        <div class="field"><label class="visually-hidden" for="punt-{{ forloop.counter0 }}">Open punt</label><input id="punt-{{ forloop.counter0 }}" name="punt-{{ forloop.counter0 }}" value="{{ item.text }}" maxlength="200"></div>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+  <div class="form-actions">
+    <span class="inline-feedback" data-busy-status aria-live="polite"></span>
+    <a class="button text" href="{% url 'festival_meeting' meeting.pk %}">Niets overnemen</a>
+    <button class="button filled" type="submit">Aangevinkte overnemen</button>
+  </div>
+</form>
+{% endblock %}

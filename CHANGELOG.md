@@ -1,5 +1,27 @@
 # Changelog
 
+## Vergaderingen met notulen en AI-voorstel — 2026-12-09
+
+Op verzoek van de eigenaar. Migratie: `festival` 0019.
+
+- **Vergaderingen** op Backstage: per vergadering datum, onderwerp en de
+  notulen of een geplakte transcriptie (Teams, Zoom, telefoon). Zichtbaar voor
+  de hele organisatie; de tekst blijft bewaard tot je hem verwijdert.
+- **Laten uitlezen**: de AI-dienst stelt besluiten, acties en open punten voor.
+  Bij een actie vult hij de persoon (alleen iemand uit de organisatie) en de
+  deadline in als die genoemd worden. Je past aan, vinkt af en kiest
+  Overnemen; daarvoor wordt niets opgeslagen.
+- Acties worden taken onder Vooraf (met melding), besluiten komen bij
+  Besluiten; beide verwijzen naar de vergadering.
+- Het overzicht begint met **Van de vorige keer**: de open punten van de
+  laatste vergadering en de acties uit vergaderingen die nog niet klaar zijn.
+  Op een vergadering zelf staan de open punten van de vorige.
+- Twee keer overnemen maakt geen dubbele besluiten, taken of meldingen; wat
+  niet overgenomen kon worden, meldt de app.
+- Deadlines ver voor of na de vergadering neemt de app niet over (leesfout).
+- Besluiten tonen uit welke vergadering ze komen (zonder extra
+  databasevragen).
+
 ## Beheer naar Backstage — 2026-12-09
 
 Op verzoek van de eigenaar (passkeys optie A). Migratie: `uren` 0064.

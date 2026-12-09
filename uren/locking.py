@@ -32,7 +32,7 @@ UNLOCKED_VIEWS = frozenset({
     # (``festival/files.py``).
     "festival_attachment_add", "festival_build_attachment_add", "festival_act_attachment_add",
     # Wachten op de AI-dienst duurt tot een minuut en legt zelf niets vast.
-    "festival_rider_read", "sponsoring_relation_lookup",
+    "festival_rider_read", "sponsoring_relation_lookup", "festival_meeting_read",
 })
 
 

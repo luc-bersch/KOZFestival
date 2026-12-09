@@ -36,6 +36,9 @@ regel gaat door hetzelfde formulier als een regel die je zelf intikt.
   twintig cent, een bedrijf opzoeken ongeveer hetzelfde.
 - De bestanden van de rider (met de namen en nummers die erin staan) gaan naar
   Anthropic. De eigenaar heeft daarmee ingestemd (december 2026).
+- Notulen uitlezen (`docs/KOZ.md`, Vergaderingen) stuurt de tekst en de namen
+  van de organisatieleden mee; ook daarmee stemde de eigenaar in (december
+  2026). Een vergadering van een paar uur kost een paar tientjes cent.
 - Wat terugkomt is een voorstel. Het model kan niets in de app veranderen; een
   mens bevestigt elke regel. In het auditlog staan alleen aantallen.
 - Een verzoek duurt tot een minuut en houdt de centrale vergrendeling niet

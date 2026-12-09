@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ meeting.title }} · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><script src="{% static 'festival/busy.js' %}" defer></script>{% endblock %}
+{% block back %}{% terug 'festival_meetings' 'Vergaderingen' %}{% endblock %}
+{% block page_title %}{{ meeting.title }}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block page_actions %}
+<details class="menu" data-dismiss-on-outside>
+  <summary class="icon-button" aria-label="Meer voor deze vergadering">{% icoon "meer" %}</summary>
+  <div class="menu-panel">
+    {% if meeting.transcript %}<form method="post" action="{% url 'festival_meeting_text_remove' meeting.pk %}" data-confirm="De notulen verwijderen?&#10;Besluiten en acties die je overnam, blijven staan." data-confirm-label="Verwijderen">{% csrf_token %}<button class="menu-item" type="submit">{% icoon "prullenbak" %}Notulen verwijderen</button></form>{% endif %}
+    <form method="post" action="{% url 'festival_meeting_delete' meeting.pk %}" data-confirm="Vergadering verwijderen?&#10;Besluiten en acties blijven staan." data-confirm-label="Verwijderen">{% csrf_token %}<button class="menu-item danger" type="submit">{% icoon "prullenbak" %}Vergadering verwijderen</button></form>
+  </div>
+</details>
+{% endblock %}
+{% block content %}
+<div class="task-card">
+  <dl class="meta-list">
+    <dt>Datum</dt><dd>{{ meeting.held_on|datum }}</dd>
+    {% if meeting.read_at %}<dt>Uitgelezen</dt><dd>{{ meeting.read_at|moment }}</dd>{% endif %}
+  </dl>
+  {% if not meeting.transcript %}
+  <p class="intro">Plak de notulen hieronder bij <strong>Notulen en gegevens</strong>; daarna kun je ze laten uitlezen.</p>
+  {% elif not ai_on %}
+  <p class="intro">Laten uitlezen kan zodra de AI-koppeling aan staat.</p>
+  {% else %}
+  <form method="post" action="{% url 'festival_meeting_read' meeting.pk %}" class="form-actions rider-read" data-busy-text="Bezig met uitlezen. Bij een lange vergadering duurt dat een paar minuten; laat deze pagina open.">
+    {% csrf_token %}
+    <span class="inline-feedback" data-busy-status aria-live="polite"></span>
+    <button class="button {% if meeting.read_at %}tonal{% else %}filled{% endif %}" type="submit">{% icoon "zoeken" %}{% if meeting.read_at %}Opnieuw laten uitlezen{% else %}Laten uitlezen{% endif %}</button>
+    {% hulp "Een AI-dienst (Claude) leest de notulen en stelt besluiten, acties en open punten voor. Namen koppelt hij aan accounts van de organisatie. Jij kiest wat je overneemt; er wordt niets opgeslagen voordat je bevestigt. De tekst en de namen van de organisatie gaan daarvoor naar die dienst." %}
+  </form>
+  {% endif %}
+</div>
+<section class="section">
+  <div class="section-head"><h2>Acties <span class="count">{{ actions|length }}</span></h2></div>
+  {% if actions %}
+  <ul class="list dense">
+    {% for task in actions %}
+    <li>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'festival_task' task.pk %}">{{ task.title }}</a></span>
+        <span class="item-sub">{{ task.assignee|default:"Nog niemand" }}{% if task.due_date %} · vóór {{ task.due_date|datum }}{% endif %}</span>
+      </div>
+      <span class="tag {% if task.status == 'klaar' %}success{% else %}neutral{% endif %}">{{ task.get_status_display }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="intro">Nog geen acties uit deze vergadering.</p>{% endif %}
+</section>
+<section class="section">
+  <div class="section-head"><h2>Besluiten <span class="count">{{ decisions|length }}</span></h2></div>
+  {% if decisions %}
+  <ul class="list dense">
+    {% for decision in decisions %}
+    <li><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_decision_edit' decision.pk %}" data-dialog>{{ decision.title }}</a></span><span class="item-sub decision-text">{{ decision.text|linebreaksbr }}</span></div></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="intro">Nog geen besluiten uit deze vergadering.</p>{% endif %}
+</section>
+{% if previous %}
+<section class="section">
+  <div class="section-head"><h2>Open punten van de vorige keer</h2></div>
+  <div class="task-card">
+    <p class="item-sub"><a href="{% url 'festival_meeting' previous.pk %}">{{ previous.title }}, {{ previous.held_on|datum }}</a></p>
+    <ul class="meeting-points">{% for line in previous.open_point_lines %}<li>{{ line }}</li>{% endfor %}</ul>
+  </div>
+</section>
+{% endif %}
+<section class="section">
+  <div class="section-head"><h2>Open punten</h2></div>
+  <form method="post" class="task-card">
+    {% csrf_token %}
+    {% include "uren/partials/form_fields.html" with form=points %}
+    <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button tonal" type="submit">Opslaan</button></div>
+  </form>
+</section>
+<section class="section">
+  <details class="task-card"{% if form.errors or not meeting.transcript %} open{% endif %}>
+    <summary class="item-title">Notulen en gegevens{% if not meeting.transcript %} · nog geen tekst{% endif %}</summary>
+    <form method="post">
+      {% csrf_token %}
+      {% include "uren/partials/form_fields.html" %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button tonal" type="submit">Opslaan</button></div>
+    </form>
+  </details>
+</section>
+{% endblock %}

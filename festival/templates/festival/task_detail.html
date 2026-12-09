@@ -25,6 +25,7 @@
     <dt>Wie</dt><dd>{{ task.assignee|default:"Nog niemand" }}</dd>
     <dt>Klaar vóór</dt><dd>{% if task.due_date %}{{ task.due_date|datum }}{% else %}Geen datum{% endif %}</dd>
     {% if task.phase == "na" %}<dt>Wanneer</dt><dd><a href="{% url 'festival_tasks' %}?fase=na">Na afloop</a></dd>{% endif %}
+    {% if task.meeting %}<dt>Uit</dt><dd><a href="{% url 'festival_meeting' task.meeting.pk %}">{{ task.meeting.title }}, {{ task.meeting.held_on|datum }}</a></dd>{% endif %}
     {% if task.task_list %}<dt>Lijst</dt><dd><a href="{% url 'festival_tasks' %}?lijst={{ task.task_list.pk }}">{{ task.task_list }}</a></dd>{% endif %}
     {% if task.category %}<dt>Categorie</dt><dd>{{ task.category }}</dd>{% endif %}
     {% if task.event_day %}<dt>Eventdag</dt><dd>{{ task.event_day }} · {{ task.event_day.date|datum }}</dd>{% endif %}

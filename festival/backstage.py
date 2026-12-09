@@ -84,6 +84,7 @@ BACKSTAGE_PREFIXES = (
     "/organisatie/vrijkaarten/",
     "/organisatie/contacten/",
     "/organisatie/besluiten/",
+    "/organisatie/vergaderingen/",
     "/organisatie/draaiboek/",
     "/organisatie/bands/",
     "/organisatie/bezoekers/",

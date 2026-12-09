@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Vergaderingen · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
+{% block page_title %}Vergaderingen{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block page_actions %}
+{% hulp "Bewaar hier de notulen of de transcriptie van een vergadering. Met Laten uitlezen stelt een AI-dienst voor wat de besluiten, acties en open punten zijn; jij kiest wat je overneemt. Acties worden taken onder Vooraf, besluiten komen bij Besluiten. Bovenaan zie je wat er nog open staat van eerdere vergaderingen." %}
+<details class="sheet"{% if form.errors %} open{% endif %}>
+  <summary class="fab">{% icoon "plus" %}Vergadering</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Vergadering toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body">
+      {% csrf_token %}
+      {% include "uren/partials/form_fields.html" %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Opslaan</button></div>
+    </form>
+  </div>
+</details>
+{% endblock %}
+{% block content %}
+{% if open_actions or last.open_points %}
+<section class="section">
+  <div class="section-head"><h2>Van de vorige keer</h2></div>
+  {% if last.open_points %}
+  <div class="task-card">
+    <p class="item-sub">Open punten · {{ last.title }}, {{ last.held_on|datum }}</p>
+    <ul class="meeting-points">{% for line in last.open_point_lines %}<li>{{ line }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  {% if open_actions %}
+  <ul class="list dense">
+    {% for task in open_actions %}
+    <li>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'festival_task' task.pk %}">{{ task.title }}</a></span>
+        <span class="item-sub">{{ task.assignee|default:"Nog niemand" }}{% if task.due_date %} · vóór {{ task.due_date|datum }}{% endif %} · {{ task.meeting.held_on|datum }}</span>
+      </div>
+      {% if task.status == "bezig" %}<span class="tag neutral">Bezig</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endif %}
+<section class="section">
+  <div class="section-head"><h2>Alle vergaderingen <span class="count">{{ items|length }}</span></h2></div>
+  {% if items %}
+  <ul class="list">
+    {% for meeting in items %}
+    <li>
+      <span class="item-lead icon-tile">{% icoon "potlood" %}</span>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'festival_meeting' meeting.pk %}">{{ meeting.title }}</a></span>
+        <span class="item-sub">{{ meeting.held_on|datum }}{% if meeting.read_at %} · uitgelezen{% endif %}</span>
+      </div>
+      {% icoon "verder" "chevron" %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">{% icoon "potlood" %}<strong>Nog geen vergaderingen</strong><p>Voeg er een toe met de knop Vergadering en plak de notulen of de transcriptie erin.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -13,6 +13,7 @@ from django.utils import timezone
 from .access import band_users, build_users, org_users
 from .limits import MAX_TEXT
 from .models import (
+    Meeting,
     Act,
     Activity,
     BuildItem,
@@ -457,3 +458,64 @@ class ActivityForm(forms.ModelForm):
         if date < timezone.localdate() and (not self.instance.pk or "date" in self.changed_data):
             raise forms.ValidationError("Kies een dag vanaf vandaag.")
         return date
+
+
+class MeetingForm(forms.ModelForm):
+    class Meta:
+        model = Meeting
+        fields = ["title", "held_on", "transcript"]
+        widgets = {
+            "held_on": forms.DateInput(**DATE),
+            "transcript": forms.Textarea(
+                attrs={"rows": 10, "maxlength": Meeting.MAX_TEXT, "placeholder": "Plak hier de notulen of de transcriptie"}
+            ),
+        }
+        help_texts = {"transcript": "Uit Teams, Zoom, de opname-app van je telefoon of gewoon getypt."}
+
+    def clean_transcript(self):
+        # Een browser stuurt regeleinden als twee tekens; maxlength telt er één.
+        text = self.cleaned_data["transcript"].replace("\x00", "").replace("\r\n", "\n").strip()
+        if len(text) > Meeting.MAX_TEXT:
+            raise forms.ValidationError(f"Hoogstens {Meeting.MAX_TEXT:,} tekens.".replace(",", "."))
+        return text
+
+
+class OpenPointsForm(forms.ModelForm):
+    class Meta:
+        model = Meeting
+        fields = ["open_points"]
+        widgets = {"open_points": forms.Textarea(attrs={"rows": 4, "maxlength": MAX_TEXT})}
+        help_texts = {"open_points": "Eén punt per regel. Staat bij de volgende vergadering bovenaan."}
+
+    def clean_open_points(self):
+        text = self.cleaned_data["open_points"].strip()
+        if len(text) > MAX_TEXT:
+            raise forms.ValidationError(f"Hoogstens {MAX_TEXT} tekens.")
+        return text
+
+
+class ProposedDecisionForm(forms.Form):
+    """Een besluit uit het voorstel, zoals het na nakijken terugkomt."""
+
+    title = forms.CharField(max_length=160)
+    text = forms.CharField(max_length=MAX_TEXT)
+
+
+class ProposedActionForm(forms.Form):
+    """Een actie uit het voorstel: wordt een taak onder Vooraf."""
+
+    title = forms.CharField(max_length=160)
+    assignee = forms.ModelChoiceField(queryset=None, required=False)
+    due_date = forms.DateField(required=False)
+    note = forms.CharField(max_length=500, required=False)
+
+    def __init__(self, *args, held_on=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.held_on = held_on
+        self.fields["assignee"].queryset = org_users()
+
+    def clean_due_date(self):
+        due = self.cleaned_data["due_date"]
+        if due and self.held_on and due < self.held_on - timezone.timedelta(days=7):
+            raise forms.ValidationError("Die datum ligt voor de vergadering.")
+        return due

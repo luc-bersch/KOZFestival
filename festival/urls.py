@@ -9,6 +9,7 @@ from . import (
     views_build,
     views_contacts,
     views_lists,
+    views_meetings,
     views_runsheet,
     views_tasks,
 )
@@ -124,6 +125,12 @@ urlpatterns = [
     path("contacten/<int:contact_id>/", views_contacts.contact_edit, name="festival_contact_edit"),
     path("contacten/<int:contact_id>/verwijderen/", views_contacts.contact_delete, name="festival_contact_delete"),
     # Besluiten
+    path("vergaderingen/", views_meetings.meetings, name="festival_meetings"),
+    path("vergaderingen/<int:meeting_id>/", views_meetings.meeting_detail, name="festival_meeting"),
+    path("vergaderingen/<int:meeting_id>/uitlezen/", views_meetings.meeting_read, name="festival_meeting_read"),
+    path("vergaderingen/<int:meeting_id>/overnemen/", views_meetings.meeting_import, name="festival_meeting_import"),
+    path("vergaderingen/<int:meeting_id>/tekst-weg/", views_meetings.meeting_text_remove, name="festival_meeting_text_remove"),
+    path("vergaderingen/<int:meeting_id>/verwijderen/", views_meetings.meeting_delete, name="festival_meeting_delete"),
     path("besluiten/", views.decisions, name="festival_decisions"),
     path("besluiten/<int:decision_id>/", views.decision_edit, name="festival_decision_edit"),
     path("besluiten/<int:decision_id>/verwijderen/", views.decision_delete, name="festival_decision_delete"),

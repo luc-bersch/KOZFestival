@@ -53,6 +53,7 @@
       {% if nav_can_bands %}<li><a href="{% url 'festival_acts' %}"{% if nav_festival_section == 'bands' %} aria-current="page"{% endif %}>{% icoon "muziek" %}<span>Bands</span></a></li>{% endif %}
       {% if nav_is_org %}
       <li><a href="{% url 'bezoekers_timetable' %}"{% if nav_festival_section == 'bezoekers' %} aria-current="page"{% endif %}>{% icoon "toestel" %}<span>Bezoekersapp</span></a></li>
+      <li><a href="{% url 'festival_meetings' %}"{% if nav_festival_section == 'vergaderingen' %} aria-current="page"{% endif %}>{% icoon "potlood" %}<span>Vergaderingen</span></a></li>
       <li><a href="{% url 'festival_decisions' %}"{% if nav_festival_section == 'besluiten' %} aria-current="page"{% endif %}>{% icoon "info" %}<span>Besluiten</span></a></li>
       {% endif %}
       {% if nav_is_admin %}<li><a href="{% url 'festival_setup' %}"{% if nav_festival_section == 'inrichting' %} aria-current="page"{% endif %}>{% icoon "instellingen" %}<span>Inrichting</span></a></li>{% endif %}
@@ -77,7 +78,7 @@
   <nav class="nav-bar" aria-label="Snelmenu">
     {# Hoogstens vijf; de rest staat op het startscherm. #}
     {% if nav_is_org %}
-    <a href="{% url 'festival_backstage_start' %}"{% if nav_festival_section == 'backstage' or nav_festival_section == 'contacten' or nav_festival_section == 'bezoekers' or nav_festival_section == 'besluiten' or nav_festival_section == 'inrichting' or nav_festival_section == 'draaiboek' or nav_festival_section == 'activiteiten' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "start" %}</span><span>Start</span></a>
+    <a href="{% url 'festival_backstage_start' %}"{% if nav_festival_section == 'backstage' or nav_festival_section == 'contacten' or nav_festival_section == 'bezoekers' or nav_festival_section == 'besluiten' or nav_festival_section == 'inrichting' or nav_festival_section == 'draaiboek' or nav_festival_section == 'activiteiten' or nav_festival_section == 'vergaderingen' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "start" %}</span><span>Start</span></a>
     <a href="{% url 'festival_home' %}"{% if nav_task_tabs %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "beschikbaar" %}</span><span>Taken</span></a>
     <a href="{% url 'sponsoring_home' %}"{% if nav_festival_section == 'sponsoring' %} aria-current="page"{% endif %}><span class="nav-pill">{% icoon "geld" %}</span><span>Sponsors</span></a>
     {# Voor een beheerder staat Beheer op de plek van Kaarten; Vrijkaarten staat op Start. #}

@@ -50,7 +50,7 @@ def decisions(request):
     if grouping not in {"dag", "datum"}:
         grouping = "dag"
     items = Decision.objects.filter(edition=edition).select_related(
-        "event_day", "category", "created_by"
+        "event_day", "category", "created_by", "meeting"
     )
     if query:
         items = items.filter(Q(title__icontains=query) | Q(text__icontains=query))

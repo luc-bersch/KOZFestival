@@ -21,6 +21,7 @@
   {% if nav_can_bands %}<li><span class="item-lead icon-tile">{% icoon "muziek" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_acts' %}">Bands</a></span><span class="item-sub">Per band de rider als afvinklijst</span></div>{% icoon "verder" "chevron" %}</li>{% endif %}
   {% if show_org %}
   <li><span class="item-lead icon-tile">{% icoon "toestel" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'bezoekers_timetable' %}">Bezoekersapp</a></span><span class="item-sub">Programma, plattegrond en berichten voor bezoekers</span></div>{% icoon "verder" "chevron" %}</li>
+  <li><span class="item-lead icon-tile">{% icoon "potlood" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_meetings' %}">Vergaderingen</a></span><span class="item-sub">Notulen, en wat er nog open staat van de vorige keer</span></div>{% icoon "verder" "chevron" %}</li>
   <li><span class="item-lead icon-tile">{% icoon "info" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_decisions' %}">Besluiten</a></span><span class="item-sub">Wat er is afgesproken</span></div>{% icoon "verder" "chevron" %}</li>
   {% endif %}
   {% if show_admin %}

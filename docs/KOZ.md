@@ -41,6 +41,17 @@ naast de bouwdagen met een aantal plekken. Klaarzetten op Backstage
 `festival/urls_crew.py`). Wie meegaat volgt uit de volgorde van inschrijven;
 de rest staat op de wachtlijst en schuift vanzelf door.
 
+**Vergaderingen** (`festival/views_meetings.py`, `/organisatie/vergaderingen/`,
+Backstage): per vergadering de notulen of een geplakte transcriptie. Met
+*Laten uitlezen* stelt de AI-dienst besluiten, acties en open punten voor
+(`ai.read_minutes`); namen koppelt hij alleen aan accounts van de organisatie
+(hij krijgt een genummerde lijst en mag alleen een nummer kiezen). Wat je
+aanvinkt wordt een besluit (`Decision.meeting`) of een taak onder Vooraf
+(`Task.meeting`, met melding aan wie hem krijgt); open punten komen bij de
+vergadering en staan op het overzicht bij de volgende keer, samen met de
+acties uit vergaderingen die nog niet klaar zijn. De tekst blijft bewaard tot
+iemand *Notulen verwijderen* kiest; besluiten en taken blijven dan staan.
+
 De bezoekersapp (voor het publiek, op een eigen adres) en het beheer daarvan
 staan in de Django-app `bezoekers/`; zie `docs/BEZOEKERS.md`.
 
@@ -60,6 +71,7 @@ de crew-app alleen uren en taken; zie `docs/BACKSTAGE.md`.
 | `festival/views_runsheet.py` | draaiboek per dag (tabel `RunItem`); optredens en aankomsten komen uit Bands; een festivaldag loopt tot 05:00 |
 | `festival/views_contacts.py`, `contact_import.py` | contacten en leveranciers (tabel `Contact`) en de import uit Excel of CSV; horen niet bij een editie en gaan elk jaar mee; persoonsgegevens, dus alleen de organisatie |
 | `festival/allowance.py`, `views_allowance.py` | vrijwilligersvergoeding, wettelijke bedragen |
+| `festival/views_meetings.py` | vergaderingen, het voorstel uit de notulen en overnemen |
 | `festival/views.py` | besluiten en Inrichting (edities, dagen, categorieën) |
 | `festival/files.py` | foto's en pdf's inlezen, verkleinen, serveren |
 | `festival/limits.py` | grenzen en snelheidslimieten |

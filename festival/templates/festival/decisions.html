@@ -38,7 +38,7 @@
       <div class="item-main">
         <span class="item-title"><a class="item-link" href="{% url 'festival_decision_edit' item.pk %}" data-dialog>{{ item.title }}</a></span>
         <span class="item-sub decision-text">{{ item.text|linebreaksbr }}</span>
-        <span class="item-sub">{% if grouping == "dag" %}Besloten {{ item.decided_on|datum }}{% elif item.event_day %}{{ item.event_day }}{% else %}Algemeen{% endif %}{% if item.category %} · {{ item.category }}{% endif %}{% if item.updated_at %} · gewijzigd {{ item.updated_at|moment }}{% endif %}</span>
+        <span class="item-sub">{% if grouping == "dag" %}Besloten {{ item.decided_on|datum }}{% elif item.event_day %}{{ item.event_day }}{% else %}Algemeen{% endif %}{% if item.category %} · {{ item.category }}{% endif %}{% if item.meeting %} · uit <a href="{% url 'festival_meeting' item.meeting_id %}">{{ item.meeting.title }}</a>{% endif %}{% if item.updated_at %} · gewijzigd {{ item.updated_at|moment }}{% endif %}</span>
       </div>
       <div class="item-trail">
         <details class="menu" data-dismiss-on-outside>

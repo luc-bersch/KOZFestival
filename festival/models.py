@@ -192,6 +192,38 @@ class Phase(models.TextChoices):
     AFTER = "na", "Na afloop"
 
 
+class Meeting(models.Model):
+    """Een vergadering van de organisatie, met de notulen of transcriptie.
+
+    De AI-dienst kan er een voorstel van maken (besluiten, acties, open
+    punten); wat iemand overneemt, wordt een gewoon besluit of een taak met
+    een verwijzing hierheen (festival/views_meetings.py)."""
+
+    MAX_TEXT = 200_000
+
+    edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="meetings")
+    title = models.CharField("onderwerp", max_length=120, default="Vergadering")
+    held_on = models.DateField("datum", default=timezone.localdate)
+    transcript = models.TextField("notulen of transcriptie", blank=True)
+    # Wat nog besproken moet worden, overgenomen uit het voorstel of zelf
+    # getypt. Eén punt per regel; staat bij de volgende vergadering bovenaan.
+    open_points = models.TextField("open punten", blank=True)
+    read_at = models.DateTimeField(null=True, blank=True, editable=False)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-held_on", "-created_at"]
+
+    def __str__(self):
+        return self.title
+
+    def open_point_lines(self):
+        return [line.strip() for line in self.open_points.splitlines() if line.strip()]
+
+
 class Task(models.Model):
     class Status(models.TextChoices):
         OPEN = "open", "Open"
@@ -257,6 +289,10 @@ class Task(models.Model):
         max_length=10, choices=RiderKind.choices, blank=True, editable=False
     )
     due_date = models.DateField("klaar vóór", null=True, blank=True)
+    # De vergadering waar deze actie werd afgesproken.
+    meeting = models.ForeignKey(
+        Meeting, null=True, blank=True, editable=False, on_delete=models.SET_NULL, related_name="tasks"
+    )
     priority = models.CharField(
         "prioriteit", max_length=8, choices=Priority.choices, default=Priority.NORMAL
     )
@@ -343,6 +379,9 @@ class Decision(models.Model):
     )
     title = models.CharField("onderwerp", max_length=160)
     text = models.TextField("besluit")
+    meeting = models.ForeignKey(
+        Meeting, null=True, blank=True, editable=False, on_delete=models.SET_NULL, related_name="decisions"
+    )
     decided_on = models.DateField("besloten op", default=timezone.localdate)
     event_day = models.ForeignKey(
         EventDay,
