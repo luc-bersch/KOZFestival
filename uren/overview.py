@@ -9,16 +9,16 @@ Alles hier is alleen lezen. ``mark_seen`` zet het moment; de view roept dat
 aan bij het openen van het overzicht (niet bij de live-verversing).
 """
 
-from datetime import datetime, time, timedelta
+from datetime import timedelta
 
-from django.db.models import F
+from django.db.models import Count, F, Q
 from django.utils import timezone
 
 from .models import (
     AttendanceObservation,
     AttendanceRound,
+    BuildDay,
     PasskeyRecovery,
-    Shift,
     TimeEntry,
     User,
 )
@@ -58,36 +58,38 @@ def open_not_found_entries():
 
 
 def upcoming_build_days(now=None, days=UPCOMING_DAYS):
-    """Diensten per dag voor de komende ``days`` dagen, vandaag inbegrepen."""
+    """De bouwdagen van de komende ``days`` dagen, vandaag inbegrepen.
+
+    Per dag hoeveel mensen komen en hoeveel er meelunchen en mee-eten
+    's avonds (avondeten alleen op een dag met avondeten). Geblokkeerde en
+    verwijderde accounts tellen niet mee, net als in "Wie komt".
+    """
     now = now or timezone.now()
     today = timezone.localdate(now)
-    start = timezone.make_aware(datetime.combine(today, time.min))
-    end = start + timedelta(days=days)
-    per_day = {}
-    for shift in (
-        Shift.objects.filter(
-            cancelled_at__isnull=True,
-            ends_at__gte=now,
-            starts_at__lt=end,
+    counted = Q(availabilities__volunteer__is_volunteer=True) & ~Q(
+        availabilities__volunteer__status__in=(User.Status.BLOCKED, User.Status.DELETED)
+    )
+    build_days = (
+        BuildDay.objects.filter(date__gte=today, date__lt=today + timedelta(days=days))
+        .annotate(
+            coming=Count("availabilities", filter=counted),
+            lunch=Count("availabilities", filter=counted & Q(availabilities__lunch=True)),
+            dinner_count=Count(
+                "availabilities", filter=counted & Q(availabilities__dinner=True)
+            ),
         )
-        .select_related("location")
-        .order_by("starts_at")
-    ):
-        day = timezone.localtime(shift.starts_at).date()
-        row = per_day.setdefault(
-            day, {"date": day, "shifts": 0, "volunteers": set(), "locations": set()}
-        )
-        row["shifts"] += 1
-        row["volunteers"].add(shift.volunteer_id)
-        row["locations"].add(shift.location.name)
+        .order_by("date")
+    )
     return [
         {
-            "date": row["date"],
-            "shifts": row["shifts"],
-            "people": len(row["volunteers"]),
-            "locations": sorted(row["locations"]),
+            "date": build_day.date,
+            "label": build_day.label,
+            "people": build_day.coming,
+            "lunch": build_day.lunch,
+            "has_dinner": build_day.dinner,
+            "dinner": build_day.dinner_count if build_day.dinner else 0,
         }
-        for _, row in sorted(per_day.items())
+        for build_day in build_days
     ]
 
 
@@ -173,7 +175,7 @@ def admin_overview(user, *, since=None, now=None, include_signals=True, signals=
     }
     result["upcoming_totals"] = {
         "days": len(result["upcoming"]),
-        "shifts": sum(day["shifts"] for day in result["upcoming"]),
+        "people": sum(day["people"] for day in result["upcoming"]),
     }
     if include_signals:
         if signals is None:

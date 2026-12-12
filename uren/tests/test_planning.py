@@ -1,13 +1,14 @@
-"""Bouwdagen, beschikbaarheid, inplannen en de roosterverbeteringen van 2.0."""
-from datetime import date, datetime, time, timedelta
+"""Bouwdagen, beschikbaarheid, mee-eten en het overzicht "Wie komt"."""
+from datetime import date, time, timedelta
 
 from django.contrib.messages import get_messages
 from django.test import Client, TestCase
-from django.urls import reverse
+from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
-from uren.forms import BuildDayForm, NewShiftForm
-from uren.models import AuditEvent, Availability, BuildDay, Notification, Shift
+from uren.forms import BuildDayForm
+from uren.models import AuditEvent, Availability, BuildDay
+from uren.overview import upcoming_build_days
 from uren.planning import (
     AvailabilityClosed,
     availability_summary,
@@ -15,20 +16,12 @@ from uren.planning import (
     create_build_days,
     iso_week_value,
     parse_iso_week,
-    part_window,
     planning_overview,
     series_dates,
     set_availability,
-    weekly_dates,
 )
-from uren.roster import parse_day_list, roster_days
-from uren.timeutils import to_utc
 
-from .factories import location, mark_recent, passkey, user
-
-
-def aware(day, moment):
-    return to_utc(timezone.make_aware(datetime.combine(day, moment)))
+from .factories import mark_recent, passkey, user
 
 
 def next_weekday(weekday, *, after=None):
@@ -51,7 +44,6 @@ class PlanningSetup(TestCase):
         self.admin_key = passkey(self.admin)
         self.sanne = user(username="sanne", full_name="Sanne Stal")
         self.piet = user(username="piet", full_name="Piet Plank")
-        self.loods = location("Loods")
         self.saturday = next_weekday(5)
         self.day = BuildDay.objects.create(date=self.saturday, label="Decorbouw")
 
@@ -235,17 +227,11 @@ class AvailabilityTests(PlanningSetup):
         summary = availability_summary(self.sanne)
         self.assertEqual((summary["open_days"], summary["answered"], summary["unanswered"]), (2, 1, 1))
         self.assertEqual(summary["next"][0]["day"], self.day)
-        Shift.objects.create(
-            volunteer=self.sanne,
-            location=self.loods,
-            starts_at=aware(self.saturday, time(9)),
-            ends_at=aware(self.saturday, time(13)),
-        )
         response = self.volunteer_client().get(reverse("dashboard"))
-        self.assertEqual(len(response.context["roster_shifts"]), 1)
+        self.assertNotIn("roster_shifts", response.context)
         self.assertEqual(response.context["availability_summary"]["answered"], 1)
         weeks = availability_weeks(self.sanne)
-        self.assertEqual(len(weeks[0]["days"][0]["shifts"]), 1)
+        self.assertNotIn("shifts", weeks[0]["days"][0])
 
     def test_account_deletion_removes_availability(self):
         set_availability(self.sanne, self.day, ["morning"], "privé")
@@ -256,46 +242,70 @@ class AvailabilityTests(PlanningSetup):
 
 
 class PlanningOverviewTests(PlanningSetup):
-    def test_overview_shows_parts_people_and_scheduled_flag(self):
-        set_availability(self.sanne, self.day, ["morning", "afternoon"], "na 10:00")
-        set_availability(self.piet, self.day, ["morning"])
-        Shift.objects.create(
-            volunteer=self.sanne,
-            location=self.loods,
-            starts_at=aware(self.saturday, time(9)),
-            ends_at=aware(self.saturday, time(13)),
-        )
-        other = user(username="olga", full_name="Olga Onaangekondigd")
-        Shift.objects.create(
-            volunteer=other,
-            location=self.loods,
-            starts_at=aware(self.saturday, time(19)),
-            ends_at=aware(self.saturday, time(22)),
-        )
+    def test_overview_counts_who_comes_and_who_eats(self):
+        self.day.dinner = True
+        self.day.save()
+        set_availability(self.sanne, self.day, ["morning", "afternoon"], "vegetarisch", meals=["lunch", "dinner"])
+        set_availability(self.piet, self.day, ["morning"], meals=["lunch"])
+        blocked = user(username="bob", full_name="Bob Geblokkeerd")
+        set_availability(blocked, self.day, ["morning"], meals=["lunch", "dinner"])
+        blocked.status = blocked.Status.BLOCKED
+        blocked.save(update_fields=["status"])
         (day,) = planning_overview(self.saturday, self.saturday)
         morning, afternoon, evening = day.parts
         self.assertEqual([p.volunteer for p in morning.people], [self.piet, self.sanne])
-        self.assertEqual([p.scheduled for p in morning.people], [False, True])
-        self.assertEqual((morning.available_count, morning.scheduled_count, morning.open_count), (2, 1, 1))
-        self.assertEqual(afternoon.people[0].note, "na 10:00")
-        self.assertFalse(afternoon.people[0].scheduled)
-        self.assertEqual(evening.available_count, 0)
-        self.assertEqual(evening.staffed, 1)
-        self.assertEqual([shift.volunteer for shift in day.unannounced], [other])
-        self.assertEqual(day.available_count, 2)
-        self.assertEqual(day.scheduled_people_count, 2)
-        self.assertEqual(morning.starts_value, f"{self.saturday.isoformat()}T09:00")
+        self.assertEqual((morning.count, afternoon.count, evening.count), (2, 1, 0))
+        self.assertEqual(afternoon.people[0].note, "vegetarisch")
+        self.assertEqual((day.coming_count, day.lunch_count, day.dinner_count), (2, 2, 1))
+        self.assertEqual([p.volunteer for p in day.dinner], [self.sanne])
 
-    def test_part_window_uses_own_times_and_runs_past_midnight(self):
-        self.day.evening_start = time(20)
-        self.day.evening_end = time(1)
-        starts_at, ends_at = part_window(self.day, "evening")
-        self.assertEqual(ends_at - starts_at, timedelta(hours=5))
+    def test_dinner_does_not_count_on_a_day_without_dinner(self):
+        Availability.objects.create(
+            volunteer=self.sanne, build_day=self.day, morning=True, lunch=True, dinner=True
+        )
+        (day,) = planning_overview(self.saturday, self.saturday)
+        self.assertEqual((day.lunch_count, day.dinner_count), (1, 0))
+
+    def test_wie_komt_page_shows_counts_and_names(self):
+        self.day.dinner = True
+        self.day.save()
+        set_availability(self.sanne, self.day, ["morning"], "glutenvrij", meals=["lunch", "dinner"])
+        set_availability(self.piet, self.day, ["evening"], meals=["lunch"])
+        response = self.admin_client().get(
+            reverse("admin_planning"), {"week": iso_week_value(self.saturday)}
+        )
+        self.assertContains(response, '<span class="stat-value">2</span><span class="stat-label">komen</span>', html=False)
+        self.assertContains(response, '<span class="stat-value">1</span><span class="stat-label">avondeten</span>', html=False)
+        self.assertContains(response, "Wie komt")
+        self.assertContains(response, 'Sanne Stal</span><span class="item-sub">glutenvrij</span>', count=2)
+        self.assertNotContains(response, "Inplannen")
+        self.assertNotContains(response, "Ingepland")
+
+    def test_wie_komt_page_hides_dinner_on_a_day_without_dinner(self):
+        set_availability(self.sanne, self.day, ["morning"], meals=["lunch"])
+        response = self.admin_client().get(
+            reverse("admin_planning"), {"week": iso_week_value(self.saturday)}
+        )
+        self.assertContains(response, '<span class="stat-value">1</span><span class="stat-label">lunch</span>')
+        self.assertNotContains(response, "<span>Avondeten</span>")
+        self.assertNotContains(response, 'stat-label">avondeten')
+
+    def test_admin_overview_lists_coming_build_days(self):
+        tomorrow = BuildDay.objects.create(
+            date=next_weekday(2), label="Woensdag", dinner=True
+        )
+        set_availability(self.sanne, tomorrow, ["morning"], meals=["lunch", "dinner"])
+        set_availability(self.piet, tomorrow, ["morning"], meals=["lunch"])
+        rows = {row["date"]: row for row in upcoming_build_days()}
+        row = rows[tomorrow.date]
+        self.assertEqual((row["people"], row["lunch"], row["dinner"]), (2, 2, 1))
+        self.assertTrue(row["has_dinner"])
 
     def test_planning_page_week_navigation(self):
         client = self.admin_client()
         set_availability(self.sanne, self.day, ["morning"])
         week = iso_week_value(self.saturday)
+        self.assertEqual(parse_iso_week(week), self.saturday - timedelta(days=5))
         response = client.get(reverse("admin_planning"), {"week": week})
         self.assertContains(response, "Sanne Stal")
         self.assertEqual(response.context["planning_week"]["value"], week)
@@ -304,232 +314,6 @@ class PlanningOverviewTests(PlanningSetup):
         self.assertIsNone(response.context["planning_week"])
         self.assertEqual(len(response.context["planning_days"]), 1)
 
-    def test_schedule_from_availability_creates_shift_and_notifies(self):
-        set_availability(self.sanne, self.day, ["morning"])
-        client = self.admin_client()
-        response = client.get(
-            reverse("planning_schedule"),
-            {"dag": self.day.pk, "deel": "morning", "vrijwilliger": self.sanne.pk},
-        )
-        self.assertEqual(response.status_code, 200)
-        initial = response.context["form"].initial
-        self.assertEqual(initial["starts_at"].time(), time(9))
-        self.assertEqual(initial["ends_at"].time(), time(13))
-        self.assertEqual(initial["volunteer"], self.sanne)
-
-        (day,) = planning_overview(self.saturday, self.saturday)
-        morning = day.parts[0]
-        response = client.post(
-            reverse("planning_schedule"),
-            {
-                "volunteer": self.sanne.pk,
-                "location": self.loods.pk,
-                "starts_at": morning.starts_value,
-                "ends_at": morning.ends_value,
-                "note": "Decorbouw",
-                "next": reverse("admin_planning"),
-            },
-        )
-        self.assertRedirects(response, reverse("admin_planning"), fetch_redirect_response=False)
-        shift = Shift.objects.get()
-        self.assertEqual(timezone.localtime(shift.starts_at).time(), time(9))
-        notification = Notification.objects.get(user=self.sanne)
-        self.assertEqual(notification.kind, Notification.Kind.SHIFT_PLANNED)
-        self.assertIn("09:00–13:00 (Loods)", notification.body)
-        self.assertTrue(notification.body.startswith("Je bent ingepland op za "))
-        event = AuditEvent.objects.get(action="shift.created")
-        self.assertEqual(event.details["source"], "planning")
-        (day,) = planning_overview(self.saturday, self.saturday)
-        self.assertTrue(day.parts[0].people[0].scheduled)
-
-    def test_schedule_uses_the_shift_validations(self):
-        Shift.objects.create(
-            volunteer=self.sanne,
-            location=self.loods,
-            starts_at=aware(self.saturday, time(10)),
-            ends_at=aware(self.saturday, time(12)),
-        )
-        response = self.admin_client().post(
-            reverse("planning_schedule") + f"?dag={self.day.pk}&deel=morning",
-            {
-                "volunteer": self.sanne.pk,
-                "location": self.loods.pk,
-                "starts_at": f"{self.saturday.isoformat()}T09:00",
-                "ends_at": f"{self.saturday.isoformat()}T13:00",
-            },
-        )
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("starts_at", response.context["form"].errors)
-        self.assertEqual(Shift.objects.count(), 1)
-        self.assertFalse(Notification.objects.exists())
-
-    def test_schedule_needs_a_recent_passkey(self):
-        client = Client()
-        client.force_login(self.admin)
-        response = client.post(
-            reverse("planning_schedule"),
-            {
-                "volunteer": self.sanne.pk,
-                "location": self.loods.pk,
-                "starts_at": f"{self.saturday.isoformat()}T09:00",
-                "ends_at": f"{self.saturday.isoformat()}T13:00",
-            },
-        )
-        self.assertEqual(response.status_code, 403)
-        self.assertFalse(Shift.objects.exists())
-
-
-class RosterImprovementTests(PlanningSetup):
-    def shift_data(self, day, start="18:00", end="22:00", **extra):
-        return {
-            "volunteer": self.sanne.pk,
-            "location": self.loods.pk,
-            "starts_at": f"{day.isoformat()}T{start}",
-            "ends_at": f"{day.isoformat()}T{end}",
-            **extra,
-        }
-
-    def test_weekly_dates(self):
-        self.assertEqual(
-            weekly_dates(date(2027, 9, 4), date(2027, 9, 18)),
-            [date(2027, 9, 11), date(2027, 9, 18)],
-        )
-
-    def test_repeat_weekly_until_inclusive_and_reports_clashes(self):
-        first = self.saturday
-        Shift.objects.create(
-            volunteer=self.sanne,
-            location=self.loods,
-            starts_at=aware(first + timedelta(days=14), time(19)),
-            ends_at=aware(first + timedelta(days=14), time(20)),
-        )
-        response = self.admin_client().post(
-            reverse("admin_shifts"),
-            self.shift_data(first, repeat_until=(first + timedelta(days=21)).isoformat()),
-        )
-        self.assertEqual(response.status_code, 302)
-        # De eerste plus week 1 en 3; week 2 botst.
-        self.assertEqual(Shift.objects.count(), 4)
-        messages = texts(response)
-        self.assertIn("2 diensten herhaald.", messages)
-        self.assertTrue(any("1 niet herhaald (overlapt een andere dienst)" in m for m in messages))
-        event = AuditEvent.objects.get(action="shift.repeated")
-        self.assertEqual(event.details["created"], 2)
-        self.assertEqual(
-            AuditEvent.objects.filter(action="shift.created", details__source="repeat").count(), 2
-        )
-
-    def test_repeat_until_before_the_shift_is_refused(self):
-        form = NewShiftForm(
-            self.shift_data(self.saturday, repeat_until=(self.saturday - timedelta(days=1)).isoformat())
-        )
-        self.assertIn("repeat_until", form.errors)
-
-    def test_past_shift_gives_a_warning_but_is_created(self):
-        yesterday = timezone.localdate() - timedelta(days=1)
-        response = self.admin_client().post(reverse("admin_shifts"), self.shift_data(yesterday))
-        self.assertEqual(Shift.objects.count(), 1)
-        self.assertIn("Let op: deze dienst ligt in het verleden.", texts(response))
-
-    def test_copy_to_several_date_inputs(self):
-        Shift.objects.create(
-            volunteer=self.sanne,
-            location=self.loods,
-            starts_at=aware(self.saturday, time(9)),
-            ends_at=aware(self.saturday, time(13)),
-        )
-        targets = [self.saturday + timedelta(days=7), self.saturday + timedelta(days=14)]
-        response = self.admin_client().post(
-            reverse("roster_copy"),
-            {
-                "source_day": self.saturday.isoformat(),
-                "target_days": [targets[0].isoformat(), "", targets[1].isoformat()],
-            },
-        )
-        self.assertEqual(Shift.objects.count(), 3)
-        self.assertIn("2 diensten gekopieerd.", texts(response))
-
-    def test_repeat_copy_shows_only_the_warning(self):
-        Shift.objects.create(
-            volunteer=self.sanne,
-            location=self.loods,
-            starts_at=aware(self.saturday, time(9)),
-            ends_at=aware(self.saturday, time(13)),
-        )
-        client = self.admin_client()
-        data = {
-            "source_day": self.saturday.isoformat(),
-            "target_days": [(self.saturday + timedelta(days=7)).isoformat()],
-        }
-        client.post(reverse("roster_copy"), data, follow=True)  # leest de meldingen ook
-        response = client.post(reverse("roster_copy"), data)
-        messages = texts(response)
-        self.assertNotIn("0 diensten gekopieerd.", messages)
-        self.assertEqual(len(messages), 1)
-        self.assertIn("niet gekopieerd", messages[0])
-
-    def test_parse_day_list_accepts_lists_and_old_text(self):
-        self.assertEqual(
-            parse_day_list(["2027-06-15", "", "16-06-2027, 17-06-2027", "2027-06-15"]),
-            [date(2027, 6, 15), date(2027, 6, 16), date(2027, 6, 17)],
-        )
-        with self.assertRaises(ValueError):
-            parse_day_list(["morgen"])
-
-    def test_roster_grouped_by_day_with_week_navigation(self):
-        bar = location("Bar")
-        Shift.objects.create(
-            volunteer=self.sanne, location=self.loods,
-            starts_at=aware(self.saturday, time(9)), ends_at=aware(self.saturday, time(13)),
-        )
-        Shift.objects.create(
-            volunteer=self.sanne, location=bar,
-            starts_at=aware(self.saturday, time(14)), ends_at=aware(self.saturday, time(16)),
-        )
-        Shift.objects.create(
-            volunteer=self.piet, location=self.loods,
-            starts_at=aware(self.saturday, time(9)), ends_at=aware(self.saturday, time(13)),
-        )
-        far = Shift.objects.create(
-            volunteer=self.piet, location=self.loods,
-            starts_at=aware(self.saturday + timedelta(days=21), time(9)),
-            ends_at=aware(self.saturday + timedelta(days=21), time(13)),
-        )
-        client = self.admin_client()
-        week = iso_week_value(self.saturday)
-        response = client.get(reverse("admin_shifts"), {"week": week})
-        days = response.context["roster_days"]
-        self.assertEqual(len(days), 7)
-        saturday = next(day for day in days if day["date"] == self.saturday)
-        self.assertEqual((saturday["shift_count"], saturday["people_count"]), (3, 2))
-        self.assertEqual(
-            [(p["location"].name, p["shift_count"], p["people_count"]) for p in saturday["locations"]],
-            [("Bar", 1, 1), ("Loods", 2, 2)],
-        )
-        self.assertEqual(saturday["build_day"], self.day)
-        self.assertNotIn(far, response.context["shifts"])
-        nav = response.context["roster_week"]
-        self.assertEqual(parse_iso_week(nav["next"]), parse_iso_week(week) + timedelta(days=7))
-
-        # Standaard: de huidige week.
-        response = client.get(reverse("admin_shifts"))
-        self.assertTrue(response.context["roster_week"]["is_current"])
-        # "Alles" en het oude periodefilter tonen alleen dagen met diensten.
-        response = client.get(reverse("admin_shifts"), {"week": "alles"})
-        self.assertIsNone(response.context["roster_week"])
-        self.assertIn(far, response.context["shifts"])
-        response = client.get(reverse("admin_shifts"), {"period": "upcoming"})
-        self.assertIsNone(response.context["roster_week"])
-
-    def test_roster_days_counts_skip_cancelled(self):
-        shift = Shift.objects.create(
-            volunteer=self.sanne, location=self.loods,
-            starts_at=aware(self.saturday, time(9)), ends_at=aware(self.saturday, time(13)),
-            cancelled_at=timezone.now(),
-        )
-        (day,) = roster_days([shift])
-        self.assertEqual((day["shift_count"], day["people_count"]), (0, 0))
-        self.assertEqual(day["shifts"], [shift])
 
 
 class BuildDaySeriesServiceTests(PlanningSetup):
@@ -539,3 +323,170 @@ class BuildDaySeriesServiceTests(PlanningSetup):
         )
         self.assertEqual([day.date for day in created], [self.saturday + timedelta(days=1)])
         self.assertEqual(existing, [self.saturday])
+
+
+class MealTests(PlanningSetup):
+    """Mee-eten: lunch altijd, avondeten alleen op een dag met avondeten (C2)."""
+
+    def test_lunch_is_saved_and_dinner_only_when_offered(self):
+        saved = set_availability(self.sanne, self.day, ["morning"], meals=["lunch", "dinner"])
+        self.assertEqual((saved.lunch, saved.dinner), (True, False))
+        self.day.dinner = True
+        self.day.save()
+        saved = set_availability(self.sanne, self.day, ["morning"], meals=["dinner"])
+        self.assertEqual((saved.lunch, saved.dinner), (False, True))
+
+    def test_meals_need_a_part_and_clearing_the_parts_clears_the_meals(self):
+        self.assertIsNone(set_availability(self.sanne, self.day, [], meals=["lunch"]))
+        self.assertFalse(Availability.objects.exists())
+        set_availability(self.sanne, self.day, ["morning"], meals=["lunch"])
+        self.assertIsNone(set_availability(self.sanne, self.day, [], meals=["lunch"]))
+        self.assertFalse(Availability.objects.exists())
+
+    def test_htmx_save_with_meals(self):
+        self.day.dinner = True
+        self.day.save()
+        client = self.volunteer_client()
+        url = reverse("availability_save", args=[self.day.pk])
+        response = client.post(
+            url,
+            {"parts": ["afternoon"], "meals": ["lunch", "dinner"], "note": "vegetarisch"},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertContains(response, 'name="meals" value="lunch" checked')
+        self.assertContains(response, 'name="meals" value="dinner" checked')
+        availability = Availability.objects.get()
+        self.assertEqual((availability.lunch, availability.dinner, availability.note), (True, True, "vegetarisch"))
+        client.post(url, {"parts": ["afternoon"], "meals": ["lunch"], "action": "clear"}, HTTP_HX_REQUEST="true")
+        self.assertFalse(Availability.objects.exists())
+
+    def test_day_block_offers_dinner_only_on_a_dinner_day(self):
+        response = self.volunteer_client().get(reverse("availability"))
+        self.assertContains(response, 'value="lunch"')
+        self.assertNotContains(response, 'value="dinner"')
+        self.assertContains(response, "Ik eet mee")
+        self.assertContains(response, "Opmerking of dieetwens, bijv. vegetarisch")
+        self.day.dinner = True
+        self.day.save()
+        response = self.volunteer_client().get(reverse("availability"))
+        self.assertContains(response, 'value="dinner"')
+
+    def test_unknown_meal_is_refused(self):
+        response = self.volunteer_client().post(
+            reverse("availability_save", args=[self.day.pk]),
+            {"parts": ["morning"], "meals": ["ontbijt"]},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Availability.objects.exists())
+
+
+class BuildDayDinnerTests(PlanningSetup):
+    def test_series_with_dinner_and_audit(self):
+        first = self.saturday + timedelta(days=1)
+        response = self.admin_client().post(
+            reverse("admin_build_days"),
+            {"first": first.isoformat(), "label": "Podium", "dinner": "on"},
+        )
+        self.assertRedirects(response, reverse("admin_build_days"))
+        self.assertTrue(BuildDay.objects.get(date=first).dinner)
+        event = AuditEvent.objects.get(action="planning.buildday_created")
+        self.assertIs(event.details["dinner"], True)
+
+    def test_without_the_box_there_is_no_dinner(self):
+        first = self.saturday + timedelta(days=1)
+        self.admin_client().post(reverse("admin_build_days"), {"first": first.isoformat()})
+        self.assertFalse(BuildDay.objects.get(date=first).dinner)
+
+    def test_edit_turns_dinner_on_and_audits_it(self):
+        response = self.admin_client().post(
+            reverse("build_day_edit", args=[self.day.pk]),
+            {"date": self.day.date.isoformat(), "label": "Decorbouw", "dinner": "on"},
+        )
+        self.assertRedirects(response, reverse("admin_build_days"))
+        self.day.refresh_from_db()
+        self.assertTrue(self.day.dinner)
+        event = AuditEvent.objects.get(action="planning.buildday_updated")
+        self.assertEqual((event.details["old"]["dinner"], event.details["new"]["dinner"]), (False, True))
+
+    def test_turning_dinner_off_drops_the_old_choices(self):
+        self.day.dinner = True
+        self.day.save()
+        set_availability(self.sanne, self.day, ["morning"], meals=["lunch", "dinner"])
+        self.admin_client().post(
+            reverse("build_day_edit", args=[self.day.pk]),
+            {"date": self.day.date.isoformat(), "label": "Decorbouw"},
+        )
+        choice = Availability.objects.get(volunteer=self.sanne)
+        self.assertEqual((choice.lunch, choice.dinner), (True, False))
+
+    def test_build_day_list_leaves_out_blocked_accounts(self):
+        set_availability(self.sanne, self.day, ["morning"])
+        set_availability(self.piet, self.day, ["morning"])
+        self.piet.status = self.piet.Status.BLOCKED
+        self.piet.save(update_fields=["status"])
+        response = self.admin_client().get(reverse("admin_build_days"))
+        self.assertEqual(next(day.available for day in response.context["build_days"] if day.pk == self.day.pk), 1)
+
+    def test_meal_chips_wait_for_a_day_part(self):
+        response = self.volunteer_client().get(reverse("availability"))
+        self.assertContains(response, "kies eerst wanneer je komt")
+        self.assertContains(response, 'value="lunch" disabled')
+
+    def test_form_shows_the_dinner_box(self):
+        response = self.admin_client().get(reverse("admin_build_days"))
+        self.assertContains(response, 'name="dinner"')
+        self.assertContains(response, "Er is avondeten")
+
+
+class ShiftPlannerRemovedTests(PlanningSetup):
+    """Besluit december 2026 (S1): geen rooster meer, alleen bouwdagen en wie komt."""
+
+    REMOVED = (
+        "admin_shifts",
+        "roster_import",
+        "roster_example",
+        "roster_copy",
+        "roster_print",
+        "shift_edit",
+        "shift_cancel",
+        "planning_schedule",
+    )
+
+    def test_removed_url_names_no_longer_resolve(self):
+        for name in self.REMOVED:
+            with self.subTest(name=name), self.assertRaises(NoReverseMatch):
+                reverse(name, args=[1]) if name in ("shift_edit", "shift_cancel") else reverse(name)
+
+    def test_old_roster_paths_are_gone(self):
+        client = self.admin_client()
+        for path in ("/beheer/rooster/importeren/", "/beheer/planning/inplannen/"):
+            with self.subTest(path=path):
+                self.assertEqual(client.get(path).status_code, 404)
+        # Een oude bladwijzer naar het rooster komt bij Wie komt.
+        self.assertRedirects(client.get("/beheer/rooster/"), reverse("admin_planning"))
+        self.assertEqual(self.volunteer_client().get("/beheer/rooster/").status_code, 403)
+
+    def test_future_shifts_were_cancelled_by_the_migration(self):
+        import importlib
+
+        from uren.models import Location, Shift
+
+        migration = importlib.import_module("uren.migrations.0065_bouwdag_maaltijden")
+        spot = Location.objects.create(name="Loods")
+        start = timezone.now()
+        past = Shift.objects.create(volunteer=self.sanne, location=spot, starts_at=start - timedelta(days=2), ends_at=start - timedelta(days=2, hours=-2))
+        future = Shift.objects.create(volunteer=self.sanne, location=spot, starts_at=start + timedelta(days=2), ends_at=start + timedelta(days=2, hours=2))
+        from django.apps import apps
+
+        migration.cancel_future_shifts(apps, None)
+        past.refresh_from_db()
+        future.refresh_from_db()
+        self.assertIsNone(past.cancelled_at)
+        self.assertIsNotNone(future.cancelled_at)
+
+    def test_planning_nav_and_tabs_point_to_wie_komt(self):
+        response = self.admin_client().get(reverse("admin_build_days"))
+        self.assertContains(response, f'href="{reverse("admin_planning")}"')
+        self.assertContains(response, "Wie komt")
+        self.assertNotContains(response, ">Rooster<")

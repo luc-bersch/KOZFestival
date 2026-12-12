@@ -434,161 +434,6 @@ class BreakTests(TestCase):
         self.assertIn("break_minutes", form.errors)
 
 
-class ShiftTests(TestCase):
-    """De app wist wel wat er gebeurde, maar niet wat gepland was."""
-
-    def setUp(self):
-        self.admin = user(username="roosterbeheer", full_name="Rita Rooster", is_admin=True)
-        self.key = passkey(self.admin)
-        self.client.force_login(self.admin)
-        mark_recent(self.client, self.key)
-        self.volunteer = user(username="dienstdoener", full_name="Daan Dienst")
-        self.spot = location("Podiumbar")
-
-    def _post_shift(self, start_offset_hours=2, hours=4, **overrides):
-        start = timezone.localtime(timezone.now() + timedelta(hours=start_offset_hours))
-        data = {
-            "volunteer": self.volunteer.pk,
-            "location": self.spot.pk,
-            "starts_at": start.strftime("%Y-%m-%dT%H:%M"),
-            "ends_at": (start + timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M"),
-            "note": "",
-        }
-        data.update(overrides)
-        return self.client.post(reverse("admin_shifts"), data)
-
-    def test_admin_can_plan_a_shift(self):
-        response = self._post_shift()
-        self.assertEqual(response.status_code, 302)
-        shift = Shift.objects.get()
-        self.assertEqual(shift.volunteer, self.volunteer)
-        self.assertEqual(shift.created_by, self.admin)
-        self.assertEqual(shift.state, "upcoming")
-        self.assertEqual(shift.duration_label, "4 u")
-
-    def test_planning_is_recorded_in_the_audit_log(self):
-        self._post_shift()
-        event = AuditEvent.objects.get(action="shift.created")
-        self.assertEqual(event.action_label, "Dienst ingepland")
-        self.assertEqual(event.target_label, "dienst")
-
-    def test_overlapping_shifts_for_one_volunteer_are_refused(self):
-        self._post_shift(start_offset_hours=2, hours=4)
-        response = self._post_shift(start_offset_hours=3, hours=4)
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "staat op dat moment al ingepland")
-        self.assertEqual(Shift.objects.count(), 1)
-
-    def test_adjacent_shifts_are_allowed(self):
-        self._post_shift(start_offset_hours=2, hours=2)
-        response = self._post_shift(start_offset_hours=4, hours=2)
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(Shift.objects.count(), 2)
-
-    def test_another_volunteer_may_work_at_the_same_time(self):
-        self._post_shift()
-        other = user(username="tweede", full_name="Tess Tweede")
-        response = self._post_shift(volunteer=other.pk)
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(Shift.objects.count(), 2)
-
-    def test_end_before_start_is_refused(self):
-        start = timezone.localtime(timezone.now() + timedelta(hours=5))
-        response = self.client.post(
-            reverse("admin_shifts"),
-            {
-                "volunteer": self.volunteer.pk,
-                "location": self.spot.pk,
-                "starts_at": start.strftime("%Y-%m-%dT%H:%M"),
-                "ends_at": (start - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M"),
-                "note": "",
-            },
-        )
-        self.assertContains(response, "eindtijd moet na de begintijd")
-        self.assertFalse(Shift.objects.exists())
-
-    @override_settings(SHIFT_MAX_HOURS=8)
-    def test_absurdly_long_shift_is_refused(self):
-        response = self._post_shift(hours=20)
-        self.assertContains(response, "maximaal 8 uur")
-
-    def test_cancelling_keeps_the_shift_for_reconstruction(self):
-        self._post_shift()
-        shift = Shift.objects.get()
-        response = self.client.post(reverse("shift_cancel", args=[shift.pk]))
-        self.assertEqual(response.status_code, 302)
-        shift.refresh_from_db()
-        self.assertTrue(shift.cancelled)
-        self.assertEqual(shift.state_label, "Geannuleerd")
-        self.assertTrue(Shift.objects.filter(pk=shift.pk).exists())
-
-    def test_a_cancelled_shift_no_longer_blocks_a_new_one(self):
-        self._post_shift(start_offset_hours=2, hours=4)
-        self.client.post(reverse("shift_cancel", args=[Shift.objects.get().pk]))
-        response = self._post_shift(start_offset_hours=3, hours=4)
-        self.assertEqual(response.status_code, 302)
-
-    def test_editing_a_shift_does_not_clash_with_itself(self):
-        self._post_shift()
-        shift = Shift.objects.get()
-        start = timezone.localtime(shift.starts_at)
-        response = self.client.post(
-            reverse("shift_edit", args=[shift.pk]),
-            {
-                "volunteer": self.volunteer.pk,
-                "location": self.spot.pk,
-                "starts_at": start.strftime("%Y-%m-%dT%H:%M"),
-                "ends_at": (start + timedelta(hours=5)).strftime("%Y-%m-%dT%H:%M"),
-                "note": "Verlengd",
-            },
-        )
-        self.assertEqual(response.status_code, 302)
-        shift.refresh_from_db()
-        self.assertEqual(shift.note, "Verlengd")
-        self.assertEqual(shift.duration_label, "5 u")
-
-    def test_planning_requires_a_passkey_confirmation(self):
-        session = self.client.session
-        session.pop("passkey_verified_at", None)
-        session.save()
-        self.assertEqual(self._post_shift().status_code, 403)
-        self.assertFalse(Shift.objects.exists())
-
-    def test_a_volunteer_cannot_reach_the_roster(self):
-        volunteer_client = Client()
-        volunteer_client.force_login(self.volunteer)
-        self.assertEqual(
-            volunteer_client.get(reverse("admin_shifts")).status_code, 403
-        )
-
-    def test_filters_narrow_the_list(self):
-        self._post_shift(start_offset_hours=2, hours=2)
-        other = user(username="derde", full_name="Ties Derde")
-        self._post_shift(start_offset_hours=2, hours=2, volunteer=other.pk)
-        response = self.client.get(
-            f"{reverse('admin_shifts')}?volunteer={other.pk}&period=upcoming"
-        )
-        self.assertEqual(response.context["total"], 1)
-
-    def test_past_shifts_are_hidden_by_default(self):
-        started = timezone.now() - timedelta(hours=8)
-        Shift.objects.create(
-            volunteer=self.volunteer,
-            location=self.spot,
-            starts_at=started,
-            ends_at=started + timedelta(hours=4),
-        )
-        # Sinds 2.0 toont het rooster standaard de hele huidige week, ook wat
-        # al geweest is; onder "Alles" blijft "Vanaf nu" de standaard.
-        self.assertEqual(
-            self.client.get(reverse("admin_shifts"), {"week": "alles"}).context["total"], 0
-        )
-        self.assertEqual(
-            self.client.get(f"{reverse('admin_shifts')}?period=past").context["total"],
-            1,
-        )
-
-
 class VolunteerShiftViewTests(TestCase):
     """Een vrijwilliger moet op zijn dashboard zien wanneer hij verwacht wordt."""
 
@@ -606,16 +451,6 @@ class VolunteerShiftViewTests(TestCase):
             ends_at=start + timedelta(hours=hours),
             **extra,
         )
-
-    # Sinds 2.0: een dienst binnen een uur (of een lopende dienst) staat
-    # bovenaan als grote kaart; latere diensten staan onder "Je diensten".
-    def test_next_shift_is_shown(self):
-        self._shift(3, note="Neem een jas mee")
-        response = self.client.get(reverse("dashboard"))
-        self.assertContains(response, "Je diensten")
-        self.assertContains(response, "Kassa")
-        self.assertContains(response, "Neem een jas mee")
-        self.assertNotContains(response, "Je staat nog niet ingepland.")
 
     def test_a_shift_within_the_hour_is_the_big_card(self):
         self._shift(0.5, note="Neem een jas mee")
@@ -654,7 +489,6 @@ class VolunteerShiftViewTests(TestCase):
         self.assertNotContains(response, "Je volgende dienst")
         self.assertNotContains(response, "Je dienst nu")
         self.assertNotContains(response, "Kassa")
-        self.assertContains(response, "Je staat nog niet ingepland.")
 
     def test_someone_elses_shift_is_not_shown(self):
         other = user(username="niet-ik", full_name="Nina Niet")
@@ -662,14 +496,12 @@ class VolunteerShiftViewTests(TestCase):
         response = self.client.get(reverse("dashboard"))
         self.assertNotContains(response, "Je volgende dienst")
         self.assertNotContains(response, "Kassa")
-        self.assertContains(response, "Je staat nog niet ingepland.")
 
 
 @override_settings(
     RISK_SHARED_QR_ACCOUNTS=3,
     RISK_MAX_DAILY_HOURS=16,
     RISK_IDENTICAL_DURATION_COUNT=4,
-    RISK_UNPLANNED_MIN_COUNT=1,
     RISK_LOOKBACK_DAYS=30,
 )
 class RiskSignalTests(TestCase):
@@ -864,103 +696,6 @@ class RiskSignalTests(TestCase):
             cancelled_at=timezone.now(),
         )
         self.assertFalse([s for s in detect_signals() if s.kind == "niet_gewerkt"])
-
-    def test_clocking_outside_the_roster_is_flagged(self):
-        from uren.risk import detect_signals
-
-        volunteer = user(username="buitenrooster", full_name="Bram Buiten")
-        planned = timezone.now() - timedelta(days=3)
-        Shift.objects.create(
-            volunteer=volunteer,
-            location=self.spot,
-            starts_at=planned,
-            ends_at=planned + timedelta(hours=2),
-        )
-        TimeEntry.objects.create(
-            volunteer=volunteer,
-            started_at=planned + timedelta(hours=1),
-            ended_at=planned + timedelta(hours=2),
-            source=TimeEntry.Source.QR,
-            status=TimeEntry.Status.APPROVED,
-        )
-        stray = timezone.now() - timedelta(hours=5)
-        TimeEntry.objects.create(
-            volunteer=volunteer,
-            started_at=stray,
-            ended_at=stray + timedelta(hours=2),
-            source=TimeEntry.Source.QR,
-            status=TimeEntry.Status.APPROVED,
-        )
-        signals = [s for s in detect_signals() if s.kind == "buiten_rooster"]
-        self.assertEqual(len(signals), 1)
-        self.assertIn("Bram Buiten", signals[0].detail)
-        self.assertIn("1 registratie buiten het rooster", signals[0].title)
-
-    @override_settings(RISK_UNPLANNED_MIN_COUNT=2)
-    def test_a_single_stray_entry_is_not_worth_a_signal(self):
-        """Eén afwijking hoort bij een ingesprongen dienst."""
-        from uren.risk import detect_signals
-
-        volunteer = user(username="eenmalig", full_name="Eva Eenmalig")
-        planned = timezone.now() - timedelta(days=6)
-        Shift.objects.create(
-            volunteer=volunteer,
-            location=self.spot,
-            starts_at=planned,
-            ends_at=planned + timedelta(hours=2),
-        )
-        stray = timezone.now() - timedelta(hours=5)
-        TimeEntry.objects.create(
-            volunteer=volunteer,
-            started_at=stray,
-            ended_at=stray + timedelta(hours=2),
-            source=TimeEntry.Source.QR,
-            status=TimeEntry.Status.APPROVED,
-        )
-        self.assertFalse([s for s in detect_signals() if s.kind == "buiten_rooster"])
-
-    def test_unplanned_entries_are_grouped_per_person(self):
-        """Eén regel per persoon; per registratie verdrongen tientallen regels
-        de zwaardere signalen."""
-        from uren.risk import detect_signals
-
-        volunteer = user(username="veelklokker", full_name="Vera Veel")
-        planned = timezone.now() - timedelta(days=6)
-        Shift.objects.create(
-            volunteer=volunteer,
-            location=self.spot,
-            starts_at=planned,
-            ends_at=planned + timedelta(hours=2),
-        )
-        for index in range(5):
-            start = timezone.now() - timedelta(days=index + 1, hours=3)
-            TimeEntry.objects.create(
-                volunteer=volunteer,
-                started_at=start,
-                ended_at=start + timedelta(hours=2),
-                source=TimeEntry.Source.QR,
-                status=TimeEntry.Status.APPROVED,
-            )
-        signals = [s for s in detect_signals() if s.kind == "buiten_rooster"]
-        self.assertEqual(len(signals), 1, "moet één regel per persoon zijn")
-        self.assertIn("5 registraties", signals[0].title)
-        self.assertIn("10 uur", signals[0].detail)
-
-    def test_organisations_without_a_roster_get_no_roster_noise(self):
-        from uren.risk import detect_signals
-
-        volunteer = user(username="zonderrooster")
-        start = timezone.now() - timedelta(hours=4)
-        TimeEntry.objects.create(
-            volunteer=volunteer,
-            started_at=start,
-            ended_at=start + timedelta(hours=2),
-            source=TimeEntry.Source.QR,
-            status=TimeEntry.Status.APPROVED,
-        )
-        kinds = {s.kind for s in detect_signals()}
-        self.assertNotIn("buiten_rooster", kinds)
-        self.assertNotIn("niet_gewerkt", kinds)
 
     def test_signals_never_change_a_registration(self):
         from uren.risk import detect_signals

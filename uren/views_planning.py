@@ -1,4 +1,4 @@
-"""Bouwdagen, beschikbaarheid en inplannen vanuit beschikbaarheid.
+"""Bouwdagen, beschikbaarheid en het overzicht "Wie komt".
 
 Los van ``views.py`` gehouden: dat bestand is al groot, en dit is een
 afgebakend onderdeel met eigen pagina's. De logica staat in
@@ -7,7 +7,7 @@ afgebakend onderdeel met eigen pagina's. De logica staat in
 from datetime import timedelta
 
 from django.contrib import messages
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -17,8 +17,8 @@ from django.views.decorators.http import require_POST
 
 from .audit import record_event
 from .decorators import admin_required, volunteer_required
-from .forms import AvailabilityForm, BuildDayEditForm, BuildDayForm, ShiftForm
-from .models import Availability, BuildDay, Location, User
+from .forms import AvailabilityForm, BuildDayEditForm, BuildDayForm
+from .models import Availability, BuildDay, User
 from .planning import (
     PART_KEYS,
     PART_LABELS,
@@ -31,13 +31,9 @@ from .planning import (
     delete_build_day,
     iso_week_value,
     monday_of,
-    notify_planned,
     parse_iso_week,
     planning_overview,
-    save_new_shift,
-    schedule_initial,
     set_availability,
-    shifts_by_date,
     week_navigation,
 )
 from .security import require_recent_passkey
@@ -76,6 +72,7 @@ def admin_build_days(request):
             label=form.cleaned_data.get("label", ""),
             note=form.cleaned_data.get("note", ""),
             times=form.part_times(),
+            dinner=form.cleaned_data.get("dinner", False),
             actor=request.user,
         )
         if created:
@@ -92,7 +89,12 @@ def admin_build_days(request):
 
     today = timezone.localdate()
     show_past = request.GET.get("toon") == "geweest"
-    days = BuildDay.objects.annotate(available=Count("availabilities"))
+    days = BuildDay.objects.annotate(
+        available=Count(
+            "availabilities",
+            filter=~Q(availabilities__volunteer__status__in=(User.Status.BLOCKED, User.Status.DELETED)),
+        )
+    )
     if show_past:
         days = days.filter(date__lt=today).order_by("-date")
     else:
@@ -117,6 +119,10 @@ def build_day_edit(request, day_id):
     if request.method == "POST" and form.is_valid():
         require_recent_passkey(request)
         build_day = form.save()
+        if not build_day.dinner:
+            # Geen avondeten meer: oude keuzes tellen anders ongemerkt weer mee
+            # als het later terugkomt.
+            build_day.availabilities.filter(dinner=True).update(dinner=False)
         record_event(
             "planning.buildday_updated",
             target=build_day,
@@ -152,6 +158,12 @@ def build_day_delete(request, day_id):
 # --- Planning ----------------------------------------------------------------
 
 
+@admin_required
+def old_roster(request):
+    """Het rooster is weg (december 2026); een oude bladwijzer komt hier."""
+    return redirect("admin_planning")
+
+
 def _planning_url(request, week_value):
     query = request.GET.copy()
     query["week"] = week_value
@@ -160,7 +172,7 @@ def _planning_url(request, week_value):
 
 @admin_required
 def admin_planning(request):
-    """Per bouwdag en dagdeel: wie kan, wie staat er al, en direct inplannen.
+    """Wie komt: per bouwdag wie er per dagdeel komt en wie er mee-eet.
 
     ``?week=2026-W45`` toont één week (standaard de huidige), ``?week=alles``
     alle bouwdagen van vandaag tot een half jaar vooruit.
@@ -196,72 +208,7 @@ def admin_planning(request):
                 if next_build_day
                 else ""
             ),
-            "locations": Location.objects.filter(active=True).order_by("name"),
             "build_day_count": BuildDay.objects.filter(date__gte=today).count(),
-        },
-    )
-
-
-@admin_required
-def planning_schedule(request):
-    """Een dienst inplannen vanuit de beschikbaarheid.
-
-    GET ``?dag=<bouwdag>&deel=morning&vrijwilliger=<id>`` vult het gewone
-    dienstformulier voor met de tijden van het dagdeel. POST gebruikt
-    hetzelfde formulier en dezelfde controles als het rooster, en stuurt de
-    vrijwilliger een melding "Je bent ingepland".
-    """
-    build_day = None
-    part = request.GET.get("deel", "")
-    if request.GET.get("dag", "").isdecimal():
-        build_day = BuildDay.objects.filter(pk=request.GET["dag"]).first()
-    if request.method == "POST":
-        form = ShiftForm(request.POST)
-        if form.is_valid():
-            require_recent_passkey(request)
-            shift = save_new_shift(
-                form.save(commit=False), actor=request.user, source="planning"
-            )
-            notify_planned(shift)
-            messages.success(
-                request,
-                f"{shift.volunteer.get_full_name()} is ingepland bij {shift.location.name}.",
-            )
-            if shift.starts_at < timezone.now():
-                messages.warning(request, "Let op: deze dienst ligt in het verleden.")
-            fallback = (
-                f"{reverse('admin_planning')}?week="
-                f"{iso_week_value(timezone.localtime(shift.starts_at).date())}"
-            )
-            return redirect(_safe_back(request, fallback))
-    else:
-        volunteer = None
-        if request.GET.get("vrijwilliger", "").isdecimal():
-            volunteer = (
-                User.objects.filter(pk=request.GET["vrijwilliger"], is_volunteer=True)
-                .exclude(status=User.Status.DELETED)
-                .first()
-            )
-        initial = schedule_initial(build_day, part, volunteer) if build_day else {}
-        if volunteer and "volunteer" not in initial:
-            initial["volunteer"] = volunteer
-        form = ShiftForm(initial=initial)
-    availability = None
-    volunteer_id = request.POST.get("volunteer") or request.GET.get("vrijwilliger", "")
-    if build_day and str(volunteer_id).isdecimal():
-        availability = Availability.objects.filter(
-            build_day=build_day, volunteer_id=volunteer_id
-        ).first()
-    return render(
-        request,
-        "uren/planning_schedule.html",
-        {
-            "form": form,
-            "build_day": build_day,
-            "part": part if part in PART_KEYS else "",
-            "part_label": PART_LABELS.get(part, ""),
-            "availability": availability,
-            "next": _safe_back(request, reverse("admin_planning")),
         },
     )
 
@@ -289,6 +236,8 @@ def availability_save(request, day_id):
 
     ``parts`` mag ``morning``, ``afternoon``, ``evening`` en ``all`` bevatten;
     ``whole_day=1`` is hetzelfde als ``all``, en ``action=clear`` wist de dag.
+    ``meals`` mag ``lunch`` en ``dinner`` bevatten; dat telt alleen samen met
+    een dagdeel, en avondeten alleen op een dag met avondeten.
     Met htmx komt het bijgewerkte dagblok terug, zonder JavaScript een
     redirect naar de pagina.
     """
@@ -307,7 +256,11 @@ def availability_save(request, day_id):
             parts = []
         try:
             saved = set_availability(
-                request.user, build_day, parts, form.cleaned_data["note"]
+                request.user,
+                build_day,
+                parts,
+                form.cleaned_data["note"],
+                meals=form.cleaned_data["meals"],
             )
         except AvailabilityClosed as exc:
             if _is_htmx(request):
@@ -315,11 +268,7 @@ def availability_save(request, day_id):
             messages.error(request, str(exc))
             return redirect("availability")
     if _is_htmx(request):
-        row = availability_row(
-            build_day,
-            saved,
-            shifts_by_date(request.user, build_day.date, build_day.date).get(build_day.date, ()),
-        )
+        row = availability_row(build_day, saved)
         return render(
             request,
             "uren/_availability_day.html",

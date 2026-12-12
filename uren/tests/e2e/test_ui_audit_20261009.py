@@ -355,7 +355,7 @@ def test_wide_tables_show_every_column(live_server, viewport):
     admin, person, batch = _table_world()
     pages = [
         "/beheer/?deel=uren",
-        "/beheer/rooster/",
+        "/beheer/planning/",
         "/beheer/tegoeden/soorten/",
         "/beheer/tegoeden/regels/",
         "/beheer/tegoeden/uitbetalen/",

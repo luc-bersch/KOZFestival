@@ -47,7 +47,7 @@ pytestmark = [pytest.mark.e2e, pytest.mark.django_db(transaction=True)]
 VIEWPORTS = {"dicht": (335, 746), "open": (680, 732), "laptop": (1440, 900)}
 
 # Pagina's die bewust buiten het ontwerpsysteem vallen.
-EXEMPT = {"poster", "roster_print", "kiosk_display", "kiosk_enroll"}
+EXEMPT = {"poster", "kiosk_display", "kiosk_enroll"}
 
 CHECKS = r"""
 () => {
@@ -208,7 +208,7 @@ def _seed():
                              source=TimeEntry.Source.QR, start_location=place)
     AttendanceRound.objects.create(controller=cor, location=place)
     PasskeyRecovery.objects.create(user=vera)
-    planning.create_build_days([timezone.localdate() + timedelta(days=d) for d in (1, 3)], label="Decor", actor=ada)
+    planning.create_build_days([timezone.localdate() + timedelta(days=d) for d in (1, 3)], label="Decor", dinner=True, actor=ada)
     return {"vrijwilliger": vera, "controleur": cor, "beheerder": ada}
 
 

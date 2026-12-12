@@ -19,10 +19,15 @@ bijgewerkt terug; zonder JavaScript is het een formulier met Opslaan.
     <button class="chip" type="submit" name="whole_day" value="1"{% if row.whole_day %} aria-pressed="true"{% endif %}>Hele dag</button>
     {% if row.availability %}<button class="chip" type="submit" name="action" value="clear" aria-label="Wissen voor {{ row.day.date|datum }}">{% icoon "kruis" %}</button>{% endif %}
   </fieldset>
+  <fieldset class="part-choices">
+    <legend class="small muted">Ik eet mee{% if not row.availability %} · kies eerst wanneer je komt{% endif %}</legend>
+    {% for meal in row.meals %}
+      <label class="chip"><input type="checkbox" name="meals" value="{{ meal.key }}"{% if meal.chosen %} checked{% endif %}{% if not row.availability %} disabled{% endif %}><span>{{ meal.label }}</span></label>
+    {% endfor %}
+  </fieldset>
   <div class="field">
     <label class="visually-hidden" for="note-{{ row.day.pk }}">Opmerking</label>
-    <input id="note-{{ row.day.pk }}" type="text" name="note" maxlength="120" value="{{ row.note }}" placeholder="Opmerking, bijv. pas na 10:00">
+    <input id="note-{{ row.day.pk }}" type="text" name="note" maxlength="120" value="{{ row.note }}" placeholder="Opmerking of dieetwens, bijv. vegetarisch">
   </div>
-  {% for shift in row.shifts %}<p class="small"><span class="tag success">Ingepland</span> {{ shift.starts_at|tijd }}–{{ shift.ends_at|tijd }} · {{ shift.location.name }}</p>{% endfor %}
   <noscript><button class="button filled" type="submit">Opslaan</button></noscript>
 </form>

@@ -1,6 +1,6 @@
 # Gebruik
 
-De app bedienen: passkeys, roosters, uren beoordelen, signalen en beheer.
+De app bedienen: passkeys, bouwdagen, uren beoordelen, signalen en beheer.
 Voor productie: [DEPLOY.md](DEPLOY.md).
 
 ### Voor vrijwilligers in het kort
@@ -197,54 +197,14 @@ afgevangen. De precieze tekst van systeemknoppen verschilt per platform. De
 bestaande passkey blijft actief. De eigen koppellink is accountgebonden,
 eenmalig bruikbaar en verloopt na tien minuten.
 
-### Rooster
+### Bouwdagen: wie komt en wie eet mee
 
-Onder **Planning → Rooster** plant een beheerder wie wanneer waar staat. Zonder
-rooster kent de app alleen wat er gebeurd is: een vrijwilliger die niet komt
-opdagen laat geen registratie achter en is daardoor onzichtbaar.
-
-Overlappende diensten voor dezelfde vrijwilliger worden geweigerd, met de
-botsende dienst in de foutmelding; aansluitende diensten mogen wel. Een dienst
-wordt nooit verwijderd maar geannuleerd, zodat het rooster achteraf te
-reconstrueren blijft. `SHIFT_MAX_HOURS` (standaard 16) vangt typefouten af.
-
-De vrijwilliger ziet onder **Klokken** de lopende of eerstvolgende dienst, met
-een waarschuwing wanneer de dienst loopt maar er nog niet is ingeklokt, en
-onder *Mijn rooster* zijn komende diensten (tot tien).
-
-**Per week.** Het rooster toont standaard de huidige week, per dag gegroepeerd,
-met per dag het aantal diensten en mensen en de bezetting per werkplek. Met
-‹ en › blader je naar een andere week (`?week=2026-W45`); *Alles* toont alle
-diensten met het periodefilter (Vanaf nu, Vandaag, Geweest, Alles). Is een dag
-een bouwdag, dan staat erbij hoeveel vrijwilligers beschikbaar zijn.
-
-**Herhaal wekelijks.** Bij een nieuwe dienst kun je *Herhaal wekelijks tot en
-met* invullen: dezelfde dienst komt dan elke week op dezelfde dag en kloktijd
-terug, tot en met die datum (maximaal een jaar vooruit). Weken waarin de
-vrijwilliger al een overlappende dienst heeft, worden overgeslagen en gemeld,
-net als bij dag kopiëren.
-
-Een dienst in het verleden mag (bijvoorbeeld om achteraf vast te leggen wie er
-stond), maar je krijgt er een waarschuwing bij.
-
-**Snel vullen.** Bovenaan het rooster staan drie hulpmiddelen:
-
-- *Rooster importeren (CSV)*: één regel per dienst met de kolommen
-  vrijwilliger (naam, gebruikersnaam of e-mailadres), werkplek, datum, begin,
-  eind en eventueel toelichting. Excel-CSV met puntkomma's, komma's of tabs en
-  UTF-16 worden herkend. Een eindtijd vóór de begintijd betekent de volgende
-  dag. Je ziet eerst elke regel met zijn probleem; er wordt niets opgeslagen
-  zolang er één fout in zit. Het voorbeeldbestand staat op dezelfde pagina.
-- *Dag kopiëren*: alle diensten van één dag naar één of meer andere dagen, op
-  dezelfde kloktijd (ook over zomer-/wintertijd). Kies de doeldagen in de
-  datumvelden; lege velden tellen niet mee (maximaal 100 dagen tegelijk). Wat
-  zou overlappen, te lang zou worden, of bij een uitgeschakelde werkplek of een
-  verwijderd account hoort, wordt overgeslagen en gemeld. Is er niets
-  gekopieerd, dan zie je alleen die melding.
-- *Dienstoverzicht afdrukken*: één A4 per persoon met de eigen diensten, voor
-  wie alleen met een pasje werkt (ook als selectie *alleen pasjeshouders*).
-
-### Bouwdagen en beschikbaarheid
+Sinds december 2026 plant de app geen diensten meer. Het rooster, de
+CSV-import, dag kopiëren, het dienstoverzicht om af te drukken en *Inplannen*
+zijn weg: de beheerder zet bouwdagen klaar en ziet wie er komt en wie er
+mee-eet, en dat is genoeg. Diensten die al bestonden blijven als geschiedenis
+in de database staan (ze worden niet gewist en blijven meetellen in de
+signalen), maar zijn niet meer aan te maken, aan te passen of te annuleren.
 
 Het festival wordt in drie à vier maanden opgebouwd, op losse bouwdagen. Onder
 **Planning → Bouwdagen** zet een beheerder die dagen klaar:
@@ -253,32 +213,35 @@ Het festival wordt in drie à vier maanden opgebouwd, op losse bouwdagen. Onder
   (bijvoorbeeld elke za en zo van 5 sep t/m 29 nov; maximaal 200 dagen en een
   jaar). Dagen die al een bouwdag zijn, worden overgeslagen en gemeld;
 - met een omschrijving ("Decorbouw") en eventueel een toelichting;
+- met *Er is avondeten* aangevinkt als er die dag ook avondeten is. Lunch is er
+  op elke bouwdag;
 - met eigen tijden per dagdeel. Leeg betekent de standaard: ochtend
   09:00–13:00, middag 13:00–18:00, avond 18:00–23:00. Een eindtijd vóór de
   begintijd loopt door tot de volgende dag.
 
 Eén bouwdag aanpassen of verwijderen kan per rij. Bij verwijderen vervalt de
-opgegeven beschikbaarheid; diensten op die dag blijven staan. Aanmaken,
-aanpassen en verwijderen staan in het auditlog (groep *Bouwdagen*) en vragen
-een recente bevestiging met de passkey, zoals elke beheeractie.
+opgegeven beschikbaarheid. Aanmaken, aanpassen (ook het avondeten) en
+verwijderen staan in het auditlog (groep *Bouwdagen*) en vragen een recente
+bevestiging met de passkey, zoals elke beheeractie.
 
 **De vrijwilliger** ziet onder *Beschikbaarheid* de bouwdagen van de komende
 acht weken, per week. Per dag kiest hij ochtend, middag en/of avond (of *Hele
-dag*) en eventueel een korte opmerking ("kan pas na 10:00"). Elke wijziging
-wordt direct opgeslagen; zonder JavaScript met de knop *Opslaan*. *Wissen*
-haalt de dag weer leeg. Beschikbaarheid opgeven is niet verplicht, en dagen die
-voorbij zijn kunnen niet meer worden aangepast. Bij het verwijderen van een
-account verdwijnt ook de opgegeven beschikbaarheid.
+dag*), onder *Ik eet mee* lunch en (alleen op een dag met avondeten)
+avondeten, en eventueel een korte opmerking of dieetwens ("vegetarisch").
+Mee-eten kan pas als er een dagdeel gekozen is. Elke wijziging wordt direct
+opgeslagen; zonder JavaScript met de knop *Opslaan*. *Wissen* haalt de dag
+weer leeg, maaltijden incluis. Dagen die voorbij zijn kunnen niet meer worden
+aangepast. Bij het verwijderen van een account verdwijnt ook de opgegeven
+beschikbaarheid. Op het startscherm staan de eerstvolgende ingevulde bouwdagen.
 
-**Inplannen.** Onder **Planning → Beschikbaarheid** staat per week (of *Alles*: een half
-jaar vooruit) elke bouwdag met per dagdeel wie beschikbaar is, met de
-opmerking, wie daarvan al is ingepland en hoeveel mensen er in dat dagdeel op
-het rooster staan. Wie ingepland is zonder beschikbaarheid op te geven, staat
-apart. *Inplannen* maakt meteen een dienst met de tijden van het dagdeel bij
-de gekozen werkplek; *Andere tijd* opent het dienstformulier vooringevuld.
-Daarbij gelden dezelfde controles als in het rooster (geen overlap, niet
-langer dan `SHIFT_MAX_HOURS`). De vrijwilliger krijgt in de app de melding
-"Je bent ingepland op za 12 sep 09:00–13:00 (Loods)".
+**Wie komt.** Onder **Planning → Wie komt** staat per week (of *Alle komende
+bouwdagen*: een half jaar vooruit) elke bouwdag met de tellers "N komen ·
+N lunch · N avondeten" (avondeten alleen op een dag met avondeten). Per
+dagdeel staat wie er komt, met de opmerking. Daaronder staan voor de kok de
+namen van wie meeluncht en wie 's avonds mee-eet, met de dieetwens erbij.
+Geblokkeerde en verwijderde accounts tellen niet mee. Het beheeroverzicht toont
+onder *Komende week* dezelfde tellers voor de bouwdagen van de komende zeven
+dagen.
 
 ### Oefenmodus
 
@@ -332,7 +295,6 @@ gewone beoordelingsflow.
 | Dagtotaal | hoog | meer dan `RISK_MAX_DAILY_HOURS` (16) uur op één kalenderdag |
 | Identieke duur | aandacht | `RISK_IDENTICAL_DURATION_COUNT` (4) keer exact dezelfde duur bij zelf ingevoerde uren |
 | Dienst zonder registratie | aandacht | een voorbije dienst zonder enige overlappende registratie |
-| Buiten het rooster | aandacht | vanaf `RISK_UNPLANNED_MIN_COUNT` (2) registraties zonder geplande dienst |
 | Gedeeld rekeningnummer | hoog | twee of meer accounts laten op dezelfde rekening uitbetalen |
 | Tenaamstelling wijkt af | aandacht | de naam bij de rekening lijkt niet op de accountnaam |
 | Rekening vlak vóór een uitbetaling gewijzigd | aandacht | binnen `RISK_PAYOUT_CHANGE_DAYS` (7) dagen vóór een ronde waarin die persoon meeging; het eerste invullen telt niet als wijziging, opnieuw invullen na verwijderen wel |
@@ -341,8 +303,9 @@ gewone beoordelingsflow.
 | Meerdere accounts vlak na elkaar op één sticker | aandacht, hoog vanaf 3 accounts | opeenvolgende tellerstanden van één sticker door verschillende accounts binnen `RISK_NFC_RAPID_SECONDS` (10) seconden |
 | Eigen uren zelf goedgekeurd | hoog | een registratie waarvan goedkeurder en eigenaar dezelfde zijn — alleen mogelijk voor de enige actieve beheerder, met een reden |
 
-*Dienst zonder registratie* en *buiten het rooster* zwijgen volledig zolang er
-geen rooster is. Het venster is `RISK_LOOKBACK_DAYS` (30) dagen — behalve voor
+*Dienst zonder registratie* kijkt alleen naar oude diensten: sinds december
+2026 worden er geen diensten meer gepland, en *buiten het rooster* is
+vervallen. Het venster is `RISK_LOOKBACK_DAYS` (30) dagen — behalve voor
 de twee rekeningsignalen, die naar de huidige stand kijken: een gedeeld
 rekeningnummer is vandaag een probleem, ook als het maanden geleden is
 ingevuld.
@@ -549,7 +512,7 @@ QR-code gewoon werken en zegt het scherm dat het geen pasjes leest.
 **Klokken.** Eén tik klokt in of uit, afhankelijk van de stand van het
 leesstation. De werkplek wordt zo bepaald:
 
-1. loopt er een dienst voor deze persoon, dan die werkplek;
+1. loopt er een (oude) dienst voor deze persoon, dan die werkplek;
 2. is er maar één actieve werkplek, dan die;
 3. anders vraagt het scherm één tik op de juiste werkplek.
 
@@ -910,7 +873,7 @@ zijbalk, op de telefoon onder **Beheer**:
   beoordelen uren, aanmeldingen, herstelverzoeken, signalen), wie er nu werkt,
   de komende week en zolang die niet af is de opstart-checklist. Tabbladen voor
   Beoordelen, Aan het werk, Signalen, Checks, Per persoon en Downloaden.
-- **Planning**: rooster, beschikbaarheid en bouwdagen.
+- **Planning**: wie komt (en wie eet mee) en bouwdagen.
 - **Crew**: mensen, uitnodigen, pasjes en de poster.
 - **Tegoeden**: saldi en uitreiken, uitbetalen, vergoedingen, seizoen afsluiten, en de
   inrichting (regels, soorten, speciale dagen, tekst).
@@ -921,7 +884,7 @@ De stappen hieronder zijn de opstart van een seizoen:
 
 1. Activeer accounts en ken additieve rechten toe onder **Crew**; of maak een eenmalige uitnodiging (standaard 48 uur geldig, hoogstens veertien dagen). Een *algemene link* dient voor een hele groep tegelijk; je kiest tot wanneer hij werkt (hoogstens zes maanden, standaard het einde van het seizoen als dat is ingesteld, anders 120 dagen), en er hoort verplicht een maximum aantal accounts bij (1 tot en met 500). Die grens is er omdat een algemene link accounts oplevert die meteen actief zijn — er komt geen activatie door een beheerder meer aan te pas, dus één gelekte link zou zonder grens maandenlang onbeperkt werkende accounts opleveren. De link sluit zichzelf zodra het maximum is bereikt en verdwijnt dan uit *Open uitnodigingen*. Beheerrechten blijven voorbehouden aan de eenmalige uitnodiging.
 2. Maak werkplekken onder **Instellingen → Klokpunten**.
-2a. Plan desgewenst diensten onder **Planning → Rooster**; dat maakt no-shows en klokken buiten het rooster zichtbaar.
+2a. Zet de bouwdagen klaar onder **Planning → Bouwdagen** (met *Er is avondeten* waar dat zo is); vrijwilligers geven dan aan wanneer ze komen en of ze mee-eten.
 3. Maak NFC-stickers en QR-schermen onder **Instellingen → Klokpunten**.
 4. Open een kiosk-enrollmentlink één keer op de tablet. De intrekbare credential blijft alleen in de lokale browseropslag.
 5. Open voor een tag de vijf minuten geldige deep link op een Android 10+-toestel met de beheerapp en tap de fysieke tag.

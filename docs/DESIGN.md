@@ -297,6 +297,11 @@ blijft het de plek van het scherm (een keuzescherm zoals bij pasjes is niet
 nodig: de vrijwilliger staat dan gewoon waar hij scant). Het bevestigscherm
 toont de roosterwerkplek, en het bewijs zelf houdt de plek van de scan.
 
+Sinds december 2026 plant de app geen diensten meer (alleen bouwdagen met wie
+komt en wie mee-eet). Deze regels blijven staan voor diensten die al
+bestonden; zonder dienst geldt de enige werkplek, de keuze of de plek van het
+scherm.
+
 Het uitklokken landt wél op het leesstation, want dáár staat de persoon op dat
 moment. Begin- en eindlocatie zeggen dus verschillende dingen, en dat is de
 bedoeling: de eerste is waar iemand werkte, de tweede waar hij afmeldde.

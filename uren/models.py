@@ -2579,8 +2579,9 @@ class BuildDay(models.Model):
 
     Het opbouwseizoen bestaat uit tientallen losse dagen, vaak in het weekend
     of 's avonds. Op een bouwdag kunnen vrijwilligers aangeven wanneer ze
-    kunnen (``Availability``); de beheerder plant daaruit diensten in. De
-    tijden per dagdeel zijn optioneel: leeg betekent de standaardtijden uit
+    kunnen en of ze mee-eten (``Availability``). Lunch is er altijd;
+    avondeten alleen als ``dinner`` aan staat. De tijden per dagdeel zijn
+    optioneel: leeg betekent de standaardtijden uit
     ``uren.planning.DEFAULT_PART_TIMES``.
     """
 
@@ -2598,6 +2599,7 @@ class BuildDay(models.Model):
     afternoon_end = models.TimeField("middag tot", null=True, blank=True)
     evening_start = models.TimeField("avond vanaf", null=True, blank=True)
     evening_end = models.TimeField("avond tot", null=True, blank=True)
+    dinner = models.BooleanField("er is avondeten", default=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -2634,9 +2636,8 @@ class BuildDay(models.Model):
 class Availability(models.Model):
     """Wanneer een vrijwilliger op een bouwdag kan.
 
-    Optioneel: wie niets invult, kan nog steeds worden ingeroosterd. Een rij
-    bestaat alleen zolang er minstens één dagdeel gekozen is; wissen
-    verwijdert de rij.
+    Een rij bestaat alleen zolang er minstens één dagdeel gekozen is; wissen
+    verwijdert de rij, en daarmee ook de maaltijden (``lunch``, ``dinner``).
     """
 
     volunteer = models.ForeignKey(
@@ -2652,6 +2653,8 @@ class Availability(models.Model):
     morning = models.BooleanField("ochtend", default=False)
     afternoon = models.BooleanField("middag", default=False)
     evening = models.BooleanField("avond", default=False)
+    lunch = models.BooleanField("eet mee: lunch", default=False)
+    dinner = models.BooleanField("eet mee: avondeten", default=False)
     note = models.CharField("opmerking", max_length=120, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

@@ -212,30 +212,12 @@ urlpatterns = [
         views.badge_provision_link,
         name="badge_provision_link",
     ),
-    path("beheer/rooster/", views.admin_shifts, name="admin_shifts"),
     path("beheer/oefenmodus/", views.practice_toggle, name="practice_toggle"),
     path("beheer/poster/", views.poster, name="poster"),
     path("beheer/poster/qr.svg", views.poster_qr, name="poster_qr"),
-    path("beheer/rooster/importeren/", views.roster_import, name="roster_import"),
-    path("beheer/rooster/voorbeeld.csv", views.roster_example, name="roster_example"),
-    path("beheer/rooster/kopieren/", views.roster_copy, name="roster_copy"),
-    path("beheer/rooster/afdrukken/", views.roster_print, name="roster_print"),
-    path(
-        "beheer/rooster/<int:shift_id>/aanpassen/",
-        views.shift_edit,
-        name="shift_edit",
-    ),
-    path(
-        "beheer/rooster/<int:shift_id>/annuleren/",
-        views.shift_cancel,
-        name="shift_cancel",
-    ),
     path("beheer/planning/", views_planning.admin_planning, name="admin_planning"),
-    path(
-        "beheer/planning/inplannen/",
-        views_planning.planning_schedule,
-        name="planning_schedule",
-    ),
+    # Het rooster is weg (december 2026); oude bladwijzers komen bij Wie komt.
+    path("beheer/rooster/", views_planning.old_roster),
     path(
         "beheer/planning/bouwdagen/",
         views_planning.admin_build_days,

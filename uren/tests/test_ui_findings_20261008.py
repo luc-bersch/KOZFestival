@@ -11,7 +11,6 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from uren.models import Shift
 
 from .factories import location, mark_recent, passkey, user
 
@@ -51,17 +50,15 @@ class ConfirmTextTests(TestCase):
         mark_recent(self.client, passkey(admin))
         self.client.force_login(admin)
         person = user(username="anne", full_name="Anne-Marie van 't Hof")
-        start = timezone.now() + timedelta(days=1)
-        Shift.objects.create(volunteer=person, location=location(), starts_at=start,
-                             ends_at=start + timedelta(hours=4), created_by=admin)
-        # "Alles" en niet de huidige week: de dienst is morgen, en op zondag
-        # valt morgen in de volgende week. Zonder dit faalde de test elke zondag.
-        html = self.client.get(reverse("admin_shifts") + "?week=alles").content.decode()
+        # Sinds december 2026 is het rooster weg; de accountpagina heeft ook
+        # bevestigingen met de naam erin.
+        html = self.client.get(reverse("account_detail", args=[person.pk])).content.decode()
         confirms = [attrs["data-confirm"] for _, attrs in elements(html) if "data-confirm" in attrs]
-        texts = [text for text in confirms if "dienst van" in text.lower()]
-        self.assertEqual(len(texts), 1)
-        self.assertIn("Anne-Marie van 't Hof", texts[0])
-        self.assertNotIn("\\u", texts[0])
+        texts = [text for text in confirms if "Anne-Marie" in text]
+        self.assertTrue(texts)
+        for text in texts:
+            self.assertIn("Anne-Marie van 't Hof", text)
+            self.assertNotIn("\\u", text)
 
 
 class StylePolicyTests(TestCase):
@@ -92,15 +89,6 @@ class LabelTargetTests(TestCase):
     def setUp(self):
         self.admin = user(username="beheer", full_name="Bea Beheer", is_admin=True)
         self.client.force_login(self.admin)
-
-    def test_the_shift_page_has_unique_ids_and_filter_labels_point_to_the_filter(self):
-        html = self.client.get(reverse("admin_shifts")).content.decode()
-        ids = [attrs["id"] for _, attrs in elements(html) if "id" in attrs]
-        self.assertEqual(len(ids), len(set(ids)), sorted({i for i in ids if ids.count(i) > 1}))
-        self.assertIn('for="filter_volunteer"', html)
-        self.assertIn('id="filter_volunteer"', html)
-        # De filter werkt nog met dezelfde parameternamen.
-        self.assertEqual(self.client.get(reverse("admin_shifts"), {"volunteer": self.admin.pk}).status_code, 200)
 
     def test_the_brand_link_is_named_by_its_visible_text(self):
         html = self.client.get(reverse("dashboard"), follow=True).content.decode()

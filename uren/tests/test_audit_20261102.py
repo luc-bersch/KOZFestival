@@ -4,7 +4,7 @@ Each test names the finding it guards. The report and the status per finding
 are in docs/AUDIT_20261102.md.
 """
 import io
-from datetime import date, time, timedelta
+from datetime import timedelta
 
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -25,14 +25,11 @@ from uren.models import (
     PasswordResetGrant,
     PayoutAccount,
     PlatformSettings,
-    Shift,
     TimeEntry,
 )
 from uren.payouts import payout_preview
-from uren.roster import copy_shifts, parse_roster_csv
 from uren.security import hash_token, issue_qr_payload, verify_qr_payload
 from uren.services import record_observation
-from uren.timeutils import to_utc
 
 from .factories import location, mark_recent, passkey, user
 from .test_credits_payouts import NL_IBAN, PayoutFixture
@@ -176,36 +173,6 @@ class AdminAccessTests(TestCase):
         self.client.post(reverse("passkey_recovery_approve", args=[recovery.pk]))
         recovery.refresh_from_db()
         self.assertEqual(recovery.status, PasskeyRecovery.Status.PENDING)
-
-
-class RosterRobustnessTests(TestCase):
-    """Domein 4 and 7."""
-
-    def setUp(self):
-        self.sanne = user(username="sanne", full_name="Sanne Stal")
-        self.bar = location("Bar")
-        self.admin = user(username="admin", full_name="Ada Admin", is_admin=True, is_volunteer=False)
-
-    def test_a_utf16_excel_export_is_read(self):
-        text = "vrijwilliger\twerkplek\tdatum\tbegin\teind\r\nsanne\tBar\t14-06-2027\t18:00\t23:00\r\n"
-        parsed = parse_roster_csv(text.encode("utf-16"))
-        self.assertTrue(parsed.valid, parsed.errors or [r.errors for r in parsed.rows])
-
-    def test_an_unreadable_file_is_a_message_not_a_crash(self):
-        parsed = parse_roster_csv(b'vrijwilliger;werkplek;datum;begin;eind\r\n"sanne\rBar;x;y;z\r\n')
-        self.assertFalse(parsed.valid)
-
-    def test_copy_follows_the_rules_of_a_single_shift(self):
-        start = to_utc(timezone.make_aware(timezone.datetime.combine(date(2027, 6, 14), time(18))))
-        shift = Shift.objects.create(
-            volunteer=self.sanne, location=self.bar, starts_at=start, ends_at=start + timedelta(hours=4)
-        )
-        self.bar.active = False
-        self.bar.save(update_fields=("active",))
-        shift.refresh_from_db()
-        result = copy_shifts([shift], [date(2027, 6, 15)], actor=self.admin)
-        self.assertEqual(result.created, [])
-        self.assertIn("werkplek", result.skipped[0][2])
 
 
 class BrandingTests(TestCase):

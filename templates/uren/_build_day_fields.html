@@ -15,6 +15,7 @@
   {% if form.date %}<div class="field{% if form.date.errors %} has-error{% endif %}">{{ form.date.label_tag }}{{ form.date }}{{ form.date.errors }}</div>{% endif %}
   <div class="field">{{ form.label.label_tag }}{{ form.label }}{{ form.label.errors }}</div>
   <div class="field">{{ form.note.label_tag }}{{ form.note }}{{ form.note.errors }}</div>
+  <label class="check">{{ form.dinner }}<span>Er is avondeten <small class="muted">lunch is er altijd</small></span></label>
   <details class="expand card outlined"{% if form.morning_start.errors or form.afternoon_start.errors or form.evening_start.errors or form.morning_end.errors or form.afternoon_end.errors or form.evening_end.errors %} open{% endif %}>
     <summary>Eigen tijden per dagdeel{% icoon "omlaag" "expand-icon" %}</summary>
     <div class="expand-body fields">

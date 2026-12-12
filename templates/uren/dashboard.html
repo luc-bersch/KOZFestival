@@ -40,15 +40,15 @@
     {% endif %}
 
     <section class="section">
-      <div class="section-head"><h2>Je diensten</h2>{% if roster_shifts %}<a class="button text" href="{% url 'my_hours' %}#rooster">Alles</a>{% endif %}</div>
+      <div class="section-head"><h2>Bouwdagen</h2></div>
       <ul class="list dense">
-        {% for shift in roster_shifts|slice:":3" %}
+        {% for item in availability_summary.next %}
           <li>
-            <span class="date-tile" aria-hidden="true"><span>{{ shift.starts_at|date:"D" }}</span><strong>{{ shift.starts_at|date:"j" }}</strong></span>
-            <div class="item-main"><span class="item-title">{{ shift.location.name }}</span><span class="item-sub">{{ shift.starts_at|datum }} · {{ shift.starts_at|tijd }}–{{ shift.ends_at|tijd }}{% if shift.note %} · {{ shift.note }}{% endif %}</span></div>
+            <span class="date-tile" aria-hidden="true"><span>{{ item.day.date|date:"D" }}</span><strong>{{ item.day.date|date:"j" }}</strong></span>
+            <div class="item-main"><span class="item-title">{{ item.day.date|datum }}{% if item.day.label %} · {{ item.day.label }}{% endif %}</span><span class="item-sub">{{ item.availability.parts_label }}{% if item.availability.lunch %} · lunch{% endif %}{% if item.availability.dinner and item.day.dinner %} · avondeten{% endif %}</span></div>
           </li>
         {% empty %}
-          <li><div class="item-main"><span class="item-sub">Je staat nog niet ingepland.</span></div></li>
+          {% if not availability_summary.open_days %}<li><div class="item-main"><span class="item-sub">Nog geen bouwdagen.</span></div></li>{% endif %}
         {% endfor %}
         {% if availability_summary.open_days %}
         <li>

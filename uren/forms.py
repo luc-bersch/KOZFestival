@@ -20,7 +20,6 @@ from .models import (
     NFCTag,
     PayoutAccount,
     PlatformSettings,
-    Shift,
     SpecialDay,
     VolunteerBadge,
     TimeEntry,
@@ -1384,140 +1383,6 @@ class PasskeyUserPolicyForm(forms.ModelForm):
         return cleaned
 
 
-class ShiftForm(forms.ModelForm):
-    class Meta:
-        model = Shift
-        field_classes = {"starts_at": UTCDateTimeField, "ends_at": UTCDateTimeField}
-        fields = ("volunteer", "location", "starts_at", "ends_at", "note")
-        labels = {
-            "volunteer": "Vrijwilliger",
-            "location": "Werkplek",
-            "starts_at": "Begint om",
-            "ends_at": "Eindigt om",
-            "note": "Toelichting",
-        }
-        widgets = {
-            "starts_at": forms.DateTimeInput(
-                format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}
-            ),
-            "ends_at": forms.DateTimeInput(
-                format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}
-            ),
-            "note": forms.TextInput(
-                attrs={"placeholder": "Bijvoorbeeld: bar links, samen met Sanne"}
-            ),
-        }
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        for name in ("starts_at", "ends_at"):
-            self.fields[name].input_formats = ("%Y-%m-%dT%H:%M",)
-        self.fields["volunteer"].queryset = (
-            User.objects.filter(is_volunteer=True)
-            .exclude(status=User.Status.DELETED)
-            .order_by("full_name", "username")
-        )
-        # Zonder dit toont Django "---------" als lege keuze.
-        self.fields["volunteer"].empty_label = "Kies een vrijwilliger"
-        self.fields["location"].queryset = Location.objects.filter(
-            active=True
-        ).order_by("name")
-        self.fields["location"].empty_label = "Kies een werkplek"
-
-    def clean(self):
-        cleaned = super().clean()
-        starts_at = cleaned.get("starts_at")
-        ends_at = cleaned.get("ends_at")
-        volunteer = cleaned.get("volunteer")
-        if not starts_at or not ends_at:
-            return cleaned
-        if ends_at <= starts_at:
-            self.add_error("ends_at", "De eindtijd moet na de begintijd liggen.")
-            return cleaned
-        if elapsed(starts_at, ends_at) > timedelta(hours=settings.SHIFT_MAX_HOURS):
-            self.add_error(
-                "ends_at",
-                f"Een dienst mag maximaal {settings.SHIFT_MAX_HOURS} uur duren.",
-            )
-        if volunteer:
-            candidate = Shift(
-                volunteer=volunteer, starts_at=starts_at, ends_at=ends_at
-            )
-            if self.instance.pk:
-                candidate.pk = self.instance.pk
-            clash = candidate.overlaps_queryset().select_related("location").first()
-            if clash:
-                self.add_error(
-                    "starts_at",
-                    "Deze vrijwilliger staat op dat moment al ingepland bij "
-                    f"{clash.location.name} "
-                    f"({timezone.localtime(clash.starts_at):%d-%m %H:%M}"
-                    f"–{timezone.localtime(clash.ends_at):%H:%M}).",
-                )
-        return cleaned
-
-
-class ShiftFilterForm(forms.Form):
-    volunteer = forms.ModelChoiceField(
-        label="Vrijwilliger",
-        queryset=User.objects.none(),
-        required=False,
-        empty_label="Iedereen",
-    )
-    location = forms.ModelChoiceField(
-        label="Werkplek",
-        queryset=Location.objects.none(),
-        required=False,
-        empty_label="Alle werkplekken",
-    )
-    period = forms.ChoiceField(
-        label="Periode",
-        required=False,
-        choices=(
-            ("upcoming", "Vanaf nu"),
-            ("today", "Vandaag"),
-            ("past", "Geweest"),
-            ("all", "Alles"),
-        ),
-        initial="upcoming",
-    )
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["volunteer"].queryset = (
-            User.objects.filter(is_volunteer=True)
-            .exclude(status=User.Status.DELETED)
-            .order_by("full_name", "username")
-        )
-        self.fields["location"].queryset = Location.objects.order_by("name")
-
-
-# Verder vooruit herhalen is vrijwel zeker een vergissing in het jaartal.
-REPEAT_MAX_DAYS = 366
-
-
-class NewShiftForm(ShiftForm):
-    """Het dienstformulier bij aanmaken, met "herhaal wekelijks tot"."""
-
-    repeat_until = forms.DateField(
-        label="Herhaal wekelijks tot en met",
-        required=False,
-        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
-        help_text="Leeg laten voor één dienst. Wat zou botsen, wordt overgeslagen en gemeld.",
-    )
-
-    def clean(self):
-        cleaned = super().clean()
-        until = cleaned.get("repeat_until")
-        starts_at = cleaned.get("starts_at")
-        if until and starts_at:
-            first_day = timezone.localtime(starts_at).date()
-            if until < first_day:
-                self.add_error("repeat_until", "Deze datum ligt vóór de dienst.")
-            elif (until - first_day).days > REPEAT_MAX_DAYS:
-                self.add_error("repeat_until", "Herhaal maximaal een jaar vooruit.")
-        return cleaned
-
-
 class _PartTimesMixin:
     """Begin- en eindtijd per dagdeel: allebei of geen van beide."""
 
@@ -1593,12 +1458,12 @@ class BuildDayForm(_PartTimesMixin, forms.ModelForm):
         choices=(),
         widget=forms.CheckboxSelectMultiple,
     )
-    field_order = ("first", "last", "weekdays", "label", "note", *_PART_TIME_FIELDS)
+    field_order = ("first", "last", "weekdays", "label", "note", "dinner", *_PART_TIME_FIELDS)
 
     class Meta:
         model = BuildDay
-        fields = ("label", "note", *_PART_TIME_FIELDS)
-        labels = {"label": "Omschrijving", "note": "Toelichting"}
+        fields = ("label", "note", "dinner", *_PART_TIME_FIELDS)
+        labels = {"label": "Omschrijving", "note": "Toelichting", "dinner": "Er is avondeten"}
         widgets = {
             "label": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld: Decorbouw"}),
         }
@@ -1644,12 +1509,17 @@ class BuildDayForm(_PartTimesMixin, forms.ModelForm):
 
 
 class BuildDayEditForm(_PartTimesMixin, forms.ModelForm):
-    """Eén bouwdag aanpassen: datum, omschrijving en tijden."""
+    """Eén bouwdag aanpassen: datum, omschrijving, avondeten en tijden."""
 
     class Meta:
         model = BuildDay
-        fields = ("date", "label", "note", *_PART_TIME_FIELDS)
-        labels = {"date": "Datum", "label": "Omschrijving", "note": "Toelichting"}
+        fields = ("date", "label", "note", "dinner", *_PART_TIME_FIELDS)
+        labels = {
+            "date": "Datum",
+            "label": "Omschrijving",
+            "note": "Toelichting",
+            "dinner": "Er is avondeten",
+        }
         widgets = {
             "date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
             "label": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld: Decorbouw"}),
@@ -1675,7 +1545,7 @@ class BuildDayEditForm(_PartTimesMixin, forms.ModelForm):
 
 
 class AvailabilityForm(forms.Form):
-    """Wat een vrijwilliger op één bouwdag kan. Geen dagdeel = wissen."""
+    """Wat een vrijwilliger op één bouwdag kan en of hij mee-eet. Geen dagdeel = wissen."""
 
     parts = forms.MultipleChoiceField(
         label="Dagdelen",
@@ -1688,11 +1558,17 @@ class AvailabilityForm(forms.Form):
         ),
         widget=forms.CheckboxSelectMultiple,
     )
+    meals = forms.MultipleChoiceField(
+        label="Ik eet mee",
+        required=False,
+        choices=(("lunch", "Lunch"), ("dinner", "Avondeten")),
+        widget=forms.CheckboxSelectMultiple,
+    )
     note = forms.CharField(
         label="Opmerking",
         required=False,
         max_length=120,
-        widget=forms.TextInput(attrs={"placeholder": "Bijvoorbeeld: kan pas na 10:00"}),
+        widget=forms.TextInput(attrs={"placeholder": "Opmerking of dieetwens, bijv. vegetarisch"}),
     )
 
 

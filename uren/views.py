@@ -125,9 +125,6 @@ from .forms import (
     SeasonCloseForm,
     SeasonSettingsForm,
     BadgeRevokeForm,
-    ShiftFilterForm,
-    NewShiftForm,
-    ShiftForm,
     SpecialDayForm,
     VolunteerBadgeForm,
 )
@@ -139,6 +136,7 @@ from .models import (
     AttendanceRound,
     AttendanceRoundParticipant,
     AuditEvent,
+    BuildDay,
     ClockMode,
     CreditCondition,
     CreditEntry,
@@ -2187,9 +2185,9 @@ def _volunteer_page(request, page):
             "registered": _duration_label(approved_minutes + pending_minutes),
         },
     }
-    # "Mijn rooster" en de beschikbaarheid: de komende diensten (tot tien) en
-    # hoeveel van de komende bouwdagen de vrijwilliger heeft ingevuld. Niet in
-    # het live-fragment dat elke paar seconden wordt opgehaald.
+    # De beschikbaarheid: hoeveel van de komende bouwdagen de vrijwilliger
+    # heeft ingevuld. Niet in het live-fragment dat elke paar seconden wordt
+    # opgehaald.
     if not live_request:
         context.update(volunteer_planning_context(request.user))
     templates = {
@@ -3387,11 +3385,10 @@ LIVE_ADMIN_PANELS = {"beoordelen", "uren", "werk", "rondes"}
 # Signalen worden bij het openen berekend; live verversen zou die
 # berekening elke vijf seconden herhalen zonder dat er iets verandert.
 
-# Hoeveel rijen het beoordeelpaneel en het rooster hoogstens tonen. De lijst
+# Hoeveel rijen het beoordeelpaneel hoogstens toont. De lijst
 # wordt afgekapt om de pagina hanteerbaar te houden; dat de lijst is afgekapt
 # hoort er dan wel bij te staan.
 PENDING_PANEL_LIMIT = 50
-SHIFT_LIST_LIMIT = 200
 
 
 def _volunteer_hours_overview():
@@ -5152,202 +5149,6 @@ def invitation_revoke(request, invitation_id):
     return redirect("admin_accounts")
 
 
-def _shift_queryset(filters):
-    shifts = Shift.objects.select_related("volunteer", "location")
-    period = filters.get("period") or "upcoming"
-    now = timezone.now()
-    if period == "upcoming":
-        shifts = shifts.filter(ends_at__gte=now)
-    elif period == "past":
-        shifts = shifts.filter(ends_at__lt=now).order_by("-starts_at", "-id")
-    elif period == "today":
-        local_today = timezone.localdate()
-        day_start = timezone.make_aware(datetime.combine(local_today, time.min))
-        shifts = shifts.filter(
-            starts_at__lt=day_start + timedelta(days=1),
-            ends_at__gt=day_start,
-        )
-    if filters.get("volunteer"):
-        shifts = shifts.filter(volunteer=filters["volunteer"])
-    if filters.get("location"):
-        shifts = shifts.filter(location=filters["location"])
-    return shifts
-
-
-@admin_required
-def admin_shifts(request):
-    """Rooster beheren: plannen wat er moet gebeuren.
-
-    Zonder rooster kent de app alleen wat er gebeurd is. Een vrijwilliger die
-    niet komt opdagen laat geen registratie achter en is daardoor onzichtbaar.
-    """
-    from .planning import repeat_weekly, save_new_shift
-    from .roster import roster_days
-
-    # Eigen id's: de bewerkdialoog van een dienst staat op dezelfde pagina.
-    form = NewShiftForm(request.POST or None, auto_id="nieuw-%s")
-    if request.method == "POST" and form.is_valid():
-        require_recent_passkey(request)
-        with transaction.atomic():
-            shift = save_new_shift(form.save(commit=False), actor=request.user)
-            until = form.cleaned_data.get("repeat_until")
-            repeated = repeat_weekly(shift, until, actor=request.user) if until else None
-        messages.success(
-            request,
-            f"Dienst voor {shift.volunteer.get_full_name()} ingepland.",
-        )
-        if repeated is not None:
-            _report_copy(request, repeated, verb="herhaald")
-        if shift.starts_at < timezone.now():
-            messages.warning(request, "Let op: deze dienst ligt in het verleden.")
-        return redirect(f"{reverse('admin_shifts')}?{request.GET.urlencode()}")
-
-    # Eigen id's: het nieuwe-dienstformulier op dezelfde pagina heeft ook
-    # `id_volunteer` en `id_location`, en dan wezen de labels van dit formulier
-    # naar de velden van het andere (FB-015). Geen prefix: dat zou de namen in
-    # de querystring veranderen en bestaande filterlinks breken.
-    filter_form = ShiftFilterForm(request.GET or None, auto_id="filter_%s")
-    filters = filter_form.cleaned_data if filter_form.is_valid() else {}
-    week = _roster_week(request)
-    if week is not None:
-        # Een week: alle zeven dagen, ongeacht het periodefilter.
-        shifts = _shift_queryset({**filters, "period": "all"}).filter(
-            starts_at__gte=week["starts_at"], starts_at__lt=week["ends_at"]
-        )
-        total = shifts.count()
-        shown = list(shifts)
-        days = roster_days(
-            shown, days=[week["start"] + timedelta(days=offset) for offset in range(7)]
-        )
-        truncated = False
-    else:
-        shifts = _shift_queryset(filters)
-        total = shifts.count()
-        shown = list(shifts[:SHIFT_LIST_LIMIT])
-        days = roster_days(shown)
-        truncated = total > SHIFT_LIST_LIMIT
-    return render(
-        request,
-        "uren/admin_shifts.html",
-        {
-            "form": form,
-            "filter_form": filter_form,
-            "shifts": shown,
-            "roster_days": days,
-            "roster_week": week,
-            "roster_all_url": _roster_week_url(request, "alles"),
-            "total": total,
-            "shift_limit": SHIFT_LIST_LIMIT,
-            "shifts_truncated": truncated,
-        },
-    )
-
-
-def _roster_week_url(request, value):
-    query = request.GET.copy()
-    query["week"] = value
-    return f"{reverse('admin_shifts')}?{query.urlencode()}"
-
-
-def _roster_week(request):
-    """De week van het rooster (``?week=2026-W45``), of None voor "Alles".
-
-    Zonder ``week`` is het de huidige week, behalve wanneer er een periode is
-    gekozen: dan geldt het oude periodefilter, zodat bestaande links naar
-    "Geweest" of "Vandaag" blijven werken.
-    """
-    from .planning import local_midnight, monday_of, parse_iso_week, week_navigation
-
-    value = request.GET.get("week", "")
-    if value == "alles":
-        return None
-    monday = parse_iso_week(value)
-    if monday is None:
-        if request.GET.get("period"):
-            return None
-        monday = monday_of(timezone.localdate())
-    week = week_navigation(monday)
-    week.update(
-        starts_at=local_midnight(monday),
-        ends_at=local_midnight(monday + timedelta(days=7)),
-        previous_url=_roster_week_url(request, week["previous"]),
-        next_url=_roster_week_url(request, week["next"]),
-        current_url=_roster_week_url(request, week["current"]),
-    )
-    return week
-
-
-def _report_copy(request, result, *, verb="gekopieerd"):
-    """Meld wat er is gekopieerd of herhaald, en wat is overgeslagen.
-
-    Bij nul geslaagde kopieën alleen de waarschuwing: een groene "0 diensten
-    gekopieerd." naast de melding dat alles botste, was verwarrend.
-    """
-    count = len(result.created)
-    if count:
-        messages.success(request, f"{count} dienst{'en' if count != 1 else ''} {verb}.")
-    if result.skipped:
-        names = ", ".join(
-            sorted({shift.volunteer.get_full_name() for shift, _day, _reason in result.skipped})
-        )
-        reasons = ", ".join(sorted({reason for _shift, _day, reason in result.skipped}))
-        messages.warning(
-            request,
-            f"{len(result.skipped)} niet {verb} ({reasons}): {names}.",
-        )
-    elif not count:
-        messages.warning(request, f"Er is niets {verb}: kies een andere dag dan de brondag.")
-
-
-@admin_required
-def shift_edit(request, shift_id):
-    shift = get_object_or_404(Shift, pk=shift_id)
-    # Vóór is_valid(): een ModelForm zet de ingevulde waarden al op het object,
-    # en dan zou het auditlog twee keer de nieuwe waarde noemen.
-    old = {
-        "volunteer": shift.volunteer_id,
-        "location": shift.location.name,
-        "starts_at": shift.starts_at.isoformat(),
-        "ends_at": shift.ends_at.isoformat(),
-    }
-    form = ShiftForm(request.POST or None, instance=shift)
-    if request.method == "POST" and form.is_valid():
-        require_recent_passkey(request)
-        shift = form.save()
-        record_event(
-            "shift.updated",
-            target=shift,
-            details={
-                "old": old,
-                "new": {
-                    "volunteer": shift.volunteer_id,
-                    "location": shift.location.name,
-                    "starts_at": shift.starts_at.isoformat(),
-                    "ends_at": shift.ends_at.isoformat(),
-                },
-            },
-        )
-        messages.success(request, "De dienst is bijgewerkt.")
-        return redirect("admin_shifts")
-    return render(request, "uren/admin_shift_edit.html", {"form": form, "shift": shift})
-
-
-@require_POST
-@admin_required
-def shift_cancel(request, shift_id):
-    require_recent_passkey(request)
-    shift = get_object_or_404(Shift, pk=shift_id, cancelled_at__isnull=True)
-    shift.cancelled_at = timezone.now()
-    shift.save(update_fields=("cancelled_at", "updated_at"))
-    record_event(
-        "shift.cancelled",
-        target=shift,
-        details={"volunteer": shift.volunteer_id},
-    )
-    messages.success(request, "De dienst is geannuleerd.")
-    return redirect("admin_shifts")
-
-
 @admin_required
 def admin_devices(request):
     apk_path = Path(settings.ANDROID_APK_PATH) if settings.ANDROID_APK_PATH else None
@@ -6921,122 +6722,6 @@ def practice_toggle(request):
     return redirect(_safe_next(request) or "platform_settings_edit")
 
 
-
-@admin_required
-def roster_import(request):
-    """Import shifts from a CSV file: upload, check every row, then save all."""
-    import base64
-
-    from .roster import import_roster, parse_roster_csv
-
-    parsed = None
-    payload = ""
-    if request.method == "POST":
-        if request.POST.get("action") == "import":
-            payload = request.POST.get("payload", "")
-            try:
-                data = base64.b64decode(payload.encode(), validate=True)
-            except ValueError:
-                messages.error(request, "Het bestand is onderweg beschadigd. Upload het opnieuw.")
-                return redirect("roster_import")
-            parsed = parse_roster_csv(data)
-            if parsed.valid:
-                require_recent_passkey(request)
-                created = import_roster(parsed, actor=request.user)
-                messages.success(
-                    request,
-                    f"{len(created)} dienst{'en' if len(created) != 1 else ''} ingepland.",
-                )
-                return redirect("admin_shifts")
-            messages.error(request, "Het rooster is intussen veranderd; bekijk de fouten hieronder.")
-        else:
-            upload = request.FILES.get("file")
-            if not upload:
-                messages.error(request, "Kies een CSV-bestand.")
-                return redirect("roster_import")
-            data = upload.read()
-            parsed = parse_roster_csv(data)
-            payload = base64.b64encode(data).decode()
-    return render(
-        request,
-        "uren/roster_import.html",
-        {"parsed": parsed, "payload": payload},
-    )
-
-
-@admin_required
-def roster_example(request):
-    from .roster import EXAMPLE_CSV
-
-    response = HttpResponse(EXAMPLE_CSV.encode("utf-8-sig"), content_type="text/csv; charset=utf-8")
-    response["Content-Disposition"] = 'attachment; filename="rooster-voorbeeld.csv"'
-    return response
-
-
-@require_POST
-@admin_required
-def roster_copy(request):
-    """Copy selected shifts, or all shifts of one day, to one or more days."""
-    from .roster import copy_shifts, parse_day_list, parse_days, shifts_on
-
-    back = request.POST.get("next") or reverse("admin_shifts")
-    if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}):
-        back = reverse("admin_shifts")
-    try:
-        # Meerdere datumvelden met dezelfde naam; een oude lijst met komma's
-        # in één veld werkt ook nog.
-        target_days = parse_day_list(request.POST.getlist("target_days"))
-    except ValueError as exc:
-        messages.error(request, str(exc))
-        return redirect(back)
-    if not target_days:
-        messages.error(request, "Kies minstens één dag om naartoe te kopiëren.")
-        return redirect(back)
-    shift_ids = [value for value in request.POST.getlist("shift") if value.isdecimal()]
-    if shift_ids:
-        shifts = list(
-            Shift.objects.filter(pk__in=shift_ids, cancelled_at__isnull=True).select_related(
-                "volunteer", "location"
-            )
-        )
-    else:
-        try:
-            (source_day,) = parse_days(request.POST.get("source_day", ""))
-        except ValueError:
-            messages.error(request, "Kies de dag die je wilt kopiëren.")
-            return redirect(back)
-        shifts = list(shifts_on(source_day))
-    if not shifts:
-        messages.error(request, "Er zijn geen diensten om te kopiëren.")
-        return redirect(back)
-    require_recent_passkey(request)
-    result = copy_shifts(shifts, target_days, actor=request.user)
-    _report_copy(request, result)
-    return redirect(back)
-
-
-@admin_required
-def roster_print(request):
-    """Printable overview: one page per volunteer with their own shifts.
-
-    Meant for people who clock with a badge and have no phone to look up their
-    roster. Uses the same filters as the roster page.
-    """
-    filter_form = ShiftFilterForm(request.GET or None, auto_id="filter_%s")
-    filters = filter_form.cleaned_data if filter_form.is_valid() else {}
-    shifts = _shift_queryset(filters).filter(cancelled_at__isnull=True).order_by(
-        "volunteer__full_name", "starts_at"
-    )
-    if request.GET.get("alleen_pasje") == "1":
-        shifts = shifts.filter(volunteer__badge_only=True)
-    people = []
-    for shift in shifts:
-        if not people or people[-1]["volunteer"].pk != shift.volunteer_id:
-            people.append({"volunteer": shift.volunteer, "shifts": []})
-        people[-1]["shifts"].append(shift)
-    return render(request, "uren/roster_print.html", {"people": people})
-
-
 @admin_required
 def branding_update(request):
     """Upload or remove the logo and app icon (Platform settings)."""
@@ -7208,7 +6893,6 @@ def _preparation_checklist():
     Each step says whether it is done and links to the page where it is done.
     The first open step is highlighted; nothing is enforced.
     """
-    now = timezone.now()
     volunteers = User.objects.filter(is_volunteer=True, status=User.Status.ACTIVE).count()
     waiting = User.objects.filter(status=User.Status.PENDING).count()
     admins = User.objects.filter(is_admin=True, status=User.Status.ACTIVE).count()
@@ -7216,7 +6900,7 @@ def _preparation_checklist():
     kiosks = Kiosk.objects.filter(
         active=True, revoked_at__isnull=True, deleted_at__isnull=True
     ).exclude(credential_hash="").count()
-    shifts = Shift.objects.filter(cancelled_at__isnull=True, ends_at__gte=now).count()
+    build_days = BuildDay.objects.filter(date__gte=timezone.localdate()).count()
     badge_people = User.objects.filter(badge_only=True, status=User.Status.ACTIVE)
     without_badge = badge_people.exclude(
         badges__active=True, badges__configured_at__isnull=False, badges__revoked_at__isnull=True
@@ -7251,10 +6935,10 @@ def _preparation_checklist():
             "url": reverse("admin_devices"),
         },
         {
-            "title": "Rooster vullen",
-            "detail": f"{shifts} dienst{'en' if shifts != 1 else ''} gepland · importeren uit Excel kan",
-            "done": shifts > 0,
-            "url": reverse("admin_shifts"),
+            "title": "Bouwdagen klaarzetten",
+            "detail": f"{build_days} komende bouwdag{'en' if build_days != 1 else ''}",
+            "done": build_days > 0,
+            "url": reverse("admin_build_days"),
         },
         {
             "title": "Pasjes",
@@ -7316,7 +7000,6 @@ def _closing_steps(pending_count):
             "url": f"{reverse('admin_dashboard')}?deel=downloaden",
         },
     ]
-
 
 
 def _poster_link(request):
@@ -7393,7 +7076,6 @@ def _alert_other_admins(actor, title, body):
 
     for admin in User.objects.filter(is_admin=True, status=User.Status.ACTIVE).exclude(pk=actor.pk):
         notify(admin, kind=Notification.Kind.ADMIN_ACCESS, title=title, body=body[:300])
-
 
 
 @admin_required

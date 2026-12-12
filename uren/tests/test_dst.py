@@ -25,12 +25,13 @@ from freezegun import freeze_time
 
 from uren import services
 from uren.credits_engine import summarise
-from uren.forms import ManualEntryForm, ShiftForm, SpecialDayForm
+from uren.forms import ManualEntryForm, SpecialDayForm
 from uren.models import (
     AttendanceRound,
     CreditRule,
     CreditType,
     PlatformSettings,
+    Shift,
     TimeEntry,
 )
 from uren.timeutils import DST_GAP_MESSAGE, elapsed_minutes, to_utc
@@ -268,17 +269,18 @@ class ShiftAcrossTheChangeTests(TestCase):
         self.place = location("Bar")
 
     def _shift(self, begin, eind):
-        form = ShiftForm(
-            {
-                "volunteer": self.volunteer.pk,
-                "location": self.place.pk,
-                "starts_at": begin,
-                "ends_at": eind,
-                "note": "",
-            }
+        # Sinds december 2026 is er geen dienstformulier meer; oude diensten
+        # blijven bestaan. Lokale tijden met één gedeelde ZoneInfo, net als
+        # een formulier ze leverde.
+        def local(value):
+            return timezone.make_aware(datetime.strptime(value, "%Y-%m-%dT%H:%M"))
+
+        return Shift.objects.create(
+            volunteer=self.volunteer,
+            location=self.place,
+            starts_at=local(begin),
+            ends_at=local(eind),
         )
-        self.assertTrue(form.is_valid(), form.errors)
-        return form.save()
 
     def test_night_shift_in_october_is_nine_hours(self):
         shift = self._shift("2026-10-24T22:00", "2026-10-25T06:00")
@@ -290,23 +292,6 @@ class ShiftAcrossTheChangeTests(TestCase):
         self.assertEqual(shift.duration_minutes, 7 * 60)
         shift.refresh_from_db()
         self.assertEqual(shift.duration_minutes, 7 * 60)
-
-    def test_the_shift_maximum_counts_real_hours(self):
-        """Een dienst van 12 kloktijd-uren in oktober duurt er 13."""
-        from django.test import override_settings
-
-        with override_settings(SHIFT_MAX_HOURS=12):
-            form = ShiftForm(
-                {
-                    "volunteer": self.volunteer.pk,
-                    "location": self.place.pk,
-                    "starts_at": "2026-10-24T20:00",
-                    "ends_at": "2026-10-25T08:00",
-                    "note": "",
-                }
-            )
-            self.assertFalse(form.is_valid())
-            self.assertIn("ends_at", form.errors)
 
 
 class ClockedEntriesAcrossTheChangeTests(TestCase):

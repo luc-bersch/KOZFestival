@@ -1,5 +1,34 @@
 # Changelog
 
+## Bouwdagen: wie komt en wie eet mee — 2026-12-12
+
+Uit de review van december 2026 (keuzes van de eigenaar, S1 en C2).
+
+- **S1** De dienstplanner is weg: geen rooster, geen CSV-import, geen dag
+  kopiëren, geen dienstoverzicht om af te drukken en geen *Inplannen* meer.
+  De beheerder zet bouwdagen klaar en ziet wie er komt. Planning heeft nu twee
+  tabbladen: **Wie komt** en **Bouwdagen**; het menu Planning en het
+  beheeroverzicht gaan naar *Wie komt*. *Komende week* op het beheeroverzicht
+  toont de bouwdagen met hoeveel mensen komen en mee-eten. Op het startscherm
+  van een vrijwilliger staan zijn eerstvolgende bouwdagen in plaats van *Je
+  diensten*; *Mijn rooster* onder Mijn uren is weg. Oude diensten blijven als
+  geschiedenis in de database staan; diensten die nog moesten komen zijn bij
+  de migratie geannuleerd, zodat ze de werkplek bij het klokken niet meer
+  sturen. Het signaal *buiten het rooster* (en `RISK_UNPLANNED_MIN_COUNT`) is
+  vervallen. Een oude bladwijzer naar het rooster komt bij *Wie komt*.
+- **C2** Mee-eten: lunch is er op elke bouwdag, avondeten alleen als de
+  bouwdag *Er is avondeten* heeft (in het auditlog van de bouwdag). Een
+  vrijwilliger kiest per bouwdag onder *Ik eet mee* lunch en, op zo'n dag,
+  avondeten; dat kan pas als hij een dagdeel heeft gekozen en verdwijnt als
+  hij de dag wist. Zet de beheerder het avondeten uit, dan vervallen die
+  keuzes. De opmerking is ook voor een dieetwens. *Wie komt* toont per
+  bouwdag in grote cijfers hoeveel mensen komen, lunchen en blijven eten,
+  daaronder voor de kok wie mee-eet met de dieetwens erbij, en per dagdeel
+  wie er komt. Geblokkeerde accounts tellen nergens mee.
+- Migratie: ja (`0065_bouwdag_maaltijden`: `BuildDay.dinner`,
+  `Availability.lunch` en `Availability.dinner`, alle drie standaard uit; diensten na het moment van migreren krijgen
+  `cancelled_at`).
+
 ## Pushsleutel als variabele herkend — 2026-12-12
 
 - Bij het opstarten op Railway telt een VAPID-sleutel die als variabele is

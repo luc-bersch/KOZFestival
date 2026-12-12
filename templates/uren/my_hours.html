@@ -16,17 +16,4 @@
 {% include "uren/_hours_tabs.html" with active="uren" %}
 {% include "uren/_my_hours_live.html" %}
 
-{% if roster_shifts %}
-<section class="section" id="rooster">
-  <div class="section-head"><h2>Mijn rooster</h2><a class="button text" href="{% url 'availability' %}">Wanneer kun je?</a></div>
-  <ul class="list dense">
-    {% for shift in roster_shifts %}
-      <li>
-        <span class="date-tile" aria-hidden="true"><span>{{ shift.starts_at|date:"D" }}</span><strong>{{ shift.starts_at|date:"j" }}</strong></span>
-        <div class="item-main"><span class="item-title">{{ shift.location.name }}</span><span class="item-sub">{{ shift.starts_at|datum }} · {{ shift.starts_at|tijd }}–{{ shift.ends_at|tijd }}{% if shift.note %} · {{ shift.note }}{% endif %}</span></div>
-      </li>
-    {% endfor %}
-  </ul>
-</section>
-{% endif %}
 {% endblock %}

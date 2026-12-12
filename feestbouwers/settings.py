@@ -380,9 +380,6 @@ RISK_MAX_DAILY_HOURS = int(os.environ.get("RISK_MAX_DAILY_HOURS", "16"))
 RISK_IDENTICAL_DURATION_COUNT = int(
     os.environ.get("RISK_IDENTICAL_DURATION_COUNT", "4")
 )
-# Vanaf hoeveel registraties buiten het rooster dat een signaal wordt. Eén
-# losse afwijking hoort bij ingesprongen diensten en is te zwak bewijs.
-RISK_UNPLANNED_MIN_COUNT = int(os.environ.get("RISK_UNPLANNED_MIN_COUNT", "2"))
 # Hoe kort vóór een uitbetaalronde een gewijzigd rekeningnummer opvalt.
 RISK_PAYOUT_CHANGE_DAYS = int(os.environ.get("RISK_PAYOUT_CHANGE_DAYS", "7"))
 # Hoe kort na elkaar twee pasjestaps op verschillende werkplekken

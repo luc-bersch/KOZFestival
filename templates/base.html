@@ -63,7 +63,7 @@
     <p class="drawer-heading">Beheer</p>
     <ul class="drawer-list">
       <li><a href="{% url 'admin_dashboard' %}"{% if nav_admin_section == 'overzicht' %} aria-current="page"{% endif %}>{% icoon "overzicht" %}<span>Overzicht</span>{% if nav_review_count %}<span class="nav-count" aria-label="{{ nav_review_count }} te beoordelen">{{ nav_review_count }}</span>{% endif %}</a></li>
-      <li><a href="{% url 'admin_shifts' %}"{% if nav_admin_section == 'planning' %} aria-current="page"{% endif %}>{% icoon "planning" %}<span>Planning</span></a></li>
+      <li><a href="{% url 'admin_planning' %}"{% if nav_admin_section == 'planning' %} aria-current="page"{% endif %}>{% icoon "planning" %}<span>Planning</span></a></li>
       <li><a href="{% url 'admin_accounts' %}"{% if nav_admin_section == 'crew' %} aria-current="page"{% endif %}>{% icoon "crew" %}<span>Crew</span>{% if nav_crew_count %}<span class="nav-count" aria-label="{{ nav_crew_count }} wacht op jou">{{ nav_crew_count }}</span>{% endif %}</a></li>
       <li><a href="{% url 'credit_balances' %}"{% if nav_admin_section == 'tegoeden' %} aria-current="page"{% endif %}>{% icoon "tegoed" %}<span>Tegoeden</span></a></li>
       <li><a href="{% url 'admin_settings' %}"{% if nav_admin_section == 'instellingen' %} aria-current="page"{% endif %}>{% icoon "instellingen" %}<span>Instellingen</span></a></li>
@@ -110,7 +110,7 @@
     <p class="drawer-heading">Beheer</p>
     <ul class="drawer-list">
       <li><a href="{{ admin_origin }}{% url 'admin_dashboard' %}"{% if nav_admin_section == 'overzicht' %} aria-current="page"{% endif %}>{% icoon "overzicht" %}<span>Overzicht</span>{% if nav_review_count %}<span class="nav-count" aria-label="{{ nav_review_count }} te beoordelen">{{ nav_review_count }}</span>{% endif %}</a></li>
-      <li><a href="{{ admin_origin }}{% url 'admin_shifts' %}"{% if nav_admin_section == 'planning' %} aria-current="page"{% endif %}>{% icoon "planning" %}<span>Planning</span></a></li>
+      <li><a href="{{ admin_origin }}{% url 'admin_planning' %}"{% if nav_admin_section == 'planning' %} aria-current="page"{% endif %}>{% icoon "planning" %}<span>Planning</span></a></li>
       <li><a href="{{ admin_origin }}{% url 'admin_accounts' %}"{% if nav_admin_section == 'crew' %} aria-current="page"{% endif %}>{% icoon "crew" %}<span>Crew</span>{% if nav_crew_count %}<span class="nav-count" aria-label="{{ nav_crew_count }} wacht op jou">{{ nav_crew_count }}</span>{% endif %}</a></li>
       <li><a href="{{ admin_origin }}{% url 'credit_balances' %}"{% if nav_admin_section == 'tegoeden' %} aria-current="page"{% endif %}>{% icoon "tegoed" %}<span>Tegoeden</span></a></li>
       <li><a href="{{ admin_origin }}{% url 'admin_settings' %}"{% if nav_admin_section == 'instellingen' %} aria-current="page"{% endif %}>{% icoon "instellingen" %}<span>Instellingen</span></a></li>

@@ -1,70 +1,46 @@
 {% extends "base.html" %}
-{% block title %}Beschikbaarheid · {{ platform_name }}{% endblock %}
+{% block title %}Wie komt · {{ platform_name }}{% endblock %}
 {% block page_title %}Planning{% endblock %}
-{% block page_actions %}{% hulp "Vrijwilligers geven per bouwdag aan wanneer ze kunnen. Tik op Inplannen om iemand voor dat dagdeel op het rooster te zetten; die krijgt dan een melding." %}{% endblock %}
+{% block page_actions %}{% hulp "Vrijwilligers geven per bouwdag aan wanneer ze komen en of ze mee-eten. Hier zie je per dag wie er komt, per dagdeel, en hoeveel mensen meelunchen en mee-eten 's avonds, met hun namen en dieetwensen voor de kok. Avondeten staat er alleen bij als je dat bij de bouwdag hebt aangevinkt." %}{% endblock %}
 {% block content %}
-{% include "uren/_planning_tabs.html" with active="beschikbaarheid" %}
+{% include "uren/_planning_tabs.html" with active="wie_komt" %}
 {% url 'admin_planning' as week_url %}
 {% include "uren/_week_nav.html" with week=planning_week all_url=planning_all_url all_label="Alle komende bouwdagen" %}
 
 {% for day in planning_days %}
   <section class="section" id="bouwdag-{{ day.build_day.pk }}">
-    <div class="section-head">
-      <h2>{{ day.date|datum }}{% if day.build_day.label %} · {{ day.build_day.label }}{% endif %}</h2>
-      <span class="muted small">{{ day.available_count }} beschikbaar · {{ day.scheduled_people_count }} ingepland</span>
-    </div>
+    <div class="section-head"><h2>{{ day.date|datum }}{% if day.build_day.label %} · {{ day.build_day.label }}{% endif %}</h2></div>
     {% if day.build_day.note %}<p class="muted small">{{ day.build_day.note }}</p>{% endif %}
+    <div class="stats day-counts">
+      <div class="stat"><span class="stat-value">{{ day.coming_count }}</span><span class="stat-label">{% if day.coming_count == 1 %}komt{% else %}komen{% endif %}</span></div>
+      <div class="stat"><span class="stat-value">{{ day.lunch_count }}</span><span class="stat-label">lunch</span></div>
+      {% if day.build_day.dinner %}<div class="stat"><span class="stat-value">{{ day.dinner_count }}</span><span class="stat-label">avondeten</span></div>{% endif %}
+    </div>
     <ul class="list wide-text">
-    {% for part in day.parts %}
-      <li class="list-group"><span>{{ part.label }} <span class="muted">{{ part.times }}</span></span><span class="group-meta">{{ part.available_count }} beschikbaar{% if part.scheduled_count %} · {{ part.scheduled_count }} ingepland{% endif %}</span></li>
-      {% for person in part.people %}
-        <li>
-          <span class="avatar" aria-hidden="true">{{ person.volunteer.get_full_name|slice:":1" }}</span>
-          <div class="item-main">
-            <span class="item-title">{{ person.volunteer.get_full_name }}{% if person.scheduled %}<span class="tag success">Ingepland</span>{% endif %}</span>
-            {% if person.note or person.shifts %}<span class="item-sub">{% if person.note %}“{{ person.note }}”{% endif %}{% for shift in person.shifts %}{% if person.note or not forloop.first %} · {% endif %}{{ shift.starts_at|tijd }}–{{ shift.ends_at|tijd }} {{ shift.location.name }}{% endfor %}</span>{% endif %}
-            <span class="inline-feedback" aria-live="polite"></span>
-          </div>
-          {% if not person.scheduled and part.schedulable %}
-          <form class="item-trail" method="post" action="{% url 'planning_schedule' %}?dag={{ day.build_day.pk }}&amp;deel={{ part.key }}" data-requires-passkey>
-            {% csrf_token %}
-            <input type="hidden" name="next" value="{{ request.get_full_path }}#bouwdag-{{ day.build_day.pk }}">
-            <input type="hidden" name="volunteer" value="{{ person.volunteer.pk }}">
-            <input type="hidden" name="starts_at" value="{{ part.starts_value }}">
-            <input type="hidden" name="ends_at" value="{{ part.ends_value }}">
-            <input type="hidden" name="note" value="{{ day.build_day.label }}">
-            {% if locations|length == 1 %}<input type="hidden" name="location" value="{{ locations.0.pk }}">
-            {% else %}
-              <label class="visually-hidden" for="loc-{{ day.build_day.pk }}-{{ part.key }}-{{ person.volunteer.pk }}">Werkplek voor {{ person.volunteer.get_full_name }}</label>
-              <select class="compact-select" id="loc-{{ day.build_day.pk }}-{{ part.key }}-{{ person.volunteer.pk }}" name="location" required>
-                <option value="">Werkplek…</option>
-                {% for location in locations %}<option value="{{ location.pk }}">{{ location.name }}</option>{% endfor %}
-              </select>
-            {% endif %}
-            <button class="button tonal" type="submit">Inplannen</button>
-            <details class="menu" data-dismiss-on-outside>
-              <summary class="icon-button" aria-label="Meer voor {{ person.volunteer.get_full_name }}">{% icoon "meer" %}</summary>
-              <div class="menu-panel"><a class="menu-item" href="{% url 'planning_schedule' %}?dag={{ day.build_day.pk }}&amp;deel={{ part.key }}&amp;vrijwilliger={{ person.volunteer.pk }}" data-dialog>{% icoon "klok" %}Andere tijd of plek</a></div>
-            </details>
-          </form>
-          {% endif %}
-        </li>
+      <li class="list-group"><span>Lunch</span><span class="group-meta">{{ day.lunch_count }} {% if day.lunch_count == 1 %}eet{% else %}eten{% endif %} mee</span></li>
+      {% for person in day.lunch %}
+        <li class="dense"><div class="item-main"><span class="item-title">{{ person.volunteer.get_full_name }}</span>{% if person.note %}<span class="item-sub">{{ person.note }}</span>{% endif %}</div></li>
       {% empty %}
-        <li class="dense"><div class="item-main"><span class="item-sub">Nog niemand beschikbaar.</span></div></li>
+        <li class="dense"><div class="item-main"><span class="item-sub">Niemand eet mee.</span></div></li>
       {% endfor %}
-    {% endfor %}
-    {% if day.unannounced %}
-      <li class="list-group"><span>Ingepland zonder beschikbaarheid</span></li>
-      {% for shift in day.unannounced %}
-        <li class="dense"><span class="avatar" aria-hidden="true">{{ shift.volunteer.get_full_name|slice:":1" }}</span><div class="item-main"><span class="item-title">{{ shift.volunteer.get_full_name }}</span><span class="item-sub">{{ shift.starts_at|tijd }}–{{ shift.ends_at|tijd }} · {{ shift.location.name }}</span></div></li>
+    {% if day.build_day.dinner %}
+      <li class="list-group"><span>Avondeten</span><span class="group-meta">{{ day.dinner_count }} {% if day.dinner_count == 1 %}eet{% else %}eten{% endif %} mee</span></li>
+      {% for person in day.dinner %}
+        <li class="dense"><div class="item-main"><span class="item-title">{{ person.volunteer.get_full_name }}</span>{% if person.note %}<span class="item-sub">{{ person.note }}</span>{% endif %}</div></li>
+      {% empty %}
+        <li class="dense"><div class="item-main"><span class="item-sub">Niemand eet mee.</span></div></li>
       {% endfor %}
     {% endif %}
+    {% for part in day.parts %}
+      <li class="list-group"><span>{{ part.label }} <span class="muted">{{ part.times }}</span></span><span class="group-meta">{{ part.count }} {% if part.count == 1 %}komt{% else %}komen{% endif %}</span></li>
+      <li class="dense"><div class="item-main"><span class="item-sub">{% for person in part.people %}{{ person.volunteer.get_full_name }}{% if not forloop.last %}, {% endif %}{% empty %}Nog niemand.{% endfor %}</span></div></li>
+    {% endfor %}
     </ul>
   </section>
 {% empty %}
   <div class="empty">{% icoon "beschikbaar" %}<strong>Geen bouwdagen deze week</strong>
     {% if next_build_day %}<p>De volgende is op {{ next_build_day.date|datum }}.</p><a class="button" href="{{ next_build_day_url }}">Daarheen</a>
-    {% else %}<p>Zet eerst bouwdagen klaar; daarna kunnen vrijwilligers aangeven wanneer ze kunnen.</p><a class="button" href="{% url 'admin_build_days' %}">Bouwdagen</a>{% endif %}
+    {% else %}<p>Zet eerst bouwdagen klaar; daarna geven vrijwilligers aan wanneer ze komen en of ze mee-eten.</p><a class="button" href="{% url 'admin_build_days' %}">Bouwdagen</a>{% endif %}
   </div>
 {% endfor %}
 {% endblock %}

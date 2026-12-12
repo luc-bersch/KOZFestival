@@ -20,11 +20,10 @@ from uren.models import (
     ClockMode,
     Kiosk,
     PlatformSettings,
-    Shift,
     TimeEntry,
 )
 from uren.security import issue_qr_payload
-from uren.views import PENDING_PANEL_LIMIT, RECENT_ENTRY_LIMIT, SHIFT_LIST_LIMIT
+from uren.views import PENDING_PANEL_LIMIT, RECENT_ENTRY_LIMIT
 
 from .factories import location, mark_recent, passkey, user
 
@@ -318,28 +317,6 @@ class TruncatedListTests(TestCase):
     def test_a_short_review_list_reports_no_truncation(self):
         response = self.client.get(f"{reverse('admin_dashboard')}?deel=beoordelen")
         self.assertFalse(response.context["pending_truncated"])
-
-    def test_the_roster_reports_its_own_truncation(self):
-        volunteer = user(username="roostervrijwilliger")
-        base = timezone.now() + timedelta(days=1)
-        Shift.objects.bulk_create(
-            [
-                Shift(
-                    volunteer=volunteer,
-                    location=self.spot,
-                    starts_at=base + timedelta(hours=index * 2),
-                    ends_at=base + timedelta(hours=index * 2 + 1),
-                )
-                for index in range(SHIFT_LIST_LIMIT + 3)
-            ]
-        )
-        # Sinds 2.0 toont het rooster standaard één week; "Alles" is de lange lijst.
-        response = self.client.get(reverse("admin_shifts"), {"week": "alles"})
-        self.assertTrue(response.context["shifts_truncated"])
-        self.assertEqual(len(response.context["shifts"]), SHIFT_LIST_LIMIT)
-        self.assertContains(
-            response, f"De eerste {SHIFT_LIST_LIMIT} van {SHIFT_LIST_LIMIT + 3} diensten. Filter om de rest te zien."
-        )
 
 
 class DashboardPeriodTests(TestCase):

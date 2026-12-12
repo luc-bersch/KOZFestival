@@ -24,6 +24,8 @@ from uren.models import (
     AttendanceProof,
     AttendanceRound,
     AuditEvent,
+    Availability,
+    BuildDay,
     ClockMode,
     CreditCondition,
     CreditRule,
@@ -496,11 +498,11 @@ class AdminOverviewTests(_Base):
             volunteer=self.volunteer, started_at=timezone.now() - timedelta(minutes=30),
             source=TimeEntry.Source.QR, status=TimeEntry.Status.OPEN,
         )
-        tomorrow = timezone.now() + timedelta(days=1)
+        build_day = BuildDay.objects.create(date=timezone.localdate() + timedelta(days=1))
         for name in ("een", "twee"):
-            Shift.objects.create(
-                volunteer=user(username=f"rooster{name}", full_name=f"Rooster {name}"),
-                location=self.spot, starts_at=tomorrow, ends_at=tomorrow + timedelta(hours=3),
+            Availability.objects.create(
+                volunteer=user(username=f"bouwer{name}", full_name=f"Bouwer {name}"),
+                build_day=build_day, morning=True, lunch=name == "een",
             )
         overview = self.admin_client().get(reverse("admin_dashboard")).context["overview"]
         self.assertFalse(overview["first_visit"])
@@ -511,7 +513,8 @@ class AdminOverviewTests(_Base):
         self.assertIn("Nina Nieuw", overview["new_registrations"]["names"])
         self.assertEqual(overview["at_work"]["count"], 1)
         self.assertEqual(overview["at_work"]["people"][0]["name"], "Sanne Seizoen")
-        self.assertEqual(overview["upcoming_totals"]["shifts"], 2)
+        self.assertEqual(overview["upcoming_totals"]["people"], 2)
+        self.assertEqual(overview["upcoming"][0]["lunch"], 1)
         self.assertEqual(sum(day["people"] for day in overview["upcoming"]), 2)
         self.assertEqual(overview["season"]["active_volunteers"], 1)
         self.assertIn("signals", overview)

@@ -36,6 +36,8 @@ from django.utils import timezone
 
 from uren.models import (
     AttendanceRound,
+    Availability,
+    BuildDay,
     CreditRule,
     CreditsPage,
     CreditType,
@@ -77,7 +79,6 @@ SKIP_FOLLOW = {
     "export_selection_download",
     "credits_export",
     "credit_payout_file",
-    "roster_example",
     "android_apk",
     "service_worker",
     "manifest",
@@ -240,21 +241,22 @@ class UIInventoryTests(TestCase):
         )
         NFCTag.objects.create(name="Sticker bar", location=cls.place)
         VolunteerBadge.objects.create(user=cls.volunteer, label="Pasje 1", created_by=cls.admin)
-        # The roster shows the current week. Late on a Sunday evening "in an
-        # hour" is next week, and the shift (with its actions) was not on the
-        # page: the inventory then failed between 23:00 and midnight.
+        # December 2026: the shift planner is gone (owner decision); old shifts
+        # stay as history for the risk signals. Build days with "who comes and
+        # who eats along" replace it.
         shift_start = now + timedelta(hours=1)
-        if (
-            timezone.localtime(shift_start).isocalendar()[:2]
-            != timezone.localtime(now).isocalendar()[:2]
-        ):
-            shift_start = now - timedelta(hours=6)
         Shift.objects.create(
             volunteer=cls.volunteer,
             location=cls.place,
             starts_at=shift_start,
             ends_at=shift_start + timedelta(hours=4),
             created_by=cls.admin,
+        )
+        build_day = BuildDay.objects.create(
+            date=timezone.localdate() + timedelta(days=1), label="Decor", dinner=True
+        )
+        Availability.objects.create(
+            volunteer=cls.volunteer, build_day=build_day, morning=True, lunch=True
         )
         for person in (cls.volunteer, cls.admin):
             TimeEntry.objects.create(

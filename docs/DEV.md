@@ -133,7 +133,7 @@ De Django-suite dekt cryptografie, replay/tellervolgorde, sessiebinding,
 intrekking, QR-deadlines, de aparte afrondtermijn bij een last-second scan,
 hergebruik per vrijwilliger, idempotentie, passkeybeleid en uitzonderingen,
 bevestigingsniveaus, handmatige revisies, presentierisico's, automatische
-afsluiting, pauzeberekening, het rooster met overlapcontrole, de
+afsluiting, pauzeberekening, bouwdagen met wie komt en wie mee-eet, de
 risicosignalering, de reikwijdte van de bulkgoedkeuring, meldingen en
 VAPID-ondertekening, exports, auditregistratie,
 de tegoedenmotor met verbruik en bevriezing, IBAN- en naamcontrole, het

@@ -156,7 +156,7 @@ def walk(live_server, script, viewport=None):
     admin_pages = [
         "/beheer/?deel=beoordelen", "/beheer/?deel=signalen", "/beheer/?deel=uren",
         "/beheer/?deel=werk", "/beheer/?deel=rondes", "/beheer/?deel=downloaden",
-        "/beheer/accounts/", "/beheer/apparaten/", "/beheer/pasjes/", "/beheer/rooster/",
+        "/beheer/accounts/", "/beheer/apparaten/", "/beheer/pasjes/", "/beheer/planning/",
         "/beheer/activiteiten/", "/beheer/tegoeden/", "/beheer/tegoeden/soorten/",
         "/beheer/tegoeden/regels/", "/beheer/tegoeden/dagen/", "/beheer/tegoeden/saldi/",
         "/beheer/tegoeden/uitbetalen/", "/beheer/platform/", "/beheer/pauzes/",

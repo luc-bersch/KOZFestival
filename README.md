@@ -1,6 +1,6 @@
 # FeestBouwers
 
-Nederlandstalige Django 5.2-PWA voor fraudebestendige vrijwilligersuren met NTAG 424 DNA SUN/SDM, roterende kiosk-QR's, WebAuthn-passkeys, een rooster, presentierondes, goedkeuringsflows, risicosignalering, meldingen, exports en een hash-gekoppeld auditlog.
+Nederlandstalige Django 5.2-PWA voor fraudebestendige vrijwilligersuren met NTAG 424 DNA SUN/SDM, roterende kiosk-QR's, WebAuthn-passkeys, bouwdagen (wie komt en wie eet mee), presentierondes, goedkeuringsflows, risicosignalering, meldingen, exports en een hash-gekoppeld auditlog.
 
 Vrijwilligers zonder smartphone klokken met een pasje op een leesstation bij de ingang — dezelfde NTAG 424 DNA-chip als de stickers, maar dan als kaart. Zie [docs/GEBRUIK.md](docs/GEBRUIK.md#pasjes).
 
@@ -89,7 +89,7 @@ voor het volledige verhaal.
 
 | Document | Waarover |
 |---|---|
-| [docs/GEBRUIK.md](docs/GEBRUIK.md) | de app bedienen: passkeys, rooster, uren, signalen, beheer |
+| [docs/GEBRUIK.md](docs/GEBRUIK.md) | de app bedienen: passkeys, bouwdagen, uren, signalen, beheer |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | productie: bereikbaarheid, migraties, back-up, runbook |
 | [docs/DESIGN.md](docs/DESIGN.md) | hoe de fraudebestendigheid werkt en waarom |
 | [docs/ONDERHOUD.md](docs/ONDERHOUD.md) | zelf onderhouden: wat wanneer, updates, als iets rood wordt |

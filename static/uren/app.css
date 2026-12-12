@@ -1166,6 +1166,11 @@ select.compact-select { width: auto; min-height: 44px; padding-block: 8px; max-w
 .part-choices .chip:has(input:checked) { color: var(--on-secondary-container); font-weight: 600; }
 .part-choices .chip:has(input:checked)::before { background: var(--secondary-container); border-color: transparent; }
 .part-choices .chip:has(input:focus-visible)::before { outline: 3px solid var(--primary); outline-offset: 2px; }
+.part-choices .chip:has(input:disabled) { opacity: .5; cursor: not-allowed; }
+.part-choices legend { padding: 0; margin-bottom: 2px; }
+/* Wie komt: komen, lunch en avondeten naast elkaar, ook op 335 px. */
+.stats.day-counts { grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); margin-bottom: 12px; }
+.stats.day-counts .stat { min-height: 72px; }
 .availability-day input[type="text"] { min-height: 44px; padding-block: 8px; font-size: .875rem; }
 .tag .icon { width: 14px; height: 14px; }
 /* Start */

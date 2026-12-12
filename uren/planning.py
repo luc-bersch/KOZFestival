@@ -1,30 +1,29 @@
-"""Bouwdagen, beschikbaarheid en inplannen.
+"""Bouwdagen, en wie er komt en mee-eet.
 
 Het festival wordt in drie à vier maanden opgebouwd, op tientallen losse
 dagen. De beheerder zet die dagen klaar als *bouwdag* (los of als reeks:
 "elke za en zo van 5 sep t/m 29 nov"); vrijwilligers geven per bouwdag aan
-welke dagdelen ze kunnen. Dat is optioneel: wie niets invult kan nog steeds
-worden ingeroosterd.
+welke dagdelen ze komen en of ze mee-eten. Lunch is er op elke bouwdag,
+avondeten alleen als de bouwdag dat aangeeft (``BuildDay.dinner``).
 
-Inplannen vanuit de beschikbaarheid maakt een gewone dienst (``Shift``) met
-dezelfde controles als het dienstformulier: geen overlap, niet langer dan
-``SHIFT_MAX_HOURS`` en niet in het uur van de zomer-/wintertijdovergang. De
-vrijwilliger krijgt er een melding van in de app.
+Er wordt niet meer ingeroosterd (besluit december 2026): de beheerder ziet
+per bouwdag wie er komt en hoeveel mensen mee-eten, en dat is genoeg. Oude
+diensten (``Shift``) blijven als geschiedenis bestaan.
 """
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import date, time, timedelta
 
 from django.db import transaction
-from django.urls import reverse
 from django.utils import timezone
 
 from .audit import record_event
-from .models import Availability, BuildDay, Notification, Shift, User
-from .timeutils import format_date, format_range, format_time
+from .models import Availability, BuildDay, User
 
 PART_KEYS = ("morning", "afternoon", "evening")
 PART_LABELS = {"morning": "Ochtend", "afternoon": "Middag", "evening": "Avond"}
 WHOLE_DAY = "all"
+MEAL_KEYS = ("lunch", "dinner")
+MEAL_LABELS = {"lunch": "Lunch", "dinner": "Avondeten"}
 DEFAULT_PART_TIMES = {
     "morning": (time(9), time(13)),
     "afternoon": (time(13), time(18)),
@@ -98,13 +97,6 @@ def week_navigation(monday, *, today=None):
     }
 
 
-def local_midnight(day):
-    """Lokale middernacht van ``day`` als UTC-moment."""
-    from .roster import _aware
-
-    return _aware(day, time.min) or timezone.make_aware(datetime.combine(day, time(1)))
-
-
 # --- Bouwdagen ---------------------------------------------------------------
 
 
@@ -120,9 +112,16 @@ def series_dates(first, last, weekdays):
     return days
 
 
+
+
 def build_day_values(day):
     """De gegevens van een bouwdag voor het auditlog."""
-    values = {"date": day.date.isoformat(), "label": day.label, "note": day.note}
+    values = {
+        "date": day.date.isoformat(),
+        "label": day.label,
+        "note": day.note,
+        "dinner": day.dinner,
+    }
     for part in PART_KEYS:
         for edge in ("start", "end"):
             moment = getattr(day, f"{part}_{edge}")
@@ -131,7 +130,7 @@ def build_day_values(day):
     return values
 
 
-def create_build_days(dates, *, label="", note="", times=None, actor):
+def create_build_days(dates, *, label="", note="", times=None, dinner=False, actor):
     """Maak bouwdagen aan; datums die al een bouwdag zijn worden overgeslagen.
 
     Geeft ``(aangemaakt, overgeslagen)`` terug, beide lijsten.
@@ -147,7 +146,12 @@ def create_build_days(dates, *, label="", note="", times=None, actor):
                 existing.append(day)
                 continue
             build_day = BuildDay.objects.create(
-                date=day, label=label, note=note, created_by=actor, **times
+                date=day,
+                label=label,
+                note=note,
+                dinner=bool(dinner),
+                created_by=actor,
+                **times,
             )
             record_event(
                 "planning.buildday_created",
@@ -160,7 +164,7 @@ def create_build_days(dates, *, label="", note="", times=None, actor):
 
 
 def delete_build_day(build_day, *, actor):
-    """Verwijder een bouwdag met de opgegeven beschikbaarheid. Diensten blijven staan."""
+    """Verwijder een bouwdag met de opgegeven beschikbaarheid."""
     with transaction.atomic():
         availabilities = build_day.availabilities.count()
         details = build_day_values(build_day)
@@ -175,24 +179,6 @@ def delete_build_day(build_day, *, actor):
     return availabilities
 
 
-def part_window(build_day, part):
-    """Het dagdeel als ``(begint, eindigt)`` in UTC, of None in het uur van de klokwissel."""
-    from .roster import _aware
-
-    start, end = build_day.part_times(part)
-    end_day = build_day.date + timedelta(days=1) if end <= start else build_day.date
-    starts_at = _aware(build_day.date, start)
-    ends_at = _aware(end_day, end)
-    if starts_at is None or ends_at is None:
-        return None
-    return starts_at, ends_at
-
-
-def form_value(moment):
-    """Een moment in de notatie van het dienstformulier (``datetime-local``)."""
-    return timezone.localtime(moment).strftime("%Y-%m-%dT%H:%M")
-
-
 # --- Beschikbaarheid ---------------------------------------------------------
 
 
@@ -204,12 +190,21 @@ def normalise_parts(parts):
     return [part for part in PART_KEYS if part in parts]
 
 
+def meal_keys(build_day):
+    """De maaltijden op een bouwdag: lunch altijd, avondeten als die er is."""
+    return [meal for meal in MEAL_KEYS if meal == "lunch" or build_day.dinner]
+
+
 class AvailabilityClosed(Exception):
     """Een bouwdag die al voorbij is, kan niet meer worden aangepast."""
 
 
-def set_availability(volunteer, build_day, parts, note="", *, today=None):
+def set_availability(volunteer, build_day, parts, note="", *, meals=(), today=None):
     """Sla de beschikbaarheid voor één dag op. Zonder dagdelen wordt ze gewist.
+
+    Mee-eten kan alleen samen met minstens één dagdeel: zonder dagdeel
+    verdwijnt de hele rij, maaltijden incluis. Avondeten op een dag zonder
+    avondeten wordt genegeerd.
 
     Geeft de opgeslagen ``Availability`` terug, of None als er niets meer staat.
     """
@@ -220,11 +215,14 @@ def set_availability(volunteer, build_day, parts, note="", *, today=None):
     if not parts:
         Availability.objects.filter(volunteer=volunteer, build_day=build_day).delete()
         return None
+    offered = meal_keys(build_day)
+    chosen_meals = set(meals or ())
     availability, _created = Availability.objects.update_or_create(
         volunteer=volunteer,
         build_day=build_day,
         defaults={
             **{part: part in parts for part in PART_KEYS},
+            **{meal: meal in offered and meal in chosen_meals for meal in MEAL_KEYS},
             "note": (note or "").strip()[:120],
         },
     )
@@ -238,24 +236,7 @@ def upcoming_build_days(*, today=None, weeks=AVAILABILITY_WEEKS):
     )
 
 
-def shifts_by_date(volunteer, first, last):
-    shifts = (
-        Shift.objects.filter(
-            volunteer=volunteer,
-            cancelled_at__isnull=True,
-            starts_at__gte=local_midnight(first),
-            starts_at__lt=local_midnight(last + timedelta(days=1)),
-        )
-        .select_related("location")
-        .order_by("starts_at")
-    )
-    by_date = {}
-    for shift in shifts:
-        by_date.setdefault(timezone.localtime(shift.starts_at).date(), []).append(shift)
-    return by_date
-
-
-def availability_row(build_day, availability, shifts=()):
+def availability_row(build_day, availability):
     """Eén bouwdag op de beschikbaarheidspagina van een vrijwilliger."""
     chosen = set(availability.parts) if availability else set()
     return {
@@ -270,9 +251,16 @@ def availability_row(build_day, availability, shifts=()):
             }
             for part in PART_KEYS
         ],
+        "meals": [
+            {
+                "key": meal,
+                "label": MEAL_LABELS[meal],
+                "chosen": bool(availability and getattr(availability, meal)),
+            }
+            for meal in meal_keys(build_day)
+        ],
         "whole_day": bool(availability and availability.whole_day),
         "note": availability.note if availability else "",
-        "shifts": list(shifts),
         "is_today": build_day.date == timezone.localdate(),
     }
 
@@ -293,7 +281,6 @@ def availability_weeks(volunteer, *, today=None, weeks=AVAILABILITY_WEEKS):
             volunteer=volunteer, build_day__in=days
         )
     }
-    shifts = shifts_by_date(volunteer, days[0].date, days[-1].date)
     grouped = []
     for build_day in days:
         monday = monday_of(build_day.date)
@@ -306,11 +293,7 @@ def availability_weeks(volunteer, *, today=None, weeks=AVAILABILITY_WEEKS):
                     "days": [],
                 }
             )
-        grouped[-1]["days"].append(
-            availability_row(
-                build_day, mine.get(build_day.pk), shifts.get(build_day.date, ())
-            )
-        )
+        grouped[-1]["days"].append(availability_row(build_day, mine.get(build_day.pk)))
     return grouped
 
 
@@ -340,41 +323,14 @@ def availability_summary(volunteer, *, today=None, weeks=AVAILABILITY_WEEKS):
     }
 
 
-def volunteer_roster(volunteer, *, limit=10, now=None):
-    """De lopende en eerstvolgende diensten van een vrijwilliger."""
-    now = now or timezone.now()
-    return list(
-        Shift.objects.filter(
-            volunteer=volunteer, cancelled_at__isnull=True, ends_at__gte=now
-        )
-        .select_related("location")
-        .order_by("starts_at")[:limit]
-    )
-
-
 def volunteer_planning_context(user):
-    """Contextvariabelen voor het startscherm en "Mijn rooster"."""
+    """Contextvariabelen voor het startscherm en "Mijn uren"."""
     if not user.is_volunteer:
         return {}
-    return {
-        "roster_shifts": volunteer_roster(user),
-        "availability_summary": availability_summary(user),
-    }
+    return {"availability_summary": availability_summary(user)}
 
 
-# --- Planningsoverzicht voor beheer -----------------------------------------
-
-
-@dataclass
-class PlanningPerson:
-    volunteer: User
-    availability: Availability
-    scheduled: bool = False  # een dienst die dit dagdeel overlapt
-    shifts: list = field(default_factory=list)  # al zijn diensten op deze dag
-
-    @property
-    def note(self):
-        return self.availability.note
+# --- Wie komt: overzicht voor beheer -----------------------------------------
 
 
 @dataclass
@@ -383,98 +339,56 @@ class PlanningPart:
     label: str
     start: time
     end: time
-    starts_at: datetime | None
-    ends_at: datetime | None
-    people: list = field(default_factory=list)
-    staffed: int = 0  # mensen met een dienst in dit dagdeel, beschikbaar of niet
+    people: list = field(default_factory=list)  # Availability-rijen, op naam
 
     @property
     def times(self):
         return f"{self.start:%H:%M}–{self.end:%H:%M}"
 
     @property
-    def available_count(self):
+    def count(self):
         return len(self.people)
-
-    @property
-    def scheduled_count(self):
-        return sum(1 for person in self.people if person.scheduled)
-
-    @property
-    def open_count(self):
-        """Beschikbaar maar nog niet ingepland."""
-        return self.available_count - self.scheduled_count
-
-    @property
-    def starts_value(self):
-        return form_value(self.starts_at) if self.starts_at else ""
-
-    @property
-    def ends_value(self):
-        return form_value(self.ends_at) if self.ends_at else ""
-
-    @property
-    def schedulable(self):
-        return self.starts_at is not None
 
 
 @dataclass
 class PlanningDay:
     build_day: BuildDay
     parts: list = field(default_factory=list)
-    shifts: list = field(default_factory=list)  # alle actieve diensten die dag
-    unannounced: list = field(default_factory=list)  # ingepland zonder beschikbaarheid
+    people: list = field(default_factory=list)  # iedereen die komt, op naam
+    lunch: list = field(default_factory=list)  # wie meeluncht
+    dinner: list = field(default_factory=list)  # wie mee-eet 's avonds
 
     @property
     def date(self):
         return self.build_day.date
 
     @property
-    def available_count(self):
-        return len({person.volunteer.pk for part in self.parts for person in part.people})
+    def coming_count(self):
+        return len(self.people)
 
     @property
-    def scheduled_people_count(self):
-        return len({shift.volunteer_id for shift in self.shifts})
+    def lunch_count(self):
+        return len(self.lunch)
 
-
-def _overlaps(shift, starts_at, ends_at):
-    return shift.starts_at < ends_at and shift.ends_at > starts_at
+    @property
+    def dinner_count(self):
+        return len(self.dinner)
 
 
 def planning_overview(first, last):
-    """Per bouwdag van ``first`` t/m ``last``: wie kan wanneer, en wie staat er al.
+    """Per bouwdag van ``first`` t/m ``last``: wie komt wanneer, en wie eet mee.
 
-    Een lijst ``PlanningDay``; elk dagdeel (``PlanningPart``) heeft zijn
-    beschikbare mensen (``PlanningPerson``) met een vlag ``scheduled``.
+    Een lijst ``PlanningDay``. Elk dagdeel (``PlanningPart``) heeft de
+    ``Availability``-rijen van wie dan komt; ``lunch`` en ``dinner`` zijn de
+    rijen van wie mee-eet. Geblokkeerde en verwijderde accounts tellen niet mee.
+    Avondeten telt alleen op een dag waarop er avondeten is.
     """
-    days = list(
-        BuildDay.objects.filter(date__gte=first, date__lte=last).prefetch_related(
-            "availabilities__volunteer"
-        )
+    days = BuildDay.objects.filter(date__gte=first, date__lte=last).prefetch_related(
+        "availabilities__volunteer"
     )
-    if not days:
-        return []
-    shifts = (
-        Shift.objects.filter(
-            cancelled_at__isnull=True,
-            starts_at__gte=local_midnight(days[0].date),
-            starts_at__lt=local_midnight(days[-1].date + timedelta(days=1)),
-        )
-        .select_related("volunteer", "location")
-        .order_by("starts_at")
-    )
-    by_date = {}
-    for shift in shifts:
-        by_date.setdefault(timezone.localtime(shift.starts_at).date(), []).append(shift)
-
     overview = []
     for build_day in days:
-        day_shifts = by_date.get(build_day.date, [])
-        per_person = {}
-        for shift in day_shifts:
-            per_person.setdefault(shift.volunteer_id, []).append(shift)
-        availabilities = sorted(
+        people = sorted(
             (
                 availability
                 for availability in build_day.availabilities.all()
@@ -484,134 +398,26 @@ def planning_overview(first, last):
             ),
             key=lambda availability: availability.volunteer.get_full_name().lower(),
         )
-        planning_day = PlanningDay(build_day=build_day, shifts=day_shifts)
+        planning_day = PlanningDay(
+            build_day=build_day,
+            people=people,
+            lunch=[availability for availability in people if availability.lunch],
+            dinner=(
+                [availability for availability in people if availability.dinner]
+                if build_day.dinner
+                else []
+            ),
+        )
         for part in PART_KEYS:
             start, end = build_day.part_times(part)
-            window = part_window(build_day, part)
-            starts_at, ends_at = window if window else (None, None)
-            planning_part = PlanningPart(
-                key=part,
-                label=PART_LABELS[part],
-                start=start,
-                end=end,
-                starts_at=starts_at,
-                ends_at=ends_at,
+            planning_day.parts.append(
+                PlanningPart(
+                    key=part,
+                    label=PART_LABELS[part],
+                    start=start,
+                    end=end,
+                    people=[availability for availability in people if getattr(availability, part)],
+                )
             )
-            if window:
-                planning_part.staffed = len(
-                    {
-                        shift.volunteer_id
-                        for shift in day_shifts
-                        if _overlaps(shift, starts_at, ends_at)
-                    }
-                )
-            for availability in availabilities:
-                if not getattr(availability, part):
-                    continue
-                own = per_person.get(availability.volunteer_id, [])
-                planning_part.people.append(
-                    PlanningPerson(
-                        volunteer=availability.volunteer,
-                        availability=availability,
-                        scheduled=bool(
-                            window
-                            and any(_overlaps(shift, starts_at, ends_at) for shift in own)
-                        ),
-                        shifts=own,
-                    )
-                )
-            planning_day.parts.append(planning_part)
-        announced = {availability.volunteer_id for availability in availabilities}
-        planning_day.unannounced = [
-            shift for shift in day_shifts if shift.volunteer_id not in announced
-        ]
         overview.append(planning_day)
     return overview
-
-
-def schedule_initial(build_day, part, volunteer=None):
-    """Beginwaarden voor het dienstformulier vanuit een dagdeel."""
-    initial = {}
-    if volunteer is not None:
-        initial["volunteer"] = volunteer
-    window = part_window(build_day, part) if part in PART_KEYS else None
-    if window:
-        initial["starts_at"] = timezone.localtime(window[0]).replace(tzinfo=None)
-        initial["ends_at"] = timezone.localtime(window[1]).replace(tzinfo=None)
-    if build_day.label:
-        initial["note"] = build_day.label
-    return initial
-
-
-# --- Diensten aanmaken -------------------------------------------------------
-
-
-def shift_details(shift, **extra):
-    return {
-        "volunteer": shift.volunteer_id,
-        "location": shift.location.name,
-        "starts_at": shift.starts_at.isoformat(),
-        "ends_at": shift.ends_at.isoformat(),
-        **extra,
-    }
-
-
-def save_new_shift(shift, *, actor, source=None):
-    """Sla een gecontroleerde nieuwe dienst op en leg hem vast in het auditlog."""
-    shift.created_by = actor
-    shift.save()
-    extra = {"source": source} if source else {}
-    record_event("shift.created", actor=actor, target=shift, details=shift_details(shift, **extra))
-    return shift
-
-
-def shift_moment_label(shift):
-    """"za 12 sep 09:00–13:00", over middernacht als bereik."""
-    start = timezone.localtime(shift.starts_at)
-    end = timezone.localtime(shift.ends_at)
-    if start.date() == end.date():
-        return f"{format_date(start)} {format_time(start)}–{format_time(end)}"
-    return format_range(shift.starts_at, shift.ends_at)
-
-
-def notify_planned(shift):
-    """Laat de vrijwilliger in de app weten dat hij is ingepland."""
-    from .push import notify
-
-    return notify(
-        shift.volunteer,
-        kind=Notification.Kind.SHIFT_PLANNED,
-        title="Je bent ingepland",
-        body=f"Je bent ingepland op {shift_moment_label(shift)} ({shift.location.name}).",
-        url=reverse("dashboard"),
-    )
-
-
-def weekly_dates(first_day, until):
-    """De dagen een, twee, ... weken na ``first_day``, t/m ``until``."""
-    days = []
-    day = first_day + timedelta(days=7)
-    while day <= until:
-        days.append(day)
-        day += timedelta(days=7)
-    return days
-
-
-def repeat_weekly(shift, until, *, actor):
-    """Herhaal een dienst elke week t/m ``until``; botsingen worden overgeslagen."""
-    from .roster import copy_shifts
-
-    first_day = timezone.localtime(shift.starts_at).date()
-    result = copy_shifts([shift], weekly_dates(first_day, until), actor=actor, source="repeat")
-    if result.created:
-        record_event(
-            "shift.repeated",
-            actor=actor,
-            target=shift,
-            details={
-                "until": until.isoformat(),
-                "created": len(result.created),
-                "skipped": len(result.skipped),
-            },
-        )
-    return result

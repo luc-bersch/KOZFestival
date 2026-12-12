@@ -18,7 +18,6 @@ from uren.forms import (
     CreditTypeForm,
     KioskForm,
     NFCTagForm,
-    ShiftForm,
     SpecialDayForm,
 )
 from uren.models import (
@@ -28,7 +27,6 @@ from uren.models import (
     Kiosk,
     NFCTag,
     PlatformSettings,
-    Shift,
     SpecialDay,
     User,
 )
@@ -115,17 +113,6 @@ class AuditOldValueTests(TestCase):
         self.assertEqual(details["old"]["requirement"], "exempt")
         self.assertEqual(details["old"]["reason"], "Geen geschikte telefoon")
         self.assertEqual(details["new"]["requirement"], "required")
-
-    def test_shift(self):
-        volunteer = user(username="vera")
-        start = timezone.now() + timedelta(days=2)
-        shift = Shift.objects.create(volunteer=volunteer, location=self.place, starts_at=start,
-                                     ends_at=start + timedelta(hours=4), created_by=self.admin)
-        bar = location("Bar")
-        self.save("shift_edit", shift.pk, as_post(ShiftForm(instance=shift), location=bar.pk))
-        details = self.event("shift.updated")
-        self.assertEqual(details["old"]["location"], self.place.name)
-        self.assertEqual(details["new"]["location"], "Bar")
 
     def test_kiosk(self):
         kiosk = Kiosk.objects.create(name="Tablet", location=self.place)

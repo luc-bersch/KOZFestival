@@ -2462,7 +2462,7 @@ def test_form_panel_submit_spans_the_panel_on_a_phone(live_server):
         "/beheer/tegoeden/dagen/",
         "/beheer/tegoeden/uitbetalen/",
         "/beheer/pasjes/",
-        "/beheer/rooster/",
+        "/beheer/planning/",
         "/beheer/beveiliging/",
     ]
     with sync_playwright() as playwright:

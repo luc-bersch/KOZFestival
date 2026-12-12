@@ -47,13 +47,9 @@ PRIVILEGED_PAGE_NAMES = {
     "special_day_edit",
     "platform_settings_edit",
     "break_settings_edit",
-    "admin_shifts",
-    "shift_edit",
-    "roster_import",
     "admin_planning",
     "admin_build_days",
     "build_day_edit",
-    "planning_schedule",
     "passkey_policy_settings",
     "round_start",
     "round_detail",
@@ -67,9 +63,7 @@ PRIVILEGED_PAGE_NAMES = {
 ADMIN_SECTIONS = {
     "overzicht": {"admin_dashboard", "admin_entry_edit", "export_selection"},
     "planning": {
-        "admin_shifts", "shift_edit", "shift_cancel", "roster_import",
-        "roster_copy", "roster_print", "admin_planning", "planning_schedule",
-        "admin_build_days", "build_day_edit", "build_day_delete",
+        "admin_planning", "admin_build_days", "build_day_edit", "build_day_delete",
     },
     "crew": {
         "admin_accounts", "account_detail", "admin_badges", "invitation_create",

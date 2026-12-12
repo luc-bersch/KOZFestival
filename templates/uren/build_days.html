@@ -2,7 +2,7 @@
 {% block title %}Bouwdagen · {{ platform_name }}{% endblock %}
 {% block page_title %}Planning{% endblock %}
 {% block page_actions %}
-{% hulp "Bouwdagen zijn de dagen waarop gebouwd wordt. Vrijwilligers zien ze bij Beschikbaarheid en geven aan wanneer ze kunnen. Zet er meteen een hele reeks klaar, bijvoorbeeld elke zaterdag tot het festival." %}
+{% hulp "Bouwdagen zijn de dagen waarop gebouwd wordt. Vrijwilligers zien ze bij Beschikbaarheid en geven aan wanneer ze komen en of ze mee-eten. Lunch is er altijd; vink Er is avondeten aan als er ook avondeten is. Zet er meteen een hele reeks klaar, bijvoorbeeld elke zaterdag tot het festival." %}
 <details class="sheet"{% if form.errors %} open{% endif %}>
   <summary class="fab">{% icoon "kalender-plus" %}Bouwdagen</summary>
   <div class="sheet-panel">
@@ -29,7 +29,7 @@
       <span class="item-lead icon-tile">{% icoon "planning" %}</span>
       <div class="item-main">
         <span class="item-title"><a class="item-link" href="{% url 'build_day_edit' day.pk %}" data-dialog>{{ day.date|datum }}</a></span>
-        <span class="item-sub">{{ day.label|default:"Bouwdag" }} · {{ day.available }} beschikbaar{% if day.note %} · {{ day.note }}{% endif %}</span>
+        <span class="item-sub">{{ day.label|default:"Bouwdag" }} · {{ day.available }} {% if day.available == 1 %}komt{% else %}komen{% endif %}{% if day.dinner %} · avondeten{% endif %}{% if day.note %} · {{ day.note }}{% endif %}</span>
         <span class="inline-feedback" aria-live="polite"></span>
       </div>
       <div class="item-trail">
