@@ -49,6 +49,28 @@
 </section>
 {% endif %}
 
+{% if week.deadlines %}
+<section class="section">
+  <div class="section-head"><h2>Deadlines van anderen <span class="count">{{ week.deadlines|length }}</span></h2></div>
+  <ul class="list dense">
+    {% for task in week.deadlines %}
+    <li><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_task' task.pk %}">{{ task.title }}</a></span><span class="item-sub">{{ task.assignee|default:"Nog niemand" }} · {{ task.due_date|datum }}</span></div></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if week.signups %}
+<section class="section">
+  <div class="section-head"><h2>Nieuwe inschrijvingen</h2><a class="button text" href="{% url 'festival_activities' %}">Klussen</a></div>
+  <ul class="list dense">
+    {% for row in week.signups %}
+    <li><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_activity' row.activity %}">{{ row.activity__title }}</a></span><span class="item-sub">{{ row.count }} nieuw deze week · {{ row.activity__date|datum }}</span></div></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
 {% if decisions %}
 <section class="section">
   <div class="section-head"><h2>Laatste besluiten</h2><a class="button text" href="{% url 'festival_decisions' %}">Alle</a></div>
@@ -62,6 +84,17 @@
       </div>
     </li>
     {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% if mail_on %}
+<section class="section">
+  <div class="section-head"><h2>Weekoverzicht {% hulp "Elke maandagochtend krijg je een melding met wat er die week voor jou ligt: je taken met een deadline, je acties uit vergaderingen, nieuwe besluiten en inschrijvingen. Met de mail aan komt hetzelfde ook in je mailbox." %}</h2></div>
+  <ul class="list">
+    <li>
+      <div class="item-main"><span class="item-title">Op maandag per mail</span><span class="item-sub">{% if week_mail %}Staat aan.{% else %}Staat uit; je krijgt het alleen in de app.{% endif %}</span></div>
+      <form class="item-trail" method="post" action="{% url 'festival_week_mail' %}">{% csrf_token %}{% if week_mail %}<button class="button" type="submit" name="by_mail" value="0">Uitzetten</button>{% else %}<button class="button tonal" type="submit" name="by_mail" value="1">Aanzetten</button>{% endif %}</form>
+    </li>
   </ul>
 </section>
 {% endif %}

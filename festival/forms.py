@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django import forms
 from django.apps import apps
 from django.contrib.auth import get_user_model
@@ -482,17 +484,44 @@ class ActivityForm(forms.ModelForm):
         return date
 
 
+class AgendaForm(forms.Form):
+    """C14: de agenda voor de volgende vergadering."""
+
+    MAX_AGENDA = 20_000
+
+    title = forms.CharField(label="Onderwerp", max_length=120, initial="Vergadering")
+    held_on = forms.DateField(
+        label="Datum", widget=forms.DateInput(**DATE), initial=lambda: timezone.localdate() + timedelta(days=7)
+    )
+    agenda = forms.CharField(
+        label="Agenda",
+        max_length=MAX_AGENDA,
+        widget=forms.Textarea(attrs={"rows": 16, "maxlength": MAX_AGENDA}),
+        help_text="Klaargezet uit de open punten, acties en deadlines. Vul aan wat je wilt bespreken.",
+    )
+
+    def clean_agenda(self):
+        return self.cleaned_data["agenda"].replace("\x00", "").replace("\r\n", "\n").strip()
+
+
 class MeetingForm(forms.ModelForm):
     class Meta:
         model = Meeting
-        fields = ["title", "held_on", "transcript"]
+        fields = ["title", "held_on", "agenda", "transcript"]
         widgets = {
             "held_on": forms.DateInput(**DATE),
+            "agenda": forms.Textarea(attrs={"rows": 6, "maxlength": AgendaForm.MAX_AGENDA}),
             "transcript": forms.Textarea(
                 attrs={"rows": 10, "maxlength": Meeting.MAX_TEXT, "placeholder": "Plak hier de notulen of de transcriptie"}
             ),
         }
         help_texts = {"transcript": "Uit Teams, Zoom, de opname-app van je telefoon of gewoon getypt."}
+
+    def clean_agenda(self):
+        text = self.cleaned_data["agenda"].replace("\x00", "").replace("\r\n", "\n").strip()
+        if len(text) > AgendaForm.MAX_AGENDA:
+            raise forms.ValidationError(f"De agenda mag hoogstens {AgendaForm.MAX_AGENDA} tekens zijn.")
+        return text
 
     def clean_transcript(self):
         # Een browser stuurt regeleinden als twee tekens; maxlength telt er één.

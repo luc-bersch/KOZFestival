@@ -33,6 +33,12 @@
   </form>
   {% endif %}
 </div>
+{% if meeting.agenda %}
+<section class="section">
+  <div class="section-head"><h2>Agenda</h2><button class="button text print-hide" type="button" data-print>{% icoon "printer" %}Afdrukken</button></div>
+  <div class="task-card"><p class="event-text">{{ meeting.agenda }}</p></div>
+</section>
+{% endif %}
 <section class="section">
   <div class="section-head"><h2>Acties <span class="count">{{ actions|length }}</span></h2></div>
   {% if actions %}

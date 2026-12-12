@@ -89,6 +89,7 @@ BACKSTAGE_PREFIXES = (
     "/organisatie/bands/",
     "/organisatie/bezoekers/",
     "/organisatie/inrichting/",
+    "/organisatie/vraag/",
 )
 # Mijn week van de organisatie: alleen dit ene pad, niet alles eronder.
 BACKSTAGE_EXACT = ("/organisatie/",)

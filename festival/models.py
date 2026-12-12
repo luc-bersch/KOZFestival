@@ -1,7 +1,33 @@
 from django.conf import settings
+from django.contrib.postgres.indexes import GinIndex
+from django.contrib.postgres.search import SearchVector
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
+
+
+# "Vraag het de app" (festival/ask.py) zoekt met deze uitdrukkingen. Er staat
+# een GIN-index op precies dezelfde uitdrukking, zodat PostgreSQL niet elke
+# keer alle notulen opnieuw hoeft te lezen. Pas je er een aan, dan volgt de
+# index via een migratie.
+def _vector(*weighted):
+    vector = None
+    for field, weight in weighted:
+        part = SearchVector(field, weight=weight, config="dutch")
+        vector = part if vector is None else vector + part
+    return vector
+
+
+def decision_search_vector():
+    return _vector(("title", "A"), ("text", "B"))
+
+
+def meeting_search_vector():
+    return _vector(("title", "A"), ("open_points", "A"), ("agenda", "B"), ("transcript", "C"))
+
+
+def task_search_vector():
+    return _vector(("title", "A"), ("description", "B"))
 
 
 class ModuleAccess(models.Model):
@@ -208,6 +234,9 @@ class Meeting(models.Model):
     # Wat nog besproken moet worden, overgenomen uit het voorstel of zelf
     # getypt. Eén punt per regel; staat bij de volgende vergadering bovenaan.
     open_points = models.TextField("open punten", blank=True)
+    # De agenda vooraf: klaargezet uit de open punten en acties van de vorige
+    # keer (festival/meeting_agenda.py) en daarna vrij aan te vullen.
+    agenda = models.TextField("agenda", blank=True)
     read_at = models.DateTimeField(null=True, blank=True, editable=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
@@ -216,6 +245,7 @@ class Meeting(models.Model):
 
     class Meta:
         ordering = ["-held_on", "-created_at"]
+        indexes = [GinIndex(meeting_search_vector(), name="festival_meeting_search")]
 
     def __str__(self):
         return self.title
@@ -345,7 +375,10 @@ class Task(models.Model):
     completed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        indexes = [models.Index(fields=["edition", "status"])]
+        indexes = [
+            models.Index(fields=["edition", "status"]),
+            GinIndex(task_search_vector(), name="festival_task_search"),
+        ]
 
     def __str__(self):
         return self.title
@@ -417,6 +450,7 @@ class Decision(models.Model):
 
     class Meta:
         ordering = ["-decided_on", "-created_at"]
+        indexes = [GinIndex(decision_search_vector(), name="festival_decision_search")]
 
     def __str__(self):
         return self.title
@@ -946,3 +980,18 @@ class CalendarFeed(models.Model):
 
     def __str__(self):
         return f"agenda van {self.user_id}"
+
+
+class WeeklyMail(models.Model):
+    """Het weekoverzicht van iemand van de organisatie (festival/weekly.py):
+    of het ook per mail komt, en voor welke week het al is verstuurd. Die week
+    zetten is ook de claim: wie hem als eerste zet, verstuurt."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="weekly_mail"
+    )
+    by_mail = models.BooleanField("ook per mail", default=True)
+    last_week = models.CharField(max_length=8, blank=True, editable=False)
+
+    def __str__(self):
+        return f"weekoverzicht van {self.user_id}"

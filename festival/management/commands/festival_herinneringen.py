@@ -1,7 +1,7 @@
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from festival import activities, allowance
+from festival import activities, allowance, weekly
 from festival.notify import send_reminders
 
 QUIET_FROM = 22
@@ -30,6 +30,10 @@ class Command(BaseCommand):
             f"Herinneringen: {result['bijna']} bijna, {result['te_laat']} te laat."
         )
         self.stdout.write(f"Activiteiten morgen: {activities.send_reminders()} herinnering(en).")
+        try:
+            self.stdout.write(f"Weekoverzicht: {weekly.send_weekly()} verstuurd.")
+        except Exception as error:  # noqa: BLE001 - de rest van het uur moet door
+            self.stderr.write(f"Weekoverzicht mislukt: {error.__class__.__name__}")
         outcome = allowance.check_new_year()
         if outcome:
             self.stdout.write(f"Vrijwilligersvergoeding: {outcome}.")

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Vraag het de app · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><script src="{% static 'festival/busy.js' %}" defer></script>{% endblock %}
+{% block page_title %}Vraag het de app{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block page_actions %}{% hulp "Zoek in besluiten, vergaderingen (notulen, agenda en open punten) en taken. Typ gewoon een vraag, bijvoorbeeld: wat hebben we besloten over het vuurwerk? Met Vraag het de AI geeft een AI-dienst (Claude) een kort antwoord dat alleen steunt op wat hieronder gevonden is, met de bronnen erbij; die stukken tekst gaan daarvoor naar die dienst. Controleer belangrijke dingen altijd in de bron." %}{% endblock %}
+{% block content %}
+<form method="get" class="search-form" role="search">
+  <div class="field"><label for="vraag">Je vraag</label><input id="vraag" type="search" name="q" value="{{ question }}" maxlength="{{ max_question }}" placeholder="Wat hebben we besloten over…" autocomplete="off"></div>
+  <div class="form-actions"><button class="button filled" type="submit">{% icoon "zoeken" %}Zoeken</button></div>
+</form>
+
+{% if question %}
+  {% if answer %}
+  <section class="section" aria-live="polite">
+    <div class="section-head"><h2>Antwoord</h2></div>
+    <div class="task-card">
+      <p class="event-text">{{ answer.answer }}</p>
+      {% if answer.sources %}<p class="item-sub">Bronnen: {% for item in answer.sources %}<a href="{{ item.url }}">{{ item.title }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+    </div>
+  </section>
+  {% elif results and ai_on %}
+  <form method="post" class="form-actions" data-busy-text="De AI leest de gevonden stukken; dit duurt even.">
+    {% csrf_token %}
+    <input type="hidden" name="q" value="{{ question }}">
+    <span class="inline-feedback" data-busy-status aria-live="polite"></span>
+    <button class="button tonal" type="submit">{% icoon "zoeken" %}Vraag het de AI</button>
+  </form>
+  {% endif %}
+
+  <section class="section">
+    <div class="section-head"><h2>Gevonden <span class="count">{{ results|length }}</span></h2></div>
+    {% if results %}
+    <ul class="list">
+      {% for item in results %}
+      <li>
+        <div class="item-main">
+          <span class="item-title"><a class="item-link" href="{{ item.url }}">{{ item.title }}</a></span>
+          <span class="item-sub">{{ item.kind|capfirst }} · {{ item.edition }}{% if item.date %} · {{ item.date|datum }}{% endif %}</span>
+          {% if item.snippet %}<span class="item-sub event-text">{{ item.snippet }}</span>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty">{% icoon "zoeken" %}<strong>Niets gevonden</strong><p>Probeer andere woorden, of één woord dat er zeker in staat.</p></div>
+    {% endif %}
+  </section>
+{% endif %}
+{% endblock %}

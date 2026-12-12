@@ -9,6 +9,12 @@
   <p class="koz-hero-title">Hoi {{ first_name }}</p>
   <p class="koz-hero-sub">Alles van de organisatie op één plek.</p>
 </div>
+{% if show_org %}
+<form method="get" action="{% url 'festival_ask' %}" class="search-form" role="search">
+  <div class="field"><label for="vraag-start">Vraag het de app</label><input id="vraag-start" type="search" name="q" maxlength="300" placeholder="Wat hebben we besloten over…" autocomplete="off"></div>
+  <div class="form-actions"><button class="button tonal" type="submit">{% icoon "zoeken" %}Zoeken</button></div>
+</form>
+{% endif %}
 <ul class="list start-links">
   {% if show_org %}
   <li><span class="item-lead icon-tile">{% icoon "beschikbaar" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_home' %}">Taken</a></span><span class="item-sub">Vooraf, bouw en breek en na afloop</span></div>{% icoon "verder" "chevron" %}</li>

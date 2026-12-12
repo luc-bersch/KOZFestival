@@ -1,5 +1,23 @@
 # Changelog
 
+## Weekoverzicht, vergaderagenda en vraag het de app — 2026-12-13
+
+- **C13 Weekoverzicht.** *Mijn week* toont ook de deadlines van anderen deze
+  week en nieuwe inschrijvingen voor klussen. Elke maandagochtend krijgt de
+  organisatie een melding "Je week", en per mail als er mail is ingesteld
+  (staat standaard aan; uitzetten onderaan *Mijn week*).
+- **C14 Agenda maken.** Onder *Vergaderingen* zet *Agenda maken* de agenda
+  voor de volgende keer klaar: open punten, acties en deadlines. Vul hem zelf
+  aan; *Laten ordenen* laat de AI er een volgorde met tijden van maken. Opslaan
+  maakt de nieuwe vergadering, met de agenda om af te drukken.
+- **C16 Vraag het de app.** Zoek in gewone taal in besluiten, vergaderingen en
+  taken van alle edities ("wat hebben we besloten over het vuurwerk?"). Met
+  *Vraag het de AI* komt er een kort antwoord met de bronnen erbij. Ook als
+  zoekveld op Start van Backstage.
+- Migratie: ja (`festival.0021_weekoverzicht_agenda`: agenda bij een
+  vergadering, instelling voor de weekmail; `festival.0022_zoekindex`:
+  zoekindexen op besluiten, vergaderingen en taken).
+
 ## Wanneer kun je, klussen op Start, agenda en podium — 2026-12-12
 
 - **Wanneer kun je** is rustiger: per week één kaart met een regel per

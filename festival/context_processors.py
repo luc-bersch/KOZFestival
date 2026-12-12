@@ -7,6 +7,7 @@ from .access import can_see_bands, can_see_build, is_org_member
 SECTIONS = {
     "start": "start",
     "festival_home": "week",
+    "festival_ask": "vraag",
     "festival_backstage_start": "backstage",
     "festival_activities": "activiteiten",
     "festival_activity": "activiteiten",
@@ -29,6 +30,7 @@ SECTIONS = {
     "festival_contact_edit": "contacten",
     "festival_contact_import": "contacten",
     "festival_meetings": "vergaderingen",
+    "festival_meeting_agenda": "vergaderingen",
     "festival_meeting": "vergaderingen",
     "festival_meeting_read": "vergaderingen",
     "festival_decisions": "besluiten",
@@ -64,7 +66,7 @@ SECTIONS = {
 }
 ORGANISATION_SECTIONS = {
     "week", "taken", "draaiboek", "contacten", "besluiten", "inrichting", "bezoekers",
-    "sponsoring", "vrijkaarten",
+    "sponsoring", "vrijkaarten", "vraag",
 }
 
 

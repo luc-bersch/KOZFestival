@@ -54,6 +54,36 @@ iemand *Notulen verwijderen* kiest, of tot hij bij het opruimen onder
 Inrichting › Bewaren meegaat (2 jaar na de editie); besluiten en taken
 blijven dan staan.
 
+**Agenda maken** (`/organisatie/vergaderingen/agenda/`,
+`festival/meeting_agenda.py`): zet de agenda voor de volgende vergadering
+klaar uit de open punten van de vorige keer, de acties uit vergaderingen die
+nog niet klaar zijn en de deadlines van de komende twee weken. Je vult hem vrij
+aan; *Laten ordenen* (`ai.tidy_agenda`) stelt een volgorde met tijden voor,
+die je eerst ziet. *Opslaan* maakt de nieuwe vergadering met de agenda erbij
+(`Meeting.agenda`, af te drukken op de vergaderpagina).
+
+**Vraag het de app** (`/organisatie/vraag/`, `festival/ask.py`, Backstage):
+zoekt in besluiten, vergaderingen (notulen, agenda, open punten) en taken van
+alle edities (de editie staat erbij), met Nederlandse woordstammen in
+PostgreSQL en een GIN-index op dezelfde uitdrukking (`festival.0022_zoekindex`;
+de uitdrukkingen staan in `festival/models.py`). Vindt dat niets, dan zoekt hij
+letterlijk in de titels. Riderregels van Bands doen niet mee. *Vraag het de AI* (`ai.answer_question`) geeft een kort
+antwoord dat alleen steunt op de gevonden stukken (om en om per soort, hoogstens
+twaalf), met de bronnen erbij; alleen die stukken gaan naar de AI-dienst. In het auditlog staan alleen aantallen,
+niet de vraag. Ook als zoekveld bovenaan Backstage › Start.
+
+**Weekoverzicht** (`festival/weekly.py`): *Mijn week* toont naast je eigen
+taken ook de deadlines van anderen deze week en nieuwe inschrijvingen voor
+klussen. Op maandag vanaf acht uur krijgt iedereen van de organisatie één keer
+een melding "Je week" (met push), en per mail als er mail is ingesteld en de
+schakelaar onderaan *Mijn week* aan staat (`WeeklyMail`; standaard aan, de
+schakelaar staat er alleen als er mail is). Mislukt het bij iemand, dan
+probeert het volgende uur het opnieuw; ligt de server de hele maandag stil,
+dan vervalt die week. Het uurcommando
+`festival_herinneringen` verstuurt het; wie de week als eerste op
+`WeeklyMail.last_week` zet, verstuurt, dus ook met meer servers gaat het één
+keer.
+
 De bezoekersapp (voor het publiek, op een eigen adres) en het beheer daarvan
 staan in de Django-app `bezoekers/`; zie `docs/BEZOEKERS.md`.
 

@@ -55,6 +55,7 @@
       <li><a href="{% url 'bezoekers_timetable' %}"{% if nav_festival_section == 'bezoekers' %} aria-current="page"{% endif %}>{% icoon "toestel" %}<span>Bezoekersapp</span></a></li>
       <li><a href="{% url 'festival_meetings' %}"{% if nav_festival_section == 'vergaderingen' %} aria-current="page"{% endif %}>{% icoon "potlood" %}<span>Vergaderingen</span></a></li>
       <li><a href="{% url 'festival_decisions' %}"{% if nav_festival_section == 'besluiten' %} aria-current="page"{% endif %}>{% icoon "info" %}<span>Besluiten</span></a></li>
+      <li><a href="{% url 'festival_ask' %}"{% if nav_festival_section == 'vraag' %} aria-current="page"{% endif %}>{% icoon "zoeken" %}<span>Vraag het de app</span></a></li>
       {% endif %}
       {% if nav_is_admin %}<li><a href="{% url 'festival_setup' %}"{% if nav_festival_section == 'inrichting' %} aria-current="page"{% endif %}>{% icoon "instellingen" %}<span>Inrichting</span></a></li>{% endif %}
       {% if nav_is_controller %}<li><a href="{% url 'round_start' %}"{% if nav_active == 'round_start' %} aria-current="page"{% endif %}>{% icoon "check" %}<span>Controle</span></a></li>{% endif %}

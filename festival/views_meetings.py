@@ -17,32 +17,15 @@ from uren.locking import domain_transaction
 
 from . import ai, limits, notify
 from .access import org_required, org_users
-from .forms import MeetingForm, OpenPointsForm, ProposedActionForm, ProposedDecisionForm
+from .forms import AgendaForm, MeetingForm, OpenPointsForm, ProposedActionForm, ProposedDecisionForm
+from .meeting_agenda import draft as meeting_agenda_draft
+from .meeting_agenda import open_actions as _open_actions
+from .meeting_agenda import previous_with_points as _previous_with_points
 from .models import Decision, Edition, Meeting, Phase, Task
 from .shortcuts import NEW_IDS, no_edition
 from .views_tasks import log
 
 MAX_MEETINGS_PER_EDITION = 300
-
-
-def _open_actions(edition):
-    """Acties uit vergaderingen die nog niet klaar zijn: de eerste vraag van
-    elke vergadering is "wat is er van de vorige keer?"."""
-    return (
-        Task.objects.filter(edition=edition, meeting__isnull=False)
-        .exclude(status=Task.Status.DONE)
-        .select_related("assignee", "meeting")
-        .order_by("due_date", "meeting__held_on", "pk")
-    )
-
-
-def _previous_with_points(edition, before=None):
-    """De laatste vergadering met open punten, vóór ``before`` als die er is.
-    Zo verdwijnen ze niet zodra iemand de nieuwe vergadering al aanmaakt."""
-    found = Meeting.objects.filter(edition=edition).exclude(open_points="").defer("transcript")
-    if before is not None:
-        found = found.filter(held_on__lte=before.held_on).exclude(pk=before.pk)
-    return found.first()
 
 
 @org_required
@@ -51,6 +34,8 @@ def meetings(request):
     if edition is None:
         return no_edition(request)
     form = MeetingForm(request.POST or None, auto_id=NEW_IDS)
+    # De agenda maak je met Agenda maken; hier alleen notulen.
+    del form.fields["agenda"]
     if (
         request.method == "POST"
         and form.is_valid()
@@ -325,3 +310,54 @@ def meeting_delete(request, meeting_id):
     meeting.delete()
     messages.success(request, "De vergadering is verwijderd. Besluiten en acties blijven staan.")
     return redirect("festival_meetings")
+
+
+# --- C14: de agenda voor de volgende vergadering --------------------------------
+
+
+@org_required
+def meeting_agenda(request):
+    """Zet de agenda klaar uit de open punten, acties en deadlines. Je vult
+    hem zelf aan; met de AI-koppeling aan kun je hem laten ordenen (een
+    voorstel, nog niet bewaard). Opslaan maakt de nieuwe vergadering."""
+    edition = Edition.current()
+    if edition is None:
+        return no_edition(request)
+    if request.method == "POST":
+        form = AgendaForm(request.POST)
+    else:
+        form = AgendaForm(initial={"agenda": meeting_agenda_draft(edition)})
+    before = ""
+    if request.method == "POST" and form.is_valid():
+        if request.POST.get("action") == "ai":
+            if not ai.enabled():
+                messages.error(request, "De AI-koppeling staat nog niet aan.")
+            elif not rate_limits.hit(rate_limits.AI_CALL, f"account:{request.user.pk}")[0]:
+                messages.error(request, "Je hebt de AI dit uur al vaak iets gevraagd. Probeer het later opnieuw.")
+            else:
+                try:
+                    tidied = ai.tidy_agenda(form.cleaned_data["agenda"])
+                except ai.AIError as error:
+                    messages.error(request, str(error))
+                else:
+                    record_event("festival.agenda_tidied", details={"lines": tidied.count("\n") + 1})
+                    before = form.cleaned_data["agenda"]
+                    data = request.POST.copy()
+                    data["agenda"] = tidied
+                    form = AgendaForm(data)
+                    form.is_valid()
+                    messages.info(request, "De AI heeft de agenda geordend. Kijk hem na en vergelijk met je eigen versie hieronder.")
+        elif limits.room_left(
+            request, Meeting.objects.filter(edition=edition).count(), MAX_MEETINGS_PER_EDITION, "vergaderingen"
+        ):
+            meeting = Meeting.objects.create(
+                edition=edition,
+                title=form.cleaned_data["title"],
+                held_on=form.cleaned_data["held_on"],
+                agenda=form.cleaned_data["agenda"],
+                created_by=request.user,
+            )
+            record_event("festival.meeting_created", target=meeting, details={"chars": 0, "agenda": True})
+            messages.success(request, "De agenda staat bij de nieuwe vergadering.")
+            return redirect("festival_meeting", meeting.pk)
+    return render(request, "festival/meeting_agenda.html", {"form": form, "ai_on": ai.enabled(), "before": before})

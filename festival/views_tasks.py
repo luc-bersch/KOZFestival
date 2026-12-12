@@ -14,14 +14,15 @@ from django.db.models import (
     When,
 )
 from django.db.models.functions import Coalesce
-from django.shortcuts import get_object_or_404, render
+from django.conf import settings
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import urlencode
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from uren.audit import record_event
 
-from . import limits, notify
+from . import limits, notify, weekly
 from .access import org_required
 from .files import MAX_FILES_PER_UPLOAD, fetch, serve, store_uploads
 from .forms import CommentForm, SubtaskForm, TaskForm
@@ -36,6 +37,7 @@ from .models import (
     TaskAttachment,
     TaskEvent,
     TaskList,
+    WeeklyMail,
 )
 from .shortcuts import NEW_IDS, as_id, back, no_edition, search_term, to_anchor, wanted
 
@@ -178,8 +180,26 @@ def home(request):
             "decisions": Decision.objects.filter(edition=edition)
             .select_related("event_day")
             .order_by("-created_at")[:3],
+            # C13: wat er verder deze week speelt, en de weekmail.
+            "week": {
+                "deadlines": weekly.deadlines_of_others(edition, request.user, today),
+                "signups": weekly.new_signups(today),
+            },
+            "week_mail": not WeeklyMail.objects.filter(user=request.user, by_mail=False).exists(),
+            "mail_on": bool(settings.EMAIL_HOST and request.user.email),
         },
     )
+
+
+@require_POST
+@org_required
+def week_mail(request):
+    """Het weekoverzicht op maandag ook per mail, of niet."""
+    wanted = request.POST.get("by_mail") == "1"
+    WeeklyMail.objects.update_or_create(user=request.user, defaults={"by_mail": wanted})
+    record_event("festival.week_mail", details={"on": wanted})
+    messages.success(request, "Je krijgt het weekoverzicht ook per mail." if wanted else "Geen weekoverzicht meer per mail.")
+    return redirect("festival_home")
 
 
 def _link(params, **changes):
