@@ -53,6 +53,30 @@ def _connect(url):
     )
 
 
+def same_key(stored, variable):
+    """Is de variabele dezelfde sleutel als de kopie in de database?
+
+    Gewone sleutels (Django, NFC) moeten letterlijk gelijk zijn: de app leest
+    ze zoals ze zijn. Een PEM-sleutel (VAPID) vergelijken we op wat hij is:
+    Railway haalt de laatste regelovergang weg en plakken kan regeleinden
+    veranderen. Leest een van de twee niet, dan blijft de kopie staan.
+    """
+    if "PRIVATE KEY" not in stored:
+        return stored == variable
+    from cryptography.hazmat.primitives.serialization import (
+        Encoding, NoEncryption, PrivateFormat, load_pem_private_key,
+    )
+
+    def der(pem):
+        key = load_pem_private_key(pem.strip().encode(), password=None)
+        return key.private_bytes(Encoding.DER, PrivateFormat.PKCS8, NoEncryption())
+
+    try:
+        return der(stored) == der(variable)
+    except ValueError:
+        return False
+
+
 def _clean_up(connection, names):
     """Haalt een sleutel uit de database zodra hij als variabele is gezet.
 
@@ -71,7 +95,7 @@ def _clean_up(connection, names):
         ).fetchone()
         if row is None:
             continue
-        if row[0] == os.environ[name]:
+        if same_key(row[0], os.environ[name]):
             connection.execute("DELETE FROM koz_installatie_geheim WHERE naam = %s", (name,))
             print(
                 f"railway_secrets: {name} staat nu als variabele; de kopie in de "

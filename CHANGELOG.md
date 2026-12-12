@@ -1,5 +1,13 @@
 # Changelog
 
+## Pushsleutel als variabele herkend — 2026-12-12
+
+- Bij het opstarten op Railway telt een VAPID-sleutel die als variabele is
+  gezet als dezelfde sleutel als de kopie in de database, ook als Railway de
+  laatste regelovergang weghaalt. De kopie in de database wordt dan
+  verwijderd. Andere sleutels moeten letterlijk gelijk blijven.
+  Migratie: geen.
+
 ## Opruimen, privacy en bevestiging bij berichten aan bezoekers — 2026-12-12
 
 Uit de review van december 2026 (keuzes van de eigenaar per nummer).
