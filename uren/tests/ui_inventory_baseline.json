@@ -1,10 +1,13 @@
 {
  "volunteer": [
+  "action:availability_week:all",
+  "action:availability_week:clear",
   "action:manual_clock_action:in",
   "action:passkey_manage:email",
   "action:passkey_manage:uitbetaling",
   "action:passkey_manage:uitbetaling_wissen",
   "field:availability_save:meals",
+  "field:availability_save:whole_day",
   "field:dashboard:periode",
   "field:manual_clock_action:action",
   "field:manual_entry:ended_at",
@@ -19,6 +22,8 @@
   "field:passkey_manage:uitbetaling-holder_name",
   "field:passkey_manage:uitbetaling-iban",
   "form:GET:dashboard",
+  "form:POST:availability_week",
+  "form:POST:calendar_feed_create",
   "form:POST:logout",
   "form:POST:manual_clock_action",
   "form:POST:manual_entry",

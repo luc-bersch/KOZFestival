@@ -24,6 +24,7 @@ from uren.timeutils import format_time
 from . import backstage
 from .access import can_see_bands, can_see_build, is_org_member
 from .models import Act, BuildList, Edition, EventDay, Task
+from .views_activities import open_spots
 from .views_bands import in_running_order, with_progress
 from .views_runsheet import festival_now, mark_states, rows_for
 from .views_tasks import PRIORITY_RANK
@@ -181,6 +182,8 @@ def start(request):
         context["clock"] = _clock(user)
         context["credits_visible"] = CreditsPage.objects.filter(pk=1, enabled=True).exists()
         context["payout_account_missing"] = payout_account_missing(user)
+        # S9: klussen met plek, bovenaan, met inschrijven in één tik.
+        context["open_activities"] = open_spots(user)
     # Met Backstage staan de taken van de organisatie daar, niet in de crew-app.
     context["show_tasks"] = show_org and not backstage.enabled()
     if show_org and edition:

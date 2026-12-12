@@ -42,6 +42,23 @@ def _upcoming():
     return Activity.objects.filter(date__gte=timezone.localdate())
 
 
+# Zoveel klussen met plek staan er op Start.
+START_SHOWN = 3
+START_SCANNED = 40
+
+
+def open_spots(user, limit=START_SHOWN):
+    """Komende klussen met een vrije plek waarvoor ``user`` nog niet staat
+    ingeschreven, voor op Start: de eerste ``limit`` en hoeveel er nog meer zijn."""
+    # De eerstvolgende tientallen klussen zijn genoeg voor drie met plek.
+    found = [
+        item
+        for item in _with_people(_upcoming()[:START_SCANNED], user)
+        if not item.over and not item.full and not item.my_status
+    ]
+    return {"items": found[:limit], "more": max(0, len(found) - limit)}
+
+
 def _back_to(activity):
     return redirect(f"{reverse('activities')}#activiteit-{activity.pk}")
 
@@ -71,6 +88,8 @@ def activity_signup(request, activity_id):
         messages.success(request, f"Je bent ingeschreven: {activity.title}.")
     else:
         messages.info(request, f"Het is vol; je staat op de wachtlijst voor {activity.title}. Komt er plek vrij, dan hoor je het.")
+    if request.POST.get("from") == "start":
+        return redirect("start")
     return _back_to(activity)
 
 

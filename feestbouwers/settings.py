@@ -506,6 +506,8 @@ RATE_LIMIT_AI_CALL = int(os.environ.get("RATE_LIMIT_AI_CALL", "20"))
 # Festival-app: uploads en schrijfacties per account per vijf minuten.
 RATE_LIMIT_FESTIVAL_UPLOAD = int(os.environ.get("RATE_LIMIT_FESTIVAL_UPLOAD", "40"))
 RATE_LIMIT_FESTIVAL_WRITE = int(os.environ.get("RATE_LIMIT_FESTIVAL_WRITE", "300"))
+# De agendalink: ophalen per IP-adres per uur.
+RATE_LIMIT_FESTIVAL_AGENDA = int(os.environ.get("RATE_LIMIT_FESTIVAL_AGENDA", "120"))
 
 WORKER_HEARTBEAT_MAX_AGE_SECONDS = int(
     os.environ.get("WORKER_HEARTBEAT_MAX_AGE_SECONDS", "180")

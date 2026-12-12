@@ -1,4 +1,5 @@
 from django import forms
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core.validators import (
     MaxLengthValidator,
@@ -306,6 +307,27 @@ class ActForm(forms.ModelForm):
         self.fields["host"].empty_label = "Niemand"
         self.fields["description"].validators.append(MaxLengthValidator(MAX_TEXT))
         self.fields["contact_phone"].validators.append(PHONE)
+        self._stage_choices(edition)
+
+    def _stage_choices(self, edition):
+        """Staan er podia in de bezoekersapp, dan kies je daaruit: zo is het
+        podium bij Bands en in de timetable hetzelfde (S10)."""
+        stages = apps.get_model("bezoekers", "Stage")
+        names = list(stages.objects.filter(edition=edition).order_by("position", "name").values_list("name", flat=True))
+        if not names:
+            return
+        current = self.instance.stage if self.instance.pk else ""
+        if current and current.lower() not in {name.lower() for name in names}:
+            names.append(current)
+        else:
+            current = next((name for name in names if name.lower() == current.lower()), current)
+            self.initial["stage"] = current
+        self.fields["stage"] = forms.ChoiceField(
+            label=self.fields["stage"].label,
+            required=False,
+            choices=[("", "Nog geen podium"), *[(name, name) for name in names]],
+            help_text="De podia uit de bezoekersapp. Een wijziging komt ook in de timetable.",
+        )
 
     def clean_name(self):
         return self.cleaned_data["name"].strip()

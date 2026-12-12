@@ -34,6 +34,7 @@ from .planning import (
     parse_iso_week,
     planning_overview,
     set_availability,
+    set_week,
     week_navigation,
 )
 from .security import require_recent_passkey
@@ -216,15 +217,36 @@ def admin_planning(request):
 # --- Beschikbaarheid (vrijwilliger) ------------------------------------------
 
 
+@require_POST
+@volunteer_required
+def availability_week(request, week):
+    """Een hele week in één keer: ``action=all`` (hele dag) of ``clear``."""
+    monday = parse_iso_week(week)
+    action = request.POST.get("action")
+    if monday is None or action not in ("all", "clear"):
+        return redirect("availability")
+    if not set_week(request.user, monday, action == "all"):
+        messages.info(request, "In die week zijn geen bouwdagen meer om in te vullen.")
+    elif action == "all":
+        messages.success(request, "De hele week staat erin: elke bouwdag de hele dag.")
+    else:
+        messages.success(request, "De week is gewist.")
+    return redirect(f"{reverse('availability')}#week-{week}")
+
+
 @volunteer_required
 def availability(request):
-    """De komende bouwdagen per week; per dag dagdelen aan- en uitzetten."""
+    """De komende bouwdagen per week; per dag dagdelen aan- en uitzetten.
+    Onderaan de kaart "In je agenda" (festival/views_agenda.py)."""
+    from festival.views_agenda import card
+
     return render(
         request,
         "uren/availability.html",
         {
             "availability_weeks": availability_weeks(request.user),
             "part_choices": [(part, PART_LABELS[part]) for part in PART_KEYS],
+            "agenda": card(request),
         },
     )
 
@@ -259,7 +281,6 @@ def availability_save(request, day_id):
                 request.user,
                 build_day,
                 parts,
-                form.cleaned_data["note"],
                 meals=form.cleaned_data["meals"],
             )
         except AvailabilityClosed as exc:

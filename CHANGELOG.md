@@ -1,5 +1,26 @@
 # Changelog
 
+## Wanneer kun je, klussen op Start, agenda en podium — 2026-12-12
+
+- **Wanneer kun je** is rustiger: per week één kaart met een regel per
+  bouwdag. *Hele week* zet de hele week op de hele dag, *Wissen* maakt hem
+  leeg. *Eet je mee?* verschijnt
+  pas bij een dagdeel waar het bij past: lunch bij de ochtend of de middag,
+  avondeten bij de middag of de avond. Het veld voor een opmerking of
+  dieetwens is weg (bestaande opmerkingen worden bij de volgende wijziging
+  leeg); *Wie komt* toont alleen nog de namen.
+- **S9** Klussen met plek staan bovenaan Start (hoogstens drie), met
+  *Inschrijven* in één tik; wie al ingeschreven is, ziet ze daar niet meer.
+- **C1** Agenda: onder *Wanneer kun je* maakt een vrijwilliger een eigen
+  agendalink. Zijn bouwdagen en de klussen waarvoor hij is ingeschreven komen
+  dan vanzelf in zijn telefoonagenda. *Nieuwe link* maakt de oude ongeldig,
+  *Ontkoppelen* stopt hem. De link (`/agenda/<code>.ics`) werkt zonder
+  inloggen; we bewaren alleen een hash van de code.
+- **S10** Het podium van een optreden staat op één plek: bij Bands kies je
+  uit de podia van de bezoekersapp, en een wijziging komt ook in de
+  timetable (en andersom).
+- Migratie: ja (`festival.0020_agenda`: tabel voor de agendalinks).
+
 ## Bouwdagen: wie komt en wie eet mee — 2026-12-12
 
 Uit de review van december 2026 (keuzes van de eigenaar, S1 en C2).

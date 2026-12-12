@@ -930,3 +930,19 @@ class ActivitySignup(models.Model):
 
     def __str__(self):
         return f"{self.volunteer_id} @ {self.activity_id}"
+
+
+class CalendarFeed(models.Model):
+    """De agendalink van een vrijwilliger: een geheim adres waarmee de agenda
+    op de telefoon de eigen bouwdagen en klussen ophaalt (``festival/agenda.py``).
+    Alleen de hash van het token staat hier; het token zelf ziet de
+    vrijwilliger één keer, direct na het maken."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="calendar_feed"
+    )
+    token_hash = models.CharField(max_length=64, unique=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"agenda van {self.user_id}"

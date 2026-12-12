@@ -41,6 +41,24 @@
   {% icoon "geld" %}<span class="item-main"><strong>Vul je rekeningnummer in</strong><span class="small">Nodig om een vergoeding in geld over te maken.</span></span>{% icoon "verder" %}
 </a>
 {% endif %}
+{% if open_activities.items %}
+<section class="section" aria-labelledby="klussen-met-plek">
+  <div class="section-head"><h2 id="klussen-met-plek">Klussen met plek</h2><a class="button text" href="{% url 'activities' %}">Alle klussen</a></div>
+  <ul class="list">
+    {% for activity in open_activities.items %}
+    <li>
+      <span class="item-lead icon-tile">{% icoon "crew" %}</span>
+      <div class="item-main">
+        <span class="item-title">{{ activity.title }}</span>
+        <span class="item-sub">{{ activity.date|datum }}{% if activity.start_time %} om {{ activity.start_time|time:"H:i" }}{% endif %}{% if activity.location %} · {{ activity.location }}{% endif %} · nog {{ activity.spots_left }} plek{{ activity.spots_left|pluralize:"ken" }}</span>
+      </div>
+      <form class="item-trail" method="post" action="{% url 'activity_signup' activity.pk %}">{% csrf_token %}<input type="hidden" name="from" value="start"><button class="button tonal" type="submit" aria-label="Inschrijven voor {{ activity.title }}">Inschrijven</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if open_activities.more %}<p class="intro"><a href="{% url 'activities' %}">En nog {{ open_activities.more }} klus{{ open_activities.more|pluralize:"sen" }} met plek</a></p>{% endif %}
+</section>
+{% endif %}
 {% endif %}
 
 {% if show_tasks %}

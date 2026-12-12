@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Wie komt · {{ platform_name }}{% endblock %}
 {% block page_title %}Planning{% endblock %}
-{% block page_actions %}{% hulp "Vrijwilligers geven per bouwdag aan wanneer ze komen en of ze mee-eten. Hier zie je per dag wie er komt, per dagdeel, en hoeveel mensen meelunchen en mee-eten 's avonds, met hun namen en dieetwensen voor de kok. Avondeten staat er alleen bij als je dat bij de bouwdag hebt aangevinkt." %}{% endblock %}
+{% block page_actions %}{% hulp "Vrijwilligers geven per bouwdag aan wanneer ze komen en of ze mee-eten. Hier zie je per dag wie er komt, per dagdeel, en hoeveel mensen meelunchen en mee-eten 's avonds, met hun namen voor de kok. Avondeten staat er alleen bij als je dat bij de bouwdag hebt aangevinkt." %}{% endblock %}
 {% block content %}
 {% include "uren/_planning_tabs.html" with active="wie_komt" %}
 {% url 'admin_planning' as week_url %}
@@ -19,14 +19,14 @@
     <ul class="list wide-text">
       <li class="list-group"><span>Lunch</span><span class="group-meta">{{ day.lunch_count }} {% if day.lunch_count == 1 %}eet{% else %}eten{% endif %} mee</span></li>
       {% for person in day.lunch %}
-        <li class="dense"><div class="item-main"><span class="item-title">{{ person.volunteer.get_full_name }}</span>{% if person.note %}<span class="item-sub">{{ person.note }}</span>{% endif %}</div></li>
+        <li class="dense"><div class="item-main"><span class="item-title">{{ person.volunteer.get_full_name }}</span></div></li>
       {% empty %}
         <li class="dense"><div class="item-main"><span class="item-sub">Niemand eet mee.</span></div></li>
       {% endfor %}
     {% if day.build_day.dinner %}
       <li class="list-group"><span>Avondeten</span><span class="group-meta">{{ day.dinner_count }} {% if day.dinner_count == 1 %}eet{% else %}eten{% endif %} mee</span></li>
       {% for person in day.dinner %}
-        <li class="dense"><div class="item-main"><span class="item-title">{{ person.volunteer.get_full_name }}</span>{% if person.note %}<span class="item-sub">{{ person.note }}</span>{% endif %}</div></li>
+        <li class="dense"><div class="item-main"><span class="item-title">{{ person.volunteer.get_full_name }}</span></div></li>
       {% empty %}
         <li class="dense"><div class="item-main"><span class="item-sub">Niemand eet mee.</span></div></li>
       {% endfor %}

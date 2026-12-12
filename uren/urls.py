@@ -234,6 +234,7 @@ urlpatterns = [
         name="build_day_delete",
     ),
     path("beschikbaarheid/", views_planning.availability, name="availability"),
+    path("beschikbaarheid/week/<str:week>/", views_planning.availability_week, name="availability_week"),
     path(
         "beschikbaarheid/<int:day_id>/",
         views_planning.availability_save,

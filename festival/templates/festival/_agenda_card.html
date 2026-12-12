@@ -1,0 +1,34 @@
+{% comment %}
+"In je agenda" onderaan "Wanneer kun je?": de agendalink (festival/agenda.py).
+Het adres staat hier alleen direct na het maken; daarna is het niet meer op
+te vragen. Context: ``agenda`` uit festival.views_agenda.card.
+{% endcomment %}
+<section class="section" id="agenda">
+  <div class="section-head"><h2>In je agenda {% hulp "Met de agendalink zet je telefoon je bouwdagen en de klussen waarvoor je meegaat vanzelf in je agenda, en houdt ze bij. Wachtlijst en andermans dagen staan er niet in. Wie de link heeft, ziet je dagen: deel hem niet. Android: open Google Agenda op een computer, kies Andere agenda's, Via URL, en plak de link. iPhone: tik Openen in agenda. Gelekt? Kies Nieuwe link; de oude werkt dan niet meer." %}</h2></div>
+  <div class="card stack">
+    {% if agenda.https_url %}
+      <p>Kopieer de link en voeg hem toe in je agenda-app. Bewaar hem nu: hij is later niet meer op te vragen.</p>
+      <div class="field copy-field"><label for="agenda-link">Agendalink</label><input id="agenda-link" value="{{ agenda.https_url }}" readonly></div>
+      <button class="button filled block" type="button" data-copy-link>{% icoon "kopie" %}Link kopiëren</button>
+      <p class="inline-feedback" aria-live="polite"></p>
+      <a class="button block" href="{{ agenda.webcal_url }}">{% icoon "kalender-plus" %}Openen in agenda (iPhone)</a>
+    {% elif agenda.linked %}
+      <p class="row">{% icoon "vink" %}Er is een agendalink</p>
+    {% else %}
+      <p>Zet je bouwdagen en klussen vanzelf in de agenda van je telefoon.</p>
+      <form method="post" action="{% url 'calendar_feed_create' %}">{% csrf_token %}
+        <button class="button filled block" type="submit">{% icoon "kalender-plus" %}Agendalink maken</button>
+      </form>
+    {% endif %}
+    {% if agenda.linked %}
+      <div class="form-actions">
+        <form method="post" action="{% url 'calendar_feed_remove' %}" data-confirm="Agenda ontkoppelen?&#10;De link werkt daarna niet meer en je agenda-app haalt niets meer op." data-confirm-label="Ontkoppelen">{% csrf_token %}
+          <button class="button danger" type="submit">{% icoon "kruis" %}Ontkoppelen</button>
+        </form>
+        <form method="post" action="{% url 'calendar_feed_renew' %}" data-confirm="Nieuwe link maken?&#10;De oude link werkt daarna niet meer; voeg de nieuwe opnieuw toe aan je agenda." data-confirm-label="Nieuwe link" data-confirm-danger="false">{% csrf_token %}
+          <button class="button" type="submit">{% icoon "link" %}Nieuwe link</button>
+        </form>
+      </div>
+    {% endif %}
+  </div>
+</section>

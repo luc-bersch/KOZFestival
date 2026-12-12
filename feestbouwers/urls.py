@@ -5,6 +5,7 @@ from django.urls import include, path
 from django.contrib.staticfiles.urls import staticfiles_urlpatterns
 from festival.views_start import start as festival_start, version as festival_version
 from festival import backstage
+from festival import views_agenda as festival_agenda
 from uren.auth_views import RateLimitedLoginView, RateLimitedPasswordResetView, RevokingPasswordResetConfirmView
 
 
@@ -23,6 +24,9 @@ urlpatterns = [
     path("status/versie/", festival_version, name="version"),
     path("overstap/", backstage.handoff, name="backstage_handoff"),
     path("overstap/aankomst/", backstage.arrive, name="backstage_arrive"),
+    # Open adres: het token in het pad is het slot (festival/agenda.py). Staat
+    # bewust niet in festival/urls*.py, waar elke route een login vraagt.
+    path("agenda/<str:token>.ics", festival_agenda.calendar_feed, name="calendar_feed"),
     path("organisatie/bezoekers/", include("bezoekers.urls")),
     path("organisatie/", include("sponsoring.urls")),
     path("organisatie/", include("festival.urls")),

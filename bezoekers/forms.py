@@ -123,6 +123,12 @@ class ListingForm(_ActTimesMixin, forms.ModelForm):
         # en het auditlog noemt alleen wat echt veranderde.
         for name in ("name", "event_day", "start_time", "end_time"):
             self.initial[name] = getattr(act, name)
+        if self.instance.stage_id is None and act.stage:
+            # Nog geen podium in de timetable: neem dat van Bands over, zodat
+            # opslaan het daar niet leegmaakt.
+            stage = Stage.objects.filter(edition=act.edition, name__iexact=act.stage.strip()).first()
+            if stage is not None:
+                self.initial["stage"] = stage.pk
         if not self.instance.image_hash:
             del self.fields["remove_photo"]
 
@@ -139,16 +145,16 @@ class ListingForm(_ActTimesMixin, forms.ModelForm):
         return data
 
     def save_act(self):
-        """Schrijft naam, dag en tijden terug naar de act van Bands. Het
-        podium staat daar als tekst en volgt de keuze hier."""
+        """Schrijft naam, dag, tijden en podium terug naar de act van Bands.
+        Het podium staat daar als naam; geen podium hier is daar ook leeg
+        (``bezoekers/signals.py`` houdt het andersom gelijk)."""
         act = self.act
         data = self.cleaned_data
         act.name = data["name"]
         act.event_day = data["event_day"]
         act.start_time = data["start_time"]
         act.end_time = data["end_time"]
-        if data.get("stage"):
-            act.stage = data["stage"].name
+        act.stage = data["stage"].name if data.get("stage") else ""
         act.save(update_fields=["name", "event_day", "start_time", "end_time", "stage"])
         return act
 

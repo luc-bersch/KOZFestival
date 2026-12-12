@@ -247,3 +247,37 @@ def test_announcing_at_night_does_not_wake_phones(client, organiser, monkeypatch
     client.post(reverse("festival_activities"), {"title": "Laat", "date": soon(3).isoformat(), "needed": 2, "announce": "on"})
     assert Notification.objects.filter(user=anna, title="Wie helpt? Laat").exists()
     assert woken == []
+
+
+# --- S9: klussen met plek op Start -------------------------------------------
+
+
+def test_start_shows_jobs_with_room_and_signs_up_in_one_tap(activity):
+    a, anna = volunteer("anna")
+    Activity.objects.create(title="Al geweest", date=timezone.localdate() - timedelta(days=1), needed=3)
+    full = Activity.objects.create(title="Vol", date=soon(), needed=1)
+    ActivitySignup.objects.create(activity=full, volunteer=make_user("bob", is_volunteer=True))
+    html = a.get(reverse("start")).content.decode()
+    assert "Klussen met plek" in html and "Panelen maken" in html and "nog 2 plekken" in html
+    assert "Al geweest" not in html and "Vol" not in html
+    assert reverse("activity_signup", args=[activity.pk]) in html
+    response = a.post(reverse("activity_signup", args=[activity.pk]), {"from": "start"})
+    # Na inschrijven terug op Start; daar staat de klus niet meer bovenaan.
+    assert response.status_code == 302 and response["Location"] == reverse("start")
+    assert ActivitySignup.objects.filter(activity=activity, volunteer=anna).exists()
+    assert "Klussen met plek" not in a.get(reverse("start")).content.decode()
+
+
+def test_start_shows_at_most_three_jobs_and_counts_the_rest():
+    for number in range(5):
+        Activity.objects.create(title=f"Klus {number}", date=soon(number + 1), needed=2)
+    a, _anna = volunteer("anna")
+    html = a.get(reverse("start")).content.decode()
+    assert all(f"Klus {number}" in html for number in range(3))
+    assert "Klus 3" not in html and "En nog 2 klussen met plek" in html
+
+
+def test_no_job_block_for_someone_who_is_not_crew(activity):
+    client = Client()
+    client.force_login(make_user("org", is_volunteer=False))
+    assert "Klussen met plek" not in client.get(reverse("start")).content.decode()

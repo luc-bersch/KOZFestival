@@ -225,23 +225,46 @@ verwijderen staan in het auditlog (groep *Bouwdagen*) en vragen een recente
 bevestiging met de passkey, zoals elke beheeractie.
 
 **De vrijwilliger** ziet onder *Beschikbaarheid* de bouwdagen van de komende
-acht weken, per week. Per dag kiest hij ochtend, middag en/of avond (of *Hele
-dag*), onder *Ik eet mee* lunch en (alleen op een dag met avondeten)
-avondeten, en eventueel een korte opmerking of dieetwens ("vegetarisch").
-Mee-eten kan pas als er een dagdeel gekozen is. Elke wijziging wordt direct
-opgeslagen; zonder JavaScript met de knop *Opslaan*. *Wissen* haalt de dag
-weer leeg, maaltijden incluis. Dagen die voorbij zijn kunnen niet meer worden
+acht weken, per week één kaart met een regel per bouwdag. Per dag kiest hij
+ochtend, middag en/of avond, of *Hele dag*.
+*Hele week* zet elke komende bouwdag van die week op de hele dag, *Wissen*
+haalt de week leeg. Pas als hij een dagdeel kiest, vraagt de regel *Eet je
+mee?*: lunch bij de ochtend of de middag, avondeten bij de middag of de avond
+en alleen op een dag met avondeten. Elke wijziging wordt direct opgeslagen;
+zonder JavaScript met de knop *Opslaan*. Een dag zonder dagdelen is leeg,
+maaltijden incluis. Dagen die voorbij zijn kunnen niet meer worden
 aangepast. Bij het verwijderen van een account verdwijnt ook de opgegeven
 beschikbaarheid. Op het startscherm staan de eerstvolgende ingevulde bouwdagen.
 
 **Wie komt.** Onder **Planning → Wie komt** staat per week (of *Alle komende
 bouwdagen*: een half jaar vooruit) elke bouwdag met de tellers "N komen ·
 N lunch · N avondeten" (avondeten alleen op een dag met avondeten). Per
-dagdeel staat wie er komt, met de opmerking. Daaronder staan voor de kok de
-namen van wie meeluncht en wie 's avonds mee-eet, met de dieetwens erbij.
+dagdeel staat wie er komt. Daaronder staan voor de kok de namen van wie
+meeluncht en wie 's avonds mee-eet.
 Geblokkeerde en verwijderde accounts tellen niet mee. Het beheeroverzicht toont
 onder *Komende week* dezelfde tellers voor de bouwdagen van de komende zeven
 dagen.
+
+### Bouwdagen in je agenda
+
+Onderaan *Wanneer kun je?* staat de kaart **In je agenda**. Met *Agendalink
+maken* krijg je één keer een eigen adres: tik op *Toevoegen aan agenda*
+(`webcal://`) of kopieer de link naar je agenda-app (in Google Agenda: *Andere
+agenda's → Via URL*). Je agenda toont daarna vanzelf:
+
+- de bouwdagen die je hebt ingevuld, van het begin van het eerste tot het eind
+  van het laatste gekozen dagdeel, met wat je mee-eet;
+- de klussen waarvoor je meegaat. Sta je op de wachtlijst, dan staat de klus
+  er nog niet in.
+
+Het venster loopt van 30 dagen terug tot een half jaar vooruit. Je agenda-app
+haalt het zelf op, meestal een paar keer per dag; een wijziging staat er dus
+niet meteen in. Er staan geen namen van anderen in.
+
+Wie de link heeft, ziet je dagen: deel hem niet. *Nieuwe link* maakt een nieuw
+adres en de oude werkt meteen niet meer; voeg de nieuwe dan opnieuw toe.
+*Ontkoppelen* haalt de link weg. De link werkt alleen zolang je account actief
+is. Maken, vernieuwen en ontkoppelen staan in het auditlog, zonder de link.
 
 ### Oefenmodus
 

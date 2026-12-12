@@ -22,9 +22,10 @@ FORGOTTEN = "een verwijderd account"
 
 def forget_account(user, old_name=""):
     """Haalt een verwijderd account uit alles wat nog loopt."""
-    from .models import Act, BuildList, Contact, ModuleAccess, RunItem, Task, TaskEvent
+    from .models import Act, BuildList, CalendarFeed, Contact, ModuleAccess, RunItem, Task, TaskEvent
 
     ModuleAccess.objects.filter(user=user).delete()
+    CalendarFeed.objects.filter(user=user).delete()
     Task.objects.filter(assignee=user).exclude(status=Task.Status.DONE).update(assignee=None)
     BuildList.objects.filter(lead=user).update(lead=None)
     Act.objects.filter(host=user).update(host=None)

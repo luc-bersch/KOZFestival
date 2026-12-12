@@ -12,6 +12,9 @@ from uren.rate_limits import RateLimit, enforce, user_identity
 # Per account, per vijf minuten (instelbaar via de omgevingsvariabelen).
 UPLOAD = RateLimit("festival_upload", "RATE_LIMIT_FESTIVAL_UPLOAD", 300)
 WRITE = RateLimit("festival_write", "RATE_LIMIT_FESTIVAL_WRITE", 300)
+# De agendalink (festival/agenda.py) is een open adres: per IP-adres per uur.
+# Ruim, want een agenda-app ververst zelf en een festivalnetwerk deelt adressen.
+AGENDA = RateLimit("festival_agenda", "RATE_LIMIT_FESTIVAL_AGENDA", 3600)
 
 MAX_STEPS_PER_TASK = 100
 MAX_COMMENTS_PER_TASK = 500

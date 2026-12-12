@@ -544,3 +544,51 @@ def test_the_setup_screen_tells_the_admin_about_the_visitor_address(settings, mo
     assert "hetzelfde adres als de crew-app" in texts()
     settings.VISITOR_HOST = "app.koz.test"
     assert "staat aan op app.koz.test" in texts()
+
+
+def test_changing_the_stage_at_bands_follows_through_to_the_timetable(client, organiser, saturday, mainstage):
+    tent = Stage.objects.create(edition=mainstage.edition, name="Tent", position=1)
+    act = make_act(saturday, stage="Mainstage")
+    ActListing.objects.create(act=act, stage=mainstage)
+    form = client.get(reverse("festival_act_edit", args=[act.pk])).content.decode()
+    # Bij Bands kies je uit de podia van de bezoekersapp.
+    assert '<option value="Tent">Tent</option>' in form
+    client.post(
+        reverse("festival_act_edit", args=[act.pk]),
+        {"name": act.name, "event_day": saturday.pk, "stage": "Tent", "start_time": "20:00"},
+    )
+    assert ActListing.objects.get(act=act).stage == tent
+    # Geen podium bij Bands is ook geen podium in de timetable.
+    client.post(
+        reverse("festival_act_edit", args=[act.pk]),
+        {"name": act.name, "event_day": saturday.pk, "stage": "", "start_time": "20:00"},
+    )
+    assert ActListing.objects.get(act=act).stage is None
+
+
+def test_saving_the_timetable_keeps_the_stage_from_bands(client, organiser, saturday, mainstage):
+    act = make_act(saturday, stage="mainstage")
+    from bezoekers.forms import ListingForm
+    from festival.forms import ActForm
+
+    # Hoofdletters maken geen tweede keuze.
+    choices = [value for value, _label in ActForm(instance=act, edition=act.edition).fields["stage"].choices]
+    assert choices.count("Mainstage") == 1 and "mainstage" not in choices
+    listing = ListingForm(instance=ActListing(act=act), act=act)
+    assert listing.initial["stage"] == mainstage.pk
+
+
+def test_only_a_real_stage_change_at_bands_touches_the_timetable(client, organiser, saturday, mainstage):
+    act = make_act(saturday, stage="")
+    listing = ActListing.objects.create(act=act, stage=mainstage, published=True)
+    # Een andere opslag van de act (bijvoorbeeld de status) laat het podium staan.
+    act.name = "Nieuwe naam"
+    act.save()
+    listing.refresh_from_db()
+    assert listing.stage == mainstage
+    # Een podium dat verdwijnt, verdwijnt ook bij Bands.
+    act.stage = "Mainstage"
+    act.save(update_fields=["stage"])
+    client.post(reverse("bezoekers_stage_delete", args=[mainstage.pk]))
+    act.refresh_from_db()
+    assert act.stage == ""

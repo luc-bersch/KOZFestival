@@ -1,16 +1,23 @@
 {% extends "base.html" %}
 {% block title %}Wanneer kun je? · {{ platform_name }}{% endblock %}
 {% block page_title %}Mijn uren{% endblock %}
-{% block page_actions %}{% hulp "Tik per bouwdag aan wanneer je komt en of je mee-eet; het wordt meteen bewaard. Lunch is er altijd, avondeten alleen op sommige dagen. Een dieetwens zet je bij de opmerking." %}{% endblock %}
+{% block page_actions %}{% hulp "Tik per bouwdag aan wanneer je komt; het wordt meteen bewaard. Kom je een hele week, tik dan Hele week. Kom je 's ochtends of 's middags, dan vragen we of je meeluncht; op dagen met avondeten ook of je blijft eten." %}{% endblock %}
 {% block body_class %}page-narrow{% endblock %}
 {% block content %}
 {% include "uren/_hours_tabs.html" with active="beschikbaar" %}
 {% for week in availability_weeks %}
-  <section class="section">
-    <h2>{{ week.label }}</h2>
-    <div class="stack">{% for row in week.days %}{% include "uren/_availability_day.html" %}{% endfor %}</div>
+  <section class="section" id="week-{{ week.week }}">
+    <div class="section-head">
+      <h2>{{ week.label }}</h2>
+      <div class="row">
+        <form method="post" action="{% url 'availability_week' week.week %}">{% csrf_token %}<button class="button text" type="submit" name="action" value="all">Hele week</button></form>
+        {% if week.any %}<form method="post" action="{% url 'availability_week' week.week %}" data-confirm="Alles van {{ week.label }} wissen?" data-confirm-label="Wissen">{% csrf_token %}<button class="button text" type="submit" name="action" value="clear">Wissen</button></form>{% endif %}
+      </div>
+    </div>
+    <div class="card availability-week">{% for row in week.days %}{% include "uren/_availability_day.html" %}{% endfor %}</div>
   </section>
 {% empty %}
   <div class="empty">{% icoon "beschikbaar" %}<strong>Nog geen bouwdagen</strong><p>Zodra de bouwdagen bekend zijn, geef je hier aan wanneer je kunt.</p></div>
 {% endfor %}
+{% include "festival/_agenda_card.html" %}
 {% endblock %}

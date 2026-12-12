@@ -89,6 +89,10 @@ class SecurityHeadersMiddleware:
         # paginaweergave ze opnieuw op.
         if match and match.url_name in {"brand_logo", "brand_icon"} and response.status_code in (200, 304):
             public = True
+        # De agendalink zet zelf "private, max-age=900": de agenda-app mag hem
+        # even bewaren, een gedeelde cache niet (festival/views_agenda.py).
+        if match and match.url_name == "calendar_feed" and response.status_code == 200:
+            public = True
         static = request.path_info.startswith(settings.STATIC_URL) and response.status_code == 200
         # Publieke inhoud van de bezoekersapp zet zelf een Cache-Control en
         # meldt dat met ``allow_public_cache`` (bezoekers/views_public.py).

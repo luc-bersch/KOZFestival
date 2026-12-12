@@ -328,6 +328,8 @@ def stage_delete(request, stage_id):
         details={"name": name, "acts": stage.listings.count()},
     )
     stage.delete()
+    # Bij Bands verdwijnt het podium ook (S10: één plek voor het podium).
+    Act.objects.filter(edition_id=stage.edition_id, stage__iexact=name).update(stage="")
     content.changed()
     messages.success(request, f"Verwijderd: {name}")
     return _to_day(None, "podia")

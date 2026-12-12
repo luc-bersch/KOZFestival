@@ -126,6 +126,16 @@ iets, los dan de oorzaak op en pas niet de test aan.
 - Elke route vraagt een ingelogd, geactiveerd account met de juiste module;
   klaarzetten en aanpassen van checklists en bands alleen de organisatie, Inrichting
   alleen beheerders. Wijzigen gaat alleen via POST met CSRF-token.
+- Eén open route zonder login: `GET /agenda/<token>.ics`, de agendalink van een
+  vrijwilliger (`festival/agenda.py`, `festival/views_agenda.py`). Hij staat
+  bewust in `feestbouwers/urls.py` en niet in `festival/urls*.py`. Het token
+  (32 willekeurige bytes) is het slot: in de database staat alleen de SHA-256
+  (`CalendarFeed.token_hash`), de vrijwilliger ziet het één keer (via de
+  sessie, nooit in een query of logregel) en *Nieuwe link* maakt het oude
+  ongeldig. Een onbekend token of een account dat geen actieve vrijwilliger
+  is, krijgt 404. Limiet per IP-adres per uur (`RATE_LIMIT_FESTIVAL_AGENDA`,
+  standaard 120). Alleen eigen bouwdagen en klussen waarvoor je meegaat, geen
+  namen van anderen; `Cache-Control: private, max-age=900` en `noindex`.
 - Modules wijzigen gebeurt onder Crew, met toestelbevestiging, en komt in het
   auditlog (`account.modules_updated`). Verwijderen van taken, besluiten en
   lijsten en het herschrijven van een besluit ook (`festival.*`).

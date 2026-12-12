@@ -152,7 +152,7 @@ class BuildDayTests(PlanningSetup):
 
 class AvailabilityTests(PlanningSetup):
     def test_whole_day_means_all_three_parts_and_clearing_removes_the_row(self):
-        saved = set_availability(self.sanne, self.day, ["all"], "kan pas na 10:00")
+        saved = set_availability(self.sanne, self.day, ["all"])
         self.assertTrue(saved.whole_day)
         self.assertEqual(saved.parts_label, "Hele dag")
         saved = set_availability(self.sanne, self.day, ["morning", "evening"])
@@ -186,7 +186,7 @@ class AvailabilityTests(PlanningSetup):
         client = self.volunteer_client()
         response = client.post(
             reverse("availability_save", args=[self.day.pk]),
-            {"parts": ["morning", "afternoon"], "note": "met auto"},
+            {"parts": ["morning", "afternoon"]},
             HTTP_HX_REQUEST="true",
         )
         self.assertEqual(response.status_code, 200)
@@ -194,7 +194,6 @@ class AvailabilityTests(PlanningSetup):
         self.assertContains(response, 'value="morning" checked')
         availability = Availability.objects.get()
         self.assertEqual((availability.morning, availability.afternoon, availability.evening), (True, True, False))
-        self.assertEqual(availability.note, "met auto")
 
         response = client.post(
             reverse("availability_save", args=[self.day.pk]),
@@ -234,7 +233,7 @@ class AvailabilityTests(PlanningSetup):
         self.assertNotIn("shifts", weeks[0]["days"][0])
 
     def test_account_deletion_removes_availability(self):
-        set_availability(self.sanne, self.day, ["morning"], "privé")
+        set_availability(self.sanne, self.day, ["morning"])
         self.admin_client().post(reverse("account_delete", args=[self.sanne.pk]))
         self.sanne.refresh_from_db()
         self.assertEqual(self.sanne.status, self.sanne.Status.DELETED)
@@ -245,7 +244,7 @@ class PlanningOverviewTests(PlanningSetup):
     def test_overview_counts_who_comes_and_who_eats(self):
         self.day.dinner = True
         self.day.save()
-        set_availability(self.sanne, self.day, ["morning", "afternoon"], "vegetarisch", meals=["lunch", "dinner"])
+        set_availability(self.sanne, self.day, ["morning", "afternoon"], meals=["lunch", "dinner"])
         set_availability(self.piet, self.day, ["morning"], meals=["lunch"])
         blocked = user(username="bob", full_name="Bob Geblokkeerd")
         set_availability(blocked, self.day, ["morning"], meals=["lunch", "dinner"])
@@ -255,7 +254,6 @@ class PlanningOverviewTests(PlanningSetup):
         morning, afternoon, evening = day.parts
         self.assertEqual([p.volunteer for p in morning.people], [self.piet, self.sanne])
         self.assertEqual((morning.count, afternoon.count, evening.count), (2, 1, 0))
-        self.assertEqual(afternoon.people[0].note, "vegetarisch")
         self.assertEqual((day.coming_count, day.lunch_count, day.dinner_count), (2, 2, 1))
         self.assertEqual([p.volunteer for p in day.dinner], [self.sanne])
 
@@ -269,7 +267,7 @@ class PlanningOverviewTests(PlanningSetup):
     def test_wie_komt_page_shows_counts_and_names(self):
         self.day.dinner = True
         self.day.save()
-        set_availability(self.sanne, self.day, ["morning"], "glutenvrij", meals=["lunch", "dinner"])
+        set_availability(self.sanne, self.day, ["afternoon"], meals=["lunch", "dinner"])
         set_availability(self.piet, self.day, ["evening"], meals=["lunch"])
         response = self.admin_client().get(
             reverse("admin_planning"), {"week": iso_week_value(self.saturday)}
@@ -277,7 +275,8 @@ class PlanningOverviewTests(PlanningSetup):
         self.assertContains(response, '<span class="stat-value">2</span><span class="stat-label">komen</span>', html=False)
         self.assertContains(response, '<span class="stat-value">1</span><span class="stat-label">avondeten</span>', html=False)
         self.assertContains(response, "Wie komt")
-        self.assertContains(response, 'Sanne Stal</span><span class="item-sub">glutenvrij</span>', count=2)
+        # Voor de kok: Sanne bij de lunch en bij het avondeten.
+        self.assertContains(response, '<span class="item-title">Sanne Stal</span>', count=2)
         self.assertNotContains(response, "Inplannen")
         self.assertNotContains(response, "Ingepland")
 
@@ -294,7 +293,7 @@ class PlanningOverviewTests(PlanningSetup):
         tomorrow = BuildDay.objects.create(
             date=next_weekday(2), label="Woensdag", dinner=True
         )
-        set_availability(self.sanne, tomorrow, ["morning"], meals=["lunch", "dinner"])
+        set_availability(self.sanne, tomorrow, ["morning", "afternoon"], meals=["lunch", "dinner"])
         set_availability(self.piet, tomorrow, ["morning"], meals=["lunch"])
         rows = {row["date"]: row for row in upcoming_build_days()}
         row = rows[tomorrow.date]
@@ -334,6 +333,9 @@ class MealTests(PlanningSetup):
         self.day.dinner = True
         self.day.save()
         saved = set_availability(self.sanne, self.day, ["morning"], meals=["dinner"])
+        # Avondeten past niet bij alleen de ochtend.
+        self.assertEqual((saved.lunch, saved.dinner), (False, False))
+        saved = set_availability(self.sanne, self.day, ["morning", "evening"], meals=["dinner"])
         self.assertEqual((saved.lunch, saved.dinner), (False, True))
 
     def test_meals_need_a_part_and_clearing_the_parts_clears_the_meals(self):
@@ -350,26 +352,31 @@ class MealTests(PlanningSetup):
         url = reverse("availability_save", args=[self.day.pk])
         response = client.post(
             url,
-            {"parts": ["afternoon"], "meals": ["lunch", "dinner"], "note": "vegetarisch"},
+            {"parts": ["afternoon"], "meals": ["lunch", "dinner"]},
             HTTP_HX_REQUEST="true",
         )
         self.assertContains(response, 'name="meals" value="lunch" checked')
         self.assertContains(response, 'name="meals" value="dinner" checked')
         availability = Availability.objects.get()
-        self.assertEqual((availability.lunch, availability.dinner, availability.note), (True, True, "vegetarisch"))
+        self.assertEqual((availability.lunch, availability.dinner), (True, True))
         client.post(url, {"parts": ["afternoon"], "meals": ["lunch"], "action": "clear"}, HTTP_HX_REQUEST="true")
         self.assertFalse(Availability.objects.exists())
 
     def test_day_block_offers_dinner_only_on_a_dinner_day(self):
-        response = self.volunteer_client().get(reverse("availability"))
+        client = self.volunteer_client()
+        url = reverse("availability_save", args=[self.day.pk])
+        # Alleen 's ochtends: wel lunch, geen avondeten (die is er niet).
+        response = client.post(url, {"parts": ["morning"]}, HTTP_HX_REQUEST="true")
         self.assertContains(response, 'value="lunch"')
         self.assertNotContains(response, 'value="dinner"')
-        self.assertContains(response, "Ik eet mee")
-        self.assertContains(response, "Opmerking of dieetwens, bijv. vegetarisch")
         self.day.dinner = True
         self.day.save()
-        response = self.volunteer_client().get(reverse("availability"))
+        # Alleen 's avonds op een dag met avondeten: geen lunch, wel avondeten.
+        response = client.post(url, {"parts": ["evening"]}, HTTP_HX_REQUEST="true")
+        self.assertNotContains(response, 'value="lunch"')
         self.assertContains(response, 'value="dinner"')
+        self.assertNotContains(response, "dieetwens")
+        client.post(url, {"action": "clear"}, HTTP_HX_REQUEST="true")
 
     def test_unknown_meal_is_refused(self):
         response = self.volunteer_client().post(
@@ -428,10 +435,38 @@ class BuildDayDinnerTests(PlanningSetup):
         response = self.admin_client().get(reverse("admin_build_days"))
         self.assertEqual(next(day.available for day in response.context["build_days"] if day.pk == self.day.pk), 1)
 
-    def test_meal_chips_wait_for_a_day_part(self):
+    def test_meal_question_waits_for_a_day_part(self):
         response = self.volunteer_client().get(reverse("availability"))
-        self.assertContains(response, "kies eerst wanneer je komt")
-        self.assertContains(response, 'value="lunch" disabled')
+        self.assertNotContains(response, "Eet je mee?")
+        set_availability(self.sanne, self.day, ["afternoon"])
+        response = self.volunteer_client().get(reverse("availability"))
+        self.assertContains(response, "Eet je mee?")
+        self.assertContains(response, 'value="lunch"')
+
+    def test_whole_day_stays_on_and_a_whole_week_at_once(self):
+        client = self.volunteer_client()
+        url = reverse("availability_save", args=[self.day.pk])
+        client.post(url, {"whole_day": "1"}, HTTP_HX_REQUEST="true")
+        # Nog eens tikken wist niets (ook de maaltijden niet).
+        client.post(url, {"whole_day": "1", "meals": ["lunch"]}, HTTP_HX_REQUEST="true")
+        client.post(url, {"whole_day": "1", "meals": ["lunch"]}, HTTP_HX_REQUEST="true")
+        saved = Availability.objects.get(volunteer=self.sanne)
+        self.assertTrue(saved.whole_day and saved.lunch)
+        Availability.objects.all().delete()
+
+        sunday = BuildDay.objects.create(date=self.saturday + timedelta(days=1))
+        set_availability(self.sanne, self.day, ["morning"], meals=["lunch"])
+        week = iso_week_value(self.saturday)
+        response = client.post(reverse("availability_week", args=[week]), {"action": "all"})
+        self.assertRedirects(response, f"{reverse('availability')}#week-{week}")
+        rows = {row.build_day_id: row for row in Availability.objects.filter(volunteer=self.sanne)}
+        self.assertTrue(rows[self.day.pk].whole_day and rows[sunday.pk].whole_day)
+        # De gekozen lunch blijft staan.
+        self.assertTrue(rows[self.day.pk].lunch)
+        client.post(reverse("availability_week", args=[week]), {"action": "clear"})
+        self.assertFalse(Availability.objects.filter(volunteer=self.sanne).exists())
+        # Alleen voor vrijwilligers.
+        self.assertEqual(self.admin_client().post(reverse("availability_week", args=[week]), {"action": "all"}).status_code, 403)
 
     def test_form_shows_the_dinner_box(self):
         response = self.admin_client().get(reverse("admin_build_days"))
@@ -490,3 +525,20 @@ class ShiftPlannerRemovedTests(PlanningSetup):
         self.assertContains(response, f'href="{reverse("admin_planning")}"')
         self.assertContains(response, "Wie komt")
         self.assertNotContains(response, ">Rooster<")
+
+
+class AvailabilityReviewTests(PlanningSetup):
+    def test_unknown_week_action_changes_nothing_and_an_empty_week_says_so(self):
+        set_availability(self.sanne, self.day, ["morning"])
+        client = self.volunteer_client()
+        week = iso_week_value(self.saturday)
+        client.post(reverse("availability_week", args=[week]), {"action": "wis"})
+        self.assertTrue(Availability.objects.filter(volunteer=self.sanne).exists())
+        far = iso_week_value(self.saturday + timedelta(weeks=20))
+        response = client.post(reverse("availability_week", args=[far]), {"action": "all"}, follow=True)
+        self.assertContains(response, "geen bouwdagen meer")
+
+    def test_the_build_day_note_stays_visible(self):
+        self.day.note = "Neem laarzen mee"
+        self.day.save()
+        self.assertContains(self.volunteer_client().get(reverse("availability")), "Neem laarzen mee")

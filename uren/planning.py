@@ -190,16 +190,26 @@ def normalise_parts(parts):
     return [part for part in PART_KEYS if part in parts]
 
 
-def meal_keys(build_day):
-    """De maaltijden op een bouwdag: lunch altijd, avondeten als die er is."""
-    return [meal for meal in MEAL_KEYS if meal == "lunch" or build_day.dinner]
+def meal_keys(build_day, parts=None):
+    """De maaltijden op een bouwdag: lunch altijd, avondeten als die er is.
+
+    Met ``parts`` alleen wat bij die dagdelen past: lunch bij de ochtend of
+    de middag, avondeten bij de middag of de avond. Zo vraagt het scherm niet
+    naar lunch van wie alleen 's avonds komt.
+    """
+    offered = [meal for meal in MEAL_KEYS if meal == "lunch" or build_day.dinner]
+    if parts is None:
+        return offered
+    parts = set(parts)
+    fits = {"lunch": bool(parts & {"morning", "afternoon"}), "dinner": bool(parts & {"afternoon", "evening"})}
+    return [meal for meal in offered if fits[meal]]
 
 
 class AvailabilityClosed(Exception):
     """Een bouwdag die al voorbij is, kan niet meer worden aangepast."""
 
 
-def set_availability(volunteer, build_day, parts, note="", *, meals=(), today=None):
+def set_availability(volunteer, build_day, parts, *, meals=(), today=None):
     """Sla de beschikbaarheid voor één dag op. Zonder dagdelen wordt ze gewist.
 
     Mee-eten kan alleen samen met minstens één dagdeel: zonder dagdeel
@@ -215,7 +225,7 @@ def set_availability(volunteer, build_day, parts, note="", *, meals=(), today=No
     if not parts:
         Availability.objects.filter(volunteer=volunteer, build_day=build_day).delete()
         return None
-    offered = meal_keys(build_day)
+    offered = meal_keys(build_day, parts)
     chosen_meals = set(meals or ())
     availability, _created = Availability.objects.update_or_create(
         volunteer=volunteer,
@@ -223,7 +233,9 @@ def set_availability(volunteer, build_day, parts, note="", *, meals=(), today=No
         defaults={
             **{part: part in parts for part in PART_KEYS},
             **{meal: meal in offered and meal in chosen_meals for meal in MEAL_KEYS},
-            "note": (note or "").strip()[:120],
+            # Besluit december 2026: geen opmerking of dieetwens meer. Een
+            # oude opmerking verdwijnt bij de eerstvolgende wijziging.
+            "note": "",
         },
     )
     return availability
@@ -234,6 +246,26 @@ def upcoming_build_days(*, today=None, weeks=AVAILABILITY_WEEKS):
     return BuildDay.objects.filter(
         date__gte=today, date__lt=today + timedelta(weeks=weeks)
     )
+
+
+def set_week(volunteer, monday, whole, *, today=None):
+    """De hele week in één keer: ``whole`` zet elke komende bouwdag van die
+    week op de hele dag (gekozen maaltijden blijven staan), anders wist het
+    de week. Geeft het aantal bouwdagen terug."""
+    today = today or timezone.localdate()
+    days = list(
+        upcoming_build_days(today=today).filter(date__gte=monday, date__lt=monday + timedelta(days=7))
+    )
+    current = {
+        availability.build_day_id: availability
+        for availability in Availability.objects.filter(volunteer=volunteer, build_day__in=days)
+    }
+    with transaction.atomic():
+        for build_day in days:
+            mine = current.get(build_day.pk)
+            meals = [meal for meal in MEAL_KEYS if mine and getattr(mine, meal)]
+            set_availability(volunteer, build_day, [WHOLE_DAY] if whole else [], meals=meals, today=today)
+    return len(days)
 
 
 def availability_row(build_day, availability):
@@ -257,10 +289,9 @@ def availability_row(build_day, availability):
                 "label": MEAL_LABELS[meal],
                 "chosen": bool(availability and getattr(availability, meal)),
             }
-            for meal in meal_keys(build_day)
+            for meal in (meal_keys(build_day, chosen) if chosen else [])
         ],
         "whole_day": bool(availability and availability.whole_day),
-        "note": availability.note if availability else "",
         "is_today": build_day.date == timezone.localdate(),
     }
 
@@ -294,6 +325,8 @@ def availability_weeks(volunteer, *, today=None, weeks=AVAILABILITY_WEEKS):
                 }
             )
         grouped[-1]["days"].append(availability_row(build_day, mine.get(build_day.pk)))
+    for week in grouped:
+        week["any"] = any(row["availability"] for row in week["days"])
     return grouped
 
 

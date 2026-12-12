@@ -1564,12 +1564,6 @@ class AvailabilityForm(forms.Form):
         choices=(("lunch", "Lunch"), ("dinner", "Avondeten")),
         widget=forms.CheckboxSelectMultiple,
     )
-    note = forms.CharField(
-        label="Opmerking",
-        required=False,
-        max_length=120,
-        widget=forms.TextInput(attrs={"placeholder": "Opmerking of dieetwens, bijv. vegetarisch"}),
-    )
 
 
 class AuditFilterForm(forms.Form):

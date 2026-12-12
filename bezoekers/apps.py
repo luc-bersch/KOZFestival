@@ -8,3 +8,6 @@ class BezoekersConfig(AppConfig):
     name = "bezoekers"
     verbose_name = "Bezoekersapp"
     default_auto_field = "django.db.models.BigAutoField"
+
+    def ready(self):
+        from . import signals  # noqa: F401
