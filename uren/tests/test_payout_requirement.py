@@ -34,10 +34,19 @@ class RequirementRedirectTests(RequirementBase):
             with self.subTest(name=name):
                 self.assertEqual(self.client.get(reverse(name)).status_code, 200)
 
-    def test_the_dashboard_says_what_is_missing(self):
-        self.assertContains(
-            self.client.get(reverse("dashboard")), "Vul je rekeningnummer in"
+    def test_the_rest_of_the_app_stays_open(self):
+        # Na het inloggen komt een nieuwe vrijwilliger op Start, niet op een
+        # formulier: alleen de eigen tegoeden en downloads wachten.
+        for name in ("start", "activities", "my_hours", "dashboard"):
+            with self.subTest(name=name):
+                self.assertEqual(self.client.get(reverse(name)).status_code, 200)
+        self.assertRedirects(
+            self.client.get(reverse("own_credits_export", args=["csv"])), reverse("passkey_manage")
         )
+
+    def test_the_dashboard_says_what_is_missing(self):
+        for name in ("dashboard", "start"):
+            self.assertContains(self.client.get(reverse(name)), "Vul je rekeningnummer in")
 
     def test_filling_it_in_lifts_the_block(self):
         PayoutAccount.objects.create(
@@ -227,3 +236,17 @@ class RequirementSettingTests(TestCase):
                 action="platform.payout_requirement_updated"
             ).exists()
         )
+
+
+class FailedLoginAuditTests(TestCase):
+    """C6 (december 2026): wat iemand intypt bij een mislukte login komt niet
+    in het log; een bestaand account wordt wel het doel."""
+
+    def test_the_typed_name_is_not_kept(self):
+        known = user(username="sanne")
+        self.client.post(reverse("login"), {"username": "Sanne", "password": "fout-fout-fout"})
+        self.client.post(reverse("login"), {"username": "geheim123", "password": "fout-fout-fout"})
+        first, second = AuditEvent.objects.filter(action="authentication.failed").order_by("sequence")
+        self.assertEqual((first.target_id, first.details), (str(known.pk), {"known_account": True}))
+        self.assertEqual(second.details, {"known_account": False})
+        self.assertNotIn("geheim123", str(second.details) + str(second.target_id))

@@ -351,9 +351,13 @@ def test_deleting_and_rewriting_leaves_a_trail(client, organiser, edition):
         {"title": "Bierprijs", "text": "Wordt 2,50", "decided_on": "2026-11-28"},
     )
     changed = AuditEvent.objects.get(action="festival.decision_updated")
-    assert changed.details["old"]["text"] == "Blijft 1,99" and changed.actor == organiser
+    # De tekst zelf staat niet in het log (C6, december 2026), wel dat hij
+    # veranderde: de vingerafdruk verschilt.
+    assert changed.actor == organiser and changed.details["old"]["text"] != changed.details["new"]["text"]
+    assert "1,99" not in str(changed.details) and "2,50" not in str(changed.details)
     client.post(reverse("festival_decision_delete", args=[decision.pk]))
-    assert AuditEvent.objects.get(action="festival.decision_deleted").details["text"] == "Wordt 2,50"
+    deleted = AuditEvent.objects.get(action="festival.decision_deleted")
+    assert deleted.details["title"] == "Bierprijs" and "2,50" not in str(deleted.details)
 
     task = Task.objects.create(edition=edition, title="Weg ermee")
     client.post(reverse("festival_task_delete", args=[task.pk]))

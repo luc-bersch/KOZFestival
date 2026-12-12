@@ -76,7 +76,7 @@ def test_faq_and_packing_list_leave_with_their_kind(visitor, edition):
 # --- De noodmelding ---------------------------------------------------------------
 
 
-def test_the_alert_goes_on_and_off_audited(client, organiser, edition, visitor):
+def test_the_alert_goes_on_and_off_audited(client, organiser, edition, visitor, koz_policy):
     url = reverse("bezoekers_alert")
     response = client.post(url, {"alert_title": "Onweer op komst", "alert_body": "Ga naar de tent bij de ingang."})
     assert response.status_code == 302

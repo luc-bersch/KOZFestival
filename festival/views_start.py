@@ -16,6 +16,7 @@ from django.http import HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 
+from uren.middleware import payout_account_missing
 from uren.models import CreditsPage, TimeEntry
 from uren.security import passkey_required
 from uren.timeutils import format_time
@@ -179,6 +180,7 @@ def start(request):
     if user.is_volunteer:
         context["clock"] = _clock(user)
         context["credits_visible"] = CreditsPage.objects.filter(pk=1, enabled=True).exists()
+        context["payout_account_missing"] = payout_account_missing(user)
     # Met Backstage staan de taken van de organisatie daar, niet in de crew-app.
     context["show_tasks"] = show_org and not backstage.enabled()
     if show_org and edition:

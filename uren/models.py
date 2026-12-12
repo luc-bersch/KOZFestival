@@ -1948,7 +1948,7 @@ class Invitation(models.Model):
             "controller": "aanwezigheid controleren",
             "admin": "beheren",
             "organisatie": "taken en besluiten",
-            "opbouw": "opbouwlijsten",
+            "opbouw": "checklists",
             "bands": "bands",
         }
         return [labels.get(role, role) for role in self.roles]
@@ -3010,7 +3010,9 @@ class AuditEvent(models.Model):
         "festival.contacts_imported": "Contacten geïmporteerd",
         "festival.decision_updated": "Besluit aangepast",
         "festival.decision_deleted": "Besluit verwijderd",
-        "festival.build_list_deleted": "Opbouwlijst verwijderd",
+        "festival.retention_run": "Oude organisatiegegevens opgeruimd",
+        "festival.retention_kept": "Contact bewaard bij opruimen",
+        "festival.build_list_deleted": "Checklist verwijderd",
         "festival.act_deleted": "Band verwijderd",
         "festival.rider_read": "Rider uitgelezen door de AI-dienst",
         "festival.meeting_created": "Vergadering toegevoegd",

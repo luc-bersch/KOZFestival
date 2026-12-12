@@ -505,9 +505,9 @@ Vergat iemand uit te klokken? Onder **Beheer → Aan het werk → ⋯ → Nu uit
 klok je die persoon uit, met een reden. De uren gaan ter beoordeling en de
 vrijwilliger krijgt een melding. Het auditlog bewaart wie het deed en waarom.
 
-### Activiteiten doorzoeken
+### Het logboek doorzoeken
 
-**Instellingen → Activiteiten** filtert het auditlog op uitvoerder, soort actie,
+**Instellingen → Logboek** filtert het auditlog op uitvoerder, soort actie,
 periode en vrije tekst, met honderd regels per pagina. Zonder filters is een
 log met een bewaartermijn van jaren onbruikbaar zodra je iets concreets zoekt.
 
@@ -912,10 +912,10 @@ zijbalk, op de telefoon onder **Beheer**:
   Beoordelen, Aan het werk, Signalen, Checks, Per persoon en Downloaden.
 - **Planning**: rooster, beschikbaarheid en bouwdagen.
 - **Crew**: mensen, uitnodigen, pasjes en de poster.
-- **Tegoeden**: saldi en uitreiken, uitbetalen, seizoen afsluiten, en de
+- **Tegoeden**: saldi en uitreiken, uitbetalen, vergoedingen, seizoen afsluiten, en de
   inrichting (regels, soorten, speciale dagen, tekst).
 - **Instellingen**: klokpunten, pauzes, seizoen en automatisch goedkeuren,
-  naam en logo, oefenmodus, beveiliging en activiteiten.
+  naam en logo, oefenmodus, beveiliging en het logboek.
 
 De stappen hieronder zijn de opstart van een seizoen:
 

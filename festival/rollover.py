@@ -190,7 +190,7 @@ class Copied:
             parts.append(f"{self.tasks} jaarlijkse ta{'ak' if self.tasks == 1 else 'ken'}")
         if self.build_lists:
             parts.append(
-                f"{self.build_lists} opbouwlijst{'' if self.build_lists == 1 else 'en'}"
+                f"{self.build_lists} checklist{'' if self.build_lists == 1 else 's'}"
             )
         return f"{' en '.join(parts)} overgenomen." if parts else ""
 

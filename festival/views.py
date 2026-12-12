@@ -1,6 +1,11 @@
 """Besluiten en de inrichting van de organisatiemodule."""
 
+import hashlib
+import hmac
+
+from django.conf import settings
 from django.contrib import messages
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -8,9 +13,10 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from uren.audit import record_event
+from uren.security import passkey_required, require_recent_passkey
 from uren.decorators import admin_required
 
-from . import limits, security_status
+from . import limits, retention, security_status
 from .access import org_required, org_users
 from .forms import CategoryForm, DecisionForm, EditionForm, EventDayForm
 from .models import Category, Decision, Edition, EventDay
@@ -88,16 +94,18 @@ def decision_edit(request, decision_id):
     form = DecisionForm(
         request.POST or None, instance=decision, edition=decision.edition
     )
-    old = {"title": decision.title, "text": decision.text}
+    old = {"title": decision.title, "text": _fingerprint(decision.text)}
     if request.method == "POST" and form.is_valid():
         decision = form.save(commit=False)
         decision.updated_by = request.user
         decision.updated_at = timezone.now()
         decision.save()
-        new = {"title": decision.title, "text": decision.text}
+        new = {"title": decision.title, "text": _fingerprint(decision.text)}
         if new != old:
-            # De oude tekst blijft zo terug te vinden; een besluit is een
-            # afspraak en mag niet ongemerkt veranderen.
+            # Een besluit is een afspraak en mag niet ongemerkt veranderen. Het
+            # log houdt de titel en een vingerafdruk van de tekst bij, niet de
+            # tekst zelf: daar kunnen namen en bedragen in staan, en het log
+            # blijft zeven jaar.
             record_event(
                 "festival.decision_updated",
                 target=decision,
@@ -110,6 +118,15 @@ def decision_edit(request, decision_id):
     )
 
 
+def _fingerprint(text):
+    """Lengte en een vingerafdruk van een tekst: genoeg om te zien dát hij
+    veranderde en om een bewaarde kopie te controleren, zonder de inhoud te
+    bewaren. Met de sleutel van de app (HMAC), zodat wie alleen het log heeft
+    een korte tekst als "Wordt 2,50" niet kan raden en narekenen."""
+    digest = hmac.new(settings.SECRET_KEY.encode(), text.encode(), hashlib.sha256).hexdigest()[:16]
+    return f"{len(text)} tekens, vingerafdruk {digest}"
+
+
 @require_POST
 @org_required
 def decision_delete(request, decision_id):
@@ -118,7 +135,7 @@ def decision_delete(request, decision_id):
     record_event(
         "festival.decision_deleted",
         target=decision,
-        details={"title": title, "text": decision.text, "decided_on": str(decision.decided_on)},
+        details={"title": title, "text": _fingerprint(decision.text), "decided_on": str(decision.decided_on)},
     )
     decision.delete()
     messages.success(request, f"Verwijderd: {title}")
@@ -162,6 +179,21 @@ def setup(request):
             day_added(form.save())
             messages.success(request, "De eventdag is toegevoegd.")
             return redirect("festival_setup")
+    elif request.method == "POST" and action == "retention":
+        # Weg is weg: met toestel, als de beheerder er een heeft.
+        require_recent_passkey(request)
+        with transaction.atomic():
+            done = retention.run()
+            record_event("festival.retention_run", details=done.counts())
+        messages.success(request, "Opgeruimd." if done.total else "Er was niets op te ruimen.")
+        return redirect(f"{reverse('festival_setup')}#bewaren")
+    elif request.method == "POST" and action == "retention_keep":
+        pk = request.POST.get("id", "")
+        name = retention.keep(request.POST.get("kind", ""), int(pk), request.user) if pk.isdecimal() else None
+        if name:
+            record_event("festival.retention_kept", details={"kind": request.POST.get("kind", "")})
+            messages.success(request, f"{name} blijft bewaard.")
+        return redirect(f"{reverse('festival_setup')}#bewaren")
     elif request.method == "POST" and action == "category":
         forms["category"] = form = CategoryForm(request.POST, prefix="categorie")
         if form.is_valid():
@@ -180,6 +212,9 @@ def setup(request):
             "members": org_users(),
             "yearly_pending": pending_yearly_count(edition) if edition else 0,
             "security": security_status.checks(request),
+            "retention": retention.plan(),
+            "retention_passkey": passkey_required(request.user, purpose="privileged"),
+            "retention_years": settings.PRIVACY_ORG_RETENTION_YEARS,
             "forms": forms,
             "open_form": action if request.method == "POST" else "",
         },

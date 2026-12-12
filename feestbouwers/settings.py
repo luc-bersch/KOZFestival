@@ -539,6 +539,9 @@ PRIVACY_CONTACT_EMAIL = os.environ.get("PRIVACY_CONTACT_EMAIL", "")
 PRIVACY_HOURS_RETENTION_YEARS = int(
     os.environ.get("PRIVACY_HOURS_RETENTION_YEARS", "7")
 )
+# Contacten, artiestengegevens, notulen, reacties en bijlagen: zoveel jaar na
+# de laatste editie waarin ze gebruikt zijn (eigenaar, december 2026).
+PRIVACY_ORG_RETENTION_YEARS = int(os.environ.get("PRIVACY_ORG_RETENTION_YEARS", "2"))
 PRIVACY_AUDIT_RETENTION_YEARS = int(
     os.environ.get(
         "PRIVACY_AUDIT_RETENTION_YEARS",

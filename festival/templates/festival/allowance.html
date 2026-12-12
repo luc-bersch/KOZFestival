@@ -2,12 +2,12 @@
 {% load static festival_modules %}
 {% block title %}Vergoedingen · {{ platform_name }}{% endblock %}
 {% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
-{% block page_title %}Vergoedingen{% endblock %}
+{% block page_title %}Tegoeden{% endblock %}
 {% block page_actions %}
 {% hulp "De opbouwploeg krijgt een vrijwilligersvergoeding per uur en een vast bedrag op de afbreekdagen. De KOZ-organisatie registreert alleen uren. Wie bij welke groep hoort, volgt uit de modules onder Crew: Opbouw is de opbouwploeg, Organisatie de KOZ-organisatie." %}
 {% endblock %}
 {% block content %}
-{% include "festival/_tabs.html" %}
+{% include "uren/_credits_tabs.html" with credits_tab="vergoedingen" %}
 
 {% if pending %}
 <p class="banner warning" role="status">De bedragen voor {{ pending.year }} wachten op jouw bevestiging{% if pending.fetched %}: ze zijn opgehaald bij de Belastingdienst{% else %}. Ophalen lukte nog niet, dus dit zijn de bedragen van vorig jaar{% endif %}.</p>

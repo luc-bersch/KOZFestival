@@ -37,7 +37,6 @@ SECTIONS = {
     "festival_edition_edit": "inrichting",
     "festival_day_edit": "inrichting",
     "festival_category_edit": "inrichting",
-    "festival_allowance": "inrichting",
     "bezoekers_timetable": "bezoekers",
     "bezoekers_listing_edit": "bezoekers",
     "bezoekers_day_edit": "bezoekers",

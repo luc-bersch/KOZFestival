@@ -1,7 +1,7 @@
 """Wie mag bij welke module van de festival-app.
 
-- **Organisatie**: taken, besluiten en het klaarzetten van opbouwlijsten.
-- **Opbouw**: opbouwlijsten bekijken en afvinken. Organisatieleden hebben dit
+- **Organisatie**: taken, besluiten en het klaarzetten van checklists.
+- **Opbouw**: checklists bekijken en afvinken. Organisatieleden hebben dit
   er vanzelf bij; de opbouwploeg krijgt alleen deze module.
 - **Bands**: acts en hun rider bekijken en afvinken, voor wie de artiesten
   ontvangt. Ook dit heeft de organisatie er vanzelf bij.
@@ -28,8 +28,8 @@ Module = ModuleAccess.Module
 MODULE_KEYS = tuple(Module.values)
 # Wat een beheerder bij het vinkje ziet staan.
 MODULE_HINTS = {
-    Module.ORGANISATION: "taken, besluiten, opbouwlijsten en bands klaarzetten",
-    Module.BUILD: "opbouwlijsten bekijken en afvinken; krijgt als opbouwploeg de vrijwilligersvergoeding",
+    Module.ORGANISATION: "taken, besluiten, checklists en bands klaarzetten",
+    Module.BUILD: "checklists bekijken en afvinken; krijgt als opbouwploeg de vrijwilligersvergoeding",
     Module.BANDS: "bands en riders bekijken en afvinken",
 }
 # Een groepslink maakt accounts die meteen actief zijn; daarmee geef je geen

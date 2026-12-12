@@ -597,9 +597,6 @@ keten ingekort of herschreven. Dat komt:
 
 - via `ALERT_WEBHOOK_URL` (één keer per nieuwe breuk);
 - in de workerlogs als `AUDITKETEN GEBROKEN`;
-- op `/healthz` als `"audit": "broken"` (de status blijft 200: een gebroken
-  keten is een incident voor een mens, geen reden om de containers te
-  herstarten);
 - als rode balk bovenaan elke beheerpagina.
 
 Het ankerpunt schuift alleen op na een geslaagde controle. Behandel een breuk
@@ -619,9 +616,10 @@ restrisico's in DESIGN.md.
 
 1. Voer `docker compose exec worker python manage.py verify_audit` uit (in de
    worker: alleen daar is het externe ankerpunt gekoppeld; in `web` eindigt de
-   uitvoer altijd met een `Let op` over het ankerpunt), of kijk op
-   `/healthz` of `"audit"` op `ok` staat; de worker doet dezelfde controle elk
-   uur.
+   uitvoer altijd met een `Let op` over het ankerpunt), of kijk of de rode
+   balk in beheer ontbreekt; de worker doet dezelfde controle elk uur.
+   (`/healthz` is openbaar en noemt de auditketen sinds december 2026 niet
+   meer.)
 2. Controleer schijfruimte, containerherstarts en loggroei.
 3. Test één kiosk op slaapstand, netwerkverlies, intrekken en opnieuw koppelen.
 4. Beoordeel geblokkeerde/verwijderde accounts en ingetrokken toestellen.

@@ -67,7 +67,7 @@ def test_crew_sees_and_ticks_but_cannot_change_the_list(client, build_list, crew
     html = page(client, "festival_build_lists")
     assert "Mainstage" in html and "0 van 2 afgevinkt" in html
     # Geen knop om een lijst te maken, en geen tabbladen van de organisatie.
-    assert "Opbouwlijst toevoegen" not in html and reverse("festival_tasks") not in html
+    assert "Checklist toevoegen" not in html and reverse("festival_tasks") not in html
 
     item = build_list.items.get(text="Vloer leggen")
     response = client.post(reverse("festival_build_item_toggle", args=[item.pk]))
@@ -162,7 +162,7 @@ def test_lists_come_along_to_the_next_edition(organiser, build_list):
     new = Edition.objects.create(name="KOZ 2028", is_current=True)
     copied = rollover.copy_yearly(new, organiser)
     assert (copied.tasks, copied.build_lists) == (0, 1)
-    assert copied.sentence == "1 opbouwlijst overgenomen."
+    assert copied.sentence == "1 checklist overgenomen."
     copy = BuildList.objects.get(edition=new)
     assert copy.title == "Mainstage" and copy.source_list == build_list and copy.event_day is None
     assert copy.items.count() == 2 and not copy.items.filter(done=True).exists()

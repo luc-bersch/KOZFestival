@@ -50,6 +50,19 @@ beheerder is, en alleen als `INITIAL_ADMIN_PASSWORD` is gezet.
 De tabel `koz_installatie_geheim` hoort bij de installatie: gooi hem niet weg,
 want stickers, pasjes en sessies hangen aan die sleutels.
 
+## Back-ups
+
+Sinds 12 december 2026 maakt Railway back-ups van de database (Postgres,
+tabblad Backups): elke dag (6 dagen bewaard), elke week (27 dagen) en elke
+maand (89 dagen). Terugzetten gaat in hetzelfde tabblad. Een kopie buiten
+Railway is er nog niet.
+
+De sleutels `DJANGO_SECRET_KEY`, `NFC_MASTER_KEY` en `VAPID_PRIVATE_KEY`
+horen als variabele in de service te staan, niet alleen in de tabel
+`koz_installatie_geheim`: anders zitten ze in elke back-up
+(`scripts/railway_secrets.py` ruimt de kopie in de database op zodra de
+variabele dezelfde waarde heeft).
+
 ## Het crew-adres verhuizen (crew.koz-festival.nl)
 
 Gedaan op 29 november 2026: domein in Railway, CNAME `crew` en TXT

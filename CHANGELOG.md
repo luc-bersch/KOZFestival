@@ -1,5 +1,37 @@
 # Changelog
 
+## Opruimen, privacy en bevestiging bij berichten aan bezoekers — 2026-12-12
+
+Uit de review van december 2026 (keuzes van de eigenaar per nummer).
+
+- **S8** "Rekeningnummer verplicht" stuurt een vrijwilliger niet meer van
+  elke pagina weg. Alleen de eigen tegoeden en downloads wachten erop; Start
+  en Klokken tonen een melding om het in te vullen.
+- **S3** Eén woord per ding: het auditlog onder Instellingen heet **Logboek**,
+  een opbouwlijst heet overal **checklist**.
+- **S5** **Vergoedingen** staat als tabblad onder Beheer › Tegoeden (niet meer
+  onder Inrichting). Het adres blijft hetzelfde.
+- **M3** Een pushbericht aan bezoekers, de noodmelding en de app open of dicht
+  zetten vragen de schermvergrendeling van je toestel als je er een hebt
+  gekoppeld. De vraag vooraf noemt het aantal telefoons.
+- **M4** Privacy: de bezoekersapp heeft onder Info › Jouw gegevens een
+  privacytekst. De crewpagina noemt de diensten die we gebruiken (Railway,
+  Anthropic, WeFact, de pushdiensten) en de vergaderingen.
+- **M5** Bewaren: artiestengegevens, riders, notulen, reacties, bijlagen bij
+  taken en vrijkaarten met een naam blijven 2 jaar na de laatste editie
+  (`PRIVACY_ORG_RETENTION_YEARS`); contacten en sponsorrelaties zonder deal 2
+  jaar na de laatste aanpassing. Onder Inrichting › Bewaren staat wat ouder
+  is, met de namen van de contacten (Bewaren per stuk) en een knop Opruimen.
+  Deals blijven (boekhouding). Migratie: geen.
+- **C6** Het auditlog bewaart geen ingetypte gebruikersnaam bij een mislukte
+  login meer (wel het account als dat bestaat) en geen besluitteksten (wel de
+  titel en een vingerafdruk). Oudere gebeurtenissen houden hun tekst.
+- **C9** `/healthz` noemt de auditketen en tijdstippen niet meer; een
+  externe monitor ziet alleen status, database en worker. De Backstage-app op
+  het beginscherm opent `/`, zodat ieder op zijn eigen startscherm komt.
+- Back-ups: Railway maakt nu elke dag, week en maand een back-up van de
+  database (ingesteld in het dashboard, geen code).
+
 ## Vergaderingen met notulen en AI-voorstel — 2026-12-09
 
 Op verzoek van de eigenaar. Migratie: `festival` 0019.

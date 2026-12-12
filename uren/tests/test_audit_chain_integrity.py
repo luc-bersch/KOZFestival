@@ -218,7 +218,7 @@ class WorkerAuditCheckTests(TestCase):
         alerts = []
         self.assertEqual(self.run_check(alerts), "")
         self.assertTrue(self.path.exists())
-        self.assertEqual(Client().get(reverse("health")).json()["audit"], "ok")
+        self.assertNotIn("audit", Client().get(reverse("health")).json())
 
         last = AuditEvent.objects.order_by("-sequence").first()
         as_superuser("DELETE FROM uren_auditevent WHERE id = %s", [last.pk])
@@ -226,7 +226,8 @@ class WorkerAuditCheckTests(TestCase):
         self.assertEqual(len(alerts), 1)
         self.run_check(alerts)
         self.assertEqual(len(alerts), 1, "dezelfde breuk wordt niet elk uur opnieuw gemeld")
-        self.assertEqual(Client().get(reverse("health")).json()["audit"], "broken")
+        # Van buiten niet te zien (C9); de beheerder ziet het in de app.
+        self.assertNotIn("audit", Client().get(reverse("health")).json())
 
         admin = user(username="beheer", is_admin=True)
         client = Client()

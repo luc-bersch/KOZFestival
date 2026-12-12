@@ -32,7 +32,7 @@ verbond als superuser en kon de triggers dus uitschakelen. Sindsdien:
   hoofd (positie en hash) vast in een bestand op een mount die alleen hij ziet.
   Een korter hoofd of een andere hash op een eerder vastgelegde positie is
   tail-truncatie of herschrijving, en wordt gemeld via de webhook, de logs,
-  `/healthz` en een rode balk in beheer.
+  de workerlogs en een rode balk in beheer (niet op het openbare `/healthz`).
 - **Een eigen databaserol** voor web en worker, zonder superuser of
   eigendom: op de audittabel alleen lezen en toevoegen. De triggers zijn met die
   rol niet uit te schakelen, en snoeien kan alleen via de databasefunctie met

@@ -2282,7 +2282,7 @@
       "main",
       { class: "screen" },
       h("a", { class: "back", href: "#/info" }, icon("terug", 18), "Info"),
-      title("Jouw gegevens", "Alles hieronder blijft op deze telefoon. Er gaat niets naar KOZ."),
+      title("Jouw gegevens", "Wat je hieronder invult, blijft op deze telefoon. Alleen als je meldingen aanzet, krijgt KOZ iets mee (zie Privacy)."),
       h(
         "form",
         {
@@ -2319,7 +2319,22 @@
         },
         "Wissen van deze telefoon",
       ),
+      privacyCard(),
     );
+  }
+
+  /** Privacy in gewone taal (M4, december 2026). Vast in de app, zodat hij er
+   *  altijd staat; geen tekst van de server. */
+  function privacyCard() {
+    const lines = [
+      "Je hebt geen account nodig. Je naam, leeftijd, plekken en het kind kwijt-kaartje blijven op deze telefoon.",
+      "Zet je meldingen aan, dan bewaren we een code van deze telefoon met de dagen en favorieten die je koos. Zo kunnen we je berichten sturen.",
+      "Apple, Google of Mozilla bezorgt ze. Die krijgt alleen een seintje, niet de tekst.",
+      "Zet je meldingen uit, dan wissen we de code. Open je de app vier maanden niet, dan verdwijnt hij vanzelf.",
+      "De vragen bij de eerste start tellen we alleen op. Een beoordeling en de enquête bewaren we ruim een jaar, zonder naam en zonder internetadres; zet er zelf ook geen namen in.",
+      "De app draait bij Railway in Amsterdam.",
+    ];
+    return h("section", { class: "card", id: "privacy" }, h("h2", { text: "Privacy" }), ...lines.map(text => h("p", { class: "muted small", text })));
   }
 
   function cleanAge(value) {

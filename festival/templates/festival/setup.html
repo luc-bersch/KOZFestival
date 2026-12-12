@@ -1,17 +1,13 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Inrichting · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
 {% block page_title %}Inrichting{% endblock %}
 {% block page_actions %}
 {% hulp "Hier richt je de organisatiemodule in: de editie met haar eventdagen, de categorieën voor taken en besluiten, en wie bij de organisatie hoort. Alleen beheerders zien dit scherm." %}
 {% endblock %}
 {% block content %}
 {% include "festival/_tabs.html" %}
-
-<section class="section">
-  <ul class="list dense">
-    <li><span class="item-lead icon-tile">{% icoon "geld" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_allowance' %}">Vergoedingen</a></span><span class="item-sub">Vrijwilligersvergoeding van de opbouwploeg, wettelijke bedragen en het maandmaximum</span></div>{% icoon "verder" "chevron" %}</li>
-  </ul>
-</section>
 
 <section class="section">
   <div class="section-head"><h2>Eventdagen{% if edition %} {{ edition.name }}{% endif %}</h2></div>
@@ -115,6 +111,42 @@
     </li>
     {% endfor %}
   </ul>
+</section>
+
+<section class="section" id="bewaren">
+  <div class="section-head"><h2>Bewaren {% hulp "Contacten, artiestengegevens, notulen, reacties en bijlagen bewaren we tot zoveel jaar na de laatste editie waarin ze gebruikt zijn. Een contact telt vanaf de laatste keer dat hij is aangepast. Sponsordeals blijven langer: die horen bij de boekhouding." %}</h2></div>
+  {% if retention.total %}
+  <div class="task-card">
+    <p>Ouder dan {{ retention_years }} jaar{% if retention.editions %} (editie{{ retention.editions|length|pluralize:"s" }} {{ retention.editions|join:", " }}){% endif %}:</p>
+    <ul class="meeting-points">
+      {% if retention.acts %}<li>contactgegevens van {{ retention.acts }} artiest{{ retention.acts|pluralize:"en" }} (de artiest blijft staan)</li>{% endif %}
+      {% if retention.act_files %}<li>{{ retention.act_files }} bestand{{ retention.act_files|pluralize:"en" }} bij artiesten (riders, stageplots)</li>{% endif %}
+      {% if retention.task_files %}<li>{{ retention.task_files }} bijlage{{ retention.task_files|pluralize:"n" }} bij taken</li>{% endif %}
+      {% if retention.comments %}<li>{{ retention.comments }} reactie{{ retention.comments|pluralize:"s" }} bij taken</li>{% endif %}
+      {% if retention.meetings %}<li>notulen van {{ retention.meetings }} vergadering{{ retention.meetings|pluralize:"en" }} (besluiten en taken blijven)</li>{% endif %}
+      {% if retention.tickets %}<li>{{ retention.tickets }} vrijkaart{{ retention.tickets|pluralize:"en" }} met een naam</li>{% endif %}
+    </ul>
+    {% if retention.contact_rows or retention.relation_rows %}
+    <p class="item-sub">Deze contacten zijn {{ retention_years }} jaar niet aangepast en gaan helemaal weg. Gebruik je er een nog? Kies Bewaren.</p>
+    <ul class="list dense">
+      {% for item in retention.contact_rows %}
+      <li><div class="item-main"><span class="item-title">{{ item.name }}</span><span class="item-sub">Contact</span></div>
+        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="retention_keep"><input type="hidden" name="kind" value="contact"><input type="hidden" name="id" value="{{ item.pk }}"><button class="button text" type="submit">Bewaren</button></form></li>
+      {% endfor %}
+      {% for item in retention.relation_rows %}
+      <li><div class="item-main"><span class="item-title">{{ item.name }}</span><span class="item-sub">Sponsorrelatie zonder deal</span></div>
+        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="retention_keep"><input type="hidden" name="kind" value="relatie"><input type="hidden" name="id" value="{{ item.pk }}"><button class="button text" type="submit">Bewaren</button></form></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <form method="post" data-confirm="Alles hierboven opruimen?&#10;Artiesten, vergaderingen en taken blijven staan; de genoemde gegevens gaan weg. Dit kan niet ongedaan worden gemaakt." data-confirm-label="Opruimen"{% if retention_passkey %} data-requires-passkey data-passkey-purpose="privileged"{% endif %}>
+      {% csrf_token %}<input type="hidden" name="action" value="retention">
+      <div class="form-actions"><button class="button tonal danger" type="submit">Opruimen</button></div>
+    </form>
+  </div>
+  {% else %}
+  <p class="intro">Er is niets ouder dan {{ retention_years }} jaar om op te ruimen.</p>
+  {% endif %}
 </section>
 
 <section class="section" id="beveiliging">

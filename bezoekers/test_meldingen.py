@@ -210,7 +210,7 @@ def test_without_a_key_nothing_is_sent(settings, woken, edition, visitor):
 # --- Beheer ----------------------------------------------------------------------------
 
 
-def test_the_organisation_writes_and_cancels_messages(client, organiser, edition, saturday, vapid):
+def test_the_organisation_writes_and_cancels_messages(client, organiser, edition, saturday, vapid, koz_policy):
     page = client.get(reverse("bezoekers_messages")).content.decode()
     assert "Telefoons met meldingen aan" in page
     response = client.post(
@@ -382,3 +382,43 @@ def test_a_message_that_just_went_out_cannot_be_cancelled(client, organiser, edi
     assert client.post(url).status_code == 404
     message.refresh_from_db()
     assert message.cancelled_at is None
+
+
+def test_with_a_phone_linked_reaching_all_visitors_needs_it(client, organiser, edition, saturday, vapid):
+    """M3 (december 2026): een gestolen wachtwoord alleen stuurt geen valse
+    melding naar alle bezoekers, als de afzender een toestel heeft gekoppeld."""
+    from uren.models import PlatformSettings
+    from uren.tests.factories import mark_recent, passkey
+
+    PlatformSettings.objects.update_or_create(pk=1, defaults={"passkey_policy": PlatformSettings.PasskeyPolicy.OPTIONAL})
+    key = passkey(organiser)
+    message = {"bericht-title": "Ontruiming", "bericht-body": "Nep", "bericht-day": saturday.pk, "bericht-send_at": ""}
+    page = client.get(reverse("bezoekers_messages")).content.decode()
+    assert 'data-passkey-purpose="visitor_broadcast"' in page
+    # Zonder bevestiging: een gewone melding, het getypte bericht blijft staan.
+    refused = client.post(reverse("bezoekers_messages"), message)
+    assert refused.status_code == 200 and "schermvergrendeling" in refused.content.decode()
+    assert "Ontruiming" in refused.content.decode()
+    client.post(reverse("bezoekers_alert"), {"alert_title": "Ontruiming", "alert_body": "Nep"})
+    client.post(reverse("bezoekers_app_open"), {"open": "1"})
+    assert not VisitorMessage.objects.exists()
+    assert not PublicApp.objects.filter(alert_active=True).exists()
+    assert not PublicApp.objects.filter(is_open=True).exists()
+
+    mark_recent(client, key, purpose="visitor_broadcast")
+    assert client.post(reverse("bezoekers_messages"), message).status_code == 302
+    assert VisitorMessage.objects.count() == 1
+    # De bevestiging geldt voor één keer.
+    client.post(reverse("bezoekers_messages"), message)
+    assert VisitorMessage.objects.count() == 1
+
+    # Uitzetten moet in een noodgeval snel: zonder toestel.
+    PublicApp.objects.filter(edition=edition).update(is_open=True, alert_active=True)
+    client.post(reverse("bezoekers_app_open"), {"open": "0"})
+    client.post(reverse("bezoekers_alert"), {"action": "uit"})
+    assert PublicApp.objects.filter(edition=edition, is_open=False, alert_active=False).exists()
+
+
+def test_the_question_names_how_many_phones(client, organiser, edition, vapid):
+    html = client.get(reverse("bezoekers_messages")).content.decode()
+    assert "klaarzetten voor maximaal 0 telefoons?" in html

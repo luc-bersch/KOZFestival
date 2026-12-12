@@ -14,7 +14,7 @@ Zonder de variabele `BACKSTAGE_HOST` staat het uit en is alles zoals het was.
 | Adres | Schermen |
 | --- | --- |
 | crew-app | Start, Klokken, Mijn uren, Activiteiten, Beschikbaarheid, Tegoeden, Bouw en breek (afvinken), Mijn account (toestel koppelen), inloggen |
-| Backstage | Taken (Mijn week, Vooraf, Bouw en breek, Na afloop), Activiteiten (openzetten), Sponsoring, Vrijkaarten, Contacten, Draaiboek, Bands, Bezoekersapp, Besluiten, Inrichting, Vergoedingen, Beheer (`/beheer/`: Overzicht, Planning, Crew, Tegoeden, Uitbetalen, Instellingen, Apparaten), Controle (`/controle/`) |
+| Backstage | Taken (Mijn week, Vooraf, Bouw en breek, Na afloop), Activiteiten (openzetten), Sponsoring, Vrijkaarten, Contacten, Draaiboek, Bands, Bezoekersapp, Besluiten, Inrichting, Beheer (`/beheer/`: Overzicht, Planning, Crew, Tegoeden met Vergoedingen, Uitbetalen, Instellingen, Apparaten), Controle (`/controle/`) |
 | beide | Bouw en breek (`/organisatie/opbouw/`): de crew vinkt af in de crew-app, de organisatie zet klaar op Backstage |
 
 Mijn week is precies `/organisatie/` (`BACKSTAGE_EXACT`), zodat de rest onder

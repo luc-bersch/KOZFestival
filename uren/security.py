@@ -246,7 +246,7 @@ def recent_passkey(request, *, purpose=None):
 
 ALWAYS_PASSKEY_PURPOSES = {"passkey_management", "security_policy"}
 # In de stand "optioneel": ook beschermd voor wie een passkey heeft.
-OPTIONAL_STILL_PROTECTED = {"payout_account", "account_email"}
+OPTIONAL_STILL_PROTECTED = {"payout_account", "account_email", "visitor_broadcast"}
 
 
 def _is_personal_hours_purpose(purpose):

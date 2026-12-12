@@ -94,3 +94,12 @@ def image_upload(name="kaart.png", size=(1200, 800), fmt="PNG"):
     out = io.BytesIO()
     Image.new("RGB", size, (30, 20, 60)).save(out, format=fmt)
     return SimpleUploadedFile(name, out.getvalue(), content_type="image/png")
+
+
+@pytest.fixture
+def koz_policy(db):
+    """Het passkeybeleid van KOZ: optioneel. Zonder gekoppeld toestel gaat een
+    bericht aan alle bezoekers dan met alleen de bevestigingsvraag (M3)."""
+    from uren.models import PlatformSettings
+
+    PlatformSettings.objects.update_or_create(pk=1, defaults={"passkey_policy": PlatformSettings.PasskeyPolicy.OPTIONAL})

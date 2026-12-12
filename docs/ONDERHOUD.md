@@ -110,7 +110,7 @@ elke back-up onleesbaar. Docker-rommel opruimen kan veilig met
 
 ### De auditketen is gebroken
 
-Rode balk bovenaan beheer, of `"audit": "broken"` op `/healthz`. Dat is een
+Rode balk bovenaan beheer, of `AUDITKETEN GEBROKEN` in de workerlogs. Dat is een
 beveiligingsincident, geen storing. Volg [Auditketen](DEPLOY.md#auditketen):
 eerst een back-up maken, niets resetten.
 

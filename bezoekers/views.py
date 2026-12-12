@@ -37,6 +37,7 @@ from .forms import (
 )
 from .images import ACT_SIDE, MAP_SIDE, jpeg_response, read_image
 from .models import ActListing, DayInfo, HuntPost, InfoBlock, Poi, PublicApp, SiteMap, Stage
+from .guard import broadcast_needs_passkey, guarded
 from .views_live import AlertForm
 from .views_public import app_context
 
@@ -569,6 +570,7 @@ def app_status(request):
             "visitor_host": settings.VISITOR_HOST,
             # Een nieuw formulier: een melding vervangen begint leeg.
             "alert_form": AlertForm(),
+            "broadcast_passkey": broadcast_needs_passkey(request.user),
         },
     )
 
@@ -580,8 +582,11 @@ def app_open(request):
     edition = Edition.current()
     if edition is None:
         return no_edition(request)
-    public_app, _ = PublicApp.objects.get_or_create(edition=edition)
     wanted = request.POST.get("open") == "1"
+    # Dichtzetten blijft zonder toestel: dat moet in een noodgeval snel.
+    if wanted and not guarded(request):
+        return redirect("bezoekers_app")
+    public_app, _ = PublicApp.objects.get_or_create(edition=edition)
     if public_app.is_open != wanted:
         public_app.is_open = wanted
         public_app.changed_by = request.user
@@ -781,7 +786,7 @@ def messages_page(request):
     if edition is None:
         return no_edition(request)
     form = MessageForm(request.POST or None, edition=edition, prefix="bericht")
-    if request.method == "POST" and form.is_valid():
+    if request.method == "POST" and form.is_valid() and guarded(request, form):
         data = form.cleaned_data
         message = VisitorMessage.objects.create(
             edition=edition,
@@ -816,6 +821,7 @@ def messages_page(request):
             "with_favourites": subscribers.exclude(acts=[]).count(),
             "push_ready": push_available(),
             "is_open": PublicApp.is_open_for(edition),
+            "broadcast_passkey": broadcast_needs_passkey(request.user),
         },
     )
 

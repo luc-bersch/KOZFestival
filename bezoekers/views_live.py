@@ -21,6 +21,7 @@ from festival.shortcuts import no_edition
 from uren.audit import record_event
 
 from . import content
+from .guard import guarded
 from .models import CROWD_MINUTES, Poi, PublicApp
 
 # De plekken waar drukte iets zegt: eten en drinken, voorzieningen (toiletten,
@@ -64,6 +65,8 @@ def alert(request):
         for errors in form.errors.values():
             for error in errors:
                 messages.error(request, error)
+        return redirect("bezoekers_app")
+    if not guarded(request):
         return redirect("bezoekers_app")
     public_app = form.save(commit=False)
     public_app.alert_active = True

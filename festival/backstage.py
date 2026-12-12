@@ -100,7 +100,14 @@ BOTH_PREFIXES = ("/organisatie/opbouw/",)
 # Backstage als de passkeys daar ook werken (PASSKEY_RP_ID = het gedeelde
 # domein, ``covers``); anders blijven ze op het crew-adres. Zo maakt het niet
 # uit of de code of de variabele eerst verandert.
-PASSKEY_PREFIXES = ("/beheer/", "/controle/", "/organisatie/inrichting/vergoedingen/")
+PASSKEY_PREFIXES = (
+    "/beheer/",
+    "/controle/",
+    "/organisatie/inrichting/vergoedingen/",
+    # Berichten aan alle bezoekers vragen het toestel van wie er een heeft (M3).
+    "/organisatie/bezoekers/meldingen/",
+    "/organisatie/bezoekers/app/",
+)
 # Bestaat op beide adressen: bestanden, de overstap zelf, afmelden, de
 # onderdelen van de geïnstalleerde app en de gelezen-vinkjes van meldingen.
 SHARED_PREFIXES = (

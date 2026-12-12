@@ -22,6 +22,27 @@
     <div class="expand-body"><p>Werk je mee in de organisatie, de opbouw of de artiestenbegeleiding, dan staat je naam bij wat je doet: taken die aan je zijn toegewezen, wat je afvinkt, reacties die je schrijft en foto's en pdf's die je toevoegt. Foto's worden opnieuw opgeslagen zonder locatiegegevens. Maak geen foto's waarop mensen herkenbaar zijn als dat niet nodig is.</p><p>De organisatie houdt daarnaast contactgegevens bij van leveranciers, sponsors, instanties en artiesten: naam, contactpersoon, telefoonnummer, e-mailadres en een notitie. Die gegevens zijn alleen zichtbaar voor de organisatie (bij artiesten ook voor de artiestenbegeleiding) en worden alleen gebruikt om het festival te organiseren. Wordt je account verwijderd, dan vervallen je toegang en je lopende taken, en verdwijnt je naam uit het logboek van taken; wat je hebt afgevinkt of geschreven blijft staan onder "Verwijderd account". Sta je als contact in de lijst en wil je weten wat er over je is vastgelegd of wil je eruit, neem dan contact op; de organisatie past het aan of verwijdert het.</p></div>
   </details>
   <details class="expand">
+    <summary>Vergaderingen en de AI-dienst{% icoon "omlaag" "expand-icon" %}</summary>
+    <div class="expand-body"><p>De organisatie kan notulen of een transcriptie van een vergadering bewaren; daarin kunnen namen staan van wie er was en wie wat oppakt. Die tekst is alleen zichtbaar voor de organisatie. Wie de notulen laat uitlezen, stuurt de tekst en de namen van de organisatieleden naar de AI-dienst Claude van Anthropic, die er besluiten en acties uit voorstelt. Hetzelfde geldt voor een rider van een band en het opzoeken van bedrijfsgegevens. Volgens de voorwaarden van Anthropic voor zakelijk gebruik worden deze teksten niet gebruikt om modellen te trainen. Er wordt niets automatisch opgeslagen: een mens bekijkt het voorstel eerst.</p></div>
+  </details>
+  <details class="expand">
+    <summary>Diensten die we gebruiken{% icoon "omlaag" "expand-icon" %}</summary>
+    <div class="expand-body"><p>Deze diensten verwerken gegevens voor ons, alleen voor wat hierboven staat:</p>
+      <ul>
+        <li><strong>Railway</strong>: de server en de database, in Amsterdam.</li>
+        <li><strong>Anthropic</strong> (Claude, Verenigde Staten): het uitlezen van notulen en riders en het opzoeken van bedrijfsgegevens, alleen als iemand daar zelf om vraagt. Bij het opzoeken gaat de bedrijfsnaam ook naar een zoekmachine.</li>
+        <li><strong>WeFact</strong>: facturen aan sponsors.</li>
+        <li><strong>Brevo</strong>: e-mail vanuit de app, zoals een nieuw wachtwoord of een bericht aan de crew.</li>
+        <li><strong>Apple, Google en Mozilla</strong>: het bezorgen van pushmeldingen op je telefoon. Zij krijgen alleen een code van je telefoon en een seintje, niet de tekst.</li>
+      </ul>
+      <p>Anthropic en de pushdiensten zitten deels buiten de Europese Unie; zij werken onder de afspraken die de EU daarvoor kent.</p>
+    </div>
+  </details>
+  <details class="expand">
+    <summary>Contacten, artiesten en bijlagen bewaren{% icoon "omlaag" "expand-icon" %}</summary>
+    <div class="expand-body"><p>Contactgegevens, gegevens van artiesten (contactpersoon, telefoon, rider), notulen, reacties en bijlagen bij taken, en de namen bij vrijkaarten bewaren we tot {{ org_retention_years }} jaar na de laatste editie waarin ze gebruikt zijn (een contact: {{ org_retention_years }} jaar nadat hij voor het laatst is aangepast; gemeente en hulpdiensten blijven staan). Gegevens van sponsors met een deal bewaren we langer, voor de boekhouding. Daarna ruimt een beheerder ze op onder Inrichting. In de back-ups van de database blijft het nog hoogstens drie maanden staan.</p></div>
+  </details>
+  <details class="expand">
     <summary>Beveiligingslogboek{% icoon "omlaag" "expand-icon" %}</summary>
     <div class="expand-body"><p>Belangrijke handelingen worden maximaal {{ audit_retention_years }} jaar in een controleerbare hashketen vastgelegd. Na verwijdering van verlopen regels blijft de resterende keten cryptografisch controleerbaar.{% if audit_network_data %} Voor beveiligingsonderzoek worden daarbij ook het IP-adres en/of browsertype bewaard.{% else %} Standaard worden daarbij geen IP-adres of browsertype opgeslagen.{% endif %}</p></div>
   </details>

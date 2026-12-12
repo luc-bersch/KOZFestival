@@ -10,7 +10,7 @@
   <div class="sheet-panel">
     <div class="sheet-handle" aria-hidden="true"></div>
     <header class="dialog-head"><h2>Bericht aan bezoekers</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
-    <form method="post" class="dialog-body" data-confirm="Dit bericht versturen?&#10;Het komt op de telefoon van iedereen die meldingen aanzette en kan niet worden teruggehaald." data-confirm-label="Versturen" data-confirm-danger="false">
+    <form method="post" class="dialog-body" data-confirm="Dit bericht klaarzetten voor maximaal {{ subscribers }} telefoon{{ subscribers|pluralize:'s' }}?&#10;Zonder tijdstip gaat het meteen weg; daarna kun je het niet meer terughalen." data-confirm-label="Klaarzetten" data-confirm-danger="false"{% if broadcast_passkey %} data-requires-passkey data-passkey-purpose="visitor_broadcast"{% endif %}>
       {% csrf_token %}
       {% include "uren/partials/form_fields.html" with form=form %}
       <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Klaarzetten</button></div>

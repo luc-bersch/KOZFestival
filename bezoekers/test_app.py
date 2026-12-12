@@ -75,7 +75,7 @@ def test_an_open_app_serves_the_app_and_its_files(visitor, edition):
     assert "Feestbouwers" not in manifest.content.decode().casefold().title()
 
 
-def test_opening_and_closing_is_for_the_organisation_and_audited(client, organiser, edition):
+def test_opening_and_closing_is_for_the_organisation_and_audited(client, organiser, edition, koz_policy):
     response = client.post(reverse("bezoekers_app_open"), {"open": "1"})
     assert response.status_code == 302
     assert PublicApp.is_open_for(edition)

@@ -1,7 +1,8 @@
-{% comment %}Vier tabs; de inrichting (regels, soorten, dagen, tekst) staat samen onder Instellen, met chips.{% endcomment %}
+{% comment %}Vijf tabs; de inrichting (regels, soorten, dagen, tekst) staat samen onder Instellen, met chips.{% endcomment %}
 <nav class="tabs" aria-label="Tegoeden">
   <a href="{% url 'credit_balances' %}"{% if credits_tab == "saldi" %} aria-current="page"{% endif %}>Saldi</a>
   <a href="{% url 'credit_payouts' %}"{% if credits_tab == "uitbetalen" %} aria-current="page"{% endif %}>Uitbetalen</a>
+  <a href="{% url 'festival_allowance' %}"{% if credits_tab == "vergoedingen" %} aria-current="page"{% endif %}>Vergoedingen</a>
   <a href="{% url 'season_close' %}"{% if credits_tab == "seizoen" %} aria-current="page"{% endif %}>Seizoen afsluiten</a>
   <a href="{% url 'credit_rules' %}"{% if credits_tab == "regels" or credits_tab == "soorten" or credits_tab == "dagen" or credits_tab == "tekst" %} aria-current="page"{% endif %}>Instellen</a>
 </nav>

@@ -529,7 +529,9 @@ def test_a_volunteer_sees_no_backstage_link(crew):
 
 def test_backstage_is_its_own_installed_app(crew, stage, organiser):
     data = stage.get("/manifest.webmanifest").json()
-    assert data["name"] == "KOZ Backstage" and data["start_url"] == HOME
+    # "/" stuurt ieder naar zijn eigen beginscherm (home_for); een vaste
+    # pagina gaf een 403 voor wie alleen Controle of Bands heeft.
+    assert data["name"] == "KOZ Backstage" and data["start_url"] == "/"
     assert crew.get("/manifest.webmanifest").json()["name"] != "KOZ Backstage"
 
 

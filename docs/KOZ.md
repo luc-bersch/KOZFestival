@@ -8,8 +8,8 @@ daaraan toevoegt staat in de Django-app `festival/`.
 | Module | Wat | Wie |
 |---|---|---|
 | Uren | klokken, eigen uren, tegoeden (`uren/`, start op `/klokken/`) | het recht "eigen uren" |
-| Organisatie | taken, besluiten, Mijn week, draaiboek, contacten, opbouwlijsten en bands klaarzetten | module `organisatie` |
-| Opbouw | opbouwlijsten bekijken en afvinken | module `opbouw`, en de organisatie |
+| Organisatie | taken, besluiten, Mijn week, draaiboek, contacten, checklists en bands klaarzetten | module `organisatie` |
+| Opbouw | checklists bekijken en afvinken | module `opbouw`, en de organisatie |
 | Bands | per act de rider afvinken in twee stappen: vooraf geregeld, op de dag klaar. Een riderregel is een taak in de categorie Riders (`Task.act`) en staat dus ook bij Taken: geregeld = bezig, klaar = klaar. Een AI-dienst kan de rider uitlezen en de regels voorstellen (`docs/BANDS.md`) | module `bands`, en de organisatie |
 | Sponsoring en vrijkaarten | pakketten, relaties, sponsordeals met factuur in WeFact, vrijkaartenlijst (`sponsoring/`, `docs/SPONSORING.md`) | module `organisatie` |
 
@@ -50,7 +50,9 @@ aanvinkt wordt een besluit (`Decision.meeting`) of een taak onder Vooraf
 (`Task.meeting`, met melding aan wie hem krijgt); open punten komen bij de
 vergadering en staan op het overzicht bij de volgende keer, samen met de
 acties uit vergaderingen die nog niet klaar zijn. De tekst blijft bewaard tot
-iemand *Notulen verwijderen* kiest; besluiten en taken blijven dan staan.
+iemand *Notulen verwijderen* kiest, of tot hij bij het opruimen onder
+Inrichting › Bewaren meegaat (2 jaar na de editie); besluiten en taken
+blijven dan staan.
 
 De bezoekersapp (voor het publiek, op een eigen adres) en het beheer daarvan
 staan in de Django-app `bezoekers/`; zie `docs/BEZOEKERS.md`.
@@ -66,7 +68,7 @@ de crew-app alleen uren en taken; zie `docs/BACKSTAGE.md`.
 |---|---|
 | `festival/views_tasks.py` | taken, stappen, bijlagen, reacties, Mijn week; het takenscherm met lijsten, categoriefilter en snel toevoegen |
 | `festival/views_lists.py` | takenlijsten (`TaskList`) en hun categorieën (`Category.task_list`) beheren; lijsten horen niet bij een editie; een categorie zonder lijst is algemeen en wordt onder Inrichting beheerd |
-| `festival/views_build.py` | opbouwlijsten |
+| `festival/views_build.py` | checklists |
 | `festival/views_bands.py` | bands en riders |
 | `festival/views_runsheet.py` | draaiboek per dag (tabel `RunItem`); optredens en aankomsten komen uit Bands; een festivaldag loopt tot 05:00 |
 | `festival/views_contacts.py`, `contact_import.py` | contacten en leveranciers (tabel `Contact`) en de import uit Excel of CSV; horen niet bij een editie en gaan elk jaar mee; persoonsgegevens, dus alleen de organisatie |
@@ -81,7 +83,7 @@ de crew-app alleen uren en taken; zie `docs/BACKSTAGE.md`.
 ## Uren en vergoedingen
 
 De urenmodule rekent tegoeden uit (`uren/credits_engine.py`); de festival-app
-richt die in voor KOZ (`festival/allowance.py`, scherm Inrichting,
+richt die in voor KOZ (`festival/allowance.py`, Beheer › Tegoeden ›
 Vergoedingen, alleen beheerders).
 
 - **Twee groepen**, afgeleid van de modules (`access.crew_group`): wie
@@ -122,7 +124,7 @@ iets, los dan de oorzaak op en pas niet de test aan.
 ## Beveiliging in het kort
 
 - Elke route vraagt een ingelogd, geactiveerd account met de juiste module;
-  klaarzetten en aanpassen van opbouwlijsten en bands alleen de organisatie, Inrichting
+  klaarzetten en aanpassen van checklists en bands alleen de organisatie, Inrichting
   alleen beheerders. Wijzigen gaat alleen via POST met CSRF-token.
 - Modules wijzigen gebeurt onder Crew, met toestelbevestiging, en komt in het
   auditlog (`account.modules_updated`). Verwijderen van taken, besluiten en
@@ -193,8 +195,11 @@ Nog open, uit de review van 28 november 2026 (tweede ronde):
   gewist. Wel: opruimen bij accountverwijdering (zie boven).
 - **Databaserol.** De app verbindt op Railway als eigenaar van de database;
   de auditketen is daardoor niet afdwingbaar onwisbaar.
-- **Auditlog** bevat de ingetypte gebruikersnaam bij een mislukte login en de
-  volledige tekst van gewijzigde besluiten, tot zeven jaar.
-- `/healthz` en `/status/versie/` zijn openbaar (commit en status).
+- `/healthz` en `/status/versie/` zijn openbaar, maar zeggen alleen of de app
+  draait en welke commit (sinds december 2026 niets meer over de auditketen).
+- Het auditlog bewaart sinds december 2026 geen ingetypte gebruikersnaam bij
+  een mislukte login en geen besluitteksten meer (wel de titel en een
+  vingerafdruk). Oudere gebeurtenissen houden hun tekst: het log is
+  onveranderbaar.
 - Vergoedingen: het overzicht rekent per persoon per maand en wordt traag bij
   een grote ploeg; het uurbedrag voor jongeren onder 21 wordt niet toegepast.

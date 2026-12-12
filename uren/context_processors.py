@@ -26,6 +26,7 @@ NAV_SECTIONS = {
 
 PRIVILEGED_PAGE_NAMES = {
     "admin_dashboard",
+    "festival_allowance",
     "admin_accounts",
     "admin_devices",
     "admin_badges",
@@ -75,7 +76,7 @@ ADMIN_SECTIONS = {
         "admin_password_reset_create", "poster",
     },
     "tegoeden": {
-        "credits_edit", "credit_types", "credit_type_edit", "credit_rules",
+        "credits_edit", "credit_types", "credit_type_edit", "credit_rules", "festival_allowance",
         "credit_rule_edit", "special_days", "special_day_edit",
         "credit_balances", "credit_balance_detail", "credit_payouts",
         "credit_payout_detail", "credit_payout_overview", "season_close",

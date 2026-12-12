@@ -8,7 +8,7 @@
 {% include "festival/_tabs.html" %}
 {% include "bezoekers/_chips.html" with part="app" %}
 
-<form method="post" action="{% url 'bezoekers_app_open' %}" class="banner info run-copy"{% if not is_open %} data-confirm="De app openzetten voor het publiek?&#10;Iedereen op {{ visitor_host|default:'het bezoekersadres' }} ziet dan de timetable, de kaart en de teksten die zichtbaar staan." data-confirm-label="Openzetten" data-confirm-danger="false"{% else %} data-confirm="De app dichtzetten?&#10;Het publiek ziet dan weer 'komt eraan'." data-confirm-label="Dichtzetten"{% endif %}>
+<form method="post" action="{% url 'bezoekers_app_open' %}" class="banner info run-copy"{% if not is_open %} data-confirm="De app openzetten voor het publiek?&#10;Iedereen op {{ visitor_host|default:'het bezoekersadres' }} ziet dan de timetable, de kaart en de teksten die zichtbaar staan." data-confirm-label="Openzetten" data-confirm-danger="false"{% else %} data-confirm="De app dichtzetten?&#10;Het publiek ziet dan weer 'komt eraan'." data-confirm-label="Dichtzetten"{% endif %}{% if broadcast_passkey and not is_open %} data-requires-passkey data-passkey-purpose="visitor_broadcast"{% endif %}>
   {% csrf_token %}
   {% if is_open %}
   <input type="hidden" name="open" value="0">
@@ -36,7 +36,7 @@
     </form>
   </div>
   {% endif %}
-  <form method="post" action="{% url 'bezoekers_alert' %}" class="form-card" data-confirm="Deze noodmelding bovenaan de app zetten?&#10;Iedereen met de app ziet hem binnen een paar minuten." data-confirm-label="Aanzetten">
+  <form method="post" action="{% url 'bezoekers_alert' %}" class="form-card" data-confirm="Deze noodmelding bovenaan de app zetten?&#10;Iedereen met de app ziet hem binnen een paar minuten." data-confirm-label="Aanzetten"{% if broadcast_passkey %} data-requires-passkey data-passkey-purpose="visitor_broadcast"{% endif %}>
     {% csrf_token %}
     {% include "uren/partials/form_fields.html" with form=alert_form %}
     <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">{% if public_app.alert_active %}Melding vervangen{% else %}Noodmelding aanzetten{% endif %}</button></div>

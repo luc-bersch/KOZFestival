@@ -237,20 +237,14 @@ def health(request):
         and heartbeat.last_success_at >= timezone.now() - timedelta(seconds=max_age)
         and not heartbeat.last_error
     )
+    # Dit adres is openbaar. Het zegt alleen of de app draait; de staat van de
+    # auditketen en tijdstippen ziet een beheerder in de app zelf (de banner
+    # "Auditketen gebroken"), niet iemand die hier van buiten kijkt.
     payload = {
         "status": "ok" if worker_ok else "degraded",
         "database": "ok",
         "worker": "ok" if worker_ok else "stale",
-        # Apart van de status: een gebroken auditketen is een incident voor een
-        # mens, geen reden om de containers ongezond te verklaren (FB-003).
-        "audit": (
-            "broken" if heartbeat and heartbeat.audit_error
-            else "ok" if heartbeat and heartbeat.last_audit_check_at
-            else "unchecked"
-        ),
     }
-    if heartbeat and heartbeat.last_success_at:
-        payload["worker_last_success"] = heartbeat.last_success_at.isoformat()
     return JsonResponse(payload, status=200 if worker_ok else 503)
 
 
@@ -263,7 +257,9 @@ def manifest(request):
             "id": "/",
             "name": "KOZ Backstage" if on_backstage else platform.name,
             "short_name": "Backstage" if on_backstage else platform.name[:30],
-            "start_url": "/organisatie/sponsoring/" if on_backstage else home_url(),
+            # Op Backstage stuurt "/" iedereen naar zijn eigen beginscherm;
+            # een vaste pagina gaf een 403 voor wie die module niet heeft.
+            "start_url": "/" if on_backstage else home_url(),
             "scope": "/",
             "display": "standalone",
             # Gelijk aan --paper; #f3f0e9 week af van de pagina (UI-FB-36). Een
@@ -1822,6 +1818,7 @@ def privacy(request):
             ),
             "privacy_contact_email": privacy_email,
             "hours_retention_years": settings.PRIVACY_HOURS_RETENTION_YEARS,
+            "org_retention_years": settings.PRIVACY_ORG_RETENTION_YEARS,
             "audit_retention_years": settings.PRIVACY_AUDIT_RETENTION_YEARS,
             "audit_network_data": bool(
                 settings.AUDIT_STORE_IP or settings.AUDIT_STORE_USER_AGENT
