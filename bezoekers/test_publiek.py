@@ -35,7 +35,7 @@ PUBLIC_ROUTES = {
 }
 ACT_FIELDS = {
     "id", "name", "day", "stage", "start", "end", "start_label", "end_label",
-    "description", "image",
+    "delay", "description", "image",
 }
 
 

@@ -1,5 +1,21 @@
 # Changelog
 
+## Speurtocht uitgebreid en podium loopt uit — 2026-12-13
+
+- **C17 Speurtocht "Bouw de robot".** Per bord een *Tip voor de ouder*
+  (ingeklapt onder de opdracht). Kinderen kleden hun robot aan zodra de kop er
+  is: kleur plus pet, zonnebril of strik. Met de nieuwe *Podiumcode*, die het
+  kinderpodium omroept, verdient een kind een gouden kroon (voor elk niveau,
+  geen voorwaarde voor het diploma). Het diploma kan als plaatje worden
+  bewaard of gedeeld, zonder de code voor de beloning. De robot zegt iets bij
+  de kroon (ingesproken).
+- **C18 Wat speelt er nu.** Loopt een podium uit, tik dan op Drukte hoeveel
+  minuten in totaal (*Op tijd* tot 60). De tijden in de app schuiven mee met
+  een label "15 min later", de act die al speelt blijft op Nu staan, en de
+  herinnering komt op de nieuwe tijd. De volgende dag staat alles vanzelf weer
+  op tijd. Op Nu staat bij wat straks begint ook hoe lang het nog duurt.
+- Migratie: ja (`bezoekers.0011_uitloop_oudertip_podiumcode`).
+
 ## Bericht aan crew, jouw seizoen en foto's van de opbouw — 2026-12-13
 
 - **S6 Bericht aan crew.** Onder Planning › *Bericht* stuurt een beheerder een

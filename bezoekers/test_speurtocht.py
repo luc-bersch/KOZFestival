@@ -30,10 +30,10 @@ from uren.models import AuditEvent
 
 pytestmark = pytest.mark.django_db
 
-POST_FIELDS = {"id", "number", "part", "place", "poi", "bonus", "code_hash", "tasks"}
+POST_FIELDS = {"id", "number", "part", "place", "poi", "bonus", "code_hash", "parent_tip", "tasks"}
 HUNT_FIELDS = {
     "title", "intro", "reward", "master_reward", "reward_place", "codeword_hash",
-    "codeword_length", "levels", "posts", "voice",
+    "codeword_length", "stage_code_hash", "stage_when", "levels", "posts", "voice",
 }
 
 

@@ -21,8 +21,18 @@
   // Zelfde tekens als bezoekers/models_hunt.py (geen 0/O, 1/I, enz.).
   const CODE_ALPHABET = "ACDEFHJKMNPRTUVWXY34679";
   const COLORS = ["#FF4F81", "#FFC43D", "#2ED3B7", "#B79BFF", "#3D7BFF", "#FF8A3D"];
+  const COLOR_NAMES = { "#FF4F81": "roze", "#FFC43D": "geel", "#2ED3B7": "groen", "#B79BFF": "paars", "#3D7BFF": "blauw", "#FF8A3D": "oranje" };
   const SYMBOLS = ["🤖", "⚙️", "🔩", "🔋", "💡", "🚀", "📡", "🧲"];
   const SVG = "http://www.w3.org/2000/svg";
+  // Aankleden (in de coördinaten van de robot, 120 × 162). De gouden kroon
+  // verdien je met de podiumcode; de rest mag meteen zodra de kop er is.
+  const OUTFITS = [
+    { id: "", name: "Niets" },
+    { id: "pet", name: "Pet", shapes: [["rect", { x: 36, y: 12, width: 48, height: 13, rx: 6 }], ["rect", { x: 74, y: 20, width: 24, height: 5, rx: 2.5 }]] },
+    { id: "bril", name: "Zonnebril", shapes: [["rect", { x: 39, y: 34, width: 18, height: 12, rx: 4 }], ["rect", { x: 63, y: 34, width: 18, height: 12, rx: 4 }], ["rect", { x: 55, y: 37, width: 10, height: 3, rx: 1.5 }]] },
+    { id: "strik", name: "Strik", shapes: [["path", { d: "M46 58 L60 64 L46 70 Z" }], ["path", { d: "M74 58 L60 64 L74 70 Z" }], ["circle", { cx: 60, cy: 64, r: 3.5 }]] },
+    { id: "kroon", name: "Gouden kroon", crown: true, shapes: [["path", { d: "M38 24 L40 8 L50 17 L60 4 L70 17 L80 8 L82 24 Z" }]] },
+  ];
 
   // Wat de robot zegt. Deze zinnen, de uitleg en de opdrachten staan ook als
   // ingesproken geluid in bezoekers/static/bezoekers/stem/ (scripts/stem.sh);
@@ -45,6 +55,7 @@
     benen: "Ik kan weer staan. Tijd om te dansen!",
     gouden: "Wauw, het gouden tandwiel! Daar glim ik helemaal van.",
     code: "Gekraakt! De geheime code zet mij helemaal aan.",
+    kroon: "Een gouden kroon! Nu ben ik de koning van het festival.",
     diploma: "Wat ben jij een goede uitvinder. Laat dit diploma zien en haal je beloning op!",
   };
   // STEM-END
@@ -370,6 +381,17 @@
     // zwaaien en met benen danst hij. Klaar: hij danst en glimt.
     const ALIVE = ["has-antenne", "has-kop", "has-lijf", "has-links", "has-rechts", "has-benen"];
 
+    /** Wat de robot aan heeft; de kroon alleen als hij verdiend is. */
+    function outfitOf(p) {
+      const outfit = p && OUTFITS.find(item => item.id && item.id === p.outfit);
+      return outfit && (!outfit.crown || p.crown) ? outfit : null;
+    }
+
+    function hasHead(p) {
+      const head = regularPosts()[1];
+      return Boolean(head && isDone(p, head)) || complete(p);
+    }
+
     function robotDrawing(p, { big = false, mood = "" } = {}) {
       const svg = document.createElementNS(SVG, "svg");
       svg.setAttribute("viewBox", "0 0 120 162");
@@ -397,6 +419,12 @@
         for (const cx of [48, 72]) face.append(shape("circle", { cx, cy: 40, r: 5, class: "eye blink" }));
         face.append(shape("rect", { x: 48, y: 50, width: 24, height: 4, rx: 2, class: "eye mouth" }));
         body.append(face);
+        const outfit = outfitOf(p);
+        if (outfit) {
+          const worn = shape("g", { class: `acc acc-${outfit.id}` });
+          for (const [tag, attrs] of outfit.shapes) worn.append(shape(tag, attrs));
+          body.append(worn);
+        }
       }
       svg.append(body);
       if (p && p.color && /^#[0-9A-F]{6}$/i.test(p.color)) svg.style.setProperty("--robot", p.color);
@@ -470,6 +498,9 @@
       if (bonus.length) {
         out.push(h("h2", { class: "label", text: "Bonus: het gouden tandwiel" }), h("ul", { class: "list robot-posts" }, bonus.map(post => postRow(p, post))));
       }
+      // Extra's na de borden: de borden zijn het spel.
+      if (hu.stage_code_hash) out.push(stagePanel(p));
+      if (hasHead(p) && !complete(p)) out.push(dressCard(p));
       if (hu.intro) out.push(h("details", { class: "card robot-intro" }, h("summary", { text: "Hoe werkt het?" }), h("p", { text: hu.intro }), readAloud(hu.intro)));
       out.push(
         h(
@@ -538,6 +569,76 @@
         feedback,
       );
       return panel;
+    }
+
+    /** De podiumcode: het kinderpodium roept hem om, wie hem intypt krijgt de
+     *  gouden kroon. Voor elk niveau, en niemand raakt erdoor geblokkeerd. */
+    function stagePanel(p) {
+      const hu = hunt();
+      const panel = h("section", { class: "card robot-code" }, h("h2", { text: "Podiumcode 👑" }));
+      if (p.crown) {
+        const text = !hasHead(p)
+          ? "Je hebt de gouden kroon! Je ziet hem zodra je robot een kop heeft."
+          : outfitOf(p) && outfitOf(p).crown
+            ? "Je robot draagt de gouden kroon. 👑"
+            : "Je hebt de gouden kroon! Zet hem op bij Kleed je robot aan.";
+        panel.append(h("p", { class: "robot-ok", text }));
+        return panel;
+      }
+      const input = h("input", { type: "text", id: "robot-podium", maxlength: "16", autocomplete: "off", autocapitalize: "characters", spellcheck: "false" });
+      const feedback = h("p", { class: "muted small", "aria-live": "polite" });
+      panel.append(
+        h("p", { class: "muted small", text: `Voor een gouden kroon voor je robot. ${hu.stage_when || ""} Vraag een groot iemand om mee te luisteren en te typen.`.replace(/\s+/g, " ").trim() }),
+        h("label", { for: "robot-podium", text: "De podiumcode" }),
+        h(
+          "form",
+          {
+            class: "robot-answer",
+            onsubmit: async event => {
+              event.preventDefault();
+              const hash = await secretHash(input.value);
+              if (!hash) {
+                feedback.textContent = "Dit lukt niet op deze telefoon. Vraag het bij de infostand.";
+                return;
+              }
+              if (hash === hu.stage_code_hash) {
+                p.crown = true;
+                p.outfit = "kroon";
+                save();
+                speak(LINES.kroon);
+                app.render();
+              } else {
+                feedback.textContent = "Dat is hem niet. Luister goed bij het podium!";
+              }
+            },
+          },
+          input,
+          h("button", { type: "submit", class: "button" }, "Check"),
+        ),
+        feedback,
+      );
+      return panel;
+    }
+
+    /** Kleur en iets om aan te trekken; bewaard bij de speler. */
+    function dressCard(p) {
+      const colors = h(
+        "div",
+        { class: "robot-colors", role: "group", "aria-label": "Kleur van je robot" },
+        COLORS.map(color => {
+          const swatch = h("button", { type: "button", class: "robot-swatch", "aria-pressed": p.color === color ? "true" : "false", "aria-label": `Kleur ${COLOR_NAMES[color] || color}`, onclick: () => { p.color = color; save(); app.render(); } });
+          swatch.style.background = color;
+          return swatch;
+        }),
+      );
+      const outfits = h(
+        "div",
+        { class: "chips wrap robot-outfits", role: "group", "aria-label": "Wat heeft je robot aan?" },
+        OUTFITS.filter(item => !item.crown || p.crown).map(item =>
+          h("button", { type: "button", class: "chip", "aria-pressed": (p.outfit || "") === item.id ? "true" : "false", onclick: () => { p.outfit = item.id; save(); app.render(); } }, item.name),
+        ),
+      );
+      return h("section", { class: "card" }, h("h2", { text: "Kleed je robot aan" }), h("p", { class: "label", text: "Kleur" }), colors, h("p", { class: "label", text: "Aan" }), outfits);
     }
 
     // --- Spelers --------------------------------------------------------------
@@ -667,6 +768,8 @@
         m: p.master ? 1 : 0,
         k: p.diploma || "",
         r: names ? p.robotName || "" : "",
+        o: p.outfit || "",
+        q: p.crown ? 1 : 0,
       }));
       return MOVE_PREFIX + toBase64Url(JSON.stringify(players));
     }
@@ -701,6 +804,8 @@
           // Een diploma telt alleen mee met een geldige code en alle borden af.
           diploma: diplomaOk(item.k) && regularPosts().every(post => done[post.id]) ? item.k : undefined,
           robotName: text20(item.r) || undefined,
+          crown: item.q === 1,
+          outfit: OUTFITS.some(outfit => outfit.id && outfit.id === item.o) ? item.o : "",
         };
       });
       return players.length ? players : null;
@@ -715,6 +820,8 @@
           mine.master = mine.master || incoming.master;
           mine.diploma = mine.diploma || incoming.diploma;
           mine.robotName = mine.robotName || incoming.robotName;
+          mine.crown = mine.crown || incoming.crown;
+          mine.outfit = mine.outfit || incoming.outfit;
         } else if (state.players.length < MAX_PLAYERS) {
           state.players.push(incoming);
         }
@@ -965,7 +1072,7 @@
       const p = player();
       if (!post) return [empty("Dit bord bestaat niet meer", ""), h("a", { class: "button wide", href: "#/robot" }, "Terug")];
       if (!(p.scanned && p.scanned[post.id]) && !isDone(p, post)) {
-        return [playerBar(), empty(`Zoek eerst het bord: ${post.part}`, post.place || ""), h("a", { class: "button wide", href: "#/robot/scan" }, "Scan het bord")];
+        return [playerBar(), empty(`Zoek eerst het bord: ${post.part}`, post.place || ""), h("a", { class: "button wide", href: "#/robot/scan" }, "Scan het bord"), parentTip(post)];
       }
       const task = post.tasks[p.level] || { kind: "scan" };
       const key = `${p.id}:${post.id}`;
@@ -987,7 +1094,13 @@
         attempt.feedback ? h("p", { class: "robot-feedback", role: "status", text: attempt.feedback }) : null,
         attempt.tries >= 2 && task.hint ? h("p", { class: "robot-hint" }, h("strong", { text: "Hint: " }), task.hint) : null,
       );
-      return [...head, card, h("a", { class: "button ghost wide", href: "#/robot" }, "Terug naar de robot")];
+      return [...head, card, parentTip(post), h("a", { class: "button ghost wide", href: "#/robot" }, "Terug naar de robot")];
+    }
+
+    /** De tip voor de ouder, ingeklapt; ook al bij het zoeken van het bord. */
+    function parentTip(post) {
+      if (!post.parent_tip) return null;
+      return h("details", { class: "card robot-parent-tip" }, h("summary", { text: "Tip voor de ouder" }), h("p", { text: post.parent_tip }), readAloud(post.parent_tip));
     }
 
     function finish(p, post) {
@@ -1225,6 +1338,165 @@
       return `Laat dit zien bij ${phrase(hu.reward_place) || "de infostand"}. Je krijgt ${parts.join(" en ")}.`;
     }
 
+    // --- Het diploma als plaatje ----------------------------------------------
+    //
+    // Getekend op een canvas met dezelfde vormen als de robot op het scherm.
+    // Zonder de code voor de beloning: het plaatje gaat de groepsapp in.
+    // Het plaatje staat al klaar vóór de tik, want Safari deelt alleen binnen
+    // de tik zelf.
+
+    function cssVar(name, fallback) {
+      return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+    }
+
+    function drawShapes(ctx, shapes, fill, stroke) {
+      for (const [tag, a] of shapes) {
+        const path = new Path2D();
+        if (tag === "rect") {
+          if (path.roundRect) path.roundRect(a.x, a.y, a.width, a.height, a.rx || 0);
+          else path.rect(a.x, a.y, a.width, a.height);
+        } else if (tag === "circle") {
+          path.arc(a.cx, a.cy, a.r, 0, Math.PI * 2);
+        } else {
+          path.addPath(new Path2D(a.d));
+        }
+        ctx.fillStyle = fill;
+        ctx.fill(path);
+        if (stroke) {
+          ctx.strokeStyle = stroke;
+          ctx.stroke(path);
+        }
+      }
+    }
+
+    function fitText(ctx, text, y, maxWidth, size, weight, family) {
+      let px = size;
+      do {
+        ctx.font = `${weight} ${px}px ${family}`;
+        px -= 4;
+      } while (ctx.measureText(text).width > maxWidth && px > 24);
+      ctx.fillText(text, 540, y);
+    }
+
+    function diplomaCanvas(p) {
+      const hu = hunt();
+      const ink = cssVar("--ink", "#160F2E");
+      const yellow = cssVar("--yellow", "#FFC43D");
+      const pink = cssVar("--pink", "#FF4F81");
+      const family = cssVar("--head", "system-ui, sans-serif");
+      const canvas = document.createElement("canvas");
+      canvas.width = 1080;
+      canvas.height = 1350;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = yellow;
+      ctx.fillRect(0, 0, 1080, 1350);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(36, 36, 1008, 1278);
+      ctx.fillStyle = ink;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "alphabetic";
+      fitText(ctx, "UITVINDERSDIPLOMA", 150, 900, 48, 800, family);
+      fitText(ctx, p.name || "Uitvinder", 270, 900, 120, 800, family);
+      fitText(ctx, `heeft als ${levelName(p.level)} een robot gebouwd!`, 340, 900, 44, 600, family);
+      if (p.robotName) fitText(ctx, `Mijn robot heet ${p.robotName}.`, 400, 900, 44, 600, family);
+      // De robot, vier keer zo groot, met alle onderdelen.
+      ctx.save();
+      ctx.translate(300, 440);
+      ctx.scale(4, 4);
+      ctx.lineWidth = 2;
+      const color = p.color && /^#[0-9A-F]{6}$/i.test(p.color) ? p.color : pink;
+      regularPosts().forEach((post, index) => drawShapes(ctx, SLOTS[index] || [], color, ink));
+      drawShapes(ctx, [["circle", { cx: 60, cy: 6, r: 3 }]], yellow, null);
+      drawShapes(ctx, [["path", { d: "M60 104 l-8 -8 a5 5 0 0 1 8 -6 a5 5 0 0 1 8 6 z" }]], pink, ink);
+      drawShapes(ctx, [["circle", { cx: 48, cy: 40, r: 5 }], ["circle", { cx: 72, cy: 40, r: 5 }], ["rect", { x: 48, y: 50, width: 24, height: 4, rx: 2 }]], ink, null);
+      const outfit = outfitOf(p);
+      if (outfit) drawShapes(ctx, outfit.shapes, outfit.id === "kroon" || outfit.id === "strik" ? yellow : ink, ink);
+      ctx.restore();
+      ctx.fillStyle = ink;
+      if (p.master) fitText(ctx, "Meester-uitvinder: de geheime code gekraakt!", 1180, 900, 40, 700, family);
+      fitText(ctx, `${hu.title} · KOZ Kids`, 1255, 900, 36, 600, family);
+      return canvas;
+    }
+
+    // Het laatst gemaakte plaatje, met waar het van is: zelfde speler, naam,
+    // kleur en kleding hoeft niet opnieuw. ``diplomaToken`` voorkomt dat een
+    // trager oud plaatje een nieuwer overschrijft.
+    let diploma = { key: "", file: null };
+    let diplomaToken = 0;
+
+    function diplomaKey(p) {
+      return JSON.stringify([p.id, p.name, p.robotName, p.color, outfitOf(p) && outfitOf(p).id, p.master, p.level]);
+    }
+
+    /** Het lettertype moet geladen zijn, anders tekent het canvas in een
+     *  ander lettertype. Hoogstens twee seconden wachten. */
+    function fontsReady() {
+      const family = cssVar("--head", "system-ui").split(",")[0].trim();
+      const load = document.fonts && document.fonts.load ? Promise.all([document.fonts.load(`800 48px ${family}`), document.fonts.load(`600 48px ${family}`)]).catch(() => null) : Promise.resolve();
+      return Promise.race([load, new Promise(resolve => setTimeout(resolve, 2000))]);
+    }
+
+    function prepareDiploma(p, button, note) {
+      const key = diplomaKey(p);
+      const ready = file => {
+        button.disabled = false;
+        button.onclick = () => shareDiploma(file, button, note);
+      };
+      if (diploma.key === key && diploma.file) {
+        diplomaToken += 1; // een trager plaatje van een tussenstand telt niet meer
+        ready(diploma.file);
+        return;
+      }
+      const token = ++diplomaToken;
+      // Nooit een oud plaatje (met een oude naam) delen: wachten op het nieuwe.
+      button.disabled = true;
+      button.onclick = null;
+      fontsReady().then(() => {
+        if (token !== diplomaToken) return;
+        let canvas;
+        try {
+          canvas = diplomaCanvas(p);
+        } catch (error) {
+          canvas = null;
+        }
+        const failed = () => { note.textContent = "Een plaatje maken lukt niet op deze telefoon. Maak een schermafbeelding van je diploma."; };
+        if (!canvas) return failed();
+        canvas.toBlob(blob => {
+          if (token !== diplomaToken) return;
+          if (!blob) return failed();
+          diploma = { key, file: new File([blob], "robotdiploma.png", { type: "image/png" }) };
+          ready(diploma.file);
+        }, "image/png");
+      });
+    }
+
+    function downloadDiploma(file, note) {
+      const url = URL.createObjectURL(file);
+      const link = h("a", { href: url, download: file.name, hidden: true });
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      note.textContent = "Het plaatje staat bij je downloads.";
+    }
+
+    function shareDiploma(file, button, note) {
+      // Delen meteen in de tik (Safari wil dat); lukt delen niet, dan als download.
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator
+          .share({ files: [file], title: "Mijn robotdiploma" })
+          .then(() => { note.textContent = "Gedeeld! 🎉"; })
+          .catch(error => { if (!error || error.name !== "AbortError") downloadDiploma(file, note); });
+        return;
+      }
+      downloadDiploma(file, note);
+    }
+
+    function builtLine(p) {
+      return `heeft als ${levelName(p.level)} een robot gebouwd${p.robotName ? `: ${p.robotName}` : ""}!`;
+    }
+
     function diplomaScreen() {
       const hu = hunt();
       const p = player();
@@ -1234,16 +1506,20 @@
         save();
       }
       const robotName = h("input", { type: "text", id: "robot-robotnaam", maxlength: "20", value: p.robotName || "", placeholder: "Bijvoorbeeld Bliep" });
-      robotName.addEventListener("change", () => { p.robotName = robotName.value.trim().slice(0, 20); save(); app.render(); });
-      const colors = h(
-        "div",
-        { class: "robot-colors", role: "radiogroup", "aria-label": "Kleur van je robot" },
-        COLORS.map(color => {
-          const swatch = h("button", { type: "button", role: "radio", class: "robot-swatch", "aria-checked": p.color === color ? "true" : "false", "aria-label": `Kleur ${color}`, onclick: () => { p.color = color; save(); app.render(); } });
-          swatch.style.background = color;
-          return swatch;
-        }),
-      );
+      const built = h("p", { text: builtLine(p) });
+      const share = h("button", { type: "button", class: "button wide", disabled: "" }, "📸 Bewaar of deel je diploma");
+      const shareNote = h("p", { class: "muted small robot-share-note", "aria-live": "polite", text: "Op het plaatje staan je bijnaam en je robot, niet de code." });
+      // Bij elke letter bewaren en alleen de zin bijwerken: een hele nieuwe
+      // pagina zou de tik op de deelknop opslokken.
+      let typing = null;
+      robotName.addEventListener("input", () => {
+        p.robotName = robotName.value.trim().slice(0, 20);
+        save();
+        built.textContent = builtLine(p);
+        clearTimeout(typing);
+        typing = setTimeout(() => prepareDiploma(p, share, shareNote), 300);
+      });
+      prepareDiploma(p, share, shareNote);
       return [
         playerBar(),
         h(
@@ -1251,14 +1527,18 @@
           { class: "robot-diploma" },
           h("p", { class: "eyebrow", text: "Uitvindersdiploma" }),
           h("h1", { text: p.name }),
-          h("p", { text: `heeft als ${levelName(p.level)} een robot gebouwd${p.robotName ? `: ${p.robotName}` : ""}!` }),
+          built,
           robotDrawing(p, { big: true }),
           p.master ? h("p", { class: "robot-ok", text: "En de geheime code gekraakt. Meester-uitvinder! ⭐" }) : null,
           h("p", { class: "label", text: "Code voor de beloning" }),
           h("p", { class: "robot-diploma-code", text: p.diploma }),
           h("p", { class: "muted small", text: rewardText(hu, p) }),
         ),
-        h("section", { class: "card" }, h("label", { for: "robot-robotnaam", text: "Geef je robot een naam" }), robotName, h("p", { class: "label", text: "En een kleur" }), colors),
+        h("section", { class: "card" }, h("label", { for: "robot-robotnaam", text: "Geef je robot een naam" }), robotName),
+        share,
+        shareNote,
+        dressCard(p),
+        hu.stage_code_hash ? stagePanel(p) : null,
         h("a", { class: "button ghost wide", href: "#/robot" }, "Terug naar de robot"),
       ];
     }

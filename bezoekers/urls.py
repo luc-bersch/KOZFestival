@@ -37,6 +37,7 @@ urlpatterns = [
     path("teksten/routeknop/", views_extra.route_address, name="bezoekers_route"),
     path("drukte/", views_live.crowd, name="bezoekers_crowd"),
     path("drukte/<int:poi_id>/", views_live.crowd_set, name="bezoekers_crowd_set"),
+    path("drukte/podium/<int:stage_id>/", views_live.stage_delay, name="bezoekers_stage_delay"),
     path("voorbeeld/", views.preview, name="bezoekers_preview"),
     path("voorbeeld/inhoud.json", views.preview_content, name="bezoekers_preview_content"),
     path("teksten/", views.info_list, name="bezoekers_info"),

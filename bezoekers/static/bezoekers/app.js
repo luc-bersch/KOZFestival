@@ -1099,6 +1099,15 @@
 
   // --- Nu --------------------------------------------------------------------
 
+  /** C18: loopt het podium uit, dan zegt een label hoeveel. De tijden in het
+   *  pakket zijn al opgeschoven. */
+  function lateTag(act) {
+    if (!act.delay) return null;
+    // Wat al speelt begint niet later, het stopt later.
+    const text = at(act.start) <= now() ? `loopt ${act.delay} min uit` : `${act.delay} min later`;
+    return h("span", { class: "late-tag", text });
+  }
+
   function actRow(act, { showDay = false } = {}) {
     const place = stage(act.stage);
     const day = dayById(act.day);
@@ -1117,6 +1126,7 @@
           "span",
           { class: "act-main" },
           h("strong", { text: act.name }),
+          lateTag(act),
           h(
             "span",
             { class: "muted small" },
@@ -1172,9 +1182,17 @@
       const next = acts.find(act => at(act.start) > moment);
       if (!playing && !next) continue;
       const place = stage(id);
+      // Bij wat straks begint ook hoe lang nog, als dat binnen twee uur is.
+      const soon = act => (act && at(act.start) - moment < 2 * 3600000 ? h("span", { class: "stage-until", text: untilLabel(at(act.start), moment) }) : null);
       const line = (act, label) =>
         act
-          ? h("a", { class: "stage-line", href: `#/act/${act.id}` }, h("span", { class: label === "Nu" ? "now-badge" : "time", text: label === "Nu" ? "Nu" : act.start_label }), h("span", { class: "stage-act", text: act.name }), favourites.has(act.id) ? icon("hart", 16) : null)
+          ? h(
+              "a",
+              { class: "stage-line", href: `#/act/${act.id}` },
+              h("span", { class: label === "Nu" ? "now-badge" : "time", text: label === "Nu" ? "Nu" : act.start_label }),
+              h("span", { class: "stage-act" }, h("span", { text: act.name }), lateTag(act), label === "Nu" ? null : soon(act)),
+              favourites.has(act.id) ? icon("hart", 16) : null,
+            )
           : h("span", { class: "stage-line muted small" }, label === "Nu" ? "Nu even niets" : "Daarna niets meer");
       rows.push(
         h(
@@ -1204,7 +1222,7 @@
         { class: "next-fav-main" },
         h("span", { class: "label", text: "Jouw volgende favoriet" }),
         h("strong", { text: act.name }),
-        h("span", { class: "muted small", text: [untilLabel(at(act.start), moment), place ? place.name : null].filter(Boolean).join(" · ") }),
+        h("span", { class: "muted small", text: [untilLabel(at(act.start), moment), place ? place.name : null, act.delay ? lateTag(act).textContent : null].filter(Boolean).join(" · ") }),
       ),
       icon("verder", 18),
     );
@@ -1250,7 +1268,7 @@
               h("p", { class: "eyebrow" }, h("span", { class: "live-dot" }), place ? `Nu op ${place.name}` : "Nu"),
               h("a", { class: "hero-name", href: `#/act/${act.id}`, text: act.name }),
               progressBar(act, moment),
-              h("div", { class: "hero-foot" }, h("span", { text: `${act.start_label}${act.end_label ? `–${act.end_label}` : ""}` }), favButton(act, "dark")),
+              h("div", { class: "hero-foot" }, h("span", { text: `${act.start_label}${act.end_label ? `–${act.end_label}` : ""}${act.delay ? ` · ${lateTag(act).textContent}` : ""}` }), favButton(act, "dark")),
             ),
           );
         });

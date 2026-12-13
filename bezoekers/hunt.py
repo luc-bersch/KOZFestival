@@ -66,6 +66,7 @@ def bundle(hunt, poi_ids):
                 "poi": post.poi_id if post.poi_id in poi_ids else None,
                 "bonus": post.bonus,
                 "code_hash": secret_hash(post.code),
+                "parent_tip": post.parent_tip,
                 "tasks": tasks,
             }
         )
@@ -77,6 +78,9 @@ def bundle(hunt, poi_ids):
         "reward_place": hunt.reward_place,
         "codeword_hash": secret_hash(hunt.codeword) if normalise(hunt.codeword) else None,
         "codeword_length": len(normalise(hunt.codeword)),
+        # De podiumcode, als hash: je moet hem echt bij het podium horen.
+        "stage_code_hash": secret_hash(hunt.stage_code) if normalise(hunt.stage_code) else None,
+        "stage_when": hunt.stage_when if normalise(hunt.stage_code) else "",
         "levels": [
             {"id": level, "name": LEVEL_NAMES[level], "advice": LEVEL_ADVICE[level]} for level in LEVELS
         ],

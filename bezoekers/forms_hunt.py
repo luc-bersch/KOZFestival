@@ -7,8 +7,14 @@ from .models_hunt import CODE_LENGTH, Hunt, HuntPost, HuntTask, diploma_code_ok,
 class HuntForm(forms.ModelForm):
     class Meta:
         model = Hunt
-        fields = ["title", "intro", "reward", "master_reward", "reward_place", "codeword", "published"]
-        widgets = {"intro": forms.Textarea(attrs={"rows": 4, "maxlength": 600})}
+        fields = [
+            "title", "intro", "reward", "master_reward", "reward_place", "codeword",
+            "stage_code", "stage_when", "published",
+        ]
+        widgets = {
+            "intro": forms.Textarea(attrs={"rows": 4, "maxlength": 600}),
+            "stage_code": forms.TextInput(attrs={"autocapitalize": "characters", "spellcheck": "false"}),
+        }
 
     def clean_codeword(self):
         word = self.cleaned_data["codeword"].strip().upper()
@@ -16,11 +22,19 @@ class HuntForm(forms.ModelForm):
             raise forms.ValidationError("Alleen letters, zonder spaties.")
         return word
 
+    def clean_stage_code(self):
+        word = self.cleaned_data["stage_code"].strip().upper()
+        if word and not (word.isalpha() and 3 <= len(word) <= 12):
+            raise forms.ValidationError("Eén woord van 3 tot 12 letters, zonder spaties.")
+        if word and normalise(word) == normalise(self.cleaned_data.get("codeword", "")):
+            raise forms.ValidationError("Kies een ander woord dan de geheime code.")
+        return word
+
 
 class PostForm(forms.ModelForm):
     class Meta:
         model = HuntPost
-        fields = ["number", "part", "place", "poi", "code", "bonus", "active"]
+        fields = ["number", "part", "place", "poi", "code", "parent_tip", "bonus", "active"]
         widgets = {
             "number": forms.NumberInput(attrs={"min": 1, "max": 99, "inputmode": "numeric"}),
             "part": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld Antenne"}),

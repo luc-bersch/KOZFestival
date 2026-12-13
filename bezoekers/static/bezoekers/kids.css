@@ -73,7 +73,7 @@
 .robot-diploma .robot-ok { color: var(--ink); }
 .robot-colors { display: flex; flex-wrap: wrap; gap: 10px; }
 .robot-swatch { width: 48px; height: 48px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; }
-.robot-swatch[aria-checked="true"] { border-color: var(--text); }
+.robot-swatch[aria-pressed="true"] { border-color: var(--text); }
 
 /* Meenemen naar de app op het beginscherm of een andere telefoon */
 .robot-move h2 { margin: 0 0 8px; }
@@ -122,3 +122,15 @@
 @media (prefers-reduced-motion: reduce) {
   .robot-art *, .robot-art { animation: none !important; }
 }
+
+/* Aankleden: pet, zonnebril, strik en de gouden kroon (podiumcode). */
+.robot-art .acc { fill: var(--ink); stroke: var(--text); stroke-width: 1.5; }
+.robot-art .acc-strik, .robot-art .acc-kroon { fill: var(--yellow); stroke: var(--ink); }
+.robot-diploma .robot-art .acc { stroke: var(--ink); }
+.robot-outfits { margin-top: 4px; }
+.robot-share-note { margin: -4px 0 0; text-align: center; }
+.robot-outfits .chip[aria-pressed="true"] { background: var(--text); color: var(--ink); }
+.robot-outfits .chip { background: var(--bg); }
+.robot-parent-tip { border-left: 4px solid var(--yellow); }
+.robot-parent-tip summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
+.robot-swatch:focus-visible, .robot-outfits .chip:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }

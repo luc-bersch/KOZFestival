@@ -85,6 +85,19 @@ class Hunt(models.Model):
     reward_place = models.CharField(
         "waar de beloning ligt", max_length=80, blank=True, default="de infostand"
     )
+    stage_code = models.CharField(
+        "podiumcode",
+        max_length=12,
+        blank=True,
+        help_text="Een woord dat het kinderpodium op vaste tijden omroept. Wie het intypt, "
+        "krijgt een extra voor zijn robot. Leeg: geen podiumcode.",
+    )
+    stage_when = models.CharField(
+        "wanneer de podiumcode klinkt",
+        max_length=100,
+        blank=True,
+        default="Luister bij het kinderpodium: daar roepen ze hem een paar keer om.",
+    )
     published = models.BooleanField("zichtbaar in de app", default=False)
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
@@ -122,6 +135,12 @@ class HuntPost(models.Model):
         help_text="Een extra goed verstopt bord. Telt niet mee voor een complete robot.",
     )
     active = models.BooleanField("doet mee", default=True)
+    parent_tip = models.CharField(
+        "tip voor de ouder",
+        max_length=200,
+        blank=True,
+        help_text="Waar je het samen over kunt hebben, of hoe je helpt zonder het antwoord te verklappen.",
+    )
 
     class Meta:
         ordering = ["bonus", "number", "pk"]

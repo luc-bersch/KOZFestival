@@ -186,6 +186,30 @@ dagen gaat een antwoord vanzelf weg.
   Zonder toestemming voor de locatie blijft alleen de notitie. Tot vier uur na
   het sluiten van een dag staat op Nu een kaartje met de looproute.
 
+## Een podium loopt uit
+
+Op het scherm Drukte (Backstage, Bezoekersapp), onder *Hoe druk is het?*,
+staat per podium met optredens *Loopt een podium uit?*. De knoppen zetten een
+totaal (*Op tijd*, 5, 10, 15, 20, 30, 45 of 60 minuten), geen stap: twee keer
+tikken of twee organisatoren tegelijk geeft geen dubbele uitloop
+(`DELAY_CHOICES`, `views_live.stage_delay`, met `select_for_update`).
+
+Vanaf de eerste tik schuift op dat podium op wat dan nog speelt of komt
+(`Stage.delay_for`, `content.py`):
+
+- Wat al speelde houdt zijn begin; alleen het einde schuift. Ook een act die
+  volgens het schema al klaar was maar nog speelt, telt mee.
+- Alleen op de festivaldag van de tik (tot 05:00 de ochtend erna). Een
+  vergeten uitloop van gisteren telt niet en staat op Drukte als *Op tijd*.
+- Tijden in het pakket, het label "15 min later" in de app (ook op het kaartje
+  *Jouw volgende favoriet*), en de herinnering een kwartier vooraf. Een tweede
+  herinnering komt alleen als de tijd 10 minuten of meer verschuift
+  (`push.MOVED_ENOUGH`).
+- Een open app ziet het binnen een paar minuten (verversen plus cache).
+
+Op Nu staat bij wat straks begint ook "over 12 min". In het auditlog staat
+alleen het aantal minuten.
+
 ## De speurtocht "Bouw de robot"
 
 Het ontwerp staat in `Bezoekers app/02-KOZ-Kids-game.md`. Op het terrein
@@ -239,6 +263,23 @@ is er een opdracht voor drie niveaus (Robotje, Uitvinder, Meester-uitvinder).
   code krijgt maar één beloning (`HuntReward`, met audit
   `bezoekers.hunt_reward`). Er wordt niets over het kind bewaard.
 - **Zonder telefoon:** de stempelkaart om af te drukken, uit dezelfde posten.
+- **Tip voor de ouder** (per bord, veld *Tip voor de ouder*): staat ingeklapt
+  onder de opdracht. Waar je het samen over kunt hebben, of hoe je helpt
+  zonder het antwoord te verklappen.
+- **Aankleden:** zodra de kop er is kiest een kind een kleur en iets om aan te
+  trekken (pet, zonnebril, strik). Het staat bij de speler in localStorage en
+  gaat mee in de code van Meenemen.
+- **Podiumcode** (C17, veld *Podiumcode* bij de speurtocht): een woord dat het
+  kinderpodium op vaste tijden omroept. Wie het intypt krijgt een gouden kroon
+  voor de robot. Voor elk niveau en geen voorwaarde voor het diploma; in het
+  pakket staat alleen de hash, plus de tekst *wanneer de podiumcode klinkt*.
+  Bij *Borden afdrukken* komt er een blad voor de presentator bij met het
+  woord. Let op: de kroon is cosmetisch, niet geheim. Een handige ouder kan
+  het woord uit de hash raden; daar hangt dus nooit een echte beloning aan.
+- **Diploma als plaatje:** *Bewaar of deel je diploma* tekent het diploma op
+  een canvas (1080 × 1350, bijnaam, robot met kleur en kleding, niveau) en
+  deelt het met de deelknop van de telefoon, anders als download. Zonder de
+  code voor de beloning: het plaatje gaat de groepsapp in.
 
 ## Wat naar buiten gaat
 
@@ -426,8 +467,7 @@ Uit de beveiligingsreview van 28 november 2026; bewust nog niet opgelost.
 
 ## Nog te bouwen
 
-1. Speurtocht, later: het live-moment op het kinderpodium (een code op vaste
-   tijden), stickers per onderdeel bij de verenigingen, plaatjes bij
+1. Speurtocht, later: stickers per onderdeel bij de verenigingen, plaatjes bij
    opdrachten, en tellingen van hoeveel kinderen meedoen en klaar zijn.
 2. Drukte vanuit de crew-app: nu kan alleen wie de module Organisatie heeft
    het scherm Drukte gebruiken. Het ontwerp wil dat barcrew het met één tik
