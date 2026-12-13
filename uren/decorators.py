@@ -58,3 +58,18 @@ def role_required(attribute):
 volunteer_required = role_required("is_volunteer")
 controller_required = role_required("is_controller")
 admin_required = role_required("is_admin")
+
+
+def crew_or_admin_required(view):
+    """Wie meebouwt of het regelt: vrijwilligers en beheerders."""
+
+    @login_required
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        if not request.user.is_active_operator:
+            return _pending_response(request)
+        if not (request.user.is_volunteer or request.user.is_admin):
+            raise PermissionDenied
+        return view(request, *args, **kwargs)
+
+    return wrapped

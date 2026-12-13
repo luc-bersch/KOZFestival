@@ -121,3 +121,13 @@ beleid geen bevestiging: koppel dus direct na de overstap opnieuw.
   app.
 - **Mail.** Zonder `EMAIL_HOST` is er geen "wachtwoord vergeten"; een beheerder
   maakt dan een herstellink onder Crew.
+- **Foto's van de opbouw.** Een Railway-bucket in hetzelfde project, gekoppeld
+  met verwijzingen (zo komt de sleutel nooit in beeld):
+  `MEDIA_BUCKET=${{<bucket>.BUCKET}}`, `MEDIA_ENDPOINT=${{<bucket>.ENDPOINT}}`,
+  `MEDIA_REGION=${{<bucket>.REGION}}`,
+  `MEDIA_ACCESS_KEY_ID=${{<bucket>.ACCESS_KEY_ID}}` en
+  `MEDIA_SECRET_ACCESS_KEY=${{<bucket>.SECRET_ACCESS_KEY}}`. Zet bij de bucket
+  onder Settings › Browser access (CORS) een regel voor
+  `https://crew.koz-festival.nl` (methoden POST en GET). Zegt het tabblad
+  Credentials van de bucket dat hij path-style gebruikt, zet dan ook
+  `MEDIA_PATH_STYLE=1`. Zonder deze variabelen staat het tabblad *Foto's* uit.

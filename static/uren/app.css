@@ -1402,3 +1402,38 @@ body.auth-page {
 .koz-hero-sub strong { font-family: var(--font-display); font-weight: 400; font-size: 1.75rem; letter-spacing: .02em; vertical-align: -2px; margin-right: 2px; }
 @media (min-width: 640px) { .koz-hero { padding: 150px 32px 28px; } .koz-hero-title { font-size: 4.5rem; } }
 @media (prefers-color-scheme: dark) { .koz-hero::before { background-image: url("koz/start-donker.jpg"); } }
+
+/* C10: Jouw seizoen. Het plaatje schaalt mee, de verhouding blijft. */
+.season-image { display: block; width: 100%; max-width: 420px; height: auto; margin: 16px auto; border-radius: 16px; }
+
+/* C12: foto's van de opbouw. Drie per rij op de telefoon, meer op breder. */
+.photo-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+@media (min-width: 640px) { .photo-grid { grid-template-columns: repeat(5, 1fr); } }
+/* Geen overflow: hidden op de tegel zelf: dan viel het menu eraf. */
+.photo-tile { position: relative; aspect-ratio: 1; }
+.photo-open { position: relative; display: block; width: 100%; height: 100%; border-radius: 8px; overflow: hidden; background: var(--surface-container, #eee); }
+.photo-open img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-open img.photo-missing { display: none; }
+.photo-placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--on-surface-variant, #666); }
+.photo-placeholder svg { width: 32px; height: 32px; }
+.photo-open:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.photo-badge { z-index: 2; position: absolute; left: 6px; bottom: 6px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; }
+.photo-badge svg { width: 16px; height: 16px; }
+.photo-menu { position: absolute; top: 2px; right: 2px; z-index: 3; }
+.photo-menu > summary { color: #fff; }
+.upload-list .item-sub.error { color: var(--error, #b3261e); }
+
+/* Lopende tekst met de regels zoals ingetypt (berichten, notulen). */
+.event-text { white-space: pre-line; overflow-wrap: anywhere; }
+/* Op een tegel van een kleine 100 px is een knop van 48 px te veel: kleiner
+   in beeld, het menu zelf blijft gewoon. */
+.photo-menu > summary.icon-button { width: 44px; height: 44px; min-width: 44px; min-height: 44px; background: radial-gradient(circle, rgba(0, 0, 0, .45) 15px, transparent 16px); }
+.photo-menu > summary.icon-button svg { width: 18px; height: 18px; }
+.photo-badge svg { fill: currentColor; }
+/* Het menu klapt naar links open; in de linkerkolom zou het van het scherm
+   vallen, dus daar naar rechts. */
+.photo-tile:nth-child(3n+1) .photo-menu .menu-panel { left: 0; right: auto; }
+@media (min-width: 640px) {
+  .photo-tile:nth-child(3n+1) .photo-menu .menu-panel { left: auto; right: 0; }
+  .photo-tile:nth-child(5n+1) .photo-menu .menu-panel { left: 0; right: auto; }
+}

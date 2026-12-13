@@ -1,4 +1,6 @@
 <nav class="tabs" aria-label="Planning">
   <a href="{% url 'admin_planning' %}"{% if active == "wie_komt" %} aria-current="page"{% endif %}>Wie komt</a>
   <a href="{% url 'admin_build_days' %}"{% if active == "bouwdagen" %} aria-current="page"{% endif %}>Bouwdagen</a>
+  <a href="{% url 'crew_messages_admin' %}"{% if active == "bericht" %} aria-current="page"{% endif %}>Bericht</a>
+  {% if nav_photos %}<a href="{% url 'build_photos' %}"{% if active == "fotos" %} aria-current="page"{% endif %}>Foto's</a>{% endif %}
 </nav>

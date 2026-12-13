@@ -503,6 +503,7 @@ RATE_LIMIT_PASSKEY_API = int(os.environ.get("RATE_LIMIT_PASSKEY_API", "120"))
 RATE_LIMIT_EXPORT = int(os.environ.get("RATE_LIMIT_EXPORT", "12"))
 # Verzoeken aan de AI-dienst per account per uur: elk verzoek kost geld.
 RATE_LIMIT_AI_CALL = int(os.environ.get("RATE_LIMIT_AI_CALL", "20"))
+RATE_LIMIT_MEDIA_UPLOAD = int(os.environ.get("RATE_LIMIT_MEDIA_UPLOAD", "120"))
 # Festival-app: uploads en schrijfacties per account per vijf minuten.
 RATE_LIMIT_FESTIVAL_UPLOAD = int(os.environ.get("RATE_LIMIT_FESTIVAL_UPLOAD", "40"))
 RATE_LIMIT_FESTIVAL_WRITE = int(os.environ.get("RATE_LIMIT_FESTIVAL_WRITE", "300"))
@@ -581,3 +582,13 @@ WEFACT_API_KEY = os.environ.get("WEFACT_API_KEY", "").strip()
 WEFACT_API_URL = os.environ.get("WEFACT_API_URL", "https://api.mijnwefact.nl/v2/").strip()
 WEFACT_TAX_HIGH = os.environ.get("WEFACT_TAX_HIGH", "V21").strip()
 WEFACT_TAX_LOW = os.environ.get("WEFACT_TAX_LOW", "V9").strip()
+
+
+# C12: foto's en video's van de opbouw in een S3-compatibele bucket
+# (uren/media_store.py). Leeg: het onderdeel staat uit.
+MEDIA_BUCKET = os.environ.get("MEDIA_BUCKET", "")
+MEDIA_ENDPOINT = os.environ.get("MEDIA_ENDPOINT", "")
+MEDIA_REGION = os.environ.get("MEDIA_REGION", "auto")
+MEDIA_ACCESS_KEY_ID = os.environ.get("MEDIA_ACCESS_KEY_ID", "")
+MEDIA_SECRET_ACCESS_KEY = secret_value("MEDIA_SECRET_ACCESS_KEY", "MEDIA_SECRET_ACCESS_KEY_FILE")
+MEDIA_PATH_STYLE = os.environ.get("MEDIA_PATH_STYLE", "0") == "1"

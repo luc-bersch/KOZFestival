@@ -50,6 +50,7 @@ PRIVILEGED_PAGE_NAMES = {
     "admin_planning",
     "admin_build_days",
     "build_day_edit",
+    "crew_messages_admin",
     "passkey_policy_settings",
     "round_start",
     "round_detail",
@@ -64,6 +65,7 @@ ADMIN_SECTIONS = {
     "overzicht": {"admin_dashboard", "admin_entry_edit", "export_selection"},
     "planning": {
         "admin_planning", "admin_build_days", "build_day_edit", "build_day_delete",
+        "crew_messages_admin",
     },
     "crew": {
         "admin_accounts", "account_detail", "admin_badges", "invitation_create",
@@ -200,6 +202,8 @@ def navigation(request):
         ),
         "display_time_zone": settings.TIME_ZONE,
         "password_reset_enabled": bool(settings.EMAIL_HOST),
+        # C12: het tabblad Foto's alleen als de opslag is ingesteld.
+        "nav_photos": bool(settings.MEDIA_BUCKET and settings.MEDIA_ENDPOINT),
         "public_registration_enabled": bool(settings.PUBLIC_REGISTRATION),
         "has_active_passkey_global": SimpleLazyObject(has_active_passkey),
         "audit_chain_error": SimpleLazyObject(audit_chain_error),

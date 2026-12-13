@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Jouw seizoen · {{ platform_name }}{% endblock %}
+{% block page_title %}Jouw seizoen{% endblock %}
+{% block page_scripts %}<script src="{% static 'uren/season.js' %}" defer></script>{% endblock %}
+{% block page_actions %}{% hulp "Hier staan je goedgekeurde uren van dit seizoen en op hoeveel dagen je kwam bouwen. Uren die nog beoordeeld moeten worden, tellen pas mee als ze zijn goedgekeurd. Het plaatje kun je delen of bewaren; er staat geen naam op." %}{% endblock %}
+{% block content %}
+{% include "uren/_hours_tabs.html" with active="uren" %}
+{% if seasons %}
+<div class="chips" role="group" aria-label="Seizoen">
+  {% for season in seasons %}<a class="chip" href="{% url 'my_season' %}{% if not season.current %}?seizoen={{ season.cycle }}{% endif %}"{% if season.cycle == card.season.cycle %} aria-current="true"{% endif %}>{{ season.name }}</a>{% endfor %}
+</div>
+{% endif %}
+{% if card.hours %}
+<section class="card season-card">
+  <h2>{{ user.get_full_name.split.0|default:user.username }}, jij bouwde {% if card.season.current %}dit seizoen{% else %}in {{ card.season.name }}{% endif %} {{ card.hours }} uur mee aan {{ card.platform }}</h2>
+  <p class="muted">Op {{ card.days }} bouwdag{{ card.days|pluralize:"en" }}. Dank je wel!</p>
+  <img class="season-image" src="{{ image_url }}" alt="Plaatje: ik bouwde {{ card.hours }} uur mee op {{ card.days }} bouwdag{{ card.days|pluralize:'en' }}" width="1080" height="1350" loading="lazy">
+  <div class="form-actions">
+    <span class="inline-feedback" aria-live="polite"></span>
+    <a class="button" href="{{ image_url }}" download="mijn-seizoen.png">{% icoon "downloaden" %}Bewaren</a>
+    <button class="button filled" type="button" data-share-image="{{ image_url }}" data-share-text="Ik bouwde {{ card.hours }} uur mee aan {{ card.platform }}!" hidden>{% icoon "link" %}Delen</button>
+  </div>
+</section>
+{% else %}
+<div class="empty">{% icoon "afbeelding" %}<strong>Nog geen goedgekeurde uren</strong><p>Zodra je uren zijn goedgekeurd, staat hier je seizoen in één plaatje.</p></div>
+{% endif %}
+{% endblock %}

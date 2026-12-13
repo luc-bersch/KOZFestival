@@ -1608,12 +1608,14 @@ class AuditFilterForm(forms.Form):
         ("bezoekers", "Bezoekersapp: timetable en plattegrond"),
         ("clock", "Klokken"),
         ("credits", "Tegoeden"),
+        ("crew", "Berichten aan crew"),
         ("entry", "Urenbeoordeling"),
         ("export", "Downloads"),
         ("festival", "Festival: taken, lijsten en vergoedingen"),
         ("kiosk", "QR-schermen"),
         ("location", "Werkplekken"),
         ("manual", "Zelf ingevoerde uren"),
+        ("media", "Foto's van de opbouw"),
         ("nfc", "NFC-stickers"),
         ("passkey", "Toestellen"),
         ("planning", "Bouwdagen"),
@@ -1887,3 +1889,66 @@ class NFCTagForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["location"].empty_label = "Kies een werkplek"
+
+
+
+class CrewMessageForm(forms.Form):
+    """S6: een bericht aan de crew of aan wie er op een bouwdag komt."""
+
+    audience = forms.ChoiceField(
+        label="Aan", choices=(), widget=forms.RadioSelect, initial="iedereen"
+    )
+    build_day = forms.ModelChoiceField(
+        label="Bouwdag", queryset=BuildDay.objects.none(), required=False, empty_label="Kies een bouwdag"
+    )
+    title = forms.CharField(label="Onderwerp", max_length=120)
+    body = forms.CharField(
+        label="Bericht",
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 6, "maxlength": 2000}),
+    )
+    by_mail = forms.BooleanField(label="Ook per mail", required=False, initial=True)
+
+    def __init__(self, *args, **kwargs):
+        from .crew_messages import mail_available
+        from .models import CrewMessage
+
+        from django.db.models import Count, Q
+
+        from .crew_messages import audience
+
+        super().__init__(*args, **kwargs)
+        # Met het aantal erbij: je ziet vóór het versturen hoeveel mensen het krijgen.
+        everyone = audience(CrewMessage.Audience.EVERYONE).count()
+        self.fields["audience"].choices = [
+            (CrewMessage.Audience.EVERYONE, f"Iedereen van de crew ({everyone})"),
+            (CrewMessage.Audience.BUILD_DAY, CrewMessage.Audience.BUILD_DAY.label),
+        ]
+        # Vandaag en later: een bericht aan wie er gisteren was, heeft geen zin.
+        days = BuildDay.objects.filter(date__gte=timezone.localdate()).order_by("date").annotate(
+            coming=Count(
+                "availabilities",
+                filter=Q(availabilities__volunteer__status=User.Status.ACTIVE, availabilities__volunteer__is_active=True),
+            )
+        )
+        self.fields["build_day"].queryset = days
+        self.fields["build_day"].label_from_instance = lambda day: f"{day} ({day.coming} {'komt' if day.coming == 1 else 'komen'})"
+        if not mail_available():
+            del self.fields["by_mail"]
+
+    def clean_title(self):
+        # Eén regel: het onderwerp komt ook in de kop van de mail.
+        return " ".join(self.cleaned_data["title"].split())
+
+    def clean_body(self):
+        return self.cleaned_data["body"].replace("\r\n", "\n").replace("\x00", "").strip()
+
+    def clean(self):
+        from .models import CrewMessage
+
+        cleaned = super().clean()
+        if cleaned.get("audience") == CrewMessage.Audience.BUILD_DAY and not cleaned.get("build_day"):
+            self.add_error("build_day", "Kies de bouwdag.")
+        if cleaned.get("audience") != CrewMessage.Audience.BUILD_DAY:
+            cleaned["build_day"] = None
+        return cleaned

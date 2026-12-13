@@ -48,6 +48,7 @@ ICONEN = {
     "schild": '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>',
     "activiteit": '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
     "afbeelding": '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+    "afspelen": '<path d="M7 4.5v15l12.5-7.5z"/>',
     "filter": '<path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3Z"/>',
     "prullenbak": '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
     "potlood": '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',

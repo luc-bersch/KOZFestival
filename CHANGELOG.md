@@ -1,5 +1,23 @@
 # Changelog
 
+## Bericht aan crew, jouw seizoen en foto's van de opbouw — 2026-12-13
+
+- **S6 Bericht aan crew.** Onder Planning › *Bericht* stuurt een beheerder een
+  bericht aan de hele crew of aan wie er op een bouwdag komt (ook via
+  *Bericht* bij een dag onder *Wie komt*). Het staat meteen in de app, met een
+  pushmelding; met *Ook per mail* gaat het binnen een paar minuten ook per
+  mail. Onder het formulier staat wat er verstuurd is en hoeveel mails er weg
+  zijn.
+- **C10 Jouw seizoen.** Onder *Mijn uren*: hoeveel uur je dit seizoen
+  meebouwde en op hoeveel dagen, met een plaatje om te delen of te bewaren.
+- **C12 Foto's van de opbouw.** Tabblad *Foto's*: zet foto's en filmpjes bij
+  een bouwdag. Ze gaan rechtstreeks naar de opslag; de locatie gaat uit
+  foto's. Je eigen foto's kun je verwijderen, beheerders alles. Staat pas aan
+  als de opslag (Railway-bucket) is gekoppeld.
+- Pushmeldingen gaan sneller weg (30 per minuut in plaats van 10).
+- Nieuwe afhankelijkheid: `boto3` (opslag).
+- Migratie: ja (`uren.0066_crewbericht_fotos`).
+
 ## Weekoverzicht, vergaderagenda en vraag het de app — 2026-12-13
 
 - **C13 Weekoverzicht.** *Mijn week* toont ook de deadlines van anderen deze

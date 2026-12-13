@@ -52,6 +52,30 @@ def _allow_scanner_sources(policy):
     return "; ".join(directives)
 
 
+def _allow_media_origin(policy, origin):
+    """C12: op de fotopagina mag de browser naar de bucket uploaden
+    (connect-src, alleen die ene herkomst) en een gekozen filmpje lokaal
+    openen voor het voorbeeldplaatje (media-src blob:). Bekijken gaat via een
+    doorverwijzing in een nieuw tabblad en heeft hier niets nodig."""
+    extra = {"connect-src": origin, "media-src": "blob:"}
+    directives = []
+    found = set()
+    for raw_directive in policy.split(";"):
+        directive = raw_directive.strip()
+        if not directive:
+            continue
+        name = directive.split()[0]
+        if name in extra:
+            found.add(name)
+            if extra[name] not in directive.split():
+                directive = f"{directive} {extra[name]}"
+        directives.append(directive)
+    for name, value in extra.items():
+        if name not in found:
+            directives.append(f"{name} 'self' {value}")
+    return "; ".join(directives)
+
+
 class SecurityHeadersMiddleware:
     """Headers not currently supplied by Django's SecurityMiddleware."""
 
@@ -70,6 +94,12 @@ class SecurityHeadersMiddleware:
         )
         if camera_allowed or visitor_camera:
             content_security_policy = _allow_scanner_sources(content_security_policy)
+        if match and match.url_name == "build_photos":
+            from .media_store import origin
+
+            media_origin = origin()
+            if media_origin:
+                content_security_policy = _allow_media_origin(content_security_policy, media_origin)
         response["Content-Security-Policy"] = content_security_policy
         # Ook de locatie, alleen op die pagina: "Mijn fiets staat hier" bewaart
         # de plek op de telefoon (bezoekers/static/bezoekers/app.js, parkHere).

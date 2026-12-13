@@ -2424,6 +2424,7 @@ class Notification(models.Model):
         SHIFT_PLANNED = "shift_planned", "Ingepland"
         CREDIT_AWARDED = "credit_awarded", "Tegoed behaald"
         PASSKEY_ADDED = "passkey_added", "Telefoon gekoppeld"
+        CREW_MESSAGE = "crew_message", "Bericht van de organisatie"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -2998,6 +2999,9 @@ class AuditEvent(models.Model):
         "planning.buildday_created": "Bouwdag toegevoegd",
         "planning.buildday_updated": "Bouwdag aangepast",
         "planning.buildday_deleted": "Bouwdag verwijderd",
+        "crew.message_sent": "Bericht aan de crew verstuurd",
+        "media.build_photo_added": "Foto of video van de opbouw toegevoegd",
+        "media.build_photo_deleted": "Foto of video van de opbouw verwijderd",
         "account.modules_updated": "Modules van een account aangepast",
         "festival.task_deleted": "Taak verwijderd",
         "festival.task_list_deleted": "Takenlijst verwijderd",
@@ -3246,3 +3250,91 @@ class TagKeyTransition(models.Model):
             models.UniqueConstraint(fields=("badge",), condition=Q(completed_at__isnull=True), name="one_pending_badge_transition"),
             models.UniqueConstraint(fields=("uid",), condition=Q(completed_at__isnull=True), name="one_pending_physical_transition"),
         ]
+
+
+
+class CrewMessage(models.Model):
+    """S6: een bericht van de beheerder aan de crew, of aan wie er op een
+    bouwdag komt. Iedereen krijgt een melding in de app (met push); wie een
+    mailadres heeft, krijgt het ook per mail. De mails gaan via de worker
+    (``uren.crew_messages.deliver_mail``), niet in het verzoek zelf."""
+
+    class Audience(models.TextChoices):
+        EVERYONE = "iedereen", "Iedereen van de crew"
+        BUILD_DAY = "bouwdag", "Wie komt op een bouwdag"
+
+    title = models.CharField("onderwerp", max_length=120)
+    body = models.TextField("bericht")
+    audience = models.CharField(max_length=10, choices=Audience.choices)
+    build_day = models.ForeignKey(
+        "BuildDay", null=True, blank=True, on_delete=models.SET_NULL, related_name="messages"
+    )
+    by_mail = models.BooleanField(default=True)
+    sent_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+    def __str__(self):
+        return self.title
+
+
+class CrewMessageRecipient(models.Model):
+    """Wie een bericht kreeg, en hoe het met de mail staat. Bepaalt ook wie
+    het bericht mag lezen."""
+
+    class Mail(models.TextChoices):
+        NONE = "", "Geen mail"
+        PENDING = "wacht", "Wacht"
+        SENDING = "bezig", "Bezig"
+        SENT = "verstuurd", "Verstuurd"
+        FAILED = "mislukt", "Mislukt"
+
+    message = models.ForeignKey(CrewMessage, on_delete=models.CASCADE, related_name="recipients")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    mail = models.CharField(max_length=10, choices=Mail.choices, blank=True, default="")
+    attempts = models.PositiveSmallIntegerField(default=0)
+    claimed_at = models.DateTimeField(null=True, blank=True)
+    mailed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("message", "user"), name="crew_message_once_per_user"),
+        ]
+        indexes = [models.Index(fields=("mail",), name="crew_message_mail_state")]
+
+
+
+class BuildPhoto(models.Model):
+    """C12: een foto of video van de opbouw. Het bestand staat in de bucket
+    (``uren.media_store``); hier staan de gegevens en een klein voorbeeld."""
+
+    class Kind(models.TextChoices):
+        PHOTO = "foto", "Foto"
+        VIDEO = "video", "Video"
+
+    build_day = models.ForeignKey(
+        "BuildDay", null=True, blank=True, on_delete=models.SET_NULL, related_name="photos"
+    )
+    day = models.DateField("dag")
+    kind = models.CharField(max_length=5, choices=Kind.choices)
+    key = models.CharField(max_length=200, unique=True, editable=False)
+    content_type = models.CharField(max_length=60)
+    name = models.CharField(max_length=160, blank=True)
+    size = models.BigIntegerField(default=0)
+    thumbnail = models.BinaryField(blank=True, default=bytes, editable=False)
+    ready = models.BooleanField(default=False)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-day", "-created_at")
+        indexes = [models.Index(fields=("ready", "day"), name="build_photo_ready_day")]
+
+    def __str__(self):
+        return self.name or self.key

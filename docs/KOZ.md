@@ -135,6 +135,37 @@ Vergoedingen, alleen beheerders).
 - **Vast bedrag voor de organisatie**: een gelijke correctie op ieders saldo;
   het bankbestand komt daarna uit Tegoeden, Uitbetalen.
 
+## Crew: bericht, seizoen en foto's
+
+- **Bericht aan crew** (S6, Beheer › Planning › Bericht, alleen beheerders met
+  toestelbevestiging): aan iedereen of aan wie er op een bouwdag komt (ook via
+  *Bericht* bij een dag onder *Wie komt*). Iedereen krijgt een melding in de
+  app (met push). Met *Ook per mail* zet de app per ontvanger een mail in de
+  rij (`CrewMessageRecipient`); de worker (`runworker`) verstuurt ze in
+  porties via Brevo (`uren/crew_messages.py`). Rijen worden eerst geclaimd
+  (`bezig`) en daarna één voor één bijgewerkt, zodat een omvallende worker
+  hoogstens één dubbele mail geeft. Een storing bij de mailserver telt niet
+  als poging; een geweigerd adres na drie keer wel (*mislukt*).
+- **Jouw seizoen** (C10, Mijn uren): goedgekeurde uren (zonder oefenuren) en
+  het aantal dagen met uren, met een deelplaatje van 1080 × 1350
+  (`uren/season_card.py`, Pillow met de lettertypen uit `static/uren/fonts`).
+  Geen naam op het plaatje. Delen gaat met de deelknop van de telefoon
+  (`static/uren/season.js`), anders met *Bewaren*.
+- **Foto's van de opbouw** (C12, tabblad *Foto's* onder Mijn uren en
+  Planning): vrijwilligers en beheerders zetten foto's en filmpjes bij een
+  bouwdag van de afgelopen 60 dagen. De bestanden staan in een Railway-bucket
+  (`uren/media_store.py`, variabelen in `docs/RAILWAY.md`); zonder bucket
+  staat het tabblad uit. De telefoon stuurt het bestand rechtstreeks naar de
+  bucket met een ondertekend formulier (type en grootte vast, een kwartier
+  geldig); daarna controleert de server of het er is en bewaart een klein
+  voorbeeld (`uren/photos.py`, alleen JPEG tot 2048 px). Foto's worden op de
+  telefoon eerst opnieuw opgeslagen, zodat de locatie (EXIF) er niet mee gaat;
+  bij filmpjes en heic buiten Safari lukt dat niet. Grenzen: foto 30 MB,
+  filmpje 300 MB, 5 GB per account per etmaal. Eigen foto's kun je
+  verwijderen, beheerders alles; lukt weghalen uit de bucket niet, dan probeert
+  de worker het opnieuw. Er is nog geen bewaartermijn: foto's blijven staan
+  tot iemand ze verwijdert.
+
 ## Testen en uitrollen
 
 ```powershell

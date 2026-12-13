@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views, views_planning
+from . import views, views_messages, views_photos, views_planning
 
 
 urlpatterns = [
@@ -233,6 +233,16 @@ urlpatterns = [
         views_planning.build_day_delete,
         name="build_day_delete",
     ),
+    path("beheer/planning/bericht/", views_messages.crew_messages_admin, name="crew_messages_admin"),
+    path("bericht/<int:message_id>/", views_messages.crew_message, name="crew_message"),
+    path("mijn-seizoen/", views_messages.my_season, name="my_season"),
+    path("opbouw-fotos/", views_photos.build_photos, name="build_photos"),
+    path("opbouw-fotos/nieuw/", views_photos.build_photo_start, name="build_photo_start"),
+    path("opbouw-fotos/<int:photo_id>/klaar/", views_photos.build_photo_done, name="build_photo_done"),
+    path("opbouw-fotos/<int:photo_id>/klein.jpg", views_photos.build_photo_thumbnail, name="build_photo_thumbnail"),
+    path("opbouw-fotos/<int:photo_id>/", views_photos.build_photo_file, name="build_photo_file"),
+    path("opbouw-fotos/<int:photo_id>/verwijderen/", views_photos.build_photo_delete, name="build_photo_delete"),
+    path("mijn-seizoen/plaatje.png", views_messages.my_season_image, name="my_season_image"),
     path("beschikbaarheid/", views_planning.availability, name="availability"),
     path("beschikbaarheid/week/<str:week>/", views_planning.availability_week, name="availability_week"),
     path(

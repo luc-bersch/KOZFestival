@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Bericht aan crew · {{ platform_name }}{% endblock %}
+{% block page_title %}Planning{% endblock %}
+{% block page_actions %}{% hulp "Stuur een bericht aan iedereen van de crew, of alleen aan wie er op een bouwdag komt. Iedereen ziet het als melding in de app (met een pushbericht als dat aan staat). Met Ook per mail krijgt iedereen met een mailadres het ook per mail; die mails gaan binnen een paar minuten weg." %}{% endblock %}
+{% block content %}
+{% include "uren/_planning_tabs.html" with active="bericht" %}
+<form method="post" class="card fields" data-requires-passkey data-confirm="Bericht nu versturen? Iedereen die het krijgt, ziet het meteen in de app{% if form.by_mail %} en krijgt het per mail als Ook per mail aan staat{% endif %}." data-confirm-label="Versturen">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="errorlist nonfield" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  <fieldset class="field">
+    <legend>{{ form.audience.label }}</legend>
+    <div class="choices">{% for option in form.audience %}<label class="choice">{{ option.tag }}<span>{{ option.choice_label }}</span></label>{% endfor %}</div>
+    {{ form.audience.errors }}
+  </fieldset>
+  <div class="field{% if form.build_day.errors %} has-error{% endif %}">{{ form.build_day.label_tag }}{{ form.build_day }}{{ form.build_day.errors }}<span class="helptext">Alleen bij Wie komt op een bouwdag.</span></div>
+  <div class="field{% if form.title.errors %} has-error{% endif %}">{{ form.title.label_tag }}{{ form.title }}{{ form.title.errors }}</div>
+  <div class="field{% if form.body.errors %} has-error{% endif %}">{{ form.body.label_tag }}{{ form.body }}{{ form.body.errors }}</div>
+  {% if form.by_mail %}<label class="check">{{ form.by_mail }}<span>Ook per mail</span></label>{% endif %}
+  <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">{% icoon "mail" %}Versturen</button></div>
+</form>
+
+{% if history %}
+<section class="section">
+  <div class="section-head"><h2>Verstuurd</h2></div>
+  <ul class="list">
+    {% for item in history %}
+      <li>
+        <span class="item-lead icon-tile">{% icoon "mail" %}</span>
+        <div class="item-main">
+          <span class="item-title"><a class="item-link" href="{% url 'crew_message' item.pk %}">{{ item.title }}</a></span>
+          <span class="item-sub">{{ item.created_at|date:"j M H:i" }} · {% if item.build_day %}wie komt op {{ item.build_day.date|datum }}{% else %}iedereen{% endif %} · {{ item.total }} {% if item.total == 1 %}persoon{% else %}mensen{% endif %}{% if item.by_mail %} · mail: {{ item.sent }} verstuurd{% if item.pending %}, {{ item.pending }} wacht{% endif %}{% if item.failed %}, {{ item.failed }} mislukt{% endif %}{% endif %}</span>
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

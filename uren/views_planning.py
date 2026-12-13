@@ -210,6 +210,7 @@ def admin_planning(request):
                 else ""
             ),
             "build_day_count": BuildDay.objects.filter(date__gte=today).count(),
+            "today": today,
         },
     )
 

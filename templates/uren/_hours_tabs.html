@@ -3,4 +3,5 @@
   {% if nav_credits_visible %}<a href="{% url 'credits' %}"{% if active == "tegoeden" %} aria-current="page"{% endif %}>Tegoeden</a>{% endif %}
   <a href="{% url 'availability' %}"{% if active == "beschikbaar" %} aria-current="page"{% endif %}>Wanneer kun je?</a>
   <a href="{% url 'activities' %}"{% if active == "activiteiten" %} aria-current="page"{% endif %}>Activiteiten</a>
+  {% if nav_photos %}<a href="{% url 'build_photos' %}"{% if active == "fotos" %} aria-current="page"{% endif %}>Foto's</a>{% endif %}
 </nav>

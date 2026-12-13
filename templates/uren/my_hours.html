@@ -14,6 +14,15 @@
 {% endblock %}
 {% block content %}
 {% include "uren/_hours_tabs.html" with active="uren" %}
+{% if user.is_volunteer %}
+<ul class="list">
+  <li>
+    <span class="item-lead icon-tile">{% icoon "afbeelding" %}</span>
+    <div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'my_season' %}">Jouw seizoen</a></span><span class="item-sub">Je uren en bouwdagen in één plaatje, om te delen</span></div>
+    <span class="item-trail">{% icoon "verder" %}</span>
+  </li>
+</ul>
+{% endif %}
 {% include "uren/_my_hours_live.html" %}
 
 {% endblock %}

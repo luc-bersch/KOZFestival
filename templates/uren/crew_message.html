@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ message.title }} · {{ platform_name }}{% endblock %}
+{% block page_title %}Bericht{% endblock %}
+{% block content %}
+<article class="card">
+  <h2>{{ message.title }}</h2>
+  <p class="muted small">{% if message.sent_by %}{{ message.sent_by.get_full_name|default:message.sent_by.username }} · {% endif %}{{ message.created_at|date:"j F Y, H:i" }}{% if message.build_day %} · voor wie komt op {{ message.build_day.date|datum }}{% endif %}</p>
+  <p class="event-text">{{ message.body }}</p>
+</article>
+{% endblock %}

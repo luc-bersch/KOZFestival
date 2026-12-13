@@ -17,3 +17,14 @@ def collected_staticfiles():
     # A reused test directory may contain an older kiosk.js despite an existing
     # manifest. Browser regressions must always exercise this source tree.
     call_command("collectstatic", "--noinput", verbosity=0)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_media_store(monkeypatch):
+    """Geen test praat ooit met de echte bucket (uren/media_store.py)."""
+    from uren import media_store
+
+    def blocked():
+        raise RuntimeError("Tests mogen de echte opslag niet bereiken.")
+
+    monkeypatch.setattr(media_store, "_client", blocked)

@@ -166,7 +166,17 @@ class Command(BaseCommand):
             cleanup_expired_action_keys()
             cleanup_expired_runtime_state()
             from uren.push import deliver_pending
-            deliver_pending(limit=10)
+            deliver_pending(limit=30)
+            # Los gevangen: een haperende mailserver of bucket mag de rest van
+            # de ronde (en de hartslag) niet tegenhouden.
+            from uren.crew_messages import deliver_mail
+            from uren.photos import cleanup_unfinished
+
+            for extra in (deliver_mail, cleanup_unfinished):
+                try:
+                    extra()
+                except Exception as extra_exc:  # noqa: BLE001
+                    self.stderr.write(f"{extra.__name__} mislukt: {extra_exc.__class__.__name__}")
             update_values = {
                 "last_seen_at": timezone.now(),
                 "last_success_at": timezone.now(),

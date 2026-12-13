@@ -9,7 +9,7 @@
 
 {% for day in planning_days %}
   <section class="section" id="bouwdag-{{ day.build_day.pk }}">
-    <div class="section-head"><h2>{{ day.date|datum }}{% if day.build_day.label %} · {{ day.build_day.label }}{% endif %}</h2></div>
+    <div class="section-head"><h2>{{ day.date|datum }}{% if day.build_day.label %} · {{ day.build_day.label }}{% endif %}</h2>{% if day.coming_count and day.date >= today %}<a class="button text" href="{% url 'crew_messages_admin' %}?dag={{ day.build_day.pk }}">{% icoon "mail" %}Bericht</a>{% endif %}</div>
     {% if day.build_day.note %}<p class="muted small">{{ day.build_day.note }}</p>{% endif %}
     <div class="stats day-counts">
       <div class="stat"><span class="stat-value">{{ day.coming_count }}</span><span class="stat-label">{% if day.coming_count == 1 %}komt{% else %}komen{% endif %}</span></div>

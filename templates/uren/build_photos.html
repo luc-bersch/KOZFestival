@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Foto's van de opbouw · {{ platform_name }}{% endblock %}
+{% block page_title %}Foto's{% endblock %}
+{% block page_scripts %}<script src="{% static 'uren/photos.js' %}" defer></script>{% endblock %}
+{% block page_actions %}
+{% hulp "Zet foto's en filmpjes van een bouwdag neer: een mooie terugblik, en de organisatie gebruikt ze voor social media. Zet er alleen iets neer waar de mensen op de foto mee akkoord zijn. Iedereen van de crew ziet de foto's en wie ze neerzette. Je eigen foto's kun je weer verwijderen. Een iPhone-foto (heic) opent op een Android-telefoon of computer soms alleen als download." %}
+{% if available and upload_days %}
+<details class="sheet" data-photo-sheet>
+  <summary class="fab">{% icoon "uploaden" %}Toevoegen</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Foto's toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form class="dialog-body fields" data-photo-upload data-start-url="{% url 'build_photo_start' %}" data-done-url="{% url 'build_photo_done' 0 %}">
+      {% csrf_token %}
+      <div class="field"><label for="foto-dag">Bouwdag</label>
+        <select id="foto-dag" name="build_day" required>{% for day in upload_days %}<option value="{{ day.pk }}">{{ day.date|datum }}{% if day.label %} · {{ day.label }}{% endif %}</option>{% endfor %}</select>
+      </div>
+      <div class="field"><label for="foto-bestanden">Foto's en filmpjes</label>
+        <input id="foto-bestanden" type="file" name="files" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm" multiple required>
+        <span class="helptext">Foto tot {{ max_photo_mb }} MB, filmpje tot {{ max_video_mb }} MB.</span>
+      </div>
+      <ul class="list upload-list" data-upload-list hidden></ul>
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">{% icoon "uploaden" %}Uploaden</button></div>
+    </form>
+  </div>
+</details>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% if user.is_volunteer %}{% include "uren/_hours_tabs.html" with active="fotos" %}{% elif user.is_admin %}{% include "uren/_planning_tabs.html" with active="fotos" %}{% endif %}
+{% if not available %}
+  <div class="empty">{% icoon "afbeelding" %}<strong>Foto's staan nog niet aan</strong><p>De opslag voor foto's en filmpjes is nog niet ingesteld.</p></div>
+{% else %}
+  {% for group in groups %}
+    <section class="section">
+      <div class="section-head"><h2>{{ group.day|datum }}{% if group.label %} · {{ group.label }}{% endif %}</h2><span class="group-meta">{{ group.photos|length }}</span></div>
+      <ul class="photo-grid">
+        {% for photo in group.photos %}
+          <li class="photo-tile">
+            <a class="photo-open" href="{% url 'build_photo_file' photo.pk %}" target="_blank" rel="noopener" aria-label="{{ photo.get_kind_display }} openen{% if photo.uploaded_by %}, van {{ photo.uploaded_by.get_full_name }}{% endif %}">
+              {% if photo.has_thumb %}<img src="{% url 'build_photo_thumbnail' photo.pk %}" alt="" loading="lazy" width="240" height="240" data-photo-fallback>{% endif %}
+              <span class="photo-placeholder" aria-hidden="true">{% if photo.kind == "video" %}{% icoon "afspelen" %}{% else %}{% icoon "afbeelding" %}{% endif %}</span>
+              {% if photo.kind == "video" %}<span class="photo-badge">{% icoon "afspelen" %}</span>{% endif %}
+            </a>
+            <details class="menu photo-menu" data-dismiss-on-outside>
+              <summary class="icon-button" aria-label="Meer">{% icoon "meer" %}</summary>
+              <div class="menu-panel">
+                {% if photo.uploaded_by %}<p class="menu-label">Van {{ photo.uploaded_by.get_full_name }}</p>{% endif %}
+                <a class="menu-item" href="{% url 'build_photo_file' photo.pk %}?bewaren=1">{% icoon "downloaden" %}Bewaren</a>
+                {% if photo.may_delete %}<hr><form method="post" action="{% url 'build_photo_delete' photo.pk %}" data-confirm="{{ photo.get_kind_display }} verwijderen?" data-confirm-label="Verwijderen">{% csrf_token %}<input type="hidden" name="pagina" value="{{ page }}"><button class="menu-item danger" type="submit">{% icoon "prullenbak" %}Verwijderen</button></form>{% endif %}
+              </div>
+            </details>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% empty %}
+    <div class="empty">{% icoon "afbeelding" %}<strong>Nog geen foto's</strong><p>{% if upload_days %}Zet de eerste foto van een bouwdag neer met Toevoegen.{% else %}Na de eerste bouwdag kun je hier foto's en filmpjes neerzetten.{% endif %}</p></div>
+  {% endfor %}
+  {% if previous_page or next_page %}
+  <nav class="form-actions" aria-label="Meer foto's">
+    {% if previous_page %}<a class="button" href="?pagina={{ previous_page }}">Nieuwer</a>{% endif %}
+    {% if next_page %}<a class="button" href="?pagina={{ next_page }}">Ouder</a>{% endif %}
+  </nav>
+  {% endif %}
+{% endif %}
+{% endblock %}
