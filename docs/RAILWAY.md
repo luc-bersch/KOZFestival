@@ -155,9 +155,18 @@ Backstage). Dat kan, omdat de bezoekersapp licht is:
   als Railway (2 workers, 4 threads) haalde 1370 per seconde zonder fouten,
   met 200 telefoons tegelijk (p95 182 ms).
 
-**Belastingsproef in april** (`scripts/belasting_bezoekers.py`): draai hem
-tegen de echte app op een rustig moment, in overleg, bijvoorbeeld 300
-telefoons een minuut lang. Wordt het krap, dan in deze volgorde:
+**Belastingsproef op de echte app (16 december 2026)**, met
+`python scripts/belasting_bezoekers_echt.py https://app.koz-festival.nl 250 40`:
+elke telefoon doet een eerste bezoek (pagina, stijlen, scripts, lettertypes,
+plattegrond en foto's, meldingen, pakket, acht zinnen van de speurtocht) en
+gebruikt de app daarna zonder pauze. Met 250 telefoons, 40 seconden: 358
+verzoeken per seconde, 6 MB per seconde onverpakt, 1 fout op ruim 14.000,
+pakket p95 0,8 s. Los daarvan gemeten: de server gebruikte minder dan één
+processorkern (Railway, Metrics), de grens lag bij de laptop die de proef
+draaide, en de crew-app (`/healthz`) bleef even snel (0,1 s).
+
+Herhaal de proef als het hele programma erin staat, op een rustig moment en
+in overleg. Wordt het krap, dan in deze volgorde:
 
 1. `WEB_WORKERS` ophogen (bijvoorbeeld 4) en Railway meer geheugen geven;
 2. een CDN (bijvoorbeeld Cloudflare) alleen voor `app.koz-festival.nl`. Dat
