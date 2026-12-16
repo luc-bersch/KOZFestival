@@ -109,13 +109,47 @@ overstap naar koz-festival.nl (Beheer op Backstage), koppelt iedereen opnieuw.
 Tot een beheerder opnieuw koppelt, vragen zijn beheeracties bij optioneel
 beleid geen bevestiging: koppel dus direct na de overstap opnieuw.
 
+## De start en de databaserol
+
+`scripts/railway_start.sh` doet bij elke start, in deze volgorde:
+
+1. de sleutels klaarzetten (`scripts/railway_secrets.py`);
+2. de migraties, als eigenaar van de database;
+3. huisstijl, passkeybeleid en de eenmalige stappen
+   (`python manage.py koz_eenmalig`);
+4. de beperkte rol `koz_app` maken en rechten geven
+   (`python manage.py koz_app_rol`), en vanaf dan als die rol verbinden. Die
+   rol mag het auditlog alleen lezen en aanvullen, de triggers niet
+   uitzetten, en de tabel met sleutels niet lezen. Het wachtwoord is afgeleid
+   van `DJANGO_SECRET_KEY`; er hoeft niets bewaard te worden;
+5. de achtergrondtaken (herinneringen, facturen, worker, pushmeldingen) en de
+   webserver.
+
+Lukt stap 4 niet, dan start de app als eigenaar met "LET OP: beperkte
+databaserol mislukt" in het log. **Noodknop:** de variabele `KOZ_APP_ROL=0`
+laat de app weer als eigenaar verbinden (Railway rolt dan opnieuw uit). Let
+op bij het vervangen van `DJANGO_SECRET_KEY`: dan verandert ook het
+wachtwoord van `koz_app`, en kan de oude container tijdens de uitrol een
+minuut geen nieuwe verbindingen maken.
+
+## Controle vóór de uitrol
+
+Elke push naar `main` draait de controle op GitHub (`.github/workflows/
+controle.yml`: lint, migraties, tests). Met **Wait for CI** aan (Railway, de
+service, Settings, Deploy) rolt Railway alleen uit als die slaagt. Elke maandag
+kijkt `beveiliging.yml` of er bekende lekken in de onderdelen zitten; rood
+betekent een onderdeel bijwerken, het houdt geen uitrol tegen.
+
 ## Verschillen met een eigen server
 
 - **Back-ups.** De back-upcontainer uit `compose.yaml` draait hier niet. Zet
   back-ups van de database aan in Railway of maak ze zelf; zonder back-up is
   alles weg bij een fout.
-- **Auditketen.** Het externe ankerpunt staat in `/tmp` en verdwijnt bij een
-  herstart. Voor een blijvend ankerpunt: een volume en `AUDIT_CHECKPOINT_PATH`.
+- **Auditketen.** Met de bucket (zie Foto's) staat het externe ankerpunt in
+  de bucket (`AUDIT_CHECKPOINT_PATH=bucket:audit/checkpoint.json`, zet het
+  startscript zelf) en blijft het over herstarts heen. Zonder bucket staat het
+  in `/tmp`. Is de bucket even weg, dan slaat de controle het anker die ronde
+  over; dat is geen breuk.
 - **Pushberichten.** Werken pas met `VAPID_PRIVATE_KEY` en `VAPID_CONTACT`
   (`python manage.py generate_vapid_key`). Zonder staan meldingen alleen in de
   app.

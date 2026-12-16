@@ -23,7 +23,7 @@ Wat er gebeurt, in één transactie:
 
 import json
 from datetime import datetime
-from datetime import timezone as dt_timezone
+from datetime import UTC
 from decimal import Decimal
 from pathlib import Path
 
@@ -42,7 +42,7 @@ from uren.models import AuditEvent
 DATA = Path(__file__).resolve().parents[2] / "kaartbestanden"
 MARKER = "bezoekers.auto_setup_2027"
 # Een kaart die vóór dit moment is geüpload, is de oude versie.
-OLD_BEFORE = datetime(2026, 11, 29, 19, 0, tzinfo=dt_timezone.utc)
+OLD_BEFORE = datetime(2026, 11, 29, 19, 0, tzinfo=UTC)
 
 
 class Command(BaseCommand):

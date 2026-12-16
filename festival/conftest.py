@@ -5,7 +5,7 @@ import pytest
 from festival.models import Edition, ModuleAccess
 from uren.models import User
 
-PASSWORD = "een-lang-testwachtwoord"
+PASSWORD = "een-lang-testwachtwoord"  # noqa: S105 - alleen in tests
 
 
 def make_user(username, **extra):

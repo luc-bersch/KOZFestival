@@ -82,11 +82,11 @@ fi
 # Sinds 1.11.0 verbinden web en worker als een eigen databaserol zonder
 # superuser (FB-003). Zolang die niet is ingesteld blijft alles werken, maar
 # beschermen de append-only-triggers niets. Niet blokkerend: de omzetting is
-# een bewuste stap uit docs/DEPLOY.md, "Databaserollen".
+# een bewuste stap uit docs/archief/DEPLOY.md, "Databaserollen".
 app_user="$(sed -n 's/^POSTGRES_APP_USER=//p' .env | head -n1)"
 if [ -z "$app_user" ]; then
   red "    LET OP: POSTGRES_APP_USER is leeg — web en worker verbinden als databaseeigenaar."
-  red "            Zie docs/DEPLOY.md, 'Databaserollen'."
+  red "            Zie docs/archief/DEPLOY.md, 'Databaserollen'."
 fi
 # Het ankerpunt van de auditketen. Bestaat de map niet, dan maakt Docker hem
 # als root aan en kan de worker (uid 10001) er niet in schrijven: elke
@@ -174,7 +174,7 @@ done
 # de afgelopen 90 dagen een échte hersteltest is gedraaid.
 #
 # Niets riep dit script ooit automatisch aan: het stond alleen in de checklist
-# in docs/DEPLOY.md. Daardoor kon de eis "bewijs dat een back-up terug te zetten
+# in docs/archief/DEPLOY.md. Daardoor kon de eis "bewijs dat een back-up terug te zetten
 # is" maandenlang onvervuld blijven terwijl elke geautomatiseerde controle groen
 # stond — de nachtelijke back-up werd gemaakt, de checksum klopte, de kopie ging
 # naar de HDD. Dat bewijst dat de bytes overleven, niet dat er een werkende

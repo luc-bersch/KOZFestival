@@ -95,3 +95,19 @@ def view_url(key, *, download_name=""):
 
 def delete(key):
     _client().delete_object(Bucket=settings.MEDIA_BUCKET, Key=key)
+
+
+def read_bytes(key):
+    """Inhoud van een klein object, of ``None`` als het er niet is."""
+    from botocore.exceptions import ClientError
+
+    try:
+        return _client().get_object(Bucket=settings.MEDIA_BUCKET, Key=key)["Body"].read()
+    except ClientError as exc:
+        if exc.response.get("Error", {}).get("Code") in {"NoSuchKey", "404"}:
+            return None
+        raise
+
+
+def write_bytes(key, data, content_type="application/json"):
+    _client().put_object(Bucket=settings.MEDIA_BUCKET, Key=key, Body=data, ContentType=content_type)

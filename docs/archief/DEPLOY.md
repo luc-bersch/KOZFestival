@@ -1,7 +1,7 @@
 # Productie
 
 De stack draaien, bereikbaar maken, back-uppen en bewaken.
-Voor bediening: [GEBRUIK.md](GEBRUIK.md). Voor het waarom: [DESIGN.md](DESIGN.md).
+Voor bediening: [GEBRUIK.md](../GEBRUIK.md). Voor het waarom: [DESIGN.md](../DESIGN.md).
 
 ## Productiestart met Docker
 

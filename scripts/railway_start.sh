@@ -19,56 +19,45 @@ if [ -n "${INITIAL_ADMIN_PASSWORD:-}" ]; then
 else
   echo "Geen INITIAL_ADMIN_PASSWORD gezet: eerste beheerder overgeslagen."
 fi
-python manage.py koz_huisstijl
-# Passkeys optioneel, één keer en alleen als niemand het beleid ooit koos.
-python manage.py koz_passkeybeleid
-# Eén keer: de bezoekersapp van 2027 klaarzetten en openen (zie het commando).
-python manage.py koz_bezoekersapp_2027 || echo "koz_bezoekersapp_2027 mislukt; de app start gewoon."
-# Eén keer: de teksten (veelgestelde vragen, paklijst) van stap 4.
-python manage.py koz_bezoekersapp_teksten || echo "koz_bezoekersapp_teksten mislukt; de app start gewoon."
-python manage.py koz_bezoekersapp_podia || echo "koz_bezoekersapp_podia mislukt; de app start gewoon."
-# Eén keer: de teksten met [haken] (EHBO, hulp, kind kwijt, garderobe) invullen.
-python manage.py koz_bezoekersapp_hulpteksten || echo "koz_bezoekersapp_hulpteksten mislukt; de app start gewoon."
-python manage.py koz_bezoekersapp_bereikbaarheid || echo "koz_bezoekersapp_bereikbaarheid mislukt; de app start gewoon."
-# Eén keer: de takenlijst Na het festival, met het eerste punt (zie het commando).
-python manage.py koz_na_het_festival || echo "koz_na_het_festival mislukt; de app start gewoon."
-# Eén keer: de sponsorpakketten uit de brochure van 2027 (zie het commando).
-python manage.py koz_sponsorpakketten_2027 || echo "koz_sponsorpakketten_2027 mislukt; de app start gewoon."
+# Huisstijl, passkeybeleid en de eenmalige stappen, in één proces
+# (festival/management/commands/koz_eenmalig.py).
+python manage.py koz_eenmalig || echo "koz_eenmalig mislukt; de app start gewoon."
 
-# Het ankerpunt van de auditketen; /tmp is hier de enige schrijfbare plek en
-# overleeft een herstart niet. Een vaste plek vraagt een Railway-volume.
-export AUDIT_CHECKPOINT_PATH="${AUDIT_CHECKPOINT_PATH:-/tmp/audit-checkpoint.json}"
+# Vanaf hier verbindt de app als de beperkte rol koz_app, niet als eigenaar:
+# dan kan ook een lek in de app het auditlog niet wissen of de triggers
+# uitzetten (uren/management/commands/koz_app_rol.py). Lukt dat niet, dan
+# start de app als eigenaar en staat dat in het log. Noodknop: zet de
+# variabele KOZ_APP_ROL=0.
+if [ "${KOZ_APP_ROL:-1}" = "1" ]; then
+  # Alleen de ene exportregel overnemen, niets anders wat op stdout belandt.
+  if role_env="$(python manage.py koz_app_rol | grep '^export DATABASE_URL=')" && [ -n "$role_env" ]; then
+    eval "$role_env"
+  else
+    echo "LET OP: beperkte databaserol mislukt; de app verbindt als eigenaar."
+  fi
+fi
 
-(
-  while true; do
-    python manage.py festival_herinneringen || true
-    sleep 3600
-  done
-) &
+# Het ankerpunt van de auditketen. Met een bucket staat het daar (blijft over
+# herstarts heen); anders in /tmp, dat een herstart niet overleeft.
+if [ -n "${MEDIA_BUCKET:-}" ] && [ -n "${MEDIA_ENDPOINT:-}" ] && [ -n "${MEDIA_ACCESS_KEY_ID:-}" ] && [ -n "${MEDIA_SECRET_ACCESS_KEY:-}" ]; then
+  export AUDIT_CHECKPOINT_PATH="${AUDIT_CHECKPOINT_PATH:-bucket:audit/checkpoint.json}"
+else
+  export AUDIT_CHECKPOINT_PATH="${AUDIT_CHECKPOINT_PATH:-/tmp/audit-checkpoint.json}"
+fi
+
+sh -c 'while true; do python manage.py festival_herinneringen || true; sleep 3600; done' &
 
 # Elk uur: is een factuur van een sponsordeal verstuurd of betaald (WeFact)?
-(
-  while true; do
-    python manage.py sponsoring_facturen || true
-    sleep 3600
-  done
-) &
+sh -c 'while true; do python manage.py sponsoring_facturen || true; sleep 3600; done' &
 
-(
-  while true; do
-    python manage.py runworker --interval 60 || true
-    sleep 10
-  done
-) &
+sh -c 'while true; do python manage.py runworker --interval 60 || true; sleep 10; done' &
 
 # Pushmeldingen voor bezoekers: elke halve minuut een ronde.
-(
-  while true; do
-    python manage.py bezoekers_meldingen --lus 30 || true
-    sleep 10
-  done
-) &
+sh -c 'while true; do python manage.py bezoekers_meldingen --lus 30 || true; sleep 10; done' &
 
+# De lussen hierboven zijn eigen processen (sh -c), geen kopie van dit script:
+# zo zien ze alleen de omgeving van nu, met de beperkte databaserol, en niet
+# meer de oorspronkelijke DATABASE_URL van de eigenaar.
 exec gunicorn feestbouwers.wsgi:application \
   --bind "0.0.0.0:${PORT:-8000}" \
   --workers "${WEB_WORKERS:-2}" --threads "${WEB_THREADS:-4}" --timeout 30 \

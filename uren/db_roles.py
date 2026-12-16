@@ -26,6 +26,10 @@ from django.db import connection, transaction
 APPEND_ONLY_FOR_APP = ("uren_auditevent",)
 # Tabellen waar de app alleen mag lezen.
 READ_ONLY_FOR_APP = ("uren_auditchainanchor", "django_migrations")
+# Tabellen waar de app niet bij mag: de sleutels die het startscript op Railway
+# als eigenaar leest (scripts/railway_secrets.py). Een lek in de app mag ze niet
+# kunnen uitlezen.
+NO_ACCESS_FOR_APP = ("koz_installatie_geheim",)
 
 
 def apply_app_role_grants(role, using_connection=None):
@@ -65,6 +69,8 @@ def apply_app_role_grants(role, using_connection=None):
         for table in tables:
             name = quote(table)
             statements.append(f"REVOKE ALL ON TABLE {name} FROM {target}")
+            if table in NO_ACCESS_FOR_APP:
+                continue
             if table in APPEND_ONLY_FOR_APP:
                 statements.append(f"GRANT SELECT, INSERT ON TABLE {name} TO {target}")
             elif table in READ_ONLY_FOR_APP:
@@ -122,6 +128,17 @@ def ensure_app_role(role, password, using_connection=None):
             .as_string(raw)
         )
     return True
+
+
+def derived_password(secret_key, role):
+    """Een vast wachtwoord voor de rol, afgeleid van de geheime sleutel van de
+    app. Zo hoeft het nergens bewaard te worden en blijft het gelijk over
+    herstarts heen: een oude container die tijdens een uitrol nog draait, kan
+    dan nog steeds verbinden."""
+    import hashlib
+    import hmac
+
+    return hmac.new(secret_key.encode(), f"koz-app-db:{role}".encode(), hashlib.sha256).hexdigest()
 
 
 def _app_role_password(settings):

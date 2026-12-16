@@ -14,6 +14,7 @@ wijziging zichtbaar, maar twee dingen kon de keten op zichzelf niet zien
 """
 
 import hashlib
+import logging
 import json
 import os
 import tempfile
@@ -28,6 +29,8 @@ from django.utils import timezone
 from .locking import serialised
 from .middleware import current_request, request_ip
 from .models import AuditChainAnchor, AuditEvent
+
+logger = logging.getLogger(__name__)
 
 AUDIT_CHAIN_LOCK = 734822
 CURRENT_HASH_VERSION = 2
@@ -262,17 +265,61 @@ def verify_chain():
 # --- Het externe ankerpunt ----------------------------------------------------
 
 
-def checkpoint_path():
-    value = getattr(settings, "AUDIT_CHECKPOINT_PATH", "")
-    return Path(value) if value else None
+# ``AUDIT_CHECKPOINT_PATH=bucket:audit/checkpoint.json`` legt het ankerpunt in
+# de bucket van de foto's (Railway): een bestand in /tmp overleeft geen
+# herstart, en de database zelf is precies wat het anker moet controleren.
+BUCKET_PREFIX = "bucket:"
+
+
+@dataclass(frozen=True)
+class BucketCheckpoint:
+    key: str
+
+    def __str__(self):
+        return f"{BUCKET_PREFIX}{self.key}"
+
+
+def checkpoint_path(value=None):
+    value = getattr(settings, "AUDIT_CHECKPOINT_PATH", "") if value is None else value
+    if not value:
+        return None
+    if value.startswith(BUCKET_PREFIX):
+        return BucketCheckpoint(value[len(BUCKET_PREFIX):])
+    return Path(value)
+
+
+def _bucket_errors():
+    from botocore.exceptions import BotoCoreError, ClientError
+
+    return (BotoCoreError, ClientError)
+
+
+def _read_checkpoint(path):
+    if isinstance(path, BucketCheckpoint):
+        from . import media_store
+
+        try:
+            raw = media_store.read_bytes(path.key)
+        except _bucket_errors() as exc:
+            # De bucket is even niet bereikbaar: dat is geen breuk in de
+            # keten. Deze ronde zonder anker; de volgende probeert het weer.
+            logger.warning("Ankerpunt in de bucket niet bereikbaar: %s", exc.__class__.__name__)
+            return None
+        return None if raw is None else raw.decode("utf-8")
+    if not path.exists():
+        return None
+    return path.read_text(encoding="utf-8")
 
 
 def load_checkpoint(path=None):
     path = path or checkpoint_path()
-    if path is None or not path.exists():
+    if path is None:
+        return None
+    text = _read_checkpoint(path)
+    if text is None:
         return None
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(text)
         return {"sequence": int(data["sequence"]), "hash": str(data["hash"])}
     except (ValueError, KeyError, TypeError) as exc:
         raise AuditChainError(f"Het ankerpunt in {path} is onleesbaar: {exc}") from exc
@@ -288,6 +335,11 @@ def compare_with_checkpoint(head, checkpoint):
     if checkpoint is None:
         return
     if head.sequence < checkpoint["sequence"]:
+        newer = AuditEvent.objects.filter(sequence=checkpoint["sequence"]).first()
+        if newer is not None and newer.event_hash == checkpoint["hash"]:
+            # Een andere worker (tijdens een uitrol) zag al een nieuwer hoofd;
+            # die positie staat er gewoon, dus er is niets ingekort.
+            return
         raise AuditChainError(
             f"Auditketen ingekort: het vastgelegde hoofd stond op positie "
             f"{checkpoint['sequence']}, nu op {head.sequence}."
@@ -321,6 +373,21 @@ def write_checkpoint(head, path=None):
         "pruned": head.pruned,
         "verified_at": timezone.now().isoformat(),
     }
+    if isinstance(path, BucketCheckpoint):
+        from . import media_store
+
+        # Twee workers tegelijk (tijdens een uitrol): het anker gaat nooit
+        # terug naar een ouder hoofd.
+        current = load_checkpoint(path)
+        if current is not None and current["sequence"] > head.sequence:
+            return False
+        try:
+            # Eén PUT vervangt het object in zijn geheel; half geschreven kan niet.
+            media_store.write_bytes(path.key, json.dumps(payload, sort_keys=True).encode())
+        except _bucket_errors() as exc:
+            logger.warning("Ankerpunt in de bucket niet bij te werken: %s", exc.__class__.__name__)
+            return False
+        return True
     # Atomair vervangen: een half geschreven ankerpunt zou de volgende
     # controle laten falen op iets wat geen manipulatie is.
     path.parent.mkdir(parents=True, exist_ok=True)

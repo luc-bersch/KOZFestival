@@ -1,7 +1,7 @@
 """Regressions for the code audit of 2 November 2026.
 
 Each test names the finding it guards. The report and the status per finding
-are in docs/AUDIT_20261102.md.
+are in docs/archief/AUDIT_20261102.md.
 """
 import io
 from datetime import timedelta

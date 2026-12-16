@@ -1,7 +1,7 @@
 # Gebruik
 
 De app bedienen: passkeys, bouwdagen, uren beoordelen, signalen en beheer.
-Voor productie: [DEPLOY.md](DEPLOY.md).
+Voor productie: [DEPLOY.md](archief/DEPLOY.md).
 
 ### Voor vrijwilligers in het kort
 
@@ -64,7 +64,7 @@ andermans uren te zien krijgt op een gedeeld toestel. Zonder verbinding toont de
 app daarom alleen "Je bent offline" met een knop om het opnieuw te proberen.
 
 Installeren vraagt HTTPS. Op de gewone opstelling regelt SWAG dat; zie
-[DEPLOY.md](DEPLOY.md).
+[DEPLOY.md](archief/DEPLOY.md).
 
 ### QR-code scannen vanuit het vrijwilligersdashboard
 
@@ -929,7 +929,7 @@ met een oudere app een https-instellink niet kan openen:
 Zet de tweede pas om nadat elk beheertoestel een APK heeft die de intentfilter
 voor `/nfc/instellen/` declareert. De volledige volgorde, met de
 `adb`-controles en het terugrolpad, staat in
-[DEPLOY.md](DEPLOY.md) onder *App Links
+[DEPLOY.md](archief/DEPLOY.md) onder *App Links
 uitrollen*.
 
 Locatie en klokmodus worden bij iedere nieuwe scan server-side gelezen en vereisen geen nieuwe NFC-personalisatie. Sleutelrotatie vereist een nieuwe fysieke tap.

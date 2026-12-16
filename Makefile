@@ -52,7 +52,7 @@ backup: ## Nu een back-up maken
 restore: ## Herstellen — toont de noodherstelprocedure
 	@echo 'Productie terugzetten: make disaster-restore BACKUP=/backups/feestbouwers-….sql.gz.enc'
 	@echo 'Beschikbare back-ups:  docker compose exec backup ls -1 /backups'
-	@echo 'Zie docs/DEPLOY.md, "Noodherstel".'
+	@echo 'Zie docs/archief/DEPLOY.md, "Noodherstel".'
 
 # Vervangt de productiedatabase door een back-up. De huidige database blijft
 # bestaan onder een andere naam; zie scripts/container_disaster_restore.sh.

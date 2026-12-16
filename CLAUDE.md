@@ -6,17 +6,18 @@ Instructions for AI assistants working in this repository.
 
 FeestBouwers ("KOZ Crew") is a Django 5.2 + htmx PWA for the build-up season of
 KOZ Festival: about 100 volunteers clock hours on build days (kiosk QR, NFC
-stickers, badges, manual entry) and earn coins, tickets or money. It runs in
-production on this host via Docker Compose behind SWAG. The UI, the docs and the
+stickers, badges, manual entry) and earn coins, tickets or money. It now runs as the
+KOZ Festival app on Railway (see the section at the bottom); the Docker
+Compose/SWAG setup for an own server is archived (`docs/archief/`). The UI, the docs and the
 commit messages are in Dutch; code identifiers and code comments are mostly
 English, with Dutch where a comment explains domain rules.
 
 ## Read first
 
 - `README.md`: overview and the index of the docs.
-- `docs/ONDERHOUD.md`: maintenance runbook (what to do when, updates, incidents).
+- `docs/RAILWAY.md`: production on Railway (variables, start, backups).
 - `docs/DEV.md`: tests, the gate, updating dependencies.
-- `docs/DEPLOY.md`: production, database roles, backups, retention, rollback.
+- `docs/archief/`: the own-server runbooks (DEPLOY, ONDERHOUD) and old audits.
 - `docs/UI.md`: the design system. Follow it for every screen.
 - `docs/DESIGN.md`: why the anti-fraud and audit design is the way it is.
 - `CHANGELOG.md`: what changed per version.

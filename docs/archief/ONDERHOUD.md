@@ -2,7 +2,7 @@
 
 Dit document is voor wie FeestBouwers zelf in de lucht houdt. Het zegt wat je
 wanneer doet, hoe je een update veilig uitrolt en wat je doet als iets rood
-wordt. De achtergrond staat in [DEPLOY.md](DEPLOY.md) en [DEV.md](DEV.md); hier
+wordt. De achtergrond staat in [DEPLOY.md](DEPLOY.md) en [DEV.md](../DEV.md); hier
 staan de stappen.
 
 Alle commando's draai je op de server in `/data/FeestBouwers`.
@@ -16,7 +16,7 @@ Alle commando's draai je op de server in `/data/FeestBouwers`.
 | Elke maand | Updates bekijken | [Afhankelijkheden bijwerken](#afhankelijkheden-bijwerken) |
 | Elk kwartaal | Hersteltest | `make verify-restore`, daarna `make preflight` |
 | Elk kwartaal | Backblaze-kopie terughalen en openen | [Hersteltest van de off-site kopie](#hersteltest-van-de-off-site-kopie) |
-| Eind seizoen | Seizoen afsluiten, tegoeden uitreiken | [Seizoen afsluiten](GEBRUIK.md#seizoen-afsluiten-een-nieuwe-urenperiode-starten) |
+| Eind seizoen | Seizoen afsluiten, tegoeden uitreiken | [Seizoen afsluiten](../GEBRUIK.md#seizoen-afsluiten-een-nieuwe-urenperiode-starten) |
 | Jaarlijks | Bewaartermijnen, privacytekst, beheerders | [Jaarlijks](#jaarlijks) |
 
 Een Django-securityrelease wacht niet op de maandronde. Zie
@@ -36,7 +36,7 @@ securityrelease.
 3. **Pas de versies aan** in `requirements.txt`, `requirements-dev.txt` en
    `requirements-backup.in`.
 4. **Hercompileer alle drie de locks in één keer** (zie het commando in
-   [DEV.md](DEV.md#afhankelijkheden-bijwerken)). Controleer met
+   [DEV.md](../DEV.md#afhankelijkheden-bijwerken)). Controleer met
    `git diff -- 'requirements*.lock' | grep -E '^[-+][a-z]'` dat alleen
    verandert wat je verwacht.
 5. **Pas eventueel `uren/tests/test_dependency_floor.py` aan** als de update
@@ -71,7 +71,7 @@ volgende LTS ruim daarvoor, buiten het opbouwseizoen.
 
 `make gate` meldt een verschoven digest van `python:3.13-slim` of `postgres`
 met een `LET OP`. Dat blokkeert niets. Werk de digest bij volgens
-[DEV.md](DEV.md#afhankelijkheden-bijwerken) (stap 2), in `Dockerfile` én
+[DEV.md](../DEV.md#afhankelijkheden-bijwerken) (stap 2), in `Dockerfile` én
 `Dockerfile.backup`, en rol daarna uit zoals hierboven.
 
 ## Als iets rood wordt
@@ -120,7 +120,7 @@ eerst een back-up maken, niets resetten.
   Wachtwoord vergeten** een link. Is er geen andere beheerder:
   `docker compose exec web python manage.py changepassword GEBRUIKERSNAAM`.
 - Telefoon met de passkey kwijt: zie *Toestel kwijt* in
-  [GEBRUIK.md](GEBRUIK.md#toestel-kwijt).
+  [GEBRUIK.md](../GEBRUIK.md#toestel-kwijt).
 - *Even wachten* na foute pogingen: na een kwartier kan het weer, en vanaf een
   ander netwerk direct.
 

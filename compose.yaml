@@ -84,7 +84,7 @@ services:
       POSTGRES_HOST: db
       # Web verbindt als de applicatierol, niet als de eigenaar/superuser uit
       # het postgres-image (FB-003). Zolang POSTGRES_APP_USER leeg is, blijft
-      # het de eigenaar — zie docs/DEPLOY.md, "Databaserollen".
+      # het de eigenaar — zie docs/archief/DEPLOY.md, "Databaserollen".
       POSTGRES_USER: ${POSTGRES_APP_USER:-${POSTGRES_USER:-feestbouwers}}
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
       DJANGO_SECRET_KEY_FILE: /run/secrets/django_secret_key

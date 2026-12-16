@@ -16,7 +16,7 @@ mislukte of gedeeltelijke flow activeert de tag niet. De app detecteert per
 sleutel of de overgang al is uitgevoerd. Ook na het verlopen van de tijdelijke
 autorisatie kan beheer een nieuwe instellink maken die dezelfde onafgemaakte
 transitie hervat. Na succesvolle serverafronding wordt bij een retry niet opnieuw
-gepersonaliseerd. Zie `docs/AUDIT_FIXES.md` voor de officiële protocolbronnen,
+gepersonaliseerd. Zie `docs/archief/AUDIT_FIXES.md` voor de officiële protocolbronnen,
 countergeneraties en de nog benodigde hardwareacceptatie.
 
 De provisioning-API vervoert tagsleutels en accepteert daarom uitsluitend HTTPS. Bij gebruik via een server-IP moet het TLS-certificaat dat IP-adres als Subject Alternative Name bevatten en door het Android-toestel worden vertrouwd.

@@ -1,4 +1,3 @@
-from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 
@@ -40,7 +39,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        path = Path(options["checkpoint"]) if options["checkpoint"] else checkpoint_path()
+        path = checkpoint_path(options["checkpoint"]) if options["checkpoint"] else checkpoint_path()
         try:
             head = verify_chain()
             if not options["reset_checkpoint"]:
@@ -88,5 +87,5 @@ class Command(BaseCommand):
             self.stdout.write(
                 "Let op: de app verbindt als superuser of als eigenaar van de "
                 "audittabel. Dan kunnen de triggers worden uitgeschakeld; zie "
-                "docs/DEPLOY.md, 'Databaserollen'."
+                "docs/archief/DEPLOY.md, 'Databaserollen'."
             )

@@ -1,0 +1,26 @@
+# S11: bekende lekken in de onderdelen (pip-audit). Elke maandag en met de hand.
+# Rood betekent: een onderdeel bijwerken (docs/DEV.md). Dit houdt een uitrol
+# niet tegen, zodat een dringende reparatie altijd kan.
+name: Beveiliging onderdelen
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pip-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: pip-audit
+        run: |
+          pip install --disable-pip-version-check pip-audit==2.10.1
+          pip-audit --no-deps --disable-pip --progress-spinner off -r requirements.lock

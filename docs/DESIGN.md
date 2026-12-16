@@ -95,7 +95,7 @@ De algemene uitnodigingslink is de scherpere variant van datzelfde risico: die m
 ## Tegoeden
 
 De historische waardering, financiële retentie en transactieregels zijn uitgebreid.
-Zie [AUDIT_FIXES.md](AUDIT_FIXES.md) voor het actuele snapshotmodel, de betekenis
+Zie [AUDIT_FIXES.md](archief/AUDIT_FIXES.md) voor het actuele snapshotmodel, de betekenis
 van regelgeldigheid en verschilboekingen na correcties van afgesloten perioden.
 
 Tegoeden worden **berekend, niet opgeslagen** — met één uitzondering. De regels
@@ -245,7 +245,7 @@ bankwissel de geschiedenis niet herschrijft.
 ## Pasjes
 
 Het actuele personalisatieprofiel en de officiële NXP-protocolverwijzingen staan
-in [AUDIT_FIXES.md](AUDIT_FIXES.md). ASCII-counterweergave is MSB-first; de
+in [AUDIT_FIXES.md](archief/AUDIT_FIXES.md). ASCII-counterweergave is MSB-first; de
 binaire invoer voor cryptografie is LSB-first. Counterhergebruik wordt per
 niet-wrappende sleutelgeneratie gecontroleerd.
 

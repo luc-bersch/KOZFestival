@@ -79,7 +79,7 @@ uv pip compile requirements.txt --generate-hashes --python-version 3.13 \
 
 Draai daarna de hele poort én `make e2e`: stap 6 van de poort en de
 browsertests zijn de enige die uitwijzen of een sprong iets breekt. Een
-volledig uitgewerkte update-ronde staat in [ONDERHOUD.md](ONDERHOUD.md#afhankelijkheden-bijwerken).
+volledig uitgewerkte update-ronde staat in [ONDERHOUD.md](archief/ONDERHOUD.md#afhankelijkheden-bijwerken).
 
 ### SEPA-schema's
 

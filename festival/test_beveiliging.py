@@ -37,7 +37,7 @@ def festival_routes():
     from festival import urls
 
     for pattern in urls.urlpatterns:
-        kwargs = {name: 999_999 for name in pattern.pattern.converters}
+        kwargs = dict.fromkeys(pattern.pattern.converters, 999999)
         yield pattern.name, reverse(pattern.name, kwargs=kwargs)
     yield "start", reverse("start")
 
@@ -50,7 +50,7 @@ def crew_routes():
     from festival import urls_crew
 
     for pattern in urls_crew.urlpatterns:
-        kwargs = {name: 999_999 for name in pattern.pattern.converters}
+        kwargs = dict.fromkeys(pattern.pattern.converters, 999999)
         yield pattern.name, reverse(pattern.name, kwargs=kwargs)
 
 
