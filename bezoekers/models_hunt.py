@@ -80,23 +80,10 @@ class Hunt(models.Model):
         "geheime code (Meester-uitvinder)",
         max_length=12,
         blank=True,
-        help_text="Het woord dat de letters van de posten samen vormen, bijvoorbeeld ROBOT.",
+        help_text="Het woord dat de letters van de posten samen vormen, bijvoorbeeld STROOM.",
     )
     reward_place = models.CharField(
         "waar de beloning ligt", max_length=80, blank=True, default="de infostand"
-    )
-    stage_code = models.CharField(
-        "podiumcode",
-        max_length=12,
-        blank=True,
-        help_text="Een woord dat het kinderpodium op vaste tijden omroept. Wie het intypt, "
-        "krijgt een extra voor zijn robot. Leeg: geen podiumcode.",
-    )
-    stage_when = models.CharField(
-        "wanneer de podiumcode klinkt",
-        max_length=100,
-        blank=True,
-        default="Luister bij het kinderpodium: daar roepen ze hem een paar keer om.",
     )
     published = models.BooleanField("zichtbaar in de app", default=False)
     updated_by = models.ForeignKey(

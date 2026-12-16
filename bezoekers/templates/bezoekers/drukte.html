@@ -3,12 +3,11 @@
 {% block title %}Drukte · {{ platform_name }}{% endblock %}
 {% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'bezoekers/beheer.css' %}">{% endblock %}
 {% block page_title %}Bezoekersapp{% endblock %}
-{% block page_actions %}{% hulp "Tik per plek hoe druk het is. Bezoekers zien het op de kaart, zodat ze naar een rustigere bar of toilet lopen. Na een tijd zonder nieuwe tik verdwijnt het vanzelf: liever niets dan een verouderd 'rustig'. Loopt een podium uit, tik dan onderaan hoeveel minuten: de tijden in de app en de herinneringen schuiven mee." %}{% endblock %}
+{% block page_actions %}{% hulp "Tik per plek hoe druk het is. Bezoekers zien het op de kaart, zodat ze naar een rustigere bar of toilet lopen. Na een tijd zonder nieuwe tik verdwijnt het vanzelf: liever niets dan een verouderd 'rustig'." %}{% endblock %}
 {% block content %}
 {% include "festival/_tabs.html" %}
 {% include "bezoekers/_chips.html" with part="drukte" %}
 {% if not app_open %}<p class="banner info">De app is dicht: bezoekers zien de drukte pas als je haar openzet.</p>{% endif %}
-
 <section class="section">
   <div class="section-head"><h2>Hoe druk is het?</h2><span class="count">{{ pois|length }}</span></div>
   <p class="intro">Bezoekers zien wat je hier tikt {{ minutes }} minuten lang op de kaart.</p>
@@ -34,27 +33,4 @@
   <div class="empty">{% icoon "locatie" %}<strong>Nog geen plekken</strong><span>Zet onder Plattegrond bars, toiletten en attracties op de kaart.</span></div>
   {% endif %}
 </section>
-{% if stages %}
-<section class="section">
-  <div class="section-head"><h2>Loopt een podium uit?</h2></div>
-  <p class="intro">Tik hoeveel minuten later in totaal. Wat nu speelt of straks komt, schuift in de app mee; wie een herinnering heeft, krijgt die op de nieuwe tijd. Morgen staat alles vanzelf weer op tijd.</p>
-  <ul class="list">
-    {% for stage in stages %}
-    <li id="podium-{{ stage.pk }}" class="crowd-row">
-      <div class="item-main">
-        <span class="item-title">{{ stage.name }}{% if stage.current %}<span class="tag warning">{{ stage.current }} min later</span>{% else %}<span class="tag success">Op tijd</span>{% endif %}</span>
-        {% if stage.current %}<span class="item-sub">Sinds {{ stage.delay_since|time:"H:i" }}</span>{% endif %}
-      </div>
-      <form method="post" action="{% url 'bezoekers_stage_delay' stage.pk %}" class="crowd-buttons">
-        {% csrf_token %}
-        <button class="button {% if not stage.current %}filled{% else %}tonal{% endif %}" type="submit" name="minuten" value="0" aria-pressed="{% if stage.current %}false{% else %}true{% endif %}">Op tijd</button>
-        {% for minutes in delay_choices %}
-        <button class="button {% if stage.current == minutes %}filled{% else %}tonal{% endif %}" type="submit" name="minuten" value="{{ minutes }}" aria-pressed="{% if stage.current == minutes %}true{% else %}false{% endif %}">{{ minutes }} min</button>
-        {% endfor %}
-      </form>
-    </li>
-    {% endfor %}
-  </ul>
-</section>
-{% endif %}
 {% endblock %}

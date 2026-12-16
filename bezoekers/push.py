@@ -229,10 +229,6 @@ def due_messages(edition, now=None):
     return sent
 
 
-# Pas vanaf zoveel verschil is een verschoven act een tweede herinnering waard.
-MOVED_ENOUGH = timedelta(minutes=10)
-
-
 def due_reminders(edition, now=None):
     """Herinneringen voor acts die over ongeveer een kwartier beginnen."""
     now = now or timezone.now()
@@ -245,11 +241,7 @@ def due_reminders(edition, now=None):
         if not created:
             # Verschoven act: voor de nieuwe tijd opnieuw herinneren, één keer.
             # (Een regel van vóór dit veld heeft geen tijd: die telt als gedaan.)
-            # Een kleine verschuiving (een podium dat 5 minuten uitloopt, of
-            # een correctie daarop) is geen nieuwe herinnering waard.
-            # Alleen later, niet terug: een uitloop die weer krimpt geeft
-            # geen derde bericht.
-            if reminder.start is None or start - reminder.start < MOVED_ENOUGH:
+            if reminder.start is None or reminder.start == start:
                 continue
             claimed = ActReminder.objects.filter(pk=reminder.pk, start=reminder.start).update(
                 start=start, sent_at=timezone.now()

@@ -1,5 +1,20 @@
 # Changelog
 
+## Uitloop en podiumcode eruit, geheime code STROOM — 2026-12-16
+
+- De uitloop per podium (Drukte, "Loopt een podium uit?") is weer weg: die
+  wordt niet gebruikt. Ook het label "15 min later" in de app. "Over 12 min"
+  bij wat straks begint blijft.
+  Een verschoven act geeft weer bij elke tijdwijziging een tweede herinnering,
+  zoals vóór 13 december.
+- De podiumcode van de speurtocht is weer weg: er wordt niets omgeroepen. De
+  gouden kroon krijg je nu als je robot af is.
+- De geheime code van het voorbeeld is STROOM (zes letters, één per bord) in
+  plaats van ROBOT. Een speurtocht met nog het onveranderde voorbeeld gaat
+  vanzelf mee.
+- Migratie: ja (`bezoekers.0012_zonder_uitloop_en_podiumcode`). Terug naar
+  een eerdere versie: eerst `migrate bezoekers 0011`.
+
 ## Speurtocht uitgebreid en podium loopt uit — 2026-12-13
 
 - **C17 Speurtocht "Bouw de robot".** Per bord een *Tip voor de ouder*

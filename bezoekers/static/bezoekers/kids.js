@@ -25,7 +25,7 @@
   const SYMBOLS = ["🤖", "⚙️", "🔩", "🔋", "💡", "🚀", "📡", "🧲"];
   const SVG = "http://www.w3.org/2000/svg";
   // Aankleden (in de coördinaten van de robot, 120 × 162). De gouden kroon
-  // verdien je met de podiumcode; de rest mag meteen zodra de kop er is.
+  // verdien je met een complete robot; de rest mag meteen zodra de kop er is.
   const OUTFITS = [
     { id: "", name: "Niets" },
     { id: "pet", name: "Pet", shapes: [["rect", { x: 36, y: 12, width: 48, height: 13, rx: 6 }], ["rect", { x: 74, y: 20, width: 24, height: 5, rx: 2.5 }]] },
@@ -381,10 +381,10 @@
     // zwaaien en met benen danst hij. Klaar: hij danst en glimt.
     const ALIVE = ["has-antenne", "has-kop", "has-lijf", "has-links", "has-rechts", "has-benen"];
 
-    /** Wat de robot aan heeft; de kroon alleen als hij verdiend is. */
+    /** Wat de robot aan heeft; de kroon alleen als de robot af is. */
     function outfitOf(p) {
       const outfit = p && OUTFITS.find(item => item.id && item.id === p.outfit);
-      return outfit && (!outfit.crown || p.crown) ? outfit : null;
+      return outfit && (!outfit.crown || complete(p)) ? outfit : null;
     }
 
     function hasHead(p) {
@@ -499,7 +499,6 @@
         out.push(h("h2", { class: "label", text: "Bonus: het gouden tandwiel" }), h("ul", { class: "list robot-posts" }, bonus.map(post => postRow(p, post))));
       }
       // Extra's na de borden: de borden zijn het spel.
-      if (hu.stage_code_hash) out.push(stagePanel(p));
       if (hasHead(p) && !complete(p)) out.push(dressCard(p));
       if (hu.intro) out.push(h("details", { class: "card robot-intro" }, h("summary", { text: "Hoe werkt het?" }), h("p", { text: hu.intro }), readAloud(hu.intro)));
       out.push(
@@ -571,55 +570,6 @@
       return panel;
     }
 
-    /** De podiumcode: het kinderpodium roept hem om, wie hem intypt krijgt de
-     *  gouden kroon. Voor elk niveau, en niemand raakt erdoor geblokkeerd. */
-    function stagePanel(p) {
-      const hu = hunt();
-      const panel = h("section", { class: "card robot-code" }, h("h2", { text: "Podiumcode 👑" }));
-      if (p.crown) {
-        const text = !hasHead(p)
-          ? "Je hebt de gouden kroon! Je ziet hem zodra je robot een kop heeft."
-          : outfitOf(p) && outfitOf(p).crown
-            ? "Je robot draagt de gouden kroon. 👑"
-            : "Je hebt de gouden kroon! Zet hem op bij Kleed je robot aan.";
-        panel.append(h("p", { class: "robot-ok", text }));
-        return panel;
-      }
-      const input = h("input", { type: "text", id: "robot-podium", maxlength: "16", autocomplete: "off", autocapitalize: "characters", spellcheck: "false" });
-      const feedback = h("p", { class: "muted small", "aria-live": "polite" });
-      panel.append(
-        h("p", { class: "muted small", text: `Voor een gouden kroon voor je robot. ${hu.stage_when || ""} Vraag een groot iemand om mee te luisteren en te typen.`.replace(/\s+/g, " ").trim() }),
-        h("label", { for: "robot-podium", text: "De podiumcode" }),
-        h(
-          "form",
-          {
-            class: "robot-answer",
-            onsubmit: async event => {
-              event.preventDefault();
-              const hash = await secretHash(input.value);
-              if (!hash) {
-                feedback.textContent = "Dit lukt niet op deze telefoon. Vraag het bij de infostand.";
-                return;
-              }
-              if (hash === hu.stage_code_hash) {
-                p.crown = true;
-                p.outfit = "kroon";
-                save();
-                speak(LINES.kroon);
-                app.render();
-              } else {
-                feedback.textContent = "Dat is hem niet. Luister goed bij het podium!";
-              }
-            },
-          },
-          input,
-          h("button", { type: "submit", class: "button" }, "Check"),
-        ),
-        feedback,
-      );
-      return panel;
-    }
-
     /** Kleur en iets om aan te trekken; bewaard bij de speler. */
     function dressCard(p) {
       const colors = h(
@@ -634,8 +584,8 @@
       const outfits = h(
         "div",
         { class: "chips wrap robot-outfits", role: "group", "aria-label": "Wat heeft je robot aan?" },
-        OUTFITS.filter(item => !item.crown || p.crown).map(item =>
-          h("button", { type: "button", class: "chip", "aria-pressed": (p.outfit || "") === item.id ? "true" : "false", onclick: () => { p.outfit = item.id; save(); app.render(); } }, item.name),
+        OUTFITS.filter(item => !item.crown || complete(p)).map(item =>
+          h("button", { type: "button", class: "chip", "aria-pressed": ((outfitOf(p) && outfitOf(p).id) || "") === item.id ? "true" : "false", onclick: () => { const wearing = p.outfit === item.id; p.outfit = item.id; save(); if (item.crown && !wearing) speak(LINES.kroon); app.render(); } }, item.name),
         ),
       );
       return h("section", { class: "card" }, h("h2", { text: "Kleed je robot aan" }), h("p", { class: "label", text: "Kleur" }), colors, h("p", { class: "label", text: "Aan" }), outfits);
@@ -769,7 +719,6 @@
         k: p.diploma || "",
         r: names ? p.robotName || "" : "",
         o: p.outfit || "",
-        q: p.crown ? 1 : 0,
       }));
       return MOVE_PREFIX + toBase64Url(JSON.stringify(players));
     }
@@ -804,7 +753,6 @@
           // Een diploma telt alleen mee met een geldige code en alle borden af.
           diploma: diplomaOk(item.k) && regularPosts().every(post => done[post.id]) ? item.k : undefined,
           robotName: text20(item.r) || undefined,
-          crown: item.q === 1,
           outfit: OUTFITS.some(outfit => outfit.id && outfit.id === item.o) ? item.o : "",
         };
       });
@@ -820,7 +768,6 @@
           mine.master = mine.master || incoming.master;
           mine.diploma = mine.diploma || incoming.diploma;
           mine.robotName = mine.robotName || incoming.robotName;
-          mine.crown = mine.crown || incoming.crown;
           mine.outfit = mine.outfit || incoming.outfit;
         } else if (state.players.length < MAX_PLAYERS) {
           state.players.push(incoming);
@@ -1537,8 +1484,8 @@
         h("section", { class: "card" }, h("label", { for: "robot-robotnaam", text: "Geef je robot een naam" }), robotName),
         share,
         shareNote,
+        outfitOf(p) && outfitOf(p).crown ? null : h("p", { class: "card robot-ok", text: "👑 Je hebt de gouden kroon verdiend! Zet hem op bij Kleed je robot aan." }),
         dressCard(p),
-        hu.stage_code_hash ? stagePanel(p) : null,
         h("a", { class: "button ghost wide", href: "#/robot" }, "Terug naar de robot"),
       ];
     }

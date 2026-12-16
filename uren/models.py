@@ -3065,6 +3065,7 @@ class AuditEvent(models.Model):
         "bezoekers.alert_on": "Noodmelding in de bezoekersapp aangezet",
         "bezoekers.alert_off": "Noodmelding in de bezoekersapp uitgezet",
         "bezoekers.crowd": "Drukte van een plek in de bezoekersapp gezet",
+        # Bestaat niet meer (uitloop per podium, 12-2026); oude regels blijven leesbaar.
         "bezoekers.stage_delay": "Uitloop van een podium in de bezoekersapp gezet",
         "bezoekers.auto_texts_2027": "Teksten van de bezoekersapp automatisch klaargezet",
         "bezoekers.auto_stages_2027": "Volgorde van de podia automatisch klaargezet",

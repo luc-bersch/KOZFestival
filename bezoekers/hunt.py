@@ -78,9 +78,6 @@ def bundle(hunt, poi_ids):
         "reward_place": hunt.reward_place,
         "codeword_hash": secret_hash(hunt.codeword) if normalise(hunt.codeword) else None,
         "codeword_length": len(normalise(hunt.codeword)),
-        # De podiumcode, als hash: je moet hem echt bij het podium horen.
-        "stage_code_hash": secret_hash(hunt.stage_code) if normalise(hunt.stage_code) else None,
-        "stage_when": hunt.stage_when if normalise(hunt.stage_code) else "",
         "levels": [
             {"id": level, "name": LEVEL_NAMES[level], "advice": LEVEL_ADVICE[level]} for level in LEVELS
         ],
@@ -101,7 +98,7 @@ EXAMPLE = [
             "uitvinder": (K.NUMBER, "Hoeveel bakjes heeft het reuzenrad?", "", "12", "Tel ze samen met iemand, één voor één."),
             "meester": (K.TEXT, "Ik draai rond maar kom nergens. Wat ben ik?", "", "reuzenrad|het reuzenrad|draaimolen", "Kijk eens omhoog."),
         },
-        "R",
+        "S",
     ),
     (
         "Kop", "Kinderpodium", "kinderpodium",
@@ -110,7 +107,7 @@ EXAMPLE = [
             "uitvinder": (K.CHOICE, "Wat staat er op het doek van het podium?", "Een robot\nEen raket\nEen draak", "Een robot", "Loop naar de voorkant van het podium."),
             "meester": (K.CHOICE, "Je staat met je rug naar het podium. Wat zie je recht voor je?", "De ingang\nDe bar\nDe draaimolen", "De draaimolen", "Kijk op de kaart in de app."),
         },
-        "O",
+        "T",
     ),
     (
         "Lijf", "Draaimolen", "draaimolen",
@@ -119,7 +116,7 @@ EXAMPLE = [
             "uitvinder": (K.PUZZLE, "Leg de stukjes van het robotlijf in de goede volgorde.", "", "", ""),
             "meester": (K.CHOICE, "Tandwiel A draait rechtsom en duwt B, B duwt C en C duwt D. Welke kant draait D op?", "Rechtsom\nLinksom", "Linksom", "Twee tandwielen naast elkaar draaien altijd tegen elkaar in."),
         },
-        "B",
+        "R",
     ),
     (
         "Linkerarm", "Food corner", "eten",
@@ -137,7 +134,7 @@ EXAMPLE = [
             "uitvinder": (K.CLUB, "Doe mee met de workshop. De vereniging geeft je een code.", "", "KOZ", ""),
             "meester": (K.CLUB, "Doe mee met de workshop. De vereniging geeft je een code.", "", "KOZ", ""),
         },
-        "T",
+        "O",
     ),
     (
         "Benen", "Entree", "ingang",
@@ -146,7 +143,7 @@ EXAMPLE = [
             "uitvinder": (K.MEMORY, "Zoek de paren. Lukt het in één keer?", "", "", ""),
             "meester": (K.CHOICE, "Zet in de goede volgorde: wat bouw je het eerst aan een robot?", "Benen, lijf, kop\nKop, benen, lijf\nLijf, kop, benen", "Benen, lijf, kop", "Een robot moet eerst kunnen staan."),
         },
-        "",
+        "M",
     ),
 ]
 
@@ -167,6 +164,6 @@ def seed_example(hunt):
                 answer=answer, hint=hint, letter=letter if level == "meester" else "",
             )
     if not normalise(hunt.codeword):
-        hunt.codeword = "ROBOT"
+        hunt.codeword = "STROOM"
         hunt.save(update_fields=["codeword", "updated_at"])
     return len(EXAMPLE)

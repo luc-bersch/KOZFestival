@@ -10,7 +10,6 @@ from datetime import timedelta
 
 from django import forms
 from django.contrib import messages
-from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -23,7 +22,7 @@ from uren.audit import record_event
 
 from . import content
 from .guard import guarded
-from .models import CROWD_MINUTES, DELAY_CHOICES, Poi, PublicApp, Stage
+from .models import CROWD_MINUTES, Poi, PublicApp
 
 # De plekken waar drukte iets zegt: eten en drinken, voorzieningen (toiletten,
 # munten) en attracties. Een podium of de EHBO hoort hier niet.
@@ -110,58 +109,8 @@ def crowd(request):
             "choices": Poi.Crowd.choices,
             "minutes": CROWD_MINUTES,
             "app_open": content.is_open(),
-            "stages": _delay_stages(edition),
-            "delay_choices": DELAY_CHOICES,
         },
     )
-
-
-def _delay_stages(edition):
-    """De podia met zichtbare optredens, met de uitloop die vandaag geldt
-    (``current``). Zonder optredens geen knoppen."""
-    stages = list(Stage.objects.filter(edition=edition, listings__published=True).distinct())
-    for stage in stages:
-        stage.current = stage.active_delay()
-    return stages
-
-
-@require_POST
-@org_required
-def stage_delay(request, stage_id):
-    edition = Edition.current()
-    if edition is None:
-        return no_edition(request)
-    # C18: een podium dat uitloopt. Knoppen met een totaal in plaats van een
-    # getal intypen of optellen: wie naast het podium staat heeft één hand
-    # vrij, en een dubbele tik verandert dan niets.
-    # Kort vastzetten: twee tikken tegelijk mogen elkaar niet overschrijven.
-    with transaction.atomic():
-        stage = get_object_or_404(Stage.objects.select_for_update(), edition=edition, pk=stage_id)
-        try:
-            minutes = int(request.POST.get("minuten", ""))
-        except ValueError:
-            minutes = -1
-        if minutes != 0 and minutes not in DELAY_CHOICES:
-            messages.error(request, "Kies hoeveel minuten het podium uitloopt.")
-            return redirect("bezoekers_crowd")
-        # "Op tijd" ruimt altijd op, ook een vergeten uitloop van gisteren.
-        if minutes == stage.active_delay() and (minutes or not stage.delay_minutes):
-            # Dubbele tik, of een collega was net eerder: niets te doen.
-            return redirect(reverse("bezoekers_crowd") + f"#podium-{stage.pk}")
-        if minutes and not stage.active_delay():
-            # Vanaf nu: wat al voorbij is, schuift niet meer op.
-            stage.delay_since = timezone.now()
-        stage.delay_minutes = minutes
-        if not minutes:
-            stage.delay_since = None
-        stage.save(update_fields=["delay_minutes", "delay_since"])
-    record_event("bezoekers.stage_delay", target=stage, details={"minutes": minutes})
-    content.changed()
-    if minutes:
-        messages.success(request, f"{stage.name} loopt {minutes} minuten uit. De app en de herinneringen schuiven mee.")
-    else:
-        messages.success(request, f"{stage.name} loopt weer op tijd.")
-    return redirect(reverse("bezoekers_crowd") + f"#podium-{stage.pk}")
 
 
 @require_POST

@@ -7,12 +7,9 @@ in ``ActListing`` en nergens anders. De publieke kant leest alleen uit
 ``bezoekers/content.py``, dat elk veld bij naam noemt.
 """
 
-from datetime import timedelta
-
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
-from django.utils import timezone
 
 from festival.models import Act, Edition, EventDay
 
@@ -92,19 +89,6 @@ class Poi(models.Model):
         return self.name
 
 
-# De knoppen op Drukte: een totaal, geen stap. Twee keer tikken op "15" is
-# dan nog steeds 15, en twee organisatoren tegelijk zitten elkaar niet in de weg.
-DELAY_CHOICES = [5, 10, 15, 20, 30, 45, 60]
-DELAY_MAX = max(DELAY_CHOICES)
-# Een festivaldag loopt tot 05:00 de ochtend erna (festival.views_runsheet).
-FESTIVAL_DAY_SHIFT = timedelta(hours=5)
-
-
-def festival_date(moment):
-    """De festivaldag waar een tijdstip bij hoort: 01:30 hoort bij gisteren."""
-    return (timezone.localtime(moment) - FESTIVAL_DAY_SHIFT).date()
-
-
 class Stage(models.Model):
     """Een podium, met de kleur waarin het in de timetable staat."""
 
@@ -122,11 +106,6 @@ class Stage(models.Model):
         related_name="stages",
     )
     position = models.PositiveIntegerField("volgorde", default=0)
-    # C18: loopt het podium uit, dan schuiven de tijden in de app en de
-    # herinneringen mee. Geldt alleen op de festivaldag van ``delay_since``,
-    # voor wat dan nog speelt of komt (zie delay_for).
-    delay_minutes = models.PositiveSmallIntegerField("loopt uit (minuten)", default=0)
-    delay_since = models.DateTimeField("loopt uit sinds", null=True, blank=True)
 
     class Meta:
         ordering = ["position", "name", "pk"]
@@ -138,41 +117,6 @@ class Stage(models.Model):
 
     def __str__(self):
         return self.name
-
-    def active_delay(self, now=None):
-        """De uitloop als hij nog voor vandaag geldt, anders 0. Een vergeten
-        uitloop van gisteren telt niet mee."""
-        if not self.delay_minutes or self.delay_since is None:
-            return 0
-        if festival_date(self.delay_since) != festival_date(now or timezone.now()):
-            return 0
-        return self.delay_minutes
-
-    def touched(self, day_date, start, end):
-        """Of een optreden onder de uitloop valt: op de festivaldag van de
-        uitloop, en (met de uitloop erbij) nog niet voorbij bij de tik."""
-        minutes = self.delay_minutes
-        since = self.delay_since
-        if not minutes or since is None or start is None or day_date != festival_date(since):
-            return False
-        return (end or start) + timedelta(minutes=minutes) > since
-
-    def delay_for(self, day_date, start, end, playing=None):
-        """Hoeveel minuten begin en einde van een optreden opschuiven, als
-        (begin, einde).
-
-        ``playing`` is het begin van het optreden dat bij de tik op het podium
-        stond: het vroegste dat geraakt wordt en vóór de tik begon (zie
-        content.py). Dat houdt zijn begin, alleen het einde schuift; ook als
-        het volgens het schema al klaar had moeten zijn. Alles daarna schuift
-        helemaal op, ook een act die volgens het schema al had moeten
-        beginnen maar nog wacht. Wat al voorbij was blijft staan."""
-        if not self.touched(day_date, start, end):
-            return 0, 0
-        minutes = self.delay_minutes
-        if start < self.delay_since and (playing is None or start <= playing):
-            return 0, minutes
-        return minutes, minutes
 
 
 class ActListing(models.Model):

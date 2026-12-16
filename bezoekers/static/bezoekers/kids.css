@@ -123,7 +123,7 @@
   .robot-art *, .robot-art { animation: none !important; }
 }
 
-/* Aankleden: pet, zonnebril, strik en de gouden kroon (podiumcode). */
+/* Aankleden: pet, zonnebril, strik en de gouden kroon (robot af). */
 .robot-art .acc { fill: var(--ink); stroke: var(--text); stroke-width: 1.5; }
 .robot-art .acc-strik, .robot-art .acc-kroon { fill: var(--yellow); stroke: var(--ink); }
 .robot-diploma .robot-art .acc { stroke: var(--ink); }

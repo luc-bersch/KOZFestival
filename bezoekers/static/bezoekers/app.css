@@ -407,7 +407,6 @@ input:not([type="checkbox"]) { min-height: 48px; padding: 0 14px; border-radius:
 .farewell-days { margin: 0; font-weight: 700; }
 .farewell-days strong { font-size: 2rem; font-weight: 800; margin-right: 4px; }
 
-/* C18: podium loopt uit, en hoe lang het nog duurt tot wat straks begint. */
-.late-tag { display: inline-block; width: fit-content; padding: 1px 8px; border-radius: 999px; background: var(--yellow); color: var(--ink); font-size: 0.75rem; font-weight: 800; }
+/* Op Nu: hoe lang het nog duurt tot wat straks begint. */
 .stage-act { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .stage-until { color: var(--muted); font-size: 0.8rem; }

@@ -65,25 +65,6 @@ def _clock(value):
     return value.strftime("%H:%M") if value else None
 
 
-def _aware(value):
-    return datetime.fromisoformat(value) if value else None
-
-
-def _shift(value, minutes):
-    """Een tijd uit ``_moment`` een aantal minuten later, in de plaatselijke
-    tijd (ook als er een zomertijdwissel tussen zit)."""
-    if not value or not minutes:
-        return value
-    moved = timezone.localtime(datetime.fromisoformat(value) + timedelta(minutes=minutes))
-    return moved.isoformat(timespec="minutes")
-
-
-def _shift_label(value, minutes):
-    if not value or not minutes:
-        return None
-    return timezone.localtime(datetime.fromisoformat(value) + timedelta(minutes=minutes)).strftime("%H:%M")
-
-
 # --- Wat zichtbaar is ----------------------------------------------------------
 
 
@@ -207,44 +188,22 @@ def build(
 
     acts = []
     used_stages = set()
-    stages = {stage.pk: stage for stage in Stage.objects.filter(edition=edition)}
-    listings = []
-    # C18: per podium dat uitloopt, wat er bij de tik speelde: het vroegste
-    # optreden dat geraakt wordt en vóór de tik begon.
-    playing = {}
     for listing in visible_listings(edition).select_related("act").defer("image"):
-        day = days.get(listing.act.event_day_id)
+        act = listing.act
+        day = days.get(act.event_day_id)
         if day is None:
             continue
-        start = _aware(_moment(day, listing.act.start_time))
-        end = _aware(_moment(day, listing.act.end_time, listing.act.start_time))
-        listings.append((listing, day, start, end))
-        stage = stages.get(listing.stage_id)
-        if stage and stage.touched(day.date, start, end) and start < stage.delay_since:
-            playing[stage.pk] = min(playing.get(stage.pk, start), start)
-    for listing, day, aware_start, aware_end in listings:
-        act = listing.act
         used_stages.add(listing.stage_id)
-        start = _moment(day, act.start_time)
-        end = _moment(day, act.end_time, act.start_time)
-        # C18: een podium dat uitloopt schuift op wat nog speelt of komt.
-        stage = stages.get(listing.stage_id)
-        start_delay, end_delay = (
-            stage.delay_for(day.date, aware_start, aware_end, playing.get(stage.pk))
-            if stage
-            else (0, 0)
-        )
         acts.append(
             {
                 "id": act.pk,
                 "name": act.name,
                 "day": day.pk,
                 "stage": listing.stage_id,
-                "start": _shift(start, start_delay),
-                "end": _shift(end, end_delay),
-                "start_label": _shift_label(start, start_delay) or _clock(act.start_time),
-                "end_label": _shift_label(end, end_delay) or _clock(act.end_time),
-                "delay": end_delay,
+                "start": _moment(day, act.start_time),
+                "end": _moment(day, act.end_time, act.start_time),
+                "start_label": _clock(act.start_time),
+                "end_label": _clock(act.end_time),
                 "description": listing.description,
                 "image": act_image(act.pk, listing.image_hash) if listing.image_hash else None,
             }
@@ -281,7 +240,7 @@ def build(
                 "color": stage.color.upper(),
                 "poi": stage.poi_id if stage.poi_id in poi_ids else None,
             }
-            for stage in stages.values()
+            for stage in Stage.objects.filter(edition=edition)
             if stage.pk in used_stages
         ],
         "acts": acts,

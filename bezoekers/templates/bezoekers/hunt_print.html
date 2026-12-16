@@ -27,14 +27,6 @@
   {% empty %}
   <p>Er zijn nog geen posten die meedoen.</p>
   {% endfor %}
-  {% if hunt.stage_code %}
-  <section class="board presenter-sheet">
-    <p class="board-part">Niet ophangen</p>
-    <p class="board-number">Alleen voor de presentator van het kinderpodium</p>
-    <p class="board-how">De podiumcode is <strong>{{ hunt.stage_code }}</strong>. Roep dit woord een paar keer om en spel het langzaam. Kinderen die het in de app intypen, krijgen een gouden kroon voor hun robot.</p>
-    {% if hunt.stage_when %}<p class="board-stamp">Wat de kinderen in de app lezen: {{ hunt.stage_when }}</p>{% endif %}
-  </section>
-  {% endif %}
 {% else %}
   {% for copy in copies %}
   <section class="stamp-card">

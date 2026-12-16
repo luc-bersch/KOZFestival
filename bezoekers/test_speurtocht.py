@@ -33,7 +33,7 @@ pytestmark = pytest.mark.django_db
 POST_FIELDS = {"id", "number", "part", "place", "poi", "bonus", "code_hash", "parent_tip", "tasks"}
 HUNT_FIELDS = {
     "title", "intro", "reward", "master_reward", "reward_place", "codeword_hash",
-    "codeword_length", "stage_code_hash", "stage_when", "levels", "posts", "voice",
+    "codeword_length", "levels", "posts", "voice",
 }
 
 
@@ -43,7 +43,7 @@ def bundle(visitor):
 
 @pytest.fixture
 def hunt(edition):
-    hunt = Hunt.objects.create(edition=edition, published=True, codeword="ROBOT")
+    hunt = Hunt.objects.create(edition=edition, published=True, codeword="STROOM")
     hunt_logic.seed_example(hunt)
     return hunt
 
@@ -79,8 +79,8 @@ def test_only_named_fields_leave_and_codes_stay_hashed(visitor, hunt):
     assert data["posts"][4]["tasks"]["uitvinder"] == {
         "kind": "vereniging", "prompt": club.prompt, "hint": "", "letter": "", "code_hash": secret_hash("KOZ"),
     }
-    assert "ROBOT" not in raw and data["codeword_hash"] == secret_hash("robot")
-    assert data["codeword_length"] == 5
+    assert "STROOM" not in raw and data["codeword_hash"] == secret_hash("stroom")
+    assert data["codeword_length"] == 6
 
 
 def test_inactive_posts_and_hidden_points_stay_out(visitor, hunt, edition):
@@ -178,9 +178,9 @@ def test_the_example_is_set_up_once_and_audited(client, organiser, edition):
     client.post(reverse("bezoekers_hunt_seed"))
     hunt = Hunt.objects.get(edition=edition)
     assert hunt.posts.count() == 6 and HuntTask.objects.filter(post__hunt=hunt).count() == 18
-    assert hunt.codeword == "ROBOT" and not hunt.published
-    letters = "".join(task(hunt, n, "meester").letter for n in range(1, 6))
-    assert letters == "ROBOT"
+    assert hunt.codeword == "STROOM" and not hunt.published
+    letters = "".join(task(hunt, n, "meester").letter for n in range(1, 7))
+    assert letters == "STROOM"
     client.post(reverse("bezoekers_hunt_seed"))
     assert hunt.posts.count() == 6
     assert AuditEvent.objects.filter(action="bezoekers.hunt_seeded").count() == 1
