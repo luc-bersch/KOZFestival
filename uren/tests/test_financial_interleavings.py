@@ -16,7 +16,8 @@ from django.test import Client, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from uren import credits_engine, views, retention
+from uren import credits_engine, retention
+from uren.views import beheer_uren, tegoeden
 from uren.credits_engine import summarise
 from uren.models import CreditRule, CreditType, PayoutAccount, PlatformSettings, TimeEntry, User
 from uren.payouts import create_batch
@@ -125,14 +126,14 @@ class FinancialInterleavingTests(TransactionTestCase):
             return submit_manual_entry(user=User.objects.get(pk=self.person.pk), started_at=self.start,
                 ended_at=self.start+timedelta(hours=7), note="Eigen correctie", passkey=None,
                 entry=TimeEntry.objects.get(pk=self.entry.pk))
-        response, _entry = self.interleave(views, "validate_manual_interval", self.correct_as_admin, own_correction)
+        response, _entry = self.interleave(beheer_uren, "validate_manual_interval", self.correct_as_admin, own_correction)
         self.assertEqual(response.status_code, 302)
         self.entry.refresh_from_db()
         self.assertEqual(self.entry.duration_minutes, 420)
         self.assertEqual(self.entry.revisions.count(), 2)
 
     def test_retention_and_correction_use_same_lock_order(self):
-        response, _result = self.interleave(views, "validate_manual_interval", self.correct_as_admin, retention.enforce_retention)
+        response, _result = self.interleave(beheer_uren, "validate_manual_interval", self.correct_as_admin, retention.enforce_retention)
         self.assertEqual(response.status_code, 302)
         self.entry.refresh_from_db()
         self.assertEqual(self.entry.duration_minutes, 480)
@@ -149,7 +150,7 @@ class FinancialInterleavingTests(TransactionTestCase):
         def download():
             return self.admin_client().get(reverse("credit_payout_file", args=[batch.pk]))
 
-        reversed_response, download_response = self.interleave(views, "reverse_batch", reverse_it, download)
+        reversed_response, download_response = self.interleave(tegoeden, "reverse_batch", reverse_it, download)
         self.assertEqual(reversed_response.status_code, 302)
         self.assertEqual(download_response.status_code, 302)
         self.assertNotIn(b"CstmrCdtTrfInitn", download_response.content)

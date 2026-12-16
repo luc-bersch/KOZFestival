@@ -290,7 +290,7 @@ class PasskeyCeremonyTests(TestCase):
         self.assertEqual(response.status_code, 400)
         verify.assert_not_called()
 
-    @patch("uren.views.secrets.token_urlsafe", return_value="pair-token")
+    @patch("uren.views.account.secrets.token_urlsafe", return_value="pair-token")
     @patch("uren.webauthn.verify_registration_response")
     def test_pairing_adds_new_device_without_revoking_source(
         self,
@@ -345,7 +345,7 @@ class PasskeyCeremonyTests(TestCase):
         )
         self.assertEqual(reused.status_code, 403)
 
-    @patch("uren.views.secrets.token_urlsafe", return_value="private-pair-token")
+    @patch("uren.views.account.secrets.token_urlsafe", return_value="private-pair-token")
     def test_pairing_is_account_bound_and_revoking_source_invalidates_it(
         self,
         _token,

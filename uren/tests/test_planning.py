@@ -290,8 +290,11 @@ class PlanningOverviewTests(PlanningSetup):
         self.assertNotContains(response, 'stat-label">avondeten')
 
     def test_admin_overview_lists_coming_build_days(self):
-        tomorrow = BuildDay.objects.create(
-            date=next_weekday(2), label="Woensdag", dinner=True
+        # Morgen valt altijd binnen het venster; op vrijdag is dat de zaterdag
+        # uit setUp (datum is uniek), dus dan die gebruiken.
+        tomorrow, _ = BuildDay.objects.update_or_create(
+            date=timezone.localdate() + timedelta(days=1),
+            defaults={"label": "Morgen", "dinner": True},
         )
         set_availability(self.sanne, tomorrow, ["morning", "afternoon"], meals=["lunch", "dinner"])
         set_availability(self.piet, tomorrow, ["morning"], meals=["lunch"])

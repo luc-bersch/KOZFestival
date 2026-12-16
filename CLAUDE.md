@@ -24,7 +24,7 @@ English, with Dutch where a comment explains domain rules.
 
 ## Layout
 
-- `uren/`: the only Django app. Models in `models.py`, views in `views.py`,
+- `uren/`: the only Django app. Models in `models.py`, views in the package `views/` (per topic: `tegoeden`, `beheer`, `beheer_uren`, `klokken`, `account`, `pwa`, shared helpers in `common`),
   domain logic in modules like `services.py`, `credits_engine.py`,
   `retention.py`, `practice.py`, `seasons.py`, `payouts.py`, `sepa.py`.
 - `uren/migrations/`: PostgreSQL triggers and SECURITY DEFINER functions live

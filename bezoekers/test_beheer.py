@@ -98,7 +98,9 @@ def test_an_admin_sets_up_the_programme_of_2027_once(client, admin, edition):
     assert "Er zijn nog geen showdagen" in page(client, "bezoekers_timetable")
     assert reverse("bezoekers_programme_seed") in page(client, "bezoekers_timetable")
     client.post(reverse("bezoekers_programme_seed"))
-    days = EventDay.objects.filter(edition=edition, kind="show").order_by("date", "name")
+    # Op naam sorteren in Python: hoe de database tekst sorteert (spatie en
+    # streepje) hangt af van zijn taalinstelling, en verschilt per server.
+    days = sorted(EventDay.objects.filter(edition=edition, kind="show"), key=lambda d: (d.date, d.name))
     assert [day.name for day in days] == ["KOZ Kids", "KOZ-Cantus", "KOZ-Tribute", "KOZ-Festival"]
     kids = DayInfo.objects.get(event_day__name="KOZ Kids")
     assert (kids.opens, kids.closes) == (time(14, 0), time(18, 0))

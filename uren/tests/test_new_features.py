@@ -1185,7 +1185,7 @@ class BulkPushTests(TestCase):
         for _ in range(5):
             closed_entry(volunteer, minutes=60)
 
-        with mock.patch("uren.views.wake") as wake_mock:
+        with mock.patch("uren.views.beheer_uren.wake") as wake_mock:
             with mock.patch("uren.push.push_available", return_value=True):
                 client.post(reverse("entries_approve_clean"))
         self.assertEqual(Notification.objects.count(), 5)
@@ -1557,7 +1557,7 @@ class AdminCorrectionTests(TestCase):
         started = timezone.localtime(entry.started_at)
         ended = timezone.localtime(entry.ended_at)
         with mock.patch(
-            "uren.views.validate_manual_interval",
+            "uren.views.beheer_uren.validate_manual_interval",
             side_effect=ValidationError("Deze tijd overlapt met een bestaande registratie."),
         ):
             response = self.client.post(

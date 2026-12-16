@@ -1,5 +1,26 @@
 # Changelog
 
+## Blok 7: databaserol, controle op GitHub, opruimen — 2026-12-16
+
+- **Beperkte databaserol (S13).** Na de migraties verbindt de app op Railway
+  als `koz_app`: het auditlog alleen lezen en aanvullen, de sleuteltabel
+  dicht. Eerst een inlogtest; lukt die niet, dan start de app als eigenaar
+  met een waarschuwing in het log. Noodknop `KOZ_APP_ROL=0`. De
+  achtergrondtaken zijn eigen processen en zien de URL van de eigenaar niet
+  meer.
+- **Ankerpunt in de bucket (S13).** Het ankerpunt van de auditketen staat in
+  de bucket en overleeft een herstart. Een onbereikbare bucket is geen breuk,
+  en twee workers tijdens een uitrol geven geen vals alarm.
+- **Controle op GitHub (S11).** Elke push: lint, migraties, tests. Elke
+  maandag: bekende lekken in de onderdelen.
+- **Eén startstap (S14).** De eenmalige stappen draaien in één proces
+  (`koz_eenmalig`); een mislukte stap houdt de rest niet tegen. De
+  documentatie van de eigen server staat in `docs/archief/`.
+- **Urenschermen opgesplitst (C8).** `uren/views.py` (7100 regels) is het
+  pakket `uren/views/`, per onderwerp; niets aan de werking veranderd.
+- **Drukte (S12).** Eén service blijft; meting en plan voor de proef in april
+  in `docs/RAILWAY.md`, met `scripts/belasting_bezoekers.py`.
+
 ## Uitloop en podiumcode eruit, geheime code STROOM — 2026-12-16
 
 - De uitloop per podium (Drukte, "Loopt een podium uit?") is weer weg: die

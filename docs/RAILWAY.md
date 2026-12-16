@@ -140,6 +140,35 @@ service, Settings, Deploy) rolt Railway alleen uit als die slaagt. Elke maandag
 kijkt `beveiliging.yml` of er bekende lekken in de onderdelen zitten; rood
 betekent een onderdeel bijwerken, het houdt geen uitrol tegen.
 
+## Drukte tijdens het festival (bezoekersapp)
+
+Bezoekers en crew delen één service (keuze december 2026: één backend, één
+Backstage). Dat kan, omdat de bezoekersapp licht is:
+
+- Het pakket (`/api/inhoud.json`, ongeveer 7 kB) wordt per proces 30
+  seconden onthouden en heeft een ETag; een telefoon haalt het elke 4 minuten
+  en krijgt meestal "niets veranderd" (304) terug. Het pakket mag 60
+  seconden in een cache; de app-pagina mag in een cache maar wordt elke keer
+  opnieuw gecontroleerd.
+- Het doel is 8000 bezoekers tegelijk met de app open: dat is ruwweg 35 tot
+  100 verzoeken per seconde. Een proef op een laptop met dezelfde instelling
+  als Railway (2 workers, 4 threads) haalde 1370 per seconde zonder fouten,
+  met 200 telefoons tegelijk (p95 182 ms).
+
+**Belastingsproef in april** (`scripts/belasting_bezoekers.py`): draai hem
+tegen de echte app op een rustig moment, in overleg, bijvoorbeeld 300
+telefoons een minuut lang. Wordt het krap, dan in deze volgorde:
+
+1. `WEB_WORKERS` ophogen (bijvoorbeeld 4) en Railway meer geheugen geven;
+2. een CDN (bijvoorbeeld Cloudflare) alleen voor `app.koz-festival.nl`. Dat
+   helpt vooral voor het pakket (openbaar, 60 seconden, met ETag); de
+   app-pagina zelf wordt bij elke controle opnieuw gemaakt;
+3. pas daarna een aparte service voor de bezoekers.
+
+Niet doen: Railway-replica's van deze service. Elke replica start ook de
+achtergrondtaken (herinneringen, facturen, worker), en die horen één keer te
+draaien.
+
 ## Verschillen met een eigen server
 
 - **Back-ups.** De back-upcontainer uit `compose.yaml` draait hier niet. Zet

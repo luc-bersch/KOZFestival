@@ -1,6 +1,6 @@
 """Bouwdagen, beschikbaarheid en het overzicht "Wie komt".
 
-Los van ``views.py`` gehouden: dat bestand is al groot, en dit is een
+Los van het pakket ``views/`` gehouden: dit is een
 afgebakend onderdeel met eigen pagina's. De logica staat in
 ``uren.planning``; hier zitten alleen verzoek, rechten en meldingen.
 """

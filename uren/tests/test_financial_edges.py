@@ -15,7 +15,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from uren import views
+from uren.views import tegoeden as views
 from uren.accounting import pin_period, retain_financial_inputs
 from uren.credits_engine import freeze_for, summarise
 from uren.iban import IBANError
