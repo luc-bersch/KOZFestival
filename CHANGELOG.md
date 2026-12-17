@@ -13,7 +13,7 @@
 - "Jansen B.V." vindt ook de bestaande klant "Jansen": geen tweede klant.
 - Nieuwe klanten krijgen geen "de heer" meer en komen niet op de lijst voor
   mailings.
-- Btw en kortingen hangen niet meer af van de instellingen in WeFact.
+- De btw-berekening hangt niet meer af van de instellingen in WeFact.
 - De uurlijkse controle blijft onder de limiet van WeFact.
 - `scripts/wefact_proef.py`: een proef van begin tot eind, alleen voor een
   ontwikkelomgeving.

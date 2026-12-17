@@ -911,4 +911,7 @@ def test_the_round_stops_at_once_when_wefact_refuses(edition, gold, bakery, fake
 def test_the_invoice_does_not_depend_on_account_settings(edition, gold, bakery, fake_wefact):
     services.create_invoice(agreed_deal(edition, bakery, gold))
     sent = fake_wefact.of("invoice", "add")[0]
-    assert sent["VatCalcMethod"] == "excl" and sent["IgnoreDiscount"] == "1"
+    assert sent["VatCalcMethod"] == "excl"
+    # De handleiding noemt "0" of "1", maar WeFact weigert dan de hele factuur
+    # (gezien op 17 december 2026). Een korting valt op aan het bedrag.
+    assert "IgnoreDiscount" not in sent

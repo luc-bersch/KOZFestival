@@ -216,8 +216,10 @@ Daarom:
   er een nieuwe komen.
 - Is het bedrag van een concept in WeFact veranderd en klopt het niet met de
   deal, dan stopt *Versturen* één keer en toont het nieuwe bedrag.
-- De app rekent altijd exclusief btw en zonder automatische kortingen, wat er
-  ook in de administratie is ingesteld (`VatCalcMethod`, `IgnoreDiscount`).
+- De app rekent altijd exclusief btw, wat er ook in de administratie is
+  ingesteld (`VatCalcMethod`). `IgnoreDiscount` staat er bewust niet bij: de
+  handleiding noemt het, maar WeFact weigert er de hele factuur om. Een
+  automatische korting valt op aan het bedrag, dat de app altijd vergelijkt.
 - WeFact blokkeert een adres na 200 verzoeken per minuut. De uurlijkse controle
   wacht daarom even tussen twee facturen en stopt meteen als WeFact de toegang
   weigert.

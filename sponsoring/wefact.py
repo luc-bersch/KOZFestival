@@ -275,9 +275,8 @@ def create_invoice(debtor_code, lines, *, reference="", description=""):
     params = {
         "DebtorCode": debtor_code,
         # Niet overlaten aan de instellingen van de administratie: de app
-        # rekent ook exclusief btw, en een korting hoort in de deal te staan.
+        # rekent ook exclusief btw.
         "VatCalcMethod": "excl",
-        "IgnoreDiscount": 1,
         "InvoiceLines": [
             {
                 "Number": line["quantity"],
