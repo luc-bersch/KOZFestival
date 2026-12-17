@@ -1,5 +1,23 @@
 # Changelog
 
+## Sponsoring: dubbelen herkennen en samenvoegen — 2026-12-17
+
+- **Inlezen uit Excel vraagt bij dubbelen.** Zelfde naam of een naam die
+  erop lijkt: per regel kies je overslaan, samenvoegen, vervangen, gegevens
+  overnemen, of toch een andere sponsor. Voorstel is steeds het
+  voorzichtigste; een deal met een factuur houdt zijn pakketten. Dubbel in
+  hetzelfde bestand: overslaan of samenvoegen met de eerdere regel.
+  *Vervangen* laat verkochte tickets staan; *Overnemen* zet de stand nooit
+  terug.
+- **Dubbele relaties samenvoegen.** Nieuw scherm *Dubbele relaties* (melding
+  op Relaties): kies welke relatie blijft; deals verhuizen mee en twee deals
+  in één editie worden één deal (hetzelfde pakket telt één keer, uitgegeven
+  vrijkaarten blijven uitgegeven). Twee verschillende WeFact-klanten worden
+  niet samengevoegd; bij namen die alleen op elkaar lijken staat niets
+  vooraf aangevinkt.
+- Samenvoegen vanaf een relatie werkt nu ook als beide een deal in dezelfde
+  editie hebben (eerst weigerde de app dat).
+
 ## Blok 7: databaserol, controle op GitHub, opruimen — 2026-12-16
 
 - **Beperkte databaserol (S13).** Na de migraties verbindt de app op Railway

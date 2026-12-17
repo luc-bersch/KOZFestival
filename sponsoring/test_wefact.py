@@ -154,12 +154,15 @@ def test_merge_a_loose_relation_into_the_one_from_wefact(client, organiser, edit
     assert client.post(reverse("sponsoring_relation_merge", args=[bakery.pk]), {"target": other.pk}).status_code == 404
 
 
-def test_merging_is_refused_when_both_have_a_deal(client, organiser, edition, gold, bakery):
+def test_merging_when_both_have_a_deal_makes_one_deal(client, organiser, edition, gold, bakery):
+    # Tot december 2026 weigerde dit; nu gaan de twee deals samen
+    # (sponsoring/duplicates.py, getest in test_dubbelen.py).
     loose = Relation.objects.create(name="Bakker Jansen")
     make_deal(edition, loose, gold)
-    make_deal(edition, bakery, gold)
+    kept = make_deal(edition, bakery, gold)
     client.post(reverse("sponsoring_relation_merge", args=[loose.pk]), {"target": bakery.pk})
-    assert Relation.objects.filter(pk=loose.pk).exists() and Deal.objects.count() == 2
+    assert not Relation.objects.filter(pk=loose.pk).exists()
+    assert Deal.objects.get().pk == kept.pk and kept.lines.count() == 1  # hetzelfde pakket telt één keer
 
 
 # --- Facturen ----------------------------------------------------------------

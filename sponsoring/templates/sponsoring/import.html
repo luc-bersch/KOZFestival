@@ -3,11 +3,11 @@
 {% block title %}Sponsoradministratie inlezen · {{ platform_name }}{% endblock %}
 {% block back %}{% terug 'sponsoring_deals' 'Deals' %}{% endblock %}
 {% block page_title %}Sponsoradministratie inlezen{% endblock %}
-{% block page_actions %}{% hulp "Het Excel-bestand van de sponsoradministratie (tabblad Sponsoroverzicht). Elke regel wordt een deal met de pakketten uit de kolommen Pakket 1 tot 3, de vrijkaarten per dag en het vinkje voor het logo. Wie in deze editie al een deal heeft wordt overgeslagen. Er wordt nooit een factuur gemaakt, en er wordt niets opgeslagen voordat je bevestigt." %}{% endblock %}
+{% block page_actions %}{% hulp "Het Excel-bestand van de sponsoradministratie (tabblad Sponsoroverzicht). Elke regel wordt een deal met de pakketten uit de kolommen Pakket 1 tot 3, de vrijkaarten per dag en het vinkje voor het logo. Staat een sponsor er al (of lijkt de naam erop), dan kies je per regel wat er gebeurt: samenvoegen, vervangen, overnemen of laten staan. Er wordt nooit een factuur gemaakt, en er wordt niets opgeslagen voordat je bevestigt." %}{% endblock %}
 {% block body_class %}page-narrow{% endblock %}
 {% block content %}
 {% if not has_packages %}<p class="banner warning"><span>Deze editie heeft nog geen pakketten. Zet die eerst klaar, anders worden alle regels maatwerk.</span><a class="button text" href="{% url 'sponsoring_packages' %}">Pakketten</a></p>{% endif %}
-{% if not parsed or not parsed.fresh %}
+{% if not parsed or not parsed.actionable %}
 <form method="post" enctype="multipart/form-data" class="form-card stack">
   {% csrf_token %}
   <div class="field"><label for="sponsor-file">Excel-bestand (.xlsx)</label><input id="sponsor-file" name="file" type="file" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></div>
@@ -19,30 +19,41 @@
 {% if parsed %}
 <section class="section">
   <div class="section-head"><h2>{{ parsed.rows|length }} sponsor{{ parsed.rows|length|pluralize:"en" }} gelezen</h2></div>
-  <p class="muted small">{{ parsed.fresh|length }} nieuw{% if parsed.skipped %} · {{ parsed.skipped|length }} overgeslagen{% endif %}. Er is nog niets opgeslagen.</p>
-  {% if parsed.fresh %}
-  <form method="post" class="form-actions">
+  <p class="muted small">{{ parsed.fresh|length }} nieuw{% if parsed.doubles %} · {{ parsed.doubles|length }} dubbel, kies wat er gebeurt{% endif %}{% if parsed.skipped %} · {{ parsed.skipped|length }} overgeslagen{% endif %}. Er is nog niets opgeslagen.</p>
+  <form method="post" id="import-form" class="stack">
     {% csrf_token %}
     <input type="hidden" name="action" value="import">
     <input type="hidden" name="payload" value="{{ payload }}">
-    <span class="inline-feedback" aria-live="polite"></span>
-    <a class="button text" href="{% url 'sponsoring_import' %}">Ander bestand</a>
-    <button class="button filled" type="submit">{{ parsed.fresh|length }} deal{{ parsed.fresh|length|pluralize:"s" }} inlezen</button>
+    <ul class="list dense">
+      {% for row in parsed.rows %}
+      <li>
+        <span class="item-lead small muted">{{ row.line }}</span>
+        <div class="item-main">
+          <span class="item-title">{{ row.data.name }}{% if row.needs_choice %}<span class="tag warning">Dubbel</span>{% elif row.state == "nieuw" %}<span class="tag success">Nieuw</span>{% else %}<span class="tag neutral">Overgeslagen</span>{% endif %}<span class="tag neutral">{{ row.data.status|capfirst }}</span></span>
+          <span class="item-sub">Excel: {% for item in row.packages %}{% if item.package %}{{ item.package.name }}{% else %}{{ item.name }} (maatwerk){% endif %}{% if item.amount %} {{ item.amount|euro }}{% endif %}{% if not forloop.last %} · {% endif %}{% empty %}geen pakket{% endfor %}</span>
+          {% if row.deal %}<span class="item-sub">Nu bij {{ row.deal.relation.name }}: {{ row.existing|join:" · "|default:"geen pakket" }} ({{ row.deal.get_status_display|lower }})</span>{% endif %}
+          <span class="item-sub">{% if row.data.tickets is None %}vrijkaarten volgens de pakketten{% else %}{{ row.data.tickets }} vrijkaart{{ row.data.tickets|pluralize:"en" }}{% endif %}{% if row.data.friday or row.data.saturday %} (vrijdag {{ row.data.friday }}, zaterdag {{ row.data.saturday }}){% endif %}{% if row.data.person %} · {{ row.data.person }}{% endif %}</span>
+          {% if row.reason %}<span class="item-sub">{{ row.reason|capfirst }}</span>{% endif %}
+          {% if row.needs_choice %}
+          <fieldset class="choices">
+            <legend class="small">Wat moet er gebeuren met {{ row.data.name }}?</legend>
+            {% for value, label in row.choice_options %}
+            <label class="choice"><input type="radio" name="keuze-{{ row.line }}" value="{{ value }}"{% if value == row.default %} checked{% endif %}><span><strong>{{ label }}</strong>{% if value == "bij-regel" %}<small>Regel {{ row.earlier }} krijgt de pakketten van deze regel erbij (als je die regel inleest).</small>{% elif value == "koppel" %}<small>De deal komt bij {{ row.relation.name }}.</small>{% elif value == "samenvoegen" %}<small>Pakketten die er nog niet staan, komen erbij.</small>{% elif value == "vervangen" %}<small>De pakketten die er nu staan verdwijnen; de deal krijgt de pakketten en gegevens uit de Excel.</small>{% elif value == "overnemen" %}<small>Contactpersoon, e-mail, logo en vrijkaarten uit de Excel; de stand gaat alleen vooruit en de notities komen onder elkaar.</small>{% elif value == "behouden" %}<small>Niets verandert; alleen de notitie uit de Excel komt erbij.</small>{% endif %}</span></label>
+            {% endfor %}
+          </fieldset>
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if parsed.actionable %}
+    <div class="form-actions">
+      <span class="inline-feedback" aria-live="polite"></span>
+      <a class="button text" href="{% url 'sponsoring_import' %}">Ander bestand</a>
+      <button class="button filled" type="submit">{% if parsed.doubles %}Inlezen{% else %}{{ parsed.fresh|length }} deal{{ parsed.fresh|length|pluralize:"s" }} inlezen{% endif %}</button>
+    </div>
+    {% endif %}
   </form>
-  {% endif %}
-  <ul class="list dense">
-    {% for row in parsed.rows %}
-    <li>
-      <span class="item-lead small muted">{{ row.line }}</span>
-      <div class="item-main">
-        <span class="item-title">{{ row.data.name }}{% if row.state == "nieuw" %}<span class="tag success">Nieuw</span>{% else %}<span class="tag neutral">Overgeslagen</span>{% endif %}<span class="tag neutral">{{ row.data.status|capfirst }}</span></span>
-        <span class="item-sub">{% for item in row.packages %}{% if item.package %}{{ item.package.name }}{% else %}{{ item.name }} (maatwerk){% endif %}{% if item.amount %} {{ item.amount|euro }}{% endif %}{% if not forloop.last %} · {% endif %}{% empty %}Geen pakket{% endfor %}</span>
-        <span class="item-sub">{% if row.data.tickets is None %}vrijkaarten volgens de pakketten{% else %}{{ row.data.tickets }} vrijkaart{{ row.data.tickets|pluralize:"en" }}{% endif %}{% if row.data.friday or row.data.saturday %} (vrijdag {{ row.data.friday }}, zaterdag {{ row.data.saturday }}){% endif %}{% if row.data.person %} · {{ row.data.person }}{% endif %}</span>
-        {% if row.reason %}<span class="item-sub">{{ row.reason|capfirst }}</span>{% endif %}
-      </div>
-    </li>
-    {% endfor %}
-  </ul>
 </section>
 {% endif %}
 {% endblock %}

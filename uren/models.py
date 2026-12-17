@@ -3103,7 +3103,7 @@ class AuditEvent(models.Model):
         "sponsoring.ticket_type_deleted": "Ticketsoort verwijderd",
         "sponsoring.ticket_types_copied": "Ticketsoorten overgenomen van een eerdere editie",
         "sponsoring.relation_updated": "Relatie aangepast",
-        "sponsoring.relation_merged": "Relatie gekoppeld aan een relatie uit WeFact",
+        "sponsoring.relation_merged": "Relaties samengevoegd",
         "sponsoring.relation_deleted": "Relatie weggehaald",
         "sponsoring.relations_synced": "Relaties opgehaald uit WeFact",
         "sponsoring.settings_updated": "Instelling voor facturen van sponsoring gewijzigd",

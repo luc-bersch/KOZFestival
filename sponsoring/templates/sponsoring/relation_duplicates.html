@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Dubbele relaties · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'sponsoring/sponsoring.css' %}">{% endblock %}
+{% block back %}{% terug 'sponsoring_relations' 'Relaties' %}{% endblock %}
+{% block page_title %}Dubbele relaties{% endblock %}
+{% block page_actions %}{% hulp "Relaties met dezelfde naam (zonder hoofdletters, leestekens en B.V.) of een naam die erop lijkt. Kies per groep welke relatie blijft en welke erin opgaan. De deals verhuizen mee; hebben er twee een deal in dezelfde editie, dan worden dat één deal met alle pakketten. Een relatie die in WeFact staat moet blijven, en een deal met een factuur houdt zijn bedrag. Lijkt een naam alleen maar op een andere, vink hem dan uit." %}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block content %}
+{% if not groups %}
+<p class="empty-state">Geen dubbele relaties gevonden.</p>
+{% else %}
+<p class="muted small">{{ groups|length }} groep{{ groups|length|pluralize:"en" }}{% if more %} (en nog {{ more }}; voeg eerst deze samen){% endif %}. Er verandert niets voordat je op Samenvoegen tikt.</p>
+{% for group in groups %}
+<section class="section">
+  <form method="post" class="form-card stack" data-confirm="De aangevinkte relaties opgaan in de relatie die blijft?&#10;Hun deals verhuizen mee. Dit kan niet ongedaan worden." data-confirm-label="Samenvoegen" data-confirm-danger="true">
+    {% csrf_token %}
+    <div class="section-head"><h2>{{ group.relations.0.name }}</h2>{% if group.same %}<span class="tag warning">Zelfde naam</span>{% else %}<span class="tag neutral">Lijkt op elkaar</span>{% endif %}</div>
+    {% if group.debtors > 1 %}<p class="banner warning"><span>{{ group.debtors }} van deze relaties staan als aparte klant in WeFact. Die voeg je eerst in WeFact samen; daarna haal je de relaties opnieuw op.</span></p>{% endif %}
+    <fieldset class="choices">
+      <legend class="small">Welke blijft?</legend>
+      {% for relation in group.relations %}
+      <label class="choice"><input type="radio" name="blijft" value="{{ relation.pk }}"{% if forloop.first %} checked{% endif %}><span><strong>{{ relation.name }}</strong><small>{% if relation.debtor_code %}In WeFact: {{ relation.debtor_code }}{% else %}Niet gekoppeld aan WeFact{% endif %} · {{ relation.deal_total }} deal{{ relation.deal_total|pluralize:"s" }}{% if relation.is_current %}, ook in {{ edition.name|default:"deze editie" }}{% endif %}{% if relation.contact_person %} · {{ relation.contact_person }}{% endif %}{% if relation.email %} · {{ relation.email }}{% endif %}</small></span></label>
+      {% endfor %}
+    </fieldset>
+    <fieldset class="stack">
+      <legend class="small">Welke gaan erin op?{% if not group.same %} Vink alleen aan wat echt dezelfde is.{% endif %}</legend>
+      {% for relation in group.relations %}
+      <label class="switch-row"><input type="checkbox" name="weg" value="{{ relation.pk }}"{% if group.same and not forloop.first %} checked{% endif %}><span class="item-main">{{ relation.name }}{% if relation.debtor_code %} ({{ relation.debtor_code }}){% endif %}</span></label>
+      {% endfor %}
+    </fieldset>
+    <div class="form-actions"><span class="spacer"></span><button class="button filled" type="submit">Samenvoegen</button></div>
+  </form>
+</section>
+{% endfor %}
+{% endif %}
+{% endblock %}

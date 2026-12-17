@@ -158,3 +158,13 @@ def kinds(edition, days, no_types):  # noqa: F811
         TicketType.objects.create(edition=edition, name="KOZ Tribute", price=Decimal("31"), position=1),
         TicketType.objects.create(edition=edition, name="KOZ Festival", price=Decimal("32"), position=2),
     )
+
+
+@pytest.fixture(autouse=True)
+def _fresh_duplicate_count():
+    """Het aantal dubbele relaties wordt even onthouden; elke test begint leeg."""
+    from sponsoring import duplicates
+
+    duplicates.forget_count()
+    yield
+    duplicates.forget_count()

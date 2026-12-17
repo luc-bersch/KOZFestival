@@ -17,6 +17,9 @@
 {% else %}
 <p class="banner info"><span>WeFact is nog niet gekoppeld. Zet de sleutel in Railway (zie Instellingen); daarna haal je hier alle relaties op.</span><a class="button text" href="{% url 'sponsoring_settings' %}">Uitleg</a></p>
 {% endif %}
+{% if doubles %}
+<p class="banner warning"><span>{{ doubles }} groep{{ doubles|pluralize:"en" }} relaties lijk{{ doubles|pluralize:"t,en" }} dubbel.</span><a class="button text" href="{% url 'sponsoring_relation_duplicates' %}">Bekijken</a></p>
+{% endif %}
 {% if total %}
 <div class="chips" role="group" aria-label="Welke relaties">
   <a class="chip" href="?{% if query %}q={{ query|urlencode }}{% endif %}"{% if not only %} aria-current="true"{% endif %}>Alles ({{ total }})</a>

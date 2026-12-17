@@ -218,8 +218,55 @@ stappen de app in: uploaden en per regel zien wat ermee gebeurt, daarna
 bevestigen. Een regel wordt een relatie zonder debiteurnummer (als die er nog
 niet is) en een deal met de pakketten als regels en de vrijkaarten per ticketsoort
 (vrijdag en zaterdag uit de Excel worden de soort van die dag).
-Wie in deze editie al een deal heeft, wordt overgeslagen: twee keer inlezen
-geeft geen dubbelen. Er wordt nooit een factuur gemaakt.
+Er wordt nooit een factuur gemaakt.
+
+**Dubbelen bij het inlezen.** Bij elke regel kijkt de app eerst naar de naam:
+
+- *Zelfde naam, nog geen deal in deze editie*: de deal komt bij de bestaande
+  relatie.
+- *Zelfde naam, al een deal*: dan de pakketten. Zijn ze gelijk, dan kies je
+  *Bestaande houden* (alleen de notitie komt erbij) of *Gegevens uit de Excel
+  overnemen* (contactpersoon, e-mail, logo, vrijkaarten; notities onder
+  elkaar; de stand gaat alleen vooruit en een ontvangen logo blijft
+  ontvangen). Verschillen ze, dan kies je *Overslaan*, *Samenvoegen* (de
+  ontbrekende pakketten erbij) of *Vervangen* (de pakketten zoals in de Excel;
+  verkochte tickets blijven staan, want die kent de Excel niet).
+- *Naam lijkt op een bestaande relatie* (bijvoorbeeld Jansen en Janssen, of
+  met en zonder "Bakkerij"): *Overslaan*, *Andere sponsor* (nieuw aanmaken) of
+  *Zelfde sponsor* (de keuzes hierboven).
+- *Twee keer in hetzelfde bestand*: overslaan, of samenvoegen met de eerdere
+  regel (zonder een pakket dubbel; de vrijkaarten tellen op). Wordt de eerdere
+  regel zelf niet ingelezen, dan wordt deze ook overgeslagen.
+
+Wat de app voorstelt is steeds het voorzichtigste (overslaan of houden); twee
+keer hetzelfde bestand inlezen verandert dus niets. Een deal met een factuur
+houdt zijn pakketten; alleen de gegevens kunnen worden overgenomen. De keuzes
+worden bij het opslaan opnieuw tegen de database gecontroleerd; een keuze die
+niet (meer) past, wordt het voorstel. De melding na het inlezen zegt hoeveel
+regels zijn overgeslagen.
+
+## Dubbele relaties samenvoegen
+
+Relaties, melding *… lijken dubbel* → *Dubbele relaties*
+(`sponsoring/duplicates.py`). De app zoekt groepen met dezelfde naam of een
+naam die erop lijkt, hoogstens 100 tegelijk. Per groep kies je welke blijft
+en welke erin opgaan; bij *Lijkt op elkaar* staat nog niets aangevinkt. Het
+scherm voegt alleen relaties uit één groep samen. De deals verhuizen mee;
+hebben twee relaties een deal in dezelfde editie, dan wordt het één deal met
+de pakketten van beide (hetzelfde pakket voor hetzelfde bedrag één keer), de
+hoogste status en de notities onder elkaar. Vrijkaarten die al waren
+uitgegeven, blijven uitgegeven. Lege gegevens van de blijver
+worden aangevuld. Dat staat in het auditlog (`sponsoring.relation_merged`,
+alleen aantallen).
+
+Niet samen te voegen:
+
+- twee relaties met elk een ander debiteurnummer: dat zijn twee klanten in
+  WeFact. Voeg ze daar eerst samen en haal de relaties opnieuw op;
+- een relatie met een debiteurnummer als die niet blijft;
+- twee deals in dezelfde editie die allebei pakketten hebben terwijl er bij
+  één al een factuur is;
+- twee deals in dezelfde editie die allebei een factuur hebben.
 
 Namen worden vergeleken zonder hoofdletters, leestekens en rechtsvorm, zodat
 een sponsor die intussen aan WeFact is gekoppeld dezelfde blijft. Een pakket

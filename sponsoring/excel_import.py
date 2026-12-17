@@ -7,9 +7,13 @@ gaat in twee stappen de app in, net als de contacten: eerst uploaden en per
 regel zien wat ermee gebeurt, daarna pas bevestigen.
 
 Een regel wordt een relatie (als die er nog niet is, zonder debiteurnummer) en
-een deal met de pakketten als regels. Wie in deze editie al een deal heeft,
-wordt overgeslagen: hetzelfde bestand twee keer inlezen geeft geen dubbelen.
-Er wordt bij het inlezen nooit een factuur gemaakt.
+een deal met de pakketten als regels. Een dubbele sponsor wordt nooit stil
+overgeslagen of overschreven: bij elke dubbele regel kies je wat er gebeurt
+(``CHOICES``). Dubbel is een sponsor die in deze editie al een deal heeft, een
+naam die op een bestaande relatie lijkt (``duplicates.look_alike``) of een
+sponsor die twee keer in het bestand staat. Zonder keuze gebeurt het
+voorzichtigste: niets veranderen. Er wordt bij het inlezen nooit een factuur
+gemaakt, en een deal met een factuur houdt zijn pakketten.
 
 Het bestand komt van buiten: de grenzen en het veilige uitpakken zijn die van
 de contactenimport (``festival/contact_import.py``).
@@ -23,12 +27,13 @@ from decimal import Decimal, InvalidOperation
 from django.core import signing
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
-from django.db import transaction
+from django.db import IntegrityError
 
 from festival.contact_import import MAX_BYTES, ImportProblem, _xlsx_rows
 from uren.audit import record_event
+from uren.locking import domain_transaction
 
-from . import services
+from . import duplicates, services
 from .models import MAX_AMOUNT, Deal, DealLine, Package, Relation
 
 __all__ = ["MAX_BYTES", "ImportProblem", "read", "load_payload", "save"]
@@ -60,6 +65,27 @@ COLUMNS = {
 }
 
 
+# Wat er met een dubbele regel kan gebeuren. Welke keuzes een regel krijgt,
+# hangt af van wat er al staat (``judge``).
+CHOICES = {
+    "nieuw": "Nieuwe sponsor",
+    "andere": "Andere sponsor: nieuw aanmaken",
+    "koppel": "Zelfde sponsor: deal bij de bestaande relatie",
+    "samenvoegen": "Samenvoegen: pakketten uit de Excel erbij",
+    "vervangen": "Vervangen: alles zoals in de Excel",
+    "overnemen": "Gegevens uit de Excel overnemen",
+    "behouden": "Bestaande houden",
+    "bij-regel": "Samenvoegen met de eerdere regel",
+    "overslaan": "Overslaan",
+}
+# De keuzes die een deal veranderen; bij een deal met een factuur kan dat
+# alleen zonder de pakketten aan te raken.
+TOUCHES_LINES = ("samenvoegen", "vervangen")
+# Keuzes waarbij een regel pakketten in een deal zet: alleen dan kan een
+# latere regel uit hetzelfde bestand er "bij".
+TAKES_LINES = ("nieuw", "andere", "koppel", "samenvoegen", "vervangen")
+
+
 @dataclass
 class Row:
     line: int
@@ -67,6 +93,21 @@ class Row:
     state: str = "nieuw"
     reason: str = ""
     packages: list = field(default_factory=list)
+    # Bij een dubbele regel: de bestaande relatie en deal, en wat je kunt kiezen.
+    relation: object = None
+    deal: object = None
+    existing: list = field(default_factory=list)
+    choices: list = field(default_factory=list)
+    default: str = "nieuw"
+    earlier: int = 0
+
+    @property
+    def needs_choice(self):
+        return len(self.choices) > 1
+
+    @property
+    def choice_options(self):
+        return [(value, CHOICES[value]) for value in self.choices]
 
 
 @dataclass
@@ -79,10 +120,18 @@ class Parsed:
 
     @property
     def skipped(self):
-        return [row for row in self.rows if row.state != "nieuw"]
+        return [row for row in self.rows if row.state != "nieuw" and not row.needs_choice]
+
+    @property
+    def doubles(self):
+        return [row for row in self.rows if row.needs_choice]
+
+    @property
+    def actionable(self):
+        return [row for row in self.rows if row.state == "nieuw" or row.needs_choice]
 
     def payload_for(self, user):
-        return signing.dumps([row.data for row in self.fresh], salt=_salt(user), compress=True)
+        return signing.dumps([row.data for row in self.rows], salt=_salt(user), compress=True)
 
 
 def _salt(user):
@@ -220,6 +269,8 @@ def read(data, filename=""):
             Row(
                 line=index,
                 data={
+                    # Het regelnummer in de Excel: daarop staan de keuzes.
+                    "line": index,
                     "name": _text(values.get("name"), 160),
                     "person": _text(values.get("person"), 120),
                     "email": email,
@@ -237,31 +288,123 @@ def read(data, filename=""):
     return Parsed(rows)
 
 
+def _line_identity(package, name, amount):
+    """Waarop twee pakketregels hetzelfde zijn: het pakket (of de naam bij
+    maatwerk) en het bedrag."""
+    label = f"pakket:{package.pk}" if package is not None else f"naam:{services._key(str(name))}"
+    return (label, str(amount if amount is not None else ""))
+
+
+def _excel_lines(row):
+    result = []
+    for item in row.packages:
+        package = item["package"]
+        amount = item["amount"]
+        if package is not None and amount is None:
+            amount = package.price
+        result.append(_line_identity(package, item["name"], amount))
+    return sorted(result)
+
+
+def _deal_lines(deal):
+    return sorted(
+        _line_identity(line.package if line.package_id else None, line.description, line.amount)
+        for line in deal.lines.select_related("package")
+        if line.kind != DealLine.Kind.TICKETS
+    )
+
+
+def _deal_choices(row, deal):
+    """De keuzes voor een sponsor die in deze editie al een deal heeft."""
+    row.existing = [
+        line.package.name if line.package_id else line.description
+        for line in deal.lines.select_related("package")
+        if line.kind != DealLine.Kind.TICKETS
+    ]
+    same = _excel_lines(row) == _deal_lines(deal)
+    if deal.lines_locked:
+        row.reason = "heeft al een deal met een factuur; de pakketten blijven zoals ze zijn"
+        return ["behouden", "overnemen"], "behouden"
+    if same:
+        row.reason = "heeft al een deal met dezelfde pakketten"
+        return ["behouden", "overnemen"], "behouden"
+    row.reason = "heeft al een deal met andere pakketten"
+    return ["overslaan", "samenvoegen", "vervangen"], "overslaan"
+
+
 def judge(rows, edition):
-    """Zet bij elke regel of hij nieuw is, en welke pakketten erbij horen."""
+    """Zet bij elke regel wat er al staat en wat je kunt kiezen."""
     # Vergeleken zonder leestekens en rechtsvorm: een sponsor die intussen aan
     # WeFact is gekoppeld en daar "Bakkerij Jansen B.V." heet, is dezelfde.
-    known = {
-        _name_key(name)
-        for name in Deal.objects.filter(edition=edition).values_list("relation__name", flat=True)
-    }
+    index = services.relation_index()
+    deals = {deal.relation_id: deal for deal in Deal.objects.filter(edition=edition).select_related("relation")}
+    candidates = list(index.values())
     packages = {package.number: package for package in Package.objects.filter(edition=edition)}
-    seen = set()
+    seen = {}
     for row in rows:
-        key = _name_key(row.data["name"])
-        if key in known:
-            row.state, row.reason = "overgeslagen", "heeft al een deal in deze editie"
-        elif key in seen:
-            row.state, row.reason = "overgeslagen", "staat twee keer in het bestand"
-        seen.add(key)
         row.packages = [
             {**item, "package": _same_package(packages.get(item["number"]), item), "amount": _money(item["price"])}
             for item in row.data["packages"]
         ]
+        key = _name_key(row.data["name"])
+        if key in seen:
+            first = seen[key]
+            row.state, row.earlier = "dubbel in bestand", first.line
+            if _excel_lines(row) == _excel_lines(first):
+                row.reason = f"staat al in regel {first.line} met dezelfde pakketten"
+                row.choices, row.default = ["overslaan"], "overslaan"
+            else:
+                row.reason = f"staat ook in regel {first.line}, met andere pakketten"
+                row.choices = ["overslaan", *(["bij-regel"] if _can_take(first) else [])]
+                row.default = "overslaan"
+            continue
+        seen[key] = row
+        relation = index.get(key)
+        if relation is not None:
+            row.relation = relation
+            deal = deals.get(relation.pk)
+            if deal is None:
+                row.state, row.reason = "nieuw", f"komt bij de bestaande relatie {relation.name}"
+                row.choices, row.default = ["nieuw"], "nieuw"
+            else:
+                row.state, row.deal = "dubbel", deal
+                row.choices, row.default = _deal_choices(row, deal)
+            continue
+        alike = duplicates.find_look_alikes(row.data["name"], candidates)
+        if not alike:
+            earlier = next(
+                (other for other_key, other in seen.items() if other_key != key and duplicates.look_alike(key, other_key)),
+                None,
+            )
+            if earlier is None:
+                row.choices, row.default = ["nieuw"], "nieuw"
+            else:
+                row.state, row.earlier = "dubbel in bestand", earlier.line
+                row.reason = f"lijkt op {earlier.data['name']} in regel {earlier.line}"
+                row.choices = ["overslaan", "andere", *(["bij-regel"] if _can_take(earlier) else [])]
+                row.default = "overslaan"
+            continue
+        # De beste kandidaat: die met een deal in deze editie, anders de eerste.
+        alike.sort(key=lambda item: (item.pk not in deals, item.pk))
+        relation = alike[0]
+        row.state, row.relation = "lijkt op", relation
+        deal = deals.get(relation.pk)
+        if deal is None:
+            row.reason = f"lijkt op de relatie {relation.name}"
+            row.choices, row.default = ["overslaan", "andere", "koppel"], "overslaan"
+        else:
+            row.deal = deal
+            choices, _default = _deal_choices(row, deal)
+            row.reason = f"lijkt op {relation.name}, die " + row.reason
+            row.choices, row.default = ["overslaan", "andere", *[c for c in choices if c != "overslaan"]], "overslaan"
     return rows
 
 
 _name_key = services.name_key
+
+
+def _can_take(row):
+    return any(choice in TAKES_LINES for choice in row.choices)
 
 
 def _same_package(package, item):
@@ -294,9 +437,161 @@ def _weekday_day(days, weekday):
     return found[0] if len(found) == 1 else None
 
 
-def save(rows, *, edition, actor):
-    """Slaat de regels op die nog steeds nieuw zijn. Geeft het aantal deals terug."""
-    parsed = judge([Row(line=index, data=row) for index, row in enumerate(rows, start=1)], edition)
+def _agreed_on(data):
+    if data.get("date"):
+        try:
+            return date.fromisoformat(data["date"])
+        except ValueError:
+            return None
+    return None
+
+
+def _add_lines(deal, row, *, skip=()):
+    """De pakketten uit de Excel als regels van de deal. ``skip``: wat er al
+    op staat (bij samenvoegen). Geeft de vrijkaarten uit de pakketten."""
+    from_lines = 0
+    skip = list(skip)
+    for item in row.packages:
+        package = item["package"]
+        price = _money(item["price"])
+        if package is not None:
+            line = DealLine(
+                deal=deal,
+                kind=DealLine.Kind.PACKAGE,
+                package=package,
+                description=f"Sponsorpakket {package.name}"[:200],
+                unit_price=package.price if price is None else price,
+                free_tickets=package.free_tickets,
+            )
+        else:
+            # Een pakket dat hier niet bestaat (maatwerk, KOZ Kids).
+            line = DealLine(
+                deal=deal,
+                kind=DealLine.Kind.CUSTOM,
+                description=str(item["name"])[:200],
+                unit_price=price or Decimal("0"),
+            )
+        identity = _line_identity(package, item["name"], line.unit_price * line.quantity)
+        if identity in skip:
+            skip.remove(identity)
+            continue
+        line.save()
+        from_lines += line.free_tickets
+    return from_lines
+
+
+def _set_tickets(deal, data, from_lines, friday, saturday):
+    """De vrijkaarten uit de Excel: het totaal (als dat anders is dan wat de
+    pakketten geven) en de verdeling over vrijdag en zaterdag."""
+    tickets = data.get("tickets")
+    if isinstance(tickets, int) and not isinstance(tickets, bool) and 0 <= tickets <= 2000 and tickets != from_lines:
+        deal.free_tickets_override = tickets
+        deal.save(update_fields=["free_tickets_override"])
+    ticket_row = services.sync_free_tickets(deal)
+    if ticket_row is not None:
+        counts = {}
+        if friday and data.get("friday"):
+            counts[friday.pk] = data["friday"]
+        if saturday and data.get("saturday"):
+            counts[saturday.pk] = counts.get(saturday.pk, 0) + data["saturday"]
+        if counts and sum(counts.values()) <= ticket_row.count:
+            services.set_type_counts(ticket_row, counts)
+
+
+def _take_over(deal, data, *, lines_too):
+    """De gegevens uit de Excel bij een bestaande deal en relatie. Een deal
+    met een factuur houdt zijn stand: die volgt WeFact."""
+    relation = deal.relation
+    changed = []
+    for field_name, value in (("contact_person", data.get("person")), ("email", data.get("email"))):
+        if value and getattr(relation, field_name) != value:
+            setattr(relation, field_name, value)
+            changed.append(field_name)
+    if changed:
+        relation.save(update_fields=changed)
+    # De stand gaat alleen vooruit: een deal die met de hand op Betaald staat,
+    # gaat niet terug naar Toegezegd omdat de Excel dat zegt.
+    wanted = data.get("status")
+    if (
+        not deal.lines_locked
+        and wanted in Deal.Status.values
+        and duplicates.STATUS_RANK.get(wanted, 0) > duplicates.STATUS_RANK.get(deal.status, 0)
+    ):
+        deal.status = wanted
+    deal.agreed_on = _agreed_on(data) or deal.agreed_on
+    deal.logo_received = deal.logo_received or bool(data.get("logo"))
+    if lines_too:
+        # Nieuwe pakketten: de vrijkaarten volgen die, tenzij de Excel een
+        # totaal noemt (``_set_tickets``).
+        deal.free_tickets_override = None
+    deal.note = duplicates._combine(deal.note, data.get("note"), 5000)
+    deal.save()
+
+
+def _fold(rows, choices):
+    """Regels die met een eerdere regel samengaan: hun pakketten en notitie
+    gaan naar die eerdere regel."""
+    by_line = {row.line: row for row in rows}
+    for row in rows:
+        if row.state == "dubbel in bestand" and choices.get(row.line) == "bij-regel":
+            first = by_line.get(row.earlier)
+            if first is None:
+                continue
+            have = set(_excel_lines(first))
+            packages, items = list(first.packages), list(first.data["packages"])
+            for package, item in zip(row.packages, row.data["packages"], strict=True):
+                amount = package["amount"]
+                if package["package"] is not None and amount is None:
+                    amount = package["package"].price
+                identity = _line_identity(package["package"], package["name"], amount)
+                if identity in have:
+                    continue
+                have.add(identity)
+                packages.append(package)
+                items.append(item)
+            first.packages = packages
+            tickets = first.data.get("tickets")
+            extra = row.data.get("tickets")
+            if _is_count(tickets) and _is_count(extra):
+                tickets = tickets + extra
+            first.data = {
+                **first.data,
+                "packages": items,
+                "tickets": tickets,
+                "note": duplicates._combine(first.data.get("note"), row.data.get("note"), 1000),
+            }
+
+
+def _is_count(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _line_of(row, fallback):
+    line = row.get("line")
+    return line if isinstance(line, int) and not isinstance(line, bool) else fallback
+
+
+def save(rows, *, edition, actor, choices=None, room=None):
+    """Slaat de regels op volgens de keuzes. ``choices``: {regelnummer: keuze};
+    een keuze die bij een regel niet kan (of ontbreekt) wordt het voorzichtige
+    standaardantwoord. Geeft ``{"added": n, "updated": n}`` terug."""
+    choices = choices or {}
+    parsed = judge(
+        [Row(line=_line_of(row, index), data=row) for index, row in enumerate(rows, start=1)], edition
+    )
+    chosen = {}
+    for row in parsed:
+        wanted = choices.get(row.line)
+        chosen[row.line] = wanted if wanted in row.choices else row.default
+    for row in parsed:
+        # Samenvoegen met een regel die zelf niets inleest, zou de pakketten
+        # stil laten verdwijnen: dan wordt het overslaan.
+        if chosen[row.line] == "bij-regel" and chosen.get(row.earlier) not in TAKES_LINES:
+            chosen[row.line] = "overslaan"
+    _fold(parsed, chosen)
+    creating = sum(1 for row in parsed if chosen[row.line] in ("nieuw", "andere", "koppel"))
+    if room is not None and creating > room:
+        raise ImportProblem("Zoveel deals passen er niet meer bij in deze editie.")
     days = services.show_days(edition)
     kinds = services.ticket_types(edition)
     # De Excel kent vrijkaarten voor vrijdag en zaterdag; hier gaan ze per
@@ -305,74 +600,93 @@ def save(rows, *, edition, actor):
         services.type_for_day(day, kinds) if day else None
         for day in (_weekday_day(days, 4), _weekday_day(days, 5))
     )
-    added = 0
     # Eén keer alle relaties op naam, niet per regel opnieuw.
     index = services.relation_index()
-    with transaction.atomic():
+    try:
+        result = _store(parsed, chosen, edition=edition, actor=actor, index=index, days=(friday, saturday))
+    except (Deal.DoesNotExist, IntegrityError) as error:
+        raise ImportProblem(
+            "Intussen is er bij de deals iets veranderd. Lees het bestand opnieuw in."
+        ) from error
+    return result
+
+
+def _store(parsed, chosen, *, edition, actor, index, days):
+    friday, saturday = days
+    added = updated = skipped = 0
+    with domain_transaction():
         for row in parsed:
-            if row.state != "nieuw":
-                continue
+            choice = chosen[row.line]
             data = row.data
-            relation = services.find_relation(data["name"], index)
+            if choice == "bij-regel":
+                continue
+            if choice == "overslaan":
+                skipped += 1
+                continue
+            if choice == "behouden":
+                if row.deal is not None and data.get("note"):
+                    deal = Deal.objects.select_for_update().get(pk=row.deal.pk)
+                    combined = duplicates._combine(deal.note, data["note"], 5000)
+                    if combined != deal.note:
+                        deal.note = combined
+                        deal.save(update_fields=["note", "updated_at"])
+                        updated += 1
+                        continue
+                skipped += 1
+                continue
+            if choice in ("samenvoegen", "vervangen", "overnemen"):
+                deal = Deal.objects.select_for_update().select_related("relation").get(pk=row.deal.pk)
+                if choice in TOUCHES_LINES and deal.lines_locked:
+                    skipped += 1
+                    continue
+                if choice == "samenvoegen":
+                    _add_lines(deal, row, skip=_deal_lines(deal))
+                    deal.note = duplicates._combine(deal.note, data.get("note"), 5000)
+                    deal.save()
+                    services.sync_free_tickets(deal)
+                else:
+                    from_lines = None
+                    if choice == "vervangen":
+                        # Verkochte tickets staan niet in de Excel: die blijven.
+                        deal.lines.exclude(kind=DealLine.Kind.TICKETS).delete()
+                        from_lines = _add_lines(deal, row)
+                    _take_over(deal, data, lines_too=choice == "vervangen")
+                    if from_lines is None:
+                        from_lines = services.ticket_counts(deal)["tickets_from_lines"]
+                    _set_tickets(deal, data, from_lines, friday, saturday)
+                updated += 1
+                continue
+            # Een nieuwe deal: bij de bestaande relatie, of een nieuwe relatie.
+            relation = None
+            if choice == "koppel" and row.relation is not None:
+                relation = Relation.objects.filter(pk=row.relation.pk).first()
+            elif choice == "nieuw":
+                relation = services.find_relation(data["name"], index)
+            if relation is not None and Deal.objects.filter(edition=edition, relation=relation).exists():
+                # Een eerdere regel van dit bestand gaf deze relatie al een deal.
+                skipped += 1
+                continue
             if relation is None:
                 relation = Relation.objects.create(
                     name=data["name"], contact_person=data["person"], email=data["email"]
                 )
-                index[services.name_key(relation.name)] = relation
-            agreed_on = None
-            if data["date"]:
-                try:
-                    agreed_on = date.fromisoformat(data["date"])
-                except ValueError:
-                    agreed_on = None
+                index.setdefault(services.name_key(relation.name), relation)
             deal = Deal.objects.create(
                 edition=edition,
                 relation=relation,
                 status=data["status"] if data["status"] in Deal.Status.values else Deal.Status.AGREED,
-                agreed_on=agreed_on,
+                agreed_on=_agreed_on(data),
                 logo_received=bool(data["logo"]),
                 note=str(data["note"])[:5000],
                 created_by=actor,
             )
-            from_lines = 0
-            for item in row.packages:
-                package = item["package"]
-                price = _money(item["price"])
-                if package is not None:
-                    line = DealLine(
-                        deal=deal,
-                        kind=DealLine.Kind.PACKAGE,
-                        package=package,
-                        description=f"Sponsorpakket {package.name}"[:200],
-                        unit_price=package.price if price is None else price,
-                        free_tickets=package.free_tickets,
-                    )
-                else:
-                    # Een pakket dat hier niet bestaat (maatwerk, KOZ Kids).
-                    line = DealLine(
-                        deal=deal,
-                        kind=DealLine.Kind.CUSTOM,
-                        description=str(item["name"])[:200],
-                        unit_price=price or Decimal("0"),
-                    )
-                line.save()
-                from_lines += line.free_tickets
-            tickets = data.get("tickets")
-            if isinstance(tickets, int) and not isinstance(tickets, bool) and 0 <= tickets <= 2000 and tickets != from_lines:
-                deal.free_tickets_override = tickets
-                deal.save(update_fields=["free_tickets_override"])
-            ticket_row = services.sync_free_tickets(deal)
-            if ticket_row is not None:
-                counts = {}
-                if friday and data["friday"]:
-                    counts[friday.pk] = data["friday"]
-                if saturday and data["saturday"]:
-                    counts[saturday.pk] = counts.get(saturday.pk, 0) + data["saturday"]
-                if counts and sum(counts.values()) <= ticket_row.count:
-                    services.set_type_counts(ticket_row, counts)
+            _set_tickets(deal, data, _add_lines(deal, row), friday, saturday)
             added += 1
-        if added:
+        if added or updated:
             record_event(
-                "sponsoring.deals_imported", actor=actor, target=edition, details={"count": added}
+                "sponsoring.deals_imported",
+                actor=actor,
+                target=edition,
+                details={"count": added, "updated": updated},
             )
-    return added
+    return {"added": added, "updated": updated, "skipped": skipped}

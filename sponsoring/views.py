@@ -19,7 +19,7 @@ from uren import rate_limits
 from uren.audit import record_event
 from uren.locking import domain_transaction
 
-from . import excel_import, limits, services, wefact
+from . import duplicates, excel_import, limits, services, wefact
 from .forms import (
     ConfigForm,
     CustomLineForm,
@@ -589,6 +589,7 @@ def relations(request):
             "only": only,
             "total": total,
             "unlinked": Relation.objects.filter(debtor_code="").count(),
+            "doubles": duplicates.group_count(),
             "wefact_ready": wefact.configured(),
             "config": Config.load(),
         },
@@ -737,45 +738,80 @@ def relation_logo(request, relation_id, image_hash):
 @org_required
 def relation_merge(request, relation_id):
     """Een relatie zonder debiteurnummer (uit de Excel) samenvoegen met de
-    relatie uit WeFact die hetzelfde bedrijf is. De deals verhuizen mee."""
+    relatie uit WeFact die hetzelfde bedrijf is. De deals verhuizen mee; heeft
+    die relatie in dezelfde editie al een deal, dan gaan de deals samen."""
     source = get_object_or_404(Relation, pk=relation_id, debtor_code="")
     form = MergeForm(request.POST, relation=source)
     if not form.is_valid():
         messages.error(request, "Kies de relatie uit WeFact.")
         return redirect("sponsoring_relation_edit", source.pk)
     target = form.cleaned_data["target"]
-    clash = Deal.objects.filter(
-        relation=target, edition__in=source.deals.values("edition")
-    ).exists()
-    if clash:
-        messages.error(
-            request, f"{target.name} heeft in dezelfde editie al een deal. Voeg die deals eerst samen."
-        )
+    try:
+        duplicates.merge_relations(target, [source], actor=request.user)
+        duplicates.forget_count()
+    except duplicates.MergeProblem as problem:
+        messages.error(request, str(problem))
         return redirect("sponsoring_relation_edit", source.pk)
-    with transaction.atomic():
-        moved = list(source.deals.all())
-        source.deals.update(relation=target)
-        if not target.contact_person:
-            target.contact_person = source.contact_person
-        if not target.email:
-            target.email = source.email
-        if source.note:
-            target.note = f"{target.note}\n{source.note}".strip()
-        if not target.website:
-            target.website = source.website
-        if not target.logo_hash and source.logo_hash:
-            RelationLogo.objects.update_or_create(
-                relation=target, defaults={"data": bytes(source.logo_file.data)}
-            )
-            target.logo_hash = source.logo_hash
-        target.save()
-        for item in moved:
-            item.relation = target
-            services.sync_free_tickets(item)
-        record_event("sponsoring.relation_merged", target=target, details={"deals": len(moved)})
-        source.delete()
     messages.success(request, f"Gekoppeld aan {target.name} ({target.debtor_code}).")
     return redirect("sponsoring_relation_edit", target.pk)
+
+
+@org_required
+def relation_duplicates(request):
+    """Relaties die dezelfde zijn of op elkaar lijken, en ze samenvoegen."""
+    if request.method == "POST":
+        keep = Relation.objects.filter(pk=_int(request.POST.get("blijft"))).first()
+        drop_ids = [_int(value) for value in request.POST.getlist("weg")]
+        drops = list(Relation.objects.filter(pk__in=[pk for pk in drop_ids if pk]))
+        if keep is None or not [item for item in drops if item.pk != keep.pk]:
+            messages.error(request, "Kies welke relatie blijft en welke erin opgaan.")
+            return redirect("sponsoring_relation_duplicates")
+        # Alleen relaties uit één groep van dit scherm.
+        wanted = {keep.pk, *(item.pk for item in drops)}
+        if not any(
+            wanted <= {relation.pk for relation in group["relations"]} for group in duplicates.relation_groups()
+        ):
+            messages.error(request, "Deze relaties horen niet bij elkaar. Kijk de lijst opnieuw na.")
+            return redirect("sponsoring_relation_duplicates")
+        try:
+            duplicates.merge_relations(keep, drops, actor=request.user)
+            duplicates.forget_count()
+        except duplicates.MergeProblem as problem:
+            messages.error(request, str(problem))
+            return redirect("sponsoring_relation_duplicates")
+        count = len([item for item in drops if item.pk != keep.pk])
+        messages.success(
+            request, f"{count} relatie{'s' if count != 1 else ''} samengevoegd met {keep.name}."
+        )
+        return redirect("sponsoring_relation_duplicates")
+    edition = _edition(request)
+    groups = duplicates.relation_groups()
+    deal_counts = dict(
+        Deal.objects.values_list("relation").annotate(total=Count("pk")).values_list("relation", "total")
+    )
+    current = set(
+        Deal.objects.filter(edition=edition).values_list("relation", flat=True) if edition else []
+    )
+    for group in groups:
+        for relation in group["relations"]:
+            relation.deal_total = deal_counts.get(relation.pk, 0)
+            relation.is_current = relation.pk in current
+    return render(
+        request,
+        "sponsoring/relation_duplicates.html",
+        {
+            "edition": edition,
+            "groups": groups[: duplicates.MAX_GROUPS],
+            "more": max(0, len(groups) - duplicates.MAX_GROUPS),
+        },
+    )
+
+
+def _int(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
 
 
 @require_POST
@@ -809,14 +845,31 @@ def deal_import(request):
                 messages.error(request, "Deze controle is verlopen. Lees het bestand opnieuw in.")
                 return redirect("sponsoring_import")
             room = limits.MAX_DEALS_PER_EDITION - Deal.objects.filter(edition=edition).count()
-            if len(rows) > room:
-                messages.error(request, "Zoveel deals passen er niet meer bij in deze editie.")
+            choices = {}
+            for name, value in request.POST.items():
+                if name.startswith("keuze-") and name[6:].isdigit():
+                    choices[int(name[6:])] = value
+            try:
+                result = excel_import.save(
+                    rows, edition=edition, actor=request.user, choices=choices, room=room
+                )
+                duplicates.forget_count()
+            except excel_import.ImportProblem as error:
+                messages.error(request, str(error))
                 return redirect("sponsoring_import")
-            added = excel_import.save(rows, edition=edition, actor=request.user)
-            if added:
-                messages.success(request, f"{added} deal{'s' if added != 1 else ''} ingelezen.")
+            added, updated, skipped = result["added"], result["updated"], result["skipped"]
+            if added or updated:
+                parts = []
+                if added:
+                    parts.append(f"{added} deal{'s' if added != 1 else ''} ingelezen")
+                if updated:
+                    parts.append(f"{updated} bestaande deal{'s' if updated != 1 else ''} bijgewerkt")
+                text = " en ".join(parts).capitalize() + "."
+                if skipped:
+                    text += f" {skipped} regel{'s' if skipped != 1 else ''} overgeslagen."
+                messages.success(request, text)
             else:
-                messages.error(request, "Er is niets ingelezen: alles stond er al.")
+                messages.error(request, "Er is niets veranderd: alles stond er al.")
             return redirect("sponsoring_deals")
         upload = request.FILES.get("file")
         if upload is None:

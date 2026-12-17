@@ -102,7 +102,7 @@ def test_the_excel_becomes_deals(client, organiser, edition, gold, stage, days, 
 
     assert services.dashboard(edition)["confirmed"] == Decimal("6250")
     event = AuditEvent.objects.get(action="sponsoring.deals_imported")
-    assert event.details == {"count": 3}
+    assert event.details == {"count": 3, "updated": 0}
 
 
 def test_reading_the_same_file_twice_adds_nothing(client, organiser, edition, gold):
@@ -112,9 +112,11 @@ def test_reading_the_same_file_twice_adds_nothing(client, organiser, edition, go
     client.post(reverse("sponsoring_import"), {"action": "import", "payload": payload})
     assert Deal.objects.count() == 2
     # Dezelfde bevestiging nog eens, en het bestand opnieuw: geen dubbelen.
+    # Zonder keuze blijft wat er staat.
     client.post(reverse("sponsoring_import"), {"action": "import", "payload": payload})
     html, payload = check(client, file())
-    assert payload is None and "3 overgeslagen" in html
+    assert "0 nieuw" in html and "2 dubbel" in html and "1 overgeslagen" in html
+    client.post(reverse("sponsoring_import"), {"action": "import", "payload": payload})
     assert Deal.objects.count() == 2 and Relation.objects.count() == 2
 
 
@@ -338,7 +340,8 @@ def test_a_sponsor_renamed_by_wefact_is_not_imported_again(client, organiser, ed
     # Na het koppelen aan WeFact heet de relatie zoals daar.
     Relation.objects.update(name="Bakkerij Jansen B.V.", debtor_code="DB0007")
     html, payload = check(client, workbook(sponsor("Bakkerij Jansen"), sponsor("BAKKERIJ JANSEN BV")))
-    assert payload is None and "2 overgeslagen" in html
+    assert "1 dubbel" in html and "1 overgeslagen" in html
+    client.post(reverse("sponsoring_import"), {"action": "import", "payload": payload})
     assert Deal.objects.count() == 1
 
 
