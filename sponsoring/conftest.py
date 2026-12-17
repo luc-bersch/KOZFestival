@@ -66,6 +66,7 @@ class FakeWeFact:
         self.calls = []
         self.answers = []
         self.debtors = []
+        self.invoices = []  # wat ``invoice list`` teruggeeft
         self.invoice = {"Identifier": "55", "InvoiceCode": "[concept]0001", "Status": "0",
                         "AmountIncl": "847.00", "AmountOutstanding": "847.00"}
 
@@ -92,6 +93,8 @@ class FakeWeFact:
                       "CompanyName": params.get("CompanyName", "")}
             self.debtors.append(debtor)
             return json.dumps({"status": "success", "debtor": debtor}).encode()
+        if key == ("invoice", "list"):
+            return json.dumps({"status": "success", "invoices": self.invoices}).encode()
         if key == ("invoice", "add"):
             # Net als WeFact: het totaal volgt uit de regels en hun btw-code.
             rates = {"V21": Decimal("1.21"), "V9": Decimal("1.09")}
@@ -168,3 +171,11 @@ def _fresh_duplicate_count():
     duplicates.forget_count()
     yield
     duplicates.forget_count()
+
+
+@pytest.fixture(autouse=True)
+def _no_pause(monkeypatch):
+    """De uurlijkse controle wacht tussen twee facturen; een test niet."""
+    from sponsoring.management.commands import sponsoring_facturen
+
+    monkeypatch.setattr(sponsoring_facturen, "PAUSE", 0)

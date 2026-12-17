@@ -29,6 +29,13 @@ MAX_DEBTORS = 5000
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 
 
+DENIED_TEXT = (
+    "WeFact laat de app er niet in. Klopt de sleutel, en is bij de sleutel in WeFact het "
+    "adres 0.0.0.0/0 toegestaan? Het kan ook een tijdelijke blokkade zijn: probeer het niet "
+    "steeds opnieuw en vraag de beheerder het na te kijken."
+)
+
+
 class WeFactError(Exception):
     """WeFact weigerde of was onbereikbaar. De tekst mag aan de organisatie
     getoond worden: er staat geen sleutel in."""
@@ -37,6 +44,12 @@ class WeFactError(Exception):
 class WeFactUncertain(WeFactError):
     """Het antwoord kwam niet (goed) aan: onbekend of WeFact het verzoek heeft
     uitgevoerd. Bij een factuur maken of versturen mag dat nooit blind opnieuw."""
+
+
+class WeFactDenied(WeFactError):
+    """WeFact laat de app er niet in: verkeerde sleutel, adres niet toegestaan
+    of te veel verzoeken. Dat zegt niets over de factuur waar naar gevraagd
+    werd, en doorgaan maakt een blokkade alleen langer."""
 
 
 def configured():
@@ -99,13 +112,11 @@ def _post(body):
         with _open(request, TIMEOUT) as response:
             return response.read(MAX_RESPONSE_BYTES + 1)
     except urllib.error.HTTPError as error:
-        if error.code == 403:
-            raise WeFactError(
-                "WeFact weigert de toegang. Klopt de sleutel, en is bij de sleutel in WeFact "
-                "het adres 0.0.0.0/0 toegestaan?"
-            ) from error
-        kind = WeFactUncertain if error.code >= 500 else WeFactError
-        raise kind(f"WeFact gaf een fout terug (code {error.code}).") from error
+        if error.code in (401, 403, 429):
+            raise WeFactDenied(DENIED_TEXT) from error
+        # Een echt "nee" van WeFact is een gewoon antwoord met een foutmelding
+        # erin. Elke andere code kan van iets onderweg komen.
+        raise WeFactUncertain(f"WeFact gaf een fout terug (code {error.code}).") from error
     except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as error:
         raise WeFactUncertain("WeFact is nu niet bereikbaar. Probeer het later opnieuw.") from error
 
@@ -135,6 +146,10 @@ def call(controller, action, params=None):
         # WeFact hoort de sleutel niet terug te sturen; doet het dat toch, dan
         # komt hij hier niet verder.
         text = text.replace(settings.WEFACT_API_KEY, "[sleutel]")
+        # Komt een verzoek er niet door, dan heet de controller "invalid"
+        # (developer.wefact.com/limits).
+        if data.get("controller") == "invalid":
+            raise WeFactDenied(f"{DENIED_TEXT} WeFact zegt: {text}"[:280])
         raise WeFactError(f"WeFact: {text}"[:280])
     return data
 
@@ -207,9 +222,15 @@ def create_debtor(*, name, person="", email="", address="", zipcode="", city="",
                   coc_number="", vat_number=""):
     """Maakt een klant aan in WeFact; het nummer deelt WeFact zelf uit.
     Facturen gaan per e-mail."""
+    first, _, last = " ".join(person.split()).partition(" ")
     params = {
         "CompanyName": name,
-        "SurName": person,
+        "Initials": first if last else "",
+        "SurName": last or first,
+        # Zonder deze twee maakt WeFact er "de heer" van en zet het de klant
+        # op de lijst voor mailings.
+        "Sex": "u",
+        "Mailing": "no",
         "EmailAddress": email,
         "Address": address,
         "ZipCode": zipcode,
@@ -244,6 +265,7 @@ def _invoice(data):
         "status": status,
         "amount": amount(row.get("AmountIncl")),
         "outstanding": amount(row.get("AmountOutstanding")),
+        "reference": text(row.get("ReferenceNumber")),
     }
 
 
@@ -252,6 +274,10 @@ def create_invoice(debtor_code, lines, *, reference="", description=""):
     ``quantity``, ``price`` (excl. btw) en ``tax_code``."""
     params = {
         "DebtorCode": debtor_code,
+        # Niet overlaten aan de instellingen van de administratie: de app
+        # rekent ook exclusief btw, en een korting hoort in de deal te staan.
+        "VatCalcMethod": "excl",
+        "IgnoreDiscount": 1,
         "InvoiceLines": [
             {
                 "Number": line["quantity"],
@@ -272,6 +298,25 @@ def create_invoice(debtor_code, lines, *, reference="", description=""):
 def send_invoice(invoice_id):
     """Verstuurt een (concept)factuur per e-mail; daarmee wordt hij definitief."""
     return _invoice(call("invoice", "sendbyemail", {"Identifier": invoice_id}))
+
+
+def find_invoices(searchat, searchfor):
+    """Facturen waar ``searchfor`` in het veld ``searchat`` voorkomt:
+    ``[{id, code, status}]``. Het kenmerk staat niet in deze lijst, wel in
+    ``show_invoice``."""
+    data = call("invoice", "list", {"searchat": searchat, "searchfor": searchfor, "limit": SEARCH_LIMIT})
+    rows = data.get("invoices")
+    if not isinstance(rows, list):
+        return []
+    return [
+        {
+            "id": text(row.get("Identifier"), 40),
+            "code": text(row.get("InvoiceCode"), 60),
+            "status": text(row.get("Status"), 4),
+        }
+        for row in rows
+        if isinstance(row, dict)
+    ]
 
 
 def show_invoice(invoice_id):

@@ -240,9 +240,10 @@ def test_the_first_invoice_makes_the_customer_in_wefact(client, organiser, editi
     added = fake_wefact.of("debtor", "add")
     assert len(added) == 1
     assert {key: added[0].get(key) for key in (
-        "CompanyName", "SurName", "EmailAddress", "Address", "ZipCode", "City", "Country", "CompanyNumber",
+        "CompanyName", "Initials", "SurName", "Sex", "Mailing", "EmailAddress", "Address", "ZipCode", "City",
+        "Country", "CompanyNumber",
     )} == {
-        "CompanyName": "Slagerij Nieuw", "SurName": "Nel Nieuw", "EmailAddress": "nel@example.org",
+        "CompanyName": "Slagerij Nieuw", "Initials": "Nel", "SurName": "Nieuw", "Sex": "u", "Mailing": "no", "EmailAddress": "nel@example.org",
         "Address": "Dorpsstraat 1", "ZipCode": "5751 AA", "City": "Deurne", "Country": "NL",
         "CompanyNumber": "12345678",
     }
@@ -338,6 +339,17 @@ def test_a_name_that_only_looks_alike_is_never_linked_by_itself(client, organise
     deal.refresh_from_db()
     assert newcomer.debtor_code == "" and not deal.invoice_busy
     assert not fake_wefact.of("debtor", "add") and not fake_wefact.of("invoice", "add")
+
+
+def test_the_legal_form_does_not_hide_a_customer(client, organiser, edition, gold, fake_wefact):
+    """Zoeken op "Jansen B.V." vindt "Jansen BV" niet; zonder rechtsvorm wel."""
+    fake_wefact.debtors = [{"Identifier": "7", "DebtorCode": "DB0042", "CompanyName": "Slagerij Jansen BV"}]
+    relation = Relation.objects.create(
+        name="Slagerij Jansen B.V.", email="j@example.org", address="Straat 1", zipcode="5751 AA", city="Deurne"
+    )
+    with pytest.raises(services.Refusal, match="In WeFact staat al Slagerij Jansen BV"):
+        services.ensure_debtor(relation.pk)
+    assert not fake_wefact.of("debtor", "add")
 
 
 @pytest.mark.parametrize("how", ["knop", "toezegging"])

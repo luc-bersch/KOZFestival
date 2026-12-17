@@ -277,6 +277,15 @@ class Deal(models.Model):
         return self.has_invoice and self.invoice_status == 0
 
     @property
+    def invoice_is_void(self):
+        """Gecrediteerd of vervallen in WeFact: er hoeft niets meer betaald."""
+        return self.has_invoice and self.invoice_status in (8, 9)
+
+    @property
+    def invoice_detachable(self):
+        return self.has_invoice and self.invoice_status in (0, None, 8, 9)
+
+    @property
     def invoice_label(self):
         return INVOICE_STATES.get(self.invoice_status, "Onbekend") if self.has_invoice else ""
 

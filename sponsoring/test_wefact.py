@@ -674,6 +674,7 @@ def test_success_without_an_invoice_counts_as_unknown(edition, gold, bakery, fak
 
 @pytest.mark.parametrize("answer, detached, text", [
     ({"status": "error", "errors": ["Factuur niet gevonden"]}, True, "Je kunt weer een factuur maken"),
+    (wefact.WeFactDenied("WeFact weigert de toegang."), False, "niet na te gaan"),
     (None, True, "Het concept staat nog in WeFact"),
     ({"status": "success", "invoice": {"Identifier": "55", "InvoiceCode": "F2027-0001", "Status": "2", "AmountIncl": "1065.00"}},
      False, "intussen verstuurd"),
@@ -769,3 +770,145 @@ def test_an_amount_that_does_not_fit_is_left_empty(edition, gold, bakery, fake_w
     services.create_invoice(deal)
     deal.refresh_from_db()
     assert deal.invoice_id == "55" and deal.invoice_amount is None and deal.invoice_outstanding is None
+
+
+# --- Gevonden bij het nalezen van de documentatie van WeFact (december 2026) -----
+
+
+def test_a_refused_check_is_no_proof_that_the_concept_is_gone(edition, gold, bakery, fake_wefact):
+    deal = agreed_deal(edition, bakery, gold)
+    services.create_invoice(deal)
+    # Ophalen mislukt gewoon, maar ook zoeken komt er niet door.
+    fake_wefact.answers = [{"status": "error", "errors": ["Onbekend"]}, wefact.WeFactDenied("Geweigerd.")]
+    with pytest.raises(services.Refusal, match="niet na te gaan"):
+        services.detach_invoice(deal)
+    # Zoeken lukt en de factuur staat er gewoon.
+    fake_wefact.invoices = [{"Identifier": 55, "InvoiceCode": "[concept]0001"}]
+    fake_wefact.answers = [{"status": "error", "errors": ["Onbekend"]}]
+    with pytest.raises(services.Refusal, match="staat nog in WeFact"):
+        services.detach_invoice(deal)
+    assert Deal.objects.get(pk=deal.pk).has_invoice
+
+
+def test_a_lost_invoice_is_found_again_by_its_reference(edition, gold, bakery, fake_wefact):
+    deal = agreed_deal(edition, bakery, gold)
+    Deal.objects.filter(pk=deal.pk).update(invoice_busy_since=timezone.now() - timedelta(hours=1))
+    fake_wefact.invoices = [{"Identifier": 55, "InvoiceCode": "[concept]0001"}]
+    fake_wefact.invoice = {**fake_wefact.invoice, "ReferenceNumber": services.invoice_reference(deal), "AmountIncl": "1065.00"}
+    assert "hangt nu aan deze deal" in services.detach_invoice(deal)
+    deal.refresh_from_db()
+    assert deal.invoice_id == "55" and not deal.invoice_busy and deal.status == Deal.Status.CONCEPT
+    assert AuditEvent.objects.get(action="sponsoring.invoice_created").details["found_again"]
+
+
+def test_an_old_concept_with_the_same_reference_is_not_adopted(edition, gold, bakery, fake_wefact):
+    deal = agreed_deal(edition, bakery, gold)
+    Deal.objects.filter(pk=deal.pk).update(invoice_busy_since=timezone.now() - timedelta(hours=1))
+    fake_wefact.invoices = [{"Identifier": 55, "InvoiceCode": "[concept]0001"}]
+    fake_wefact.invoice = {
+        **fake_wefact.invoice, "ReferenceNumber": services.invoice_reference(deal), "AmountIncl": "12.00",
+    }
+    with pytest.raises(services.Refusal, match="niet zeker dat"):
+        services.detach_invoice(deal)
+    deal.refresh_from_db()
+    assert deal.invoice_unknown
+
+
+def test_an_outage_does_not_free_a_deal_with_an_unknown_invoice(edition, gold, bakery, fake_wefact):
+    deal = agreed_deal(edition, bakery, gold)
+    Deal.objects.filter(pk=deal.pk).update(invoice_busy_since=timezone.now() - timedelta(hours=1))
+    fake_wefact.answers = [wefact.WeFactUncertain("WeFact is nu niet bereikbaar.")]
+    with pytest.raises(services.Refusal, match="niet na te gaan"):
+        services.detach_invoice(deal)
+    deal.refresh_from_db()
+    assert deal.invoice_unknown
+
+
+def test_detaching_loses_from_someone_who_sends_at_the_same_moment(edition, gold, bakery, fake_wefact, monkeypatch):
+    deal = agreed_deal(edition, bakery, gold)
+    services.create_invoice(deal)
+    show = wefact.show_invoice
+
+    def slow(invoice_id):
+        state = show(invoice_id)
+        # Terwijl WeFact "concept" antwoordt, verstuurt een ander hem.
+        Deal.objects.filter(pk=deal.pk).update(invoice_status=2, status=Deal.Status.INVOICED)
+        return state
+
+    monkeypatch.setattr(wefact, "show_invoice", slow)
+    with pytest.raises(services.Refusal):
+        services.detach_invoice(deal)
+    deal.refresh_from_db()
+    assert deal.has_invoice and deal.status == Deal.Status.INVOICED
+
+
+def test_a_paid_deal_is_not_detached_after_a_credit(edition, gold, bakery, fake_wefact):
+    deal = agreed_deal(edition, bakery, gold)
+    services.create_invoice(deal)
+    Deal.objects.filter(pk=deal.pk).update(invoice_status=8, status=Deal.Status.PAID)
+    with pytest.raises(services.Refusal, match="staat op Betaald"):
+        services.detach_invoice(deal)
+
+
+def test_an_invoice_of_another_deal_is_never_adopted(edition, gold, bakery, fake_wefact):
+    deal = agreed_deal(edition, bakery, gold)
+    Deal.objects.filter(pk=deal.pk).update(invoice_busy_since=timezone.now() - timedelta(hours=1))
+    fake_wefact.invoices = [{"Identifier": 55, "InvoiceCode": "[concept]0001"}]
+    fake_wefact.invoice = {**fake_wefact.invoice, "ReferenceNumber": services.invoice_reference(deal) + "1"}
+    assert "Je kunt weer een factuur maken" in services.detach_invoice(deal)
+    assert not Deal.objects.get(pk=deal.pk).has_invoice
+
+
+@pytest.mark.parametrize("status", [8, 9])
+def test_a_credited_invoice_can_be_replaced(client, organiser, edition, gold, bakery, fake_wefact, status):
+    deal = agreed_deal(edition, bakery, gold)
+    services.create_invoice(deal)
+    services.send_invoice(deal)
+    fake_wefact.invoice = {**fake_wefact.invoice, "Status": status}
+    services.refresh_invoice(Deal.objects.get(pk=deal.pk))
+    html = client.get(reverse("sponsoring_deal", args=[deal.pk])).content.decode()
+    assert "in WeFact gecrediteerd" in html and 'value="loskoppelen"' in html
+    assert "gecrediteerde factuur is losgekoppeld" in services.detach_invoice(deal)
+    deal.refresh_from_db()
+    assert deal.status == Deal.Status.AGREED and not deal.has_invoice
+
+
+def test_the_app_never_makes_up_that_an_invoice_was_sent(edition, gold, bakery, fake_wefact):
+    deal = agreed_deal(edition, bakery, gold)
+    services.create_invoice(deal)
+    concept = {"status": "success", "invoice": dict(fake_wefact.invoice)}
+    fake_wefact.answers = [concept, concept, concept]  # kijken, versturen, nog eens kijken
+    with pytest.raises(wefact.WeFactUncertain, match="niet dat de factuur is verstuurd"):
+        services.send_invoice(deal)
+    deal.refresh_from_db()
+    assert deal.status == Deal.Status.CONCEPT and deal.invoice_busy
+
+
+def test_a_changed_concept_is_shown_before_it_is_sent(edition, gold, bakery, fake_wefact):
+    deal = agreed_deal(edition, bakery, gold)
+    services.create_invoice(deal)
+    fake_wefact.invoice = {**fake_wefact.invoice, "AmountIncl": "12.00"}
+    with pytest.raises(services.Refusal, match="in WeFact aangepast"):
+        services.send_invoice(deal)
+    deal.refresh_from_db()
+    assert deal.invoice_amount == Decimal("12.00") and not deal.invoice_busy and deal.invoice_error
+    assert not fake_wefact.of("invoice", "sendbyemail")
+    services.send_invoice(deal)
+    assert len(fake_wefact.of("invoice", "sendbyemail")) == 1
+
+
+def test_the_round_stops_at_once_when_wefact_refuses(edition, gold, bakery, fake_wefact):
+    for number in range(3):
+        relation = Relation.objects.create(name=f"Sponsor {number}", debtor_code=f"DB{number}")
+        deal = agreed_deal(edition, relation, gold)
+        Deal.objects.filter(pk=deal.pk).update(invoice_id=str(number), invoice_status=2, status="gefactureerd")
+    blocked = {"controller": "invalid", "status": "error", "errors": ["IP 1.2.3.4 currently in firewall"]}
+    fake_wefact.answers = [blocked, blocked, blocked]
+    call_command("sponsoring_facturen")
+    assert len(fake_wefact.calls) == 1
+
+
+def test_the_invoice_does_not_depend_on_account_settings(edition, gold, bakery, fake_wefact):
+    services.create_invoice(agreed_deal(edition, bakery, gold))
+    sent = fake_wefact.of("invoice", "add")[0]
+    assert sent["VatCalcMethod"] == "excl" and sent["IgnoreDiscount"] == "1"

@@ -205,10 +205,49 @@ Daarom:
   WeFact plat) en zet een status die intussen met de hand is veranderd niet
   terug.
 
-Nog niet tegen het echte WeFact gedraaid (er was bij het bouwen geen sleutel):
-de vorm van het verzoek, de namen van de btw-codes en of versturen een concept
-definitief maakt. Begin daarom op *handmatig*, maak één conceptfactuur met de
-knop en kijk hem in WeFact na voor je iets vanzelf laat versturen.
+- **Loskoppelen vraagt bewijs.** Dat ophalen mislukt, zegt niet dat een concept
+  weg is: de app zoekt de factuur dan op in de lijst van WeFact en koppelt pas
+  los als zoeken lukt en hij er niet bij zit. Ging het antwoord op *maken*
+  verloren, dan kijkt *Opnieuw mogelijk maken* (na twee minuten) eerst bij de
+  facturen van die sponsor naar het kenmerk en hangt een gevonden factuur met
+  het juiste bedrag alsnog aan de deal. Geeft WeFact geen zeker antwoord, dan
+  blijft alles zoals het is.
+- Een factuur die in WeFact is gecrediteerd of vervallen, kan los; daarna kan
+  er een nieuwe komen.
+- Is het bedrag van een concept in WeFact veranderd en klopt het niet met de
+  deal, dan stopt *Versturen* één keer en toont het nieuwe bedrag.
+- De app rekent altijd exclusief btw en zonder automatische kortingen, wat er
+  ook in de administratie is ingesteld (`VatCalcMethod`, `IgnoreDiscount`).
+- WeFact blokkeert een adres na 200 verzoeken per minuut. De uurlijkse controle
+  wacht daarom even tussen twee facturen en stopt meteen als WeFact de toegang
+  weigert.
+
+## Proefdraaien met WeFact
+
+`scripts/wefact_proef.py` loopt de hele koppeling na met de echte code: klant
+aanmaken, concept, bedragen met 21% en 9%, dubbel klikken, loskoppelen,
+versturen, betaald en crediteren. Nooit in de gewone boekhouding: een klant kan
+via de koppeling niet weg en een verstuurde factuur nooit meer. Het script
+weigert daarom elke administratie met andere klanten of facturen dan die van de
+proef (ook een voorbeeldklant: gooi die eerst weg), en
+elke database waarvan de naam niet op `proef` eindigt.
+
+1. Maak in WeFact een nieuwe administratie "KOZ ontwikkelomgeving" en mail
+   WeFact met de vraag er een gratis ontwikkelomgeving van te maken (hun
+   helpartikel *Gratis ontwikkelomgeving*).
+2. Vul daar de eigen bedrijfsgegevens in (anders lukt versturen misschien niet),
+   zet onder Instellingen, API de API aan en sta het eigen adres toe.
+3. Maak een lege database waarvan de naam op `proef` eindigt, draai
+   `manage.py migrate` en dan het script met `WEFACT_PROEF_KEY` (die van de
+   ontwikkelomgeving, nooit die van de app) en `WEFACT_PROEF_EMAIL` (je eigen
+   adres).
+
+Na afloop zijn de concepten weg; proefklanten en verstuurde facturen blijven in
+de ontwikkelomgeving staan. Nog een keer draaien mag.
+
+`sponsoring/test_wefact_proef.py` draait hetzelfde script tegen een nagebouwde
+WeFact. Tegen de echte is het nog niet gedraaid; begin tot die tijd op
+*handmatig* en kijk het eerste concept na in WeFact.
 
 ## Inlezen uit Excel
 

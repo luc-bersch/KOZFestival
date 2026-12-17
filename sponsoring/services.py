@@ -559,7 +559,7 @@ def create_invoice(deal, *, actor=None, system=False):
         relation_id = deal.relation_id
         # Met het nummer van de deal erin, zodat de factuur in WeFact terug te
         # vinden is als het antwoord verloren ging.
-        reference = f"Sponsoring {deal.edition.name}"[:48] + f" · {deal.pk}"
+        reference = invoice_reference(deal)
         deal.invoice_busy_since = timezone.now()
         deal.save(update_fields=["invoice_busy_since"])
 
@@ -621,6 +621,10 @@ def create_invoice(deal, *, actor=None, system=False):
     return deal
 
 
+def invoice_reference(deal):
+    return f"Sponsoring {deal.edition.name}"[:48] + f" · {deal.pk}"
+
+
 def _and(words):
     return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " en " + words[-1]
 
@@ -638,8 +642,18 @@ def ensure_debtor(relation_id, *, actor=None, system=False):
     relation = Relation.objects.get(pk=relation_id)
     if relation.debtor_code:
         return relation.debtor_code
-    rows = wefact.find_debtors(relation.name)
-    if len(rows) >= wefact.SEARCH_LIMIT:
+    # Ook zonder rechtsvorm zoeken: wie op "Jansen B.V." zoekt, vindt de klant
+    # "Jansen" of "Jansen BV" niet, en dan kwam er een tweede naast.
+    full = " ".join(relation.name.split())
+    core = " ".join(
+        word for word in full.split() if _key(word) or not any(ch.isalnum() for ch in word)
+    ) or full
+    rows, most = [], 0
+    for wanted in dict.fromkeys((full, core)):
+        found = wefact.find_debtors(wanted)
+        most = max(most, len(found))
+        rows += [row for row in found if row["code"] not in {known["code"] for known in rows}]
+    if most >= wefact.SEARCH_LIMIT:
         raise Refusal(
             f"In WeFact staan te veel klanten met {relation.name} in de naam om zeker te zijn. "
             "Haal bij Relaties de klanten op en koppel de juiste met de hand."
@@ -711,19 +725,93 @@ def _busy_text(deal):
     return UNKNOWN_TEXT
 
 
+# Standen in WeFact waarin een factuur niets meer vraagt: een creditfactuur of
+# een vervallen (gecrediteerde) factuur.
+VOID = (8, 9)
+# Alleen een concept of een vervallen factuur kan los van de deal.
+DETACHABLE = (0, None, *VOID)
+
+
+def _invoices_of(deal):
+    """Wat er in WeFact op naam van deze sponsor staat, plus wat het bekende
+    nummer oplevert. Alleen velden waarvan WeFact zegt dat je erop kunt
+    zoeken. Gooit ``Refusal`` als dat geen zeker en volledig antwoord geeft: een
+    storing is geen bewijs dat een factuur er niet is."""
+    rows = {}
+    try:
+        for field, value in (("CompanyName", deal.relation.name), ("InvoiceCode", deal.invoice_code)):
+            if not value:
+                continue
+            found = wefact.find_invoices(field, value)
+            if len(found) >= wefact.SEARCH_LIMIT:
+                raise Refusal(
+                    f"In WeFact staan te veel facturen van {deal.relation.name} om zeker te zijn. "
+                    "Vraag de beheerder om te kijken."
+                )
+            rows.update({row["id"]: row for row in found if row["id"]})
+    except wefact.WeFactError as error:
+        raise Refusal(
+            f"{error} Zonder antwoord van WeFact is niet na te gaan of de factuur daar bestaat. "
+            "Probeer het later opnieuw."
+        ) from error
+    return list(rows.values())
+
+
+def _must_be_gone(deal):
+    """Gooit ``Refusal`` als niet vaststaat dat de factuur uit WeFact weg is.
+    Daarop loskoppelen levert een tweede factuur op."""
+    if any(row["id"] == deal.invoice_id for row in _invoices_of(deal)):
+        raise Refusal("De factuur staat nog in WeFact, maar ophalen lukte niet. Probeer het later opnieuw.")
+
+
+def _lost_invoice(deal):
+    """De factuur van een verzoek waarvan het antwoord verloren ging, herkend
+    aan het kenmerk. None als hij er niet is."""
+    reference = invoice_reference(deal)
+    matches = []
+    for row in _invoices_of(deal):
+        try:
+            state = wefact.show_invoice(row["id"])
+        except wefact.WeFactError as error:
+            raise Refusal(
+                f"{error} Daardoor is niet na te gaan of de factuur in WeFact staat. Probeer het later opnieuw."
+            ) from error
+        if state["reference"] == reference and state["status"] not in VOID:
+            matches.append(state)
+    if not matches:
+        return None
+    state = matches[0]
+    ours = totals(deal)["incl"]
+    if len(matches) > 1 or state["amount"] is None or abs(state["amount"] - ours) > AMOUNT_TOLERANCE:
+        # Bijvoorbeeld een oud concept dat al eens is losgekoppeld.
+        raise Refusal(
+            f"In WeFact staat al een factuur met het kenmerk {reference}, maar het is niet zeker dat "
+            "die klopt. Gooi daar de concepten met dit kenmerk weg en probeer het opnieuw."
+        )
+    return state
+
+
 def detach_invoice(deal, *, actor=None):
     """Maakt een deal weer vrij voor een nieuwe factuur. Voor twee gevallen:
     onbekend of WeFact de factuur heeft gemaakt (na nakijken in WeFact), en
     een concept dat in WeFact is weggegooid. Een verstuurde factuur gaat nooit
     los. Geeft een tekst terug over wat er is gedaan."""
-    current = Deal.objects.get(pk=deal.pk)
-    state = None
+    current = Deal.objects.select_related("edition", "relation").get(pk=deal.pk)
+    state, adopted = None, False
     if current.has_invoice:
-        if current.invoice_status not in (0, None):
-            raise Refusal("Deze factuur is verstuurd en hoort bij de deal. Crediteer hem in WeFact.")
+        if current.invoice_status not in DETACHABLE:
+            raise Refusal(
+                "Deze factuur is verstuurd en hoort bij de deal. Crediteer hem in WeFact en haal "
+                "daarna hier de stand op."
+            )
+        if current.status == Deal.Status.PAID:
+            raise Refusal(
+                "Deze deal staat op Betaald. Zet hem eerst terug op Toegezegd als er echt een nieuwe "
+                "factuur moet komen."
+            )
         try:
             state = wefact.show_invoice(current.invoice_id)
-        except wefact.WeFactUncertain as error:
+        except (wefact.WeFactUncertain, wefact.WeFactDenied) as error:
             raise Refusal(
                 f"{error} Zonder antwoord van WeFact is niet na te gaan of de factuur daar nog bestaat."
             ) from error
@@ -732,19 +820,45 @@ def detach_invoice(deal, *, actor=None):
                 raise Refusal(
                     "Zonder koppeling met WeFact is niet na te gaan of de factuur daar nog bestaat."
                 ) from None
-            # WeFact kent hem niet (meer): het concept is daar weggegooid.
+            # Kent WeFact hem niet meer, of kwam de vraag niet goed aan? Pas
+            # als zoeken wél lukt en hij er niet bij zit, is hij echt weg.
+            _must_be_gone(current)
             state = None
     elif not current.invoice_busy:
         raise Refusal("Deze deal heeft geen factuur.")
+    elif timezone.now() - current.invoice_busy_since >= BUSY_GRACE:
+        state = _lost_invoice(current)
+        adopted = state is not None
 
     sent = False
     with domain_transaction():
         deal = _locked(deal.pk)
-        if deal.invoice_id != current.invoice_id:
+        if (deal.invoice_id, deal.invoice_status) != (current.invoice_id, current.invoice_status):
+            # Intussen gemaakt, verstuurd of bijgewerkt: wat WeFact hierboven
+            # zei, kan al achterhaald zijn.
             raise Refusal(BUSY_TEXT)
         if deal.invoice_busy and timezone.now() - deal.invoice_busy_since < BUSY_GRACE:
             raise Refusal(BUSY_TEXT)
-        if state is not None and state["status"] not in (0, None):
+        if adopted:
+            # Het antwoord ging verloren, maar de factuur staat er: die hoort
+            # bij deze deal. Loskoppelen zou een tweede opleveren.
+            before = deal.status
+            _store_invoice(deal, state)
+            record_event(
+                "sponsoring.invoice_created",
+                actor=actor,
+                target=deal,
+                details={"invoice": state["code"], "found_again": True},
+            )
+            if deal.status != before:
+                record_event(
+                    "sponsoring.deal_status",
+                    system=True,
+                    target=deal,
+                    details={"from": before, "to": deal.status, "by": "wefact"},
+                )
+                sync_free_tickets(deal)
+        elif state is not None and state["status"] not in DETACHABLE:
             # Hij blijkt intussen verstuurd: de stand bijwerken, niet loskoppelen.
             before = deal.status
             _store_invoice(deal, state)
@@ -762,14 +876,16 @@ def detach_invoice(deal, *, actor=None):
             deal.invoice_id = deal.invoice_code = deal.invoice_error = ""
             deal.invoice_status = deal.invoice_amount = deal.invoice_outstanding = None
             deal.invoice_checked_at = deal.invoice_busy_since = None
-            if deal.status == Deal.Status.CONCEPT:
-                # Het concept is weg: de deal is weer gewoon toegezegd.
+            if deal.status in (Deal.Status.CONCEPT, Deal.Status.INVOICED):
+                # Het concept is weg of de factuur gecrediteerd: de deal is
+                # weer gewoon toegezegd.
+                before = deal.status
                 deal.status = Deal.Status.AGREED
                 record_event(
                     "sponsoring.deal_status",
                     system=True,
                     target=deal,
-                    details={"from": Deal.Status.CONCEPT, "to": deal.status, "by": "wefact"},
+                    details={"from": before, "to": deal.status, "by": "wefact"},
                 )
             deal.save(
                 update_fields=[
@@ -786,6 +902,13 @@ def detach_invoice(deal, *, actor=None):
             )
     if sent:
         raise Refusal("Deze factuur is intussen verstuurd en blijft bij de deal horen.")
+    if adopted:
+        return f"De factuur {state['code']} stond toch in WeFact en hangt nu aan deze deal."
+    if state is not None and state["status"] in VOID:
+        return (
+            "De gecrediteerde factuur is losgekoppeld. Je kunt weer een factuur maken voor deze deal. "
+            "Was er al iets betaald? Verreken dat dan in WeFact."
+        )
     if state is not None:
         return (
             "De factuur is losgekoppeld. Het concept staat nog in WeFact: gooi het daar weg, "
@@ -845,7 +968,7 @@ def send_invoice(deal, *, actor=None, system=False):
         # dus wat toen al verstuurd is gaat niet nog een keer.
         if deal.invoice_busy and timezone.now() - deal.invoice_busy_since < BUSY_GRACE:
             raise Refusal(BUSY_TEXT)
-        invoice_id = deal.invoice_id
+        invoice_id, shown_amount = deal.invoice_id, deal.invoice_amount
         deal.invoice_busy_since = timezone.now()
         deal.save(update_fields=["invoice_busy_since"])
 
@@ -856,6 +979,19 @@ def send_invoice(deal, *, actor=None, system=False):
         _release(deal.pk)
         raise
     already_sent = state["status"] not in (0, None)
+    theirs = _stored_amount(state["amount"])
+    if not already_sent and theirs != shown_amount and (
+        theirs is None or abs(theirs - totals(deal)["incl"]) > AMOUNT_TOLERANCE
+    ):
+        # Intussen aangepast in WeFact: wie op Versturen tikte, zag een ander
+        # bedrag staan. Klopt het nu juist met de deal, dan mag het gewoon.
+        with domain_transaction():
+            _store_invoice(_locked(deal.pk), state)
+        raise Refusal(
+            f"Het concept is in WeFact aangepast: het is nu {_euro(theirs) if theirs is not None else 'onbekend'}, "
+            f"de deal is {_euro(totals(deal)['incl'])}. Er is niets verstuurd. Klopt het nieuwe bedrag, tik dan "
+            "opnieuw op Versturen."
+        )
     if not already_sent:
         try:
             state = wefact.send_invoice(invoice_id)
@@ -867,10 +1003,18 @@ def send_invoice(deal, *, actor=None, system=False):
         except wefact.WeFactError:
             _release(deal.pk)
             raise
-        # Na het versturen is de stand hoe dan ook "verzonden", ook als
-        # WeFact die niet meestuurt.
         if state["status"] in (0, None):
-            state["status"] = 2
+            # WeFact zei "gelukt" maar laat geen verstuurde factuur zien. Nog
+            # eens kijken; niet zelf invullen dat hij de deur uit is.
+            try:
+                state = wefact.show_invoice(invoice_id)
+            except wefact.WeFactError:
+                state = None
+            if state is None or state["status"] in (0, None):
+                raise wefact.WeFactUncertain(
+                    "WeFact meldt niet dat de factuur is verstuurd. Kijk in WeFact en haal daarna "
+                    "hier de stand op."
+                )
 
     with domain_transaction():
         deal = _locked(deal.pk)
@@ -905,10 +1049,14 @@ def refresh_invoice(deal):
         return deal
     try:
         state = wefact.show_invoice(deal.invoice_id)
-    except wefact.WeFactError:
+    except wefact.WeFactError as error:
         # Ook een mislukte poging telt als gekeken: zo komt deze deal in het
         # uurlijkse commando niet steeds als eerste aan de beurt.
         Deal.objects.filter(pk=deal.pk).update(invoice_checked_at=timezone.now())
+        if type(error) is wefact.WeFactError and deal.invoice_status in (0, None):
+            raise wefact.WeFactError(
+                f"{error} Is het concept in WeFact weggegooid, kies dan Loskoppelen."
+            ) from error
         raise
     with domain_transaction():
         fresh = Deal.objects.select_for_update(of=("self",)).filter(pk=deal.pk).first()

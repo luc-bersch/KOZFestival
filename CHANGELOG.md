@@ -1,5 +1,23 @@
 # Changelog
 
+## WeFact nagelopen met de documentatie ernaast — 2026-12-17
+
+- **Geen tweede factuur door Loskoppelen.** Weigerde WeFact de toegang, dan zag
+  de app het concept aan voor weggegooid. Nu moet vaststaan dat het weg is.
+  Tikken twee mensen tegelijk op Loskoppelen en Versturen, dan blijft een
+  verstuurde factuur aan de deal.
+- Een factuur waarvan het antwoord verloren ging, vindt de app terug op het
+  kenmerk.
+- Een gecrediteerde of vervallen factuur kan los van de deal.
+- "Verstuurd" staat er alleen nog als WeFact dat meldt.
+- "Jansen B.V." vindt ook de bestaande klant "Jansen": geen tweede klant.
+- Nieuwe klanten krijgen geen "de heer" meer en komen niet op de lijst voor
+  mailings.
+- Btw en kortingen hangen niet meer af van de instellingen in WeFact.
+- De uurlijkse controle blijft onder de limiet van WeFact.
+- `scripts/wefact_proef.py`: een proef van begin tot eind, alleen voor een
+  ontwikkelomgeving.
+
 ## Sponsoring: dubbelen herkennen en samenvoegen — 2026-12-17
 
 - **Inlezen uit Excel vraagt bij dubbelen.** Zelfde naam of een naam die
