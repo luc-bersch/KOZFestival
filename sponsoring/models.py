@@ -43,6 +43,23 @@ class AppLogo(models.TextChoices):
 APP_LOGO_RANK = {AppLogo.NONE: 0, AppLogo.NORMAL: 1, AppLogo.LARGE: 2}
 
 
+class WebTier(models.TextChoices):
+    """In welke categorie het logo van de sponsor op de website staat
+    (koz-festival.nl/sponsors). De website haalt dit zelf op."""
+
+    NONE = "nee", "Niet op de website"
+    BRONZE = "brons", "Brons"
+    SILVER = "zilver", "Zilver"
+    GOLD = "goud", "Goud"
+    MAIN = "hoofd", "Hoofdsponsor"
+
+
+WEB_TIER_RANK = {WebTier.NONE: 0, WebTier.BRONZE: 1, WebTier.SILVER: 2, WebTier.GOLD: 3, WebTier.MAIN: 4}
+# Vanaf dit bedrag (excl. btw, zonder tickets) is een sponsor hoofdsponsor,
+# zoals in de sponsorbrochure staat.
+WEB_MAIN_FROM = Decimal("2500")
+
+
 class Package(models.Model):
     edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="sponsor_packages")
     number = models.PositiveSmallIntegerField(
@@ -86,6 +103,13 @@ class Package(models.Model):
         choices=AppLogo.choices,
         default=AppLogo.NONE,
         help_text="Het logo van de sponsor op de tegel Mede mogelijk gemaakt door.",
+    )
+    web_tier = models.CharField(
+        "plek op de website",
+        max_length=8,
+        choices=WebTier.choices,
+        default=WebTier.NONE,
+        help_text="De categorie op koz-festival.nl. Een deal vanaf € 2.500 (excl. btw, zonder tickets) is Hoofdsponsor.",
     )
     active = models.BooleanField(
         "te kiezen bij een deal", default=True, help_text="Uit: het pakket blijft staan bij bestaande deals."
@@ -213,6 +237,14 @@ class Deal(models.Model):
         "logo in de bezoekersapp",
         max_length=8,
         choices=[("", "Volgens de pakketten"), *AppLogo.choices],
+        blank=True,
+        default="",
+        help_text="Alleen invullen om af te wijken van wat de pakketten zeggen.",
+    )
+    web_tier = models.CharField(
+        "plek op de website",
+        max_length=8,
+        choices=[("", "Volgens de pakketten"), *WebTier.choices],
         blank=True,
         default="",
         help_text="Alleen invullen om af te wijken van wat de pakketten zeggen.",

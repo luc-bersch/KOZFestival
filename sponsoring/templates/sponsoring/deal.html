@@ -17,7 +17,7 @@
 {% endblock %}
 {% block content %}
 <div class="task-card">
-  <div class="task-tags"><span class="tag {{ tag }}">{{ deal.get_status_display }}</span>{% if deal.confirmed and not deal.logo_received %}<span class="tag warning">Logo nog niet binnen</span>{% endif %}{% if app_logo != "nee" %}<span class="tag neutral">Logo in de bezoekersapp{% if app_logo == "groot" %}, groot{% endif %}</span>{% endif %}{% if not deal.relation.linked %}<span class="tag {% if missing_for_debtor %}warning{% else %}neutral{% endif %}">Nog niet in WeFact</span>{% endif %}</div>
+  <div class="task-tags"><span class="tag {{ tag }}">{{ deal.get_status_display }}</span>{% if deal.confirmed and not deal.logo_received %}<span class="tag warning">Logo nog niet binnen</span>{% endif %}{% if app_logo != "nee" %}<span class="tag neutral">Logo in de bezoekersapp{% if app_logo == "groot" %}, groot{% endif %}</span>{% endif %}{% if web_tier != "nee" %}{% if not deal.confirmed %}<span class="tag neutral">Na toezegging op de website: {{ web_tier.label }}</span>{% elif deal.relation.logo_hash %}<span class="tag neutral">Op de website: {{ web_tier.label }}</span>{% else %}<a class="tag warning" href="{% url 'sponsoring_relation_edit' deal.relation.pk %}">Upload het logo voor de website</a>{% endif %}{% endif %}{% if not deal.relation.linked %}<span class="tag {% if missing_for_debtor %}warning{% else %}neutral{% endif %}">Nog niet in WeFact</span>{% endif %}</div>
   <dl class="meta-list">
     <dt>Editie</dt><dd>{{ deal.edition }}</dd>
     {% if deal.relation.contact_person %}<dt>Contact</dt><dd>{{ deal.relation.contact_person }}</dd>{% endif %}

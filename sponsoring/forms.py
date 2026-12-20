@@ -11,7 +11,18 @@ from festival.limits import MAX_TEXT
 from uren import rate_limits
 
 from . import services
-from .models import MAX_AMOUNT, AppLogo, Config, Deal, DealLine, FreeTicket, Package, Relation, TicketType
+from .models import (
+    MAX_AMOUNT,
+    AppLogo,
+    Config,
+    Deal,
+    DealLine,
+    FreeTicket,
+    Package,
+    Relation,
+    TicketType,
+    WebTier,
+)
 
 
 class MoneyField(forms.DecimalField):
@@ -58,7 +69,7 @@ class PackageForm(forms.ModelForm):
         formfield_callback = _money
         fields = [
             "number", "name", "group", "price", "free_tickets", "available",
-            "benefits", "note", "app_logo", "active",
+            "benefits", "note", "app_logo", "web_tier", "active",
         ]
         widgets = {
             "benefits": forms.Textarea(attrs={"rows": 4, "maxlength": 2000}),
@@ -71,9 +82,13 @@ class PackageForm(forms.ModelForm):
         self.fields["benefits"].validators.append(MaxLengthValidator(2000))
         # Niets gekozen is "nee": een formulier van vóór dit veld blijft werken.
         self.fields["app_logo"].required = False
+        self.fields["web_tier"].required = False
 
     def clean_app_logo(self):
         return self.cleaned_data.get("app_logo") or AppLogo.NONE
+
+    def clean_web_tier(self):
+        return self.cleaned_data.get("web_tier") or WebTier.NONE
 
     def clean_name(self):
         return self.cleaned_data["name"].strip()
@@ -91,7 +106,7 @@ class RelationForm(forms.ModelForm):
         label="Logo",
         required=False,
         widget=forms.ClearableFileInput(attrs={"accept": "image/jpeg,image/png,image/webp"}),
-        help_text="JPG, PNG of WebP. Een doorzichtige achtergrond wordt wit. Dit logo staat in de bezoekersapp.",
+        help_text="JPG, PNG of WebP. Een doorzichtige achtergrond wordt wit. Dit logo staat op de website en in de bezoekersapp, zodra de deal is toegezegd.",
     )
     remove_picture = forms.BooleanField(label="Logo weghalen", required=False)
 
@@ -211,7 +226,7 @@ class DealForm(forms.Form):
 class DealEditForm(forms.ModelForm):
     class Meta:
         model = Deal
-        fields = ["agreed_on", "logo_received", "app_logo", "note"]
+        fields = ["agreed_on", "logo_received", "app_logo", "web_tier", "note"]
         widgets = {
             "agreed_on": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
             "note": forms.Textarea(attrs={"rows": 3, "maxlength": MAX_TEXT}),

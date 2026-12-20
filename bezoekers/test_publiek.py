@@ -32,6 +32,9 @@ PUBLIC_ROUTES = {
     # Na het festival (2 december 2026, test_na_afloop.py): de mini-enquête
     # (anoniem, met limiet), de foto van het bedankscherm en de partnerlogo's.
     "pub_survey", "pub_farewell_image", "pub_sponsor_image",
+    # Voor koz-festival.nl (20 december 2026, test_website_sponsors.py): de
+    # sponsoren per categorie. Alleen naam, website en logo.
+    "pub_website_sponsors",
 }
 ACT_FIELDS = {
     "id", "name", "day", "stage", "start", "end", "start_label", "end_label",

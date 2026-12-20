@@ -89,6 +89,30 @@ Migratie `sponsoring.0005` heeft de oude partnerlijst van de bezoekersapp
 overgenomen als relaties (logo en website) en de pakketten een begin gegeven:
 groep Hoofdsponsor groot, pakketten met "logo" in de tegenprestaties gewoon.
 
+## Logo's op de website
+
+Dezelfde bron, een tweede plek: koz-festival.nl/sponsors. Elk pakket heeft een
+**plek op de website** (Hoofdsponsor, Goud, Zilver, Brons of niet); een deal
+vanaf € 2.500 exclusief btw, tickets niet meegeteld, is altijd Hoofdsponsor.
+Per deal kun je afwijken. Is de deal toegezegd (of verder) en heeft de relatie
+een logo, dan staat het logo op de website in die categorie; valt de deal af,
+dan is het weg. De deal toont *Op de website: Goud*, of *Straks op de website*
+zolang de toezegging of het logo nog ontbreekt.
+
+De website (WordPress) haalt de lijst zelf op, elke tien minuten:
+`https://app.koz-festival.nl/api/sponsoren.json` (`bezoekers/content.py`,
+`website_payload`). Daar staan alleen naam, website en logo in. Dit werkt ook
+als de bezoekersapp dicht is. Aan de kant van WordPress is het de shortcode
+`[koz_sponsoren categorie="goud" titel="Goud"]` (WPCode-snippet; een kopie
+staat bij het websiteproject in `code/koz-sponsoren.php`). Is de app even niet
+bereikbaar, dan toont de website de laatste goede lijst.
+
+Een wijziging staat binnen ongeveer een kwartier op de website. Binnen een
+categorie staan de sponsoren op naam.
+
+Migratie `sponsoring.0011` gaf de bestaande pakketten een plek: Brons en Zilver
+hun eigen categorie, vanaf € 2.500 Hoofdsponsor en de rest Goud.
+
 ## Vrijkaarten
 
 Een lijst met een naam, een aantal en een categorie; per ticketsoort kun je

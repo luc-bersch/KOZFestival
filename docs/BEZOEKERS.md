@@ -272,6 +272,7 @@ plek waar gegevens naar het publiek gaan; elk veld staat daar bij naam.
 | plattegrond en punten | de kaart zichtbaar is gemaakt; een nieuwe upload begint weer verborgen |
 | tekst (info, hulp) | `InfoBlock` met het vinkje aan |
 | sponsor en logo | een toegezegde deal (of verder) met recht op een logo in de app |
+| sponsoren voor de website (`/api/sponsoren.json`) | een toegezegde deal (of verder) met een plek op de website en een logo; ook als de app dicht is |
 | bedankscherm, foto, keuzes van de enquête | altijd (de app toont het pas na de laatste dag) |
 | alles hierboven | bovendien alleen als de app open is |
 | foto van een act, kaartbeeld | hetzelfde als hierboven (`visible_listings`, `visible_map`) |

@@ -126,13 +126,58 @@ def visible_sponsors(edition):
     return services.app_partners(edition)
 
 
-def visible_sponsor_logos(edition):
-    """De logo's die naar buiten mogen: alleen van wie op de tegel staat."""
+# De koppen op koz-festival.nl/sponsors, in de volgorde van de pagina.
+WEBSITE_TIERS = (
+    ("hoofd", "Hoofdsponsoren & stagepartners"),
+    ("goud", "Goud"),
+    ("zilver", "Zilver"),
+    ("brons", "Brons"),
+)
+
+
+def website_sponsors(edition):
+    """De sponsoren voor de website, per categorie: wie een toegezegde deal
+    heeft, een plek op de website en een logo (sponsoring/services.py). Los
+    van de bezoekersapp: de website toont sponsoren ook als de app dicht is."""
+    from sponsoring import services
+
+    return services.web_sponsors(edition) if edition else []
+
+
+def website_payload(edition, absolute):
+    """Wat de website ophaalt. Alleen de naam, de website en het logo; niets
+    over de deal of het bedrag. ``absolute`` maakt van een pad een adres."""
+    rows = website_sponsors(edition)
+    return {
+        "edition": edition.name if edition else None,
+        "tiers": [
+            {
+                "key": key,
+                "title": title,
+                "sponsors": [
+                    {
+                        "name": row["relation"].name,
+                        "url": _link(row["relation"].website),
+                        "logo": absolute(public_sponsor_image(row["relation"].pk, row["relation"].logo_hash)),
+                    }
+                    for row in rows
+                    if row["tier"] == key
+                ],
+            }
+            for key, title in WEBSITE_TIERS
+        ],
+    }
+
+
+def visible_sponsor_logos(edition, app_open=True):
+    """De logo's die naar buiten mogen: van wie op de tegel in de app staat
+    (als de app open is) en van wie op de website staat."""
     from sponsoring.models import RelationLogo
 
-    return RelationLogo.objects.filter(
-        relation__in=[row["relation"].pk for row in visible_sponsors(edition)]
-    )
+    relations = {row["relation"].pk for row in website_sponsors(edition)}
+    if app_open and edition:
+        relations |= {row["relation"].pk for row in visible_sponsors(edition)}
+    return RelationLogo.objects.filter(relation__in=relations)
 
 
 def _link(url):

@@ -1,5 +1,16 @@
 # Changelog
 
+## Sponsorlogo's vanzelf op de website — 2026-12-20
+
+- Elk pakket heeft een **plek op de website**: Hoofdsponsor, Goud, Zilver, Brons
+  of niet. De bestaande pakketten zijn ingevuld zoals de brochure het zegt.
+  Een deal vanaf € 2.500 (zonder tickets) is altijd Hoofdsponsor; per deal kun
+  je afwijken.
+- Is een deal toegezegd en heeft de relatie een logo, dan staat het logo op
+  koz-festival.nl/sponsors in die categorie. Valt de deal af, dan is het weg.
+- De website haalt de lijst op bij `/api/sponsoren.json` op het bezoekersadres:
+  alleen naam, website en logo.
+
 ## WeFact nagelopen met de documentatie ernaast — 2026-12-17
 
 - **Geen tweede factuur door Loskoppelen.** Weigerde WeFact de toegang, dan zag

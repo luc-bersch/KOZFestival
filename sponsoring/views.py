@@ -227,6 +227,7 @@ def _deal_page(request, deal, **forms):
         "sending_enabled": Config.load().sending_enabled,
         "can_change_lines": not deal.lines_locked,
         "app_logo": services.app_logo(deal, lines),
+        "web_tier": services.web_tier(deal, lines),
         "ticket_row": getattr(deal, "ticket_row", None),
     }
     context.update(forms)

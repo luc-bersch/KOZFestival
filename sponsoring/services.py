@@ -17,6 +17,8 @@ from uren.locking import domain_transaction, serialised
 from . import wefact
 from .models import (
     APP_LOGO_RANK,
+    WEB_MAIN_FROM,
+    WEB_TIER_RANK,
     VAT_HIGH,
     VAT_LOW,
     AppLogo,
@@ -28,6 +30,7 @@ from .models import (
     Package,
     Relation,
     TicketType,
+    WebTier,
 )
 
 CENT = Decimal("0.01")
@@ -149,6 +152,45 @@ def app_partners(edition):
     rows.sort(
         key=lambda row: (-APP_LOGO_RANK[row["size"]], -row["amount"], row["relation"].name.casefold())
     )
+    return rows
+
+
+def web_tier(deal, lines=None):
+    """In welke categorie deze sponsor op de website staat. Wat bij de deal
+    zelf is gekozen gaat voor; anders de hoogste plek uit de pakketten, en
+    vanaf ``WEB_MAIN_FROM`` (zonder tickets) altijd Hoofdsponsor."""
+    if deal.web_tier:
+        return WebTier(deal.web_tier)
+    lines = list(deal.lines.select_related("package")) if lines is None else lines
+    best = WebTier.NONE
+    for line in lines:
+        wanted = line.package.web_tier if line.package_id else WebTier.NONE
+        if WEB_TIER_RANK.get(wanted, 0) > WEB_TIER_RANK[best]:
+            best = WebTier(wanted)
+    amount = sum((line.amount for line in lines if line.kind != DealLine.Kind.TICKETS), ZERO)
+    return WebTier.MAIN if amount >= WEB_MAIN_FROM else best
+
+
+def web_sponsors(edition):
+    """Wie er op de website staat: elke sponsor met een toegezegde deal (of
+    verder), een plek op de website en een logo. De hoogste categorie eerst,
+    daarbinnen op naam (een sponsor heeft één deal per editie).
+
+    Net als ``app_partners`` de enige bron: de website haalt deze lijst op."""
+    deals = (
+        Deal.objects.filter(edition=edition, status__in=Deal.CONFIRMED)
+        .exclude(relation__logo_hash="")
+        .select_related("relation")
+        .prefetch_related(Prefetch("lines", queryset=DealLine.objects.select_related("package")))
+    )
+    rows = []
+    for deal in deals:
+        lines = list(deal.lines.all())
+        tier = web_tier(deal, lines)
+        if tier != WebTier.NONE:
+            rows.append({"relation": deal.relation, "tier": tier})
+    # Binnen een categorie op naam: de volgorde verraadt dan niet wie meer betaalt.
+    rows.sort(key=lambda row: (-WEB_TIER_RANK[row["tier"]], row["relation"].name.casefold()))
     return rows
 
 

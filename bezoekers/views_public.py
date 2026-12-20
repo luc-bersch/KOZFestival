@@ -48,6 +48,8 @@ QR_WORKER = settings.STATIC_URL + "uren/qr-scanner-worker.min.js"
 # Kort, zodat een gewijzigde tijd snel bij iedereen staat; een CDN vangt in
 # die minuut alle verzoeken op.
 CONTENT_CACHE = "public, max-age=60"
+# De website vraagt de sponsoren zelf maar eens in de paar minuten op.
+WEBSITE_CACHE = "public, max-age=120"
 
 
 def _page(template, context=None, status=200):
@@ -310,12 +312,29 @@ def farewell_image(request, image_hash):
 
 @require_safe
 def sponsor_image(request, sponsor_id, image_hash):
+    # Ook als de app dicht is: de website toont dezelfde logo's.
+    edition = Edition.current()
     sponsor = _first_or_404(
-        content.visible_sponsor_logos(_open_edition()).filter(
+        content.visible_sponsor_logos(edition, PublicApp.is_open_for(edition)).filter(
             relation_id=sponsor_id, relation__logo_hash=image_hash
         )
     )
     return jpeg_response(sponsor.data, public=True)
+
+
+@require_safe
+def sponsors_json(request):
+    """De sponsoren per categorie, voor koz-festival.nl/sponsors. De website
+    haalt dit op en bewaart het zelf een paar minuten."""
+    # Het eigen adres, niet dat uit het verzoek: dit antwoord mag in een
+    # gedeelde cache en de website vertrouwt alleen logo's van dit adres.
+    base = f"https://{settings.VISITOR_HOST or 'app.koz-festival.nl'}"
+    response = JsonResponse(
+        content.website_payload(Edition.current(), lambda path: base + path),
+        json_dumps_params={"ensure_ascii": False},
+    )
+    response["X-Robots-Tag"] = "noindex"
+    return _shared(response, WEBSITE_CACHE)
 
 
 @require_safe
