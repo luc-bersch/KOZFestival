@@ -108,7 +108,13 @@ class SecurityHeadersMiddleware:
             f"geolocation=({'self' if visitor_camera else ''}), microphone=(), payment=(), "
             "usb=(), interest-cohort=()"
         )
-        response["Cross-Origin-Resource-Policy"] = "same-origin"
+        # Sponsorlogo's staan ook op koz-festival.nl (WordPress haalt de lijst
+        # uit /api/sponsoren.json); alleen dat ene plaatje mag een andere site
+        # tonen. Het is al openbaar en draagt geen gegevens van een bezoeker.
+        shared_image = (
+            match and match.url_name == "pub_sponsor_image" and response.status_code in (200, 304)
+        )
+        response["Cross-Origin-Resource-Policy"] = "cross-origin" if shared_image else "same-origin"
         response["X-Permitted-Cross-Domain-Policies"] = "none"
         # Downloads, redirects en fouten kunnen ook persoons- of tokengegevens
         # bevatten. Alleen expliciet publieke infrastructuur blijft cachebaar.

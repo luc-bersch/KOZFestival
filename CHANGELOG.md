@@ -1,5 +1,11 @@
 # Changelog
 
+## Sponsorlogo's zichtbaar op de website — 2026-12-20
+
+- De website (koz-festival.nl) mag de sponsorlogo's uit de app nu ook echt
+  tonen. De app verbood andere sites om zijn plaatjes te laden; alleen voor
+  het sponsorlogo zelf is dat opgeheven. De rest van de app blijft dicht.
+
 ## Korter menu, Showdagen en sponsoren per pakket — 2026-12-20
 
 - Het menu van Backstage is korter. **Taken** heeft Activiteiten als tabblad

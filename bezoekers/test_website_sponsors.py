@@ -69,6 +69,24 @@ def test_a_confirmed_deal_with_a_logo_is_on_the_website(visitor, edition, settin
     assert tiers(visitor)["goud"] == ["Nog niet rond"]
 
 
+def test_only_the_logo_may_be_shown_on_another_site(visitor, edition, settings):
+    """De website staat op een ander adres: zonder dit toont de browser geen logo."""
+    bart = sponsor("Bakker Bart")
+    make_deal(edition, bart, package(edition, 3, "Goud", 700, "goud"), status=Deal.Status.AGREED)
+    from bezoekers.images import read_image
+    from sponsoring.models import RelationLogo
+
+    RelationLogo.objects.create(relation=bart, data=read_image(image_upload(), 600)[0])
+    logo = visitor.get(f"/media/partner/{bart.pk}-abc.jpg")
+    assert logo.status_code == 200 and logo["Content-Type"] == "image/jpeg"
+    assert logo["Cross-Origin-Resource-Policy"] == "cross-origin"
+    # Een logo dat er niet is, opent niets.
+    assert visitor.get(f"/media/partner/{bart.pk}-fout.jpg")["Cross-Origin-Resource-Policy"] == "same-origin"
+    # De rest van de app blijft dicht.
+    assert visitor.get(URL)["Cross-Origin-Resource-Policy"] == "same-origin"
+    assert visitor.get("/")["Cross-Origin-Resource-Policy"] == "same-origin"
+
+
 def test_within_a_category_the_order_is_by_name_not_by_amount(visitor, edition):
     make_deal(edition, sponsor("Zeta"), package(edition, 4, "Goud groot", 2000, "goud"), status=Deal.Status.AGREED)
     make_deal(edition, sponsor("alfa"), package(edition, 3, "Goud", 700, "goud"), status=Deal.Status.AGREED)
