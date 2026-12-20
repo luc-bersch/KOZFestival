@@ -5,6 +5,7 @@ vanzelf op de website, in de categorie van het pakket.
 """
 
 import json
+from urllib.parse import urlparse
 
 import pytest
 from django.urls import reverse
@@ -173,3 +174,36 @@ def test_the_existing_packages_get_a_place_as_in_the_brochure(edition):
         Package.objects.create(edition=edition, number=number, name=name, price=price)
     importlib.import_module("sponsoring.migrations.0011_plek_op_de_website").propose(apps, None)
     assert [p.web_tier for p in Package.objects.filter(edition=edition).order_by("number")] == [r[2] for r in rows]
+
+
+def test_the_logos_of_2027_land_on_the_right_relation_once(visitor, edition):
+    import importlib
+
+    from django.apps import apps
+
+    from sponsoring.models import RelationLogo
+
+    migration = importlib.import_module("sponsoring.migrations.0012_logos_2027")
+    # Elk bestand bestaat en is een JPEG zoals een upload die oplevert.
+    for file in migration.LOGOS.values():
+        assert (migration.FOLDER / f"{file}.jpg").read_bytes()[:3] == b"\xff\xd8\xff", file
+    gold = package(edition, 3, "Goud", 700, "goud")
+    rob = Relation.objects.create(name="Bij Rob Menswear")
+    deal = make_deal(edition, rob, gold, status=Deal.Status.AGREED)
+    own = Relation.objects.create(name="Jetstone", logo_hash="eigen")
+    make_deal(edition, own, gold, status=Deal.Status.AGREED)
+    Relation.objects.create(name="Wilco")  # geen deal dit jaar
+    make_deal(edition, Relation.objects.create(name="Macs", debtor_code="A"), gold)
+    make_deal(edition, Relation.objects.create(name="Macs", debtor_code="B"), gold)
+
+    migration.load(apps, None)
+    migration.load(apps, None)
+    rob.refresh_from_db()
+    deal.refresh_from_db()
+    assert len(rob.logo_hash) == 16 and deal.logo_received and RelationLogo.objects.count() == 1
+    assert Relation.objects.get(pk=own.pk).logo_hash == "eigen"
+    assert not Relation.objects.filter(name__in=["Wilco", "Macs"]).exclude(logo_hash="").exists()
+    # En het staat meteen op de website, met een logo dat te openen is.
+    item = json.loads(visitor.get(URL).content)["tiers"][1]["sponsors"]
+    assert [row["name"] for row in item] == ["Bij Rob Menswear", "Jetstone"]
+    assert visitor.get(urlparse(item[0]["logo"]).path).status_code == 200

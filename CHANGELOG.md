@@ -10,6 +10,9 @@
   koz-festival.nl/sponsors in die categorie. Valt de deal af, dan is het weg.
 - De website haalt de lijst op bij `/api/sponsoren.json` op het bezoekersadres:
   alleen naam, website en logo.
+- De logo's van 33 sponsoren van 2027 zijn ingeladen uit de sponsormappen van
+  2027, 2026 en 2025 (migratie `sponsoring.0012`). Wie al een logo had, houdt
+  het eigen logo.
 
 ## WeFact nagelopen met de documentatie ernaast — 2026-12-17
 
