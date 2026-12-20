@@ -226,7 +226,7 @@ class DealForm(forms.Form):
 class DealEditForm(forms.ModelForm):
     class Meta:
         model = Deal
-        fields = ["agreed_on", "logo_received", "app_logo", "web_tier", "note"]
+        fields = ["agreed_on", "logo_received", "app_logo", "web_tier", "web_label", "note"]
         widgets = {
             "agreed_on": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
             "note": forms.Textarea(attrs={"rows": 3, "maxlength": MAX_TEXT}),

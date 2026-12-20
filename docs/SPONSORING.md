@@ -92,19 +92,24 @@ groep Hoofdsponsor groot, pakketten met "logo" in de tegenprestaties gewoon.
 ## Logo's op de website
 
 Dezelfde bron, een tweede plek: koz-festival.nl/sponsors. Elk pakket heeft een
-**plek op de website** (Hoofdsponsor, Goud, Zilver, Brons of niet); een deal
-vanaf € 2.500 exclusief btw, tickets niet meegeteld, is altijd Hoofdsponsor.
-Per deal kun je afwijken. Is de deal toegezegd (of verder) en heeft de relatie
+**plek op de website** (Stagepartner, Hoofdsponsor, Goud, Zilver, Brons of
+niet); een deal vanaf € 2.500 exclusief btw, tickets niet meegeteld, is minstens
+Hoofdsponsor. Per deal kun je afwijken. Onder het logo van een stagepartner of
+hoofdsponsor staat wat hij is; bij de deal kun je daar een eigen tekst voor
+invullen, zoals *Mainstage-partner*. Is de deal toegezegd (of verder) en heeft de relatie
 een logo, dan staat het logo op de website in die categorie; valt de deal af,
 dan is het weg. De deal toont *Op de website: Goud*, of *Straks op de website*
 zolang de toezegging of het logo nog ontbreekt.
 
 De website (WordPress) haalt de lijst zelf op, elke tien minuten:
 `https://app.koz-festival.nl/api/sponsoren.json` (`bezoekers/content.py`,
-`website_payload`). Daar staan alleen naam, website en logo in. Dit werkt ook
-als de bezoekersapp dicht is. Aan de kant van WordPress is het de shortcode
-`[koz_sponsoren categorie="goud" titel="Goud"]` (WPCode-snippet; een kopie
-staat bij het websiteproject in `code/koz-sponsoren.php`). Is de app even niet
+`website_payload`). Daar staan alleen naam, website, logo en de tekst onder
+het logo in. Dit werkt ook als de bezoekersapp dicht is. Aan de kant van
+WordPress is het de shortcode `[koz_sponsoren categorie="goud" titel="Goud"]`
+(WPCode-snippet; een kopie staat bij het websiteproject in
+`code/koz-sponsoren.php`). Meer categorieën in één blok kan met een komma
+(`categorie="stage,hoofd"`); een sponsor die nog niet in de app staat, kan er
+met `extra="..."` uit de mediabibliotheek van WordPress bij. Is de app even niet
 bereikbaar, dan toont de website de laatste goede lijst.
 
 Een wijziging staat binnen ongeveer een kwartier op de website. Binnen een

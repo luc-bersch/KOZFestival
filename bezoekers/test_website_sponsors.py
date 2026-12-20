@@ -49,15 +49,17 @@ def test_a_confirmed_deal_with_a_logo_is_on_the_website(visitor, edition, settin
     assert set(data) == {"edition", "tiers"}
     # De koppen van de website, in die volgorde, ook als er niemand staat.
     assert [(tier["key"], tier["title"]) for tier in data["tiers"]] == [
-        ("hoofd", "Hoofdsponsoren & stagepartners"), ("goud", "Goud"), ("zilver", "Zilver"), ("brons", "Brons"),
+        ("stage", "Stagepartners"), ("hoofd", "Hoofdsponsoren"),
+        ("goud", "Goud"), ("zilver", "Zilver"), ("brons", "Brons"),
     ]
-    assert tiers(visitor) == {"hoofd": [], "goud": ["Bakker Bart"], "zilver": [], "brons": ["Brons BV"]}
-    item = data["tiers"][1]["sponsors"][0]
-    assert set(item) == {"name", "url", "logo"}
+    assert tiers(visitor) == {"stage": [], "hoofd": [], "goud": ["Bakker Bart"], "zilver": [], "brons": ["Brons BV"]}
+    item = data["tiers"][2]["sponsors"][0]
+    assert set(item) == {"name", "url", "logo", "label"}
+    assert item["label"] == ""
     assert item["url"] == "https://bakker.example"
     # Het eigen adres, wat het verzoek ook als Host meestuurt.
     assert item["logo"] == f"https://{settings.VISITOR_HOST}/media/partner/{bart.pk}-abc.jpg"
-    assert data["tiers"][3]["sponsors"][0]["url"] is None
+    assert data["tiers"][4]["sponsors"][0]["url"] is None
     # Niets over de deal: geen e-mail, bedrag of debiteur.
     body = response.content.decode()
     assert "bart@example.org" not in body and "DB1" not in body
@@ -85,6 +87,67 @@ def test_only_the_logo_may_be_shown_on_another_site(visitor, edition, settings):
     # De rest van de app blijft dicht.
     assert visitor.get(URL)["Cross-Origin-Resource-Policy"] == "same-origin"
     assert visitor.get("/")["Cross-Origin-Resource-Policy"] == "same-origin"
+
+
+def test_a_stage_partner_and_the_text_under_a_logo(visitor, edition):
+    """Stagepartner gaat boven Hoofdsponsor, ook bij een groot bedrag; de
+    tekst onder het logo is die van de categorie of de eigen tekst."""
+    stage = package(edition, 1, "Stage", 6000, "stage")
+    big = package(edition, 2, "Munten", 2500, "goud")
+    bank = sponsor("De Bank")
+    deal = make_deal(edition, bank, stage, status=Deal.Status.AGREED)
+    make_deal(edition, sponsor("Groot BV"), big, status=Deal.Status.AGREED)
+    make_deal(edition, sponsor("Tent BV"), stage, status=Deal.Status.AGREED)
+    assert services.web_tier(deal) == "stage"
+
+    def labels():
+        data = json.loads(visitor.get(URL).content)
+        return {s["name"]: (t["key"], s["label"]) for t in data["tiers"] for s in t["sponsors"]}
+
+    assert labels() == {
+        "De Bank": ("stage", "Stagepartner"), "Tent BV": ("stage", "Stagepartner"), "Groot BV": ("hoofd", "Hoofdsponsor"),
+    }
+    Deal.objects.filter(pk=deal.pk).update(web_label=" Mainstage-partner ")
+    assert labels()["De Bank"] == ("stage", "Mainstage-partner")
+
+
+def test_the_deal_screen_sets_the_text_under_the_logo(client, organiser, edition):
+    client.force_login(organiser)
+    deal = make_deal(edition, sponsor("De Bank"), package(edition, 1, "Stage", 6000, "stage"))
+    url = reverse("sponsoring_deal", args=[deal.pk])
+    assert 'name="web_label"' in client.get(url).content.decode()
+    assert client.post(url, {"web_label": "x" * 41}).status_code == 200
+    assert Deal.objects.get(pk=deal.pk).web_label == ""
+    assert client.post(url, {"web_label": " Mainstage-partner "}).status_code == 302
+    assert Deal.objects.get(pk=deal.pk).web_label == "Mainstage-partner"
+
+
+def test_the_rest_of_the_logos_land_under_the_name_in_the_app(visitor, edition):
+    import importlib
+
+    from django.apps import apps
+
+    migration = importlib.import_module("sponsoring.migrations.0014_logos_2027_vervolg")
+    first = importlib.import_module("sponsoring.migrations.0012_logos_2027")
+    assert set(migration.LOGOS.values()) <= set(first.LOGOS.values())
+    for file in migration.LOGOS.values():
+        assert (migration.FOLDER / f"{file}.jpg").is_file(), file
+    gold = package(edition, 3, "Goud", 700, "goud")
+    rob = Relation.objects.create(name="Robs menswear")
+    make_deal(edition, rob, gold, status=Deal.Status.AGREED)
+    Relation.objects.create(name="Wilco")  # geen deal dit jaar
+    # Een dubbele relatie heeft het logo van Jetstone al: niet nog een keer.
+    twin = Relation.objects.create(name="Jetstone")
+    make_deal(edition, twin, gold, status=Deal.Status.AGREED)
+    first.load(apps, None)
+    jetstone = Relation.objects.create(name="Jetstone Verkoop B.V.")
+    make_deal(edition, jetstone, gold, status=Deal.Status.AGREED)
+    migration.load(apps, None)
+    migration.load(apps, None)
+    assert Relation.objects.get(pk=jetstone.pk).logo_hash == ""
+    assert len(Relation.objects.get(pk=rob.pk).logo_hash) == 16
+    assert Relation.objects.get(name="Wilco").logo_hash == ""
+    assert tiers(visitor)["goud"] == ["Jetstone", "Robs menswear"]
 
 
 def test_within_a_category_the_order_is_by_name_not_by_amount(visitor, edition):
@@ -117,13 +180,13 @@ def test_the_category_follows_the_package_the_amount_and_the_deal(visitor, editi
     DealLine.objects.create(deal=tickets, kind=DealLine.Kind.TICKETS, description="Tickets", unit_price=32, quantity=100)
     make_deal(edition, sponsor("Nergens"), none, status=Deal.Status.AGREED)
     assert tiers(visitor) == {
-        "hoofd": ["Groot"], "goud": ["Twee pakketten"], "zilver": ["Bijna", "Veel tickets"], "brons": [],
+        "stage": [], "hoofd": ["Groot"], "goud": ["Twee pakketten"], "zilver": ["Bijna", "Veel tickets"], "brons": [],
     }
     # Per deal afwijken kan beide kanten op.
     Deal.objects.filter(pk=big.pk).update(web_tier="nee")
     Deal.objects.filter(relation__name="Nergens").update(web_tier="brons")
     assert tiers(visitor) == {
-        "hoofd": [], "goud": ["Twee pakketten"], "zilver": ["Bijna", "Veel tickets"], "brons": ["Nergens"],
+        "stage": [], "hoofd": [], "goud": ["Twee pakketten"], "zilver": ["Bijna", "Veel tickets"], "brons": ["Nergens"],
     }
 
 
@@ -135,7 +198,7 @@ def test_the_website_does_not_need_the_visitor_app(visitor, client, organiser, e
         {"name": "Bart", "picture": image_upload("logo.png", size=(300, 100))},
     )
     PublicApp.objects.filter(edition=edition).update(is_open=False)
-    logo = json.loads(visitor.get(URL).content)["tiers"][1]["sponsors"][0]["logo"]
+    logo = json.loads(visitor.get(URL).content)["tiers"][2]["sponsors"][0]["logo"]
     assert visitor.get(logo).status_code == 200
     # Een logo van wie niet (meer) op de website staat, bestaat buiten niet.
     Deal.objects.filter(pk=deal.pk).update(status=Deal.Status.PROPOSED)
@@ -222,7 +285,7 @@ def test_the_logos_of_2027_land_on_the_right_relation_once(visitor, edition):
     assert Relation.objects.get(pk=own.pk).logo_hash == "eigen"
     assert not Relation.objects.filter(name__in=["Wilco", "Macs"]).exclude(logo_hash="").exists()
     # En het staat meteen op de website, met een logo dat te openen is.
-    item = json.loads(visitor.get(URL).content)["tiers"][1]["sponsors"]
+    item = json.loads(visitor.get(URL).content)["tiers"][2]["sponsors"]
     assert [row["name"] for row in item] == ["Bij Rob Menswear", "Jetstone"]
     assert visitor.get(urlparse(item[0]["logo"]).path).status_code == 200
 

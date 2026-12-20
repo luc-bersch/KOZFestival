@@ -18,6 +18,7 @@ from . import wefact
 from .models import (
     APP_LOGO_RANK,
     WEB_MAIN_FROM,
+    WEB_TIER_LABEL,
     WEB_TIER_RANK,
     VAT_HIGH,
     VAT_LOW,
@@ -158,7 +159,7 @@ def app_partners(edition):
 def web_tier(deal, lines=None):
     """In welke categorie deze sponsor op de website staat. Wat bij de deal
     zelf is gekozen gaat voor; anders de hoogste plek uit de pakketten, en
-    vanaf ``WEB_MAIN_FROM`` (zonder tickets) altijd Hoofdsponsor."""
+    vanaf ``WEB_MAIN_FROM`` (zonder tickets) minstens Hoofdsponsor."""
     if deal.web_tier:
         return WebTier(deal.web_tier)
     lines = list(deal.lines.select_related("package")) if lines is None else lines
@@ -168,7 +169,9 @@ def web_tier(deal, lines=None):
         if WEB_TIER_RANK.get(wanted, 0) > WEB_TIER_RANK[best]:
             best = WebTier(wanted)
     amount = sum((line.amount for line in lines if line.kind != DealLine.Kind.TICKETS), ZERO)
-    return WebTier.MAIN if amount >= WEB_MAIN_FROM else best
+    if amount >= WEB_MAIN_FROM and WEB_TIER_RANK[best] < WEB_TIER_RANK[WebTier.MAIN]:
+        return WebTier.MAIN
+    return best
 
 
 def web_sponsors(edition):
@@ -188,7 +191,8 @@ def web_sponsors(edition):
         lines = list(deal.lines.all())
         tier = web_tier(deal, lines)
         if tier != WebTier.NONE:
-            rows.append({"relation": deal.relation, "tier": tier})
+            label = deal.web_label.strip() or WEB_TIER_LABEL.get(tier, "")
+            rows.append({"relation": deal.relation, "tier": tier, "label": label})
     # Binnen een categorie op naam: de volgorde verraadt dan niet wie meer betaalt.
     rows.sort(key=lambda row: (-WEB_TIER_RANK[row["tier"]], row["relation"].name.casefold()))
     return rows

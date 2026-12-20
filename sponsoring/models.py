@@ -52,9 +52,15 @@ class WebTier(models.TextChoices):
     SILVER = "zilver", "Zilver"
     GOLD = "goud", "Goud"
     MAIN = "hoofd", "Hoofdsponsor"
+    STAGE = "stage", "Stagepartner"
 
 
-WEB_TIER_RANK = {WebTier.NONE: 0, WebTier.BRONZE: 1, WebTier.SILVER: 2, WebTier.GOLD: 3, WebTier.MAIN: 4}
+WEB_TIER_RANK = {
+    WebTier.NONE: 0, WebTier.BRONZE: 1, WebTier.SILVER: 2, WebTier.GOLD: 3, WebTier.MAIN: 4, WebTier.STAGE: 5,
+}
+# Onder het logo van een hoofdsponsor of stagepartner staat wat hij is, tenzij
+# de deal een eigen tekst heeft ("Mainstage-partner").
+WEB_TIER_LABEL = {WebTier.MAIN: "Hoofdsponsor", WebTier.STAGE: "Stagepartner"}
 # Vanaf dit bedrag (excl. btw, zonder tickets) is een sponsor hoofdsponsor,
 # zoals in de sponsorbrochure staat.
 WEB_MAIN_FROM = Decimal("2500")
@@ -109,7 +115,7 @@ class Package(models.Model):
         max_length=8,
         choices=WebTier.choices,
         default=WebTier.NONE,
-        help_text="De categorie op koz-festival.nl. Een deal vanaf € 2.500 (excl. btw, zonder tickets) is Hoofdsponsor.",
+        help_text="De categorie op koz-festival.nl. Een deal vanaf € 2.500 (excl. btw, zonder tickets) is minstens Hoofdsponsor.",
     )
     active = models.BooleanField(
         "te kiezen bij een deal", default=True, help_text="Uit: het pakket blijft staan bij bestaande deals."
@@ -248,6 +254,13 @@ class Deal(models.Model):
         blank=True,
         default="",
         help_text="Alleen invullen om af te wijken van wat de pakketten zeggen.",
+    )
+    web_label = models.CharField(
+        "tekst onder het logo op de website",
+        max_length=40,
+        blank=True,
+        default="",
+        help_text="Bijvoorbeeld Mainstage-partner. Leeg laten: bij een hoofdsponsor of stagepartner staat dat er vanzelf.",
     )
     note = models.TextField("notitie", blank=True)
 

@@ -128,7 +128,8 @@ def visible_sponsors(edition):
 
 # De koppen op koz-festival.nl/sponsors, in de volgorde van de pagina.
 WEBSITE_TIERS = (
-    ("hoofd", "Hoofdsponsoren & stagepartners"),
+    ("stage", "Stagepartners"),
+    ("hoofd", "Hoofdsponsoren"),
     ("goud", "Goud"),
     ("zilver", "Zilver"),
     ("brons", "Brons"),
@@ -145,8 +146,9 @@ def website_sponsors(edition):
 
 
 def website_payload(edition, absolute):
-    """Wat de website ophaalt. Alleen de naam, de website en het logo; niets
-    over de deal of het bedrag. ``absolute`` maakt van een pad een adres."""
+    """Wat de website ophaalt. Alleen de naam, de website, het logo en de
+    tekst eronder (Hoofdsponsor, Mainstage-partner); niets over de deal of
+    het bedrag. ``absolute`` maakt van een pad een adres."""
     rows = website_sponsors(edition)
     return {
         "edition": edition.name if edition else None,
@@ -159,6 +161,7 @@ def website_payload(edition, absolute):
                         "name": row["relation"].name,
                         "url": _link(row["relation"].website),
                         "logo": absolute(public_sponsor_image(row["relation"].pk, row["relation"].logo_hash)),
+                        "label": row["label"],
                     }
                     for row in rows
                     if row["tier"] == key

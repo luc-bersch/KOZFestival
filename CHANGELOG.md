@@ -1,5 +1,17 @@
 # Changelog
 
+## Stagepartner en tekst onder het logo — 2026-12-20
+
+- Een pakket of deal kan op de website nu ook **Stagepartner** zijn, boven
+  Hoofdsponsor. Onder het logo van een stagepartner of hoofdsponsor staat wat
+  hij is; bij de deal vul je een eigen tekst in, zoals *Mainstage-partner*.
+- De lijst voor de website (`/api/sponsoren.json`) heeft daardoor een
+  categorie `stage` erbij en per sponsor een `label`. De code op de website
+  (`[koz_sponsoren]`) toont beide met `categorie="stage,hoofd"`.
+- De zes logo's die eerder niet landden omdat de relatie anders heet dan in
+  de sponsormap (onder andere Robs menswear en Garage van de Weijer) staan er
+  nu bij.
+
 ## Sponsorlogo's zichtbaar op de website — 2026-12-20
 
 - De website (koz-festival.nl) mag de sponsorlogo's uit de app nu ook echt
