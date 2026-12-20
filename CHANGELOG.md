@@ -1,5 +1,28 @@
 # Changelog
 
+## Vergadering opnemen en laten uitschrijven — 2026-12-20
+
+- Overleg → een vergadering: nieuwe knop **Opname starten**. Het toestel neemt
+  op met de microfoon; je ziet de tijd lopen en een balkje met het
+  geluidsniveau. Pauzeren kan. Met *Stoppen en uitschrijven* gaat de opname
+  naar een uitschrijfdienst in Europa (AssemblyAI); de tekst komt vanzelf
+  onder de notulen, met per alinea wie er spreekt (Spreker A, B, ...). Daarna
+  kun je hem zoals altijd laten uitlezen voor besluiten en acties.
+- Het geluid wordt om de kwartminuut bewaard. Valt de verbinding weg, dan loopt
+  de opname door en wordt alles bewaard zodra het weer kan. Stopt de microfoon
+  (een telefoon die naar een andere app gaat), dan ga je verder met *Verder
+  opnemen*. Vergeet je te stoppen, dan wordt na zes uur uitgeschreven wat er is.
+- Opent iemand anders de vergadering terwijl er wordt opgenomen, dan staat
+  daar wie opneemt; afsluiten of weggooien kan dan alleen op het toestel dat
+  opneemt.
+- Het geluid is nergens terug te luisteren en wordt na het uitschrijven
+  verwijderd, hier en bij de dienst. De microfoon mag alleen op de pagina van een
+  vergadering gebruikt worden.
+- Notulen mogen nu 400.000 tekens zijn (was 200.000), genoeg voor een
+  vergadering van zes uur.
+- De knop verschijnt zodra `ASSEMBLYAI_API_KEY` in Railway staat
+  (`docs/OPNAME.md`).
+
 ## Pakketten: lagere regels, sponsoren openklappen — 2026-12-20
 
 - Sponsoring → Pakketten: de regels zijn lager. Wie het pakket heeft, de plek

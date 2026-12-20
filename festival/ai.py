@@ -192,7 +192,7 @@ def read_rider(files):
 
 # --- Notulen ---------------------------------------------------------------------
 
-MAX_MINUTES_CHARS = 200_000
+MAX_MINUTES_CHARS = 400_000
 MAX_DECISIONS = 40
 MAX_ACTIONS = 60
 MAX_OPEN_POINTS = 30

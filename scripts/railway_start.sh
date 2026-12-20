@@ -52,6 +52,9 @@ sh -c 'while true; do python manage.py sponsoring_facturen || true; sleep 3600; 
 
 sh -c 'while true; do python manage.py runworker --interval 60 || true; sleep 10; done' &
 
+# Opnames van vergaderingen uitschrijven: elke twintig seconden een ronde.
+sh -c 'while true; do python manage.py festival_opnames --lus 20 || true; sleep 10; done' &
+
 # Pushmeldingen voor bezoekers: elke halve minuut een ronde.
 sh -c 'while true; do python manage.py bezoekers_meldingen --lus 30 || true; sleep 10; done' &
 

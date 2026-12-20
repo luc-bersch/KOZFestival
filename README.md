@@ -27,6 +27,7 @@ foto's). Een push van de branch `koz` naar `github main` rolt uit.
 | [docs/BEZOEKERS.md](docs/BEZOEKERS.md) | de bezoekersapp en de speurtocht |
 | [docs/SPONSORING.md](docs/SPONSORING.md) | sponsorpakketten, deals, WeFact, vrijkaarten |
 | [docs/BANDS.md](docs/BANDS.md) | bands, riders en het draaiboek |
+| [docs/OPNAME.md](docs/OPNAME.md) | een vergadering opnemen en laten uitschrijven |
 | [docs/GEBRUIK.md](docs/GEBRUIK.md) | de urenmodule bedienen: passkeys, bouwdagen, uren, tegoeden |
 | [docs/DESIGN.md](docs/DESIGN.md) | waarom de uren fraudebestendig zijn en het auditlog onwisbaar |
 | [docs/UI.md](docs/UI.md) | hoe schermen eruitzien; volg dit voor elk scherm |

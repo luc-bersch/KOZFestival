@@ -123,6 +123,10 @@ decisions and build lists. Read `docs/KOZ.md` first. It runs on Railway
   key. What comes back is a proposal a person confirms; the module never
   saves anything itself. No test may reach the real service
   (`festival/conftest.py`).
+- `festival/transcribe.py` sends meeting recordings to AssemblyAI (EU endpoint)
+  for transcription (`docs/OPNAME.md`). `ASSEMBLYAI_API_KEY` is a secret like
+  the other keys. The audio is deleted after transcription. No test may reach
+  the real service (`festival/conftest.py`).
 - With `BACKSTAGE_HOST` set, the organisation screens live on their own
   hostname (`docs/BACKSTAGE.md`, `festival/backstage.py`); the crew app keeps
   hours and tasks. Login happens on the crew host only; a signed, single-use

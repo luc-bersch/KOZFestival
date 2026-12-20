@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load static %}
 {% block title %}{{ meeting.title }} · {{ platform_name }}{% endblock %}
-{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><script src="{% static 'festival/busy.js' %}" defer></script>{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><script src="{% static 'festival/busy.js' %}" defer></script>{% if record_on %}<script src="{% static 'festival/opname.js' %}" defer></script>{% endif %}{% endblock %}
 {% block back %}{% terug 'festival_meetings' 'Vergaderingen' %}{% endblock %}
 {% block page_title %}{{ meeting.title }}{% endblock %}
 {% block body_class %}page-narrow{% endblock %}
@@ -33,6 +33,7 @@
   </form>
   {% endif %}
 </div>
+{% if record_on or recording.any %}{% include "festival/_recording.html" %}{% endif %}
 {% if meeting.agenda %}
 <section class="section">
   <div class="section-head"><h2>Agenda</h2><button class="button text print-hide" type="button" data-print>{% icoon "printer" %}Afdrukken</button></div>

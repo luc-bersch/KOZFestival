@@ -54,6 +54,10 @@ iemand *Notulen verwijderen* kiest, of tot hij bij het opruimen onder
 Inrichting › Bewaren meegaat (2 jaar na de editie); besluiten en taken
 blijven dan staan.
 
+**Opnemen**: met `ASSEMBLYAI_API_KEY` in Railway staat er bij een vergadering
+een opnameknop; de uitgeschreven tekst komt onder de notulen. Zie
+`docs/OPNAME.md`.
+
 **Agenda maken** (`/organisatie/vergaderingen/agenda/`,
 `festival/meeting_agenda.py`): zet de agenda voor de volgende vergadering
 klaar uit de open punten van de vorige keer, de acties uit vergaderingen die

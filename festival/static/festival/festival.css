@@ -190,3 +190,20 @@
    op een eigen regel onder de rij. Boven de klikbare rij (.item-link::after). */
 .start-links .start-more { position: relative; z-index: 2; flex: 0 0 100%; flex-wrap: wrap; overflow: visible; margin: -6px 0 0; padding: 0; gap: 0 8px; pointer-events: none; }
 .start-links .start-more .chip { pointer-events: auto; }
+
+/* Opname van een vergadering (festival/static/festival/opname.js). */
+.recorder { display: flex; flex-direction: column; gap: 12px; }
+.recorder [hidden] { display: none; }
+.recorder-live { display: flex; flex-direction: column; gap: 12px; }
+.recorder-line, .recorder-note { margin: 0; }
+.recorder-note:empty { display: none; }
+.recorder-note.warning { background: var(--warning-container); color: var(--on-warning-container); border-radius: var(--r-s); padding: 10px 12px; }
+.recorder-clock { margin: 0; display: flex; align-items: center; gap: 10px; font-family: var(--font-display); font-size: 2rem; line-height: 2.5rem; flex-wrap: wrap; }
+.recorder-clock .item-sub { font-family: var(--font-ui); }
+.recorder-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--error); flex: none; animation: recorder-pulse 1.6s ease-in-out infinite; }
+.recorder.paused .recorder-dot { animation: none; background: var(--outline); }
+@keyframes recorder-pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .recorder-dot { animation: none; } }
+.recorder-meter { width: 100%; height: 12px; }
+.recorder-actions { justify-content: flex-start; margin-top: 0; }
+.recorder-busy .item-sub { display: block; margin-top: 4px; }

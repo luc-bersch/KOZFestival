@@ -1,0 +1,42 @@
+<section class="section print-hide" id="opname">
+  <div class="section-head"><h2>Opname</h2>{% hulp "Neem de vergadering op met de microfoon van dit toestel. Het geluid gaat in kleine stukjes naar de app en na afloop naar een uitschrijfdienst in Europa (AssemblyAI). De tekst komt onder de notulen; daarna wordt het geluid verwijderd, hier en bij de dienst. Niemand kan de opname terugluisteren. Zeg vooraf tegen iedereen dat je opneemt. Laat het scherm aan en het toestel aan de lader; op een iPhone stopt de opname als je naar een andere app gaat." %}</div>
+  <div class="task-card recorder" data-recorder data-base="{% url 'festival_meeting' meeting.pk %}" data-csrf="{{ csrf_token }}">
+    {% if recording.busy %}
+      {% include "festival/_recording_busy.html" %}
+    {% elif recording.live %}
+      <p class="recorder-line" role="status"><strong>Er wordt nu opgenomen{% if recording.live_by %} door {{ recording.live_by }}{% endif %}.</strong></p>
+      <p class="item-sub">Stoppen doe je op het toestel dat opneemt. Ververs deze pagina om te zien of de opname nog loopt.</p>
+    {% else %}
+      {% for item in recording.failed %}
+      <p class="banner error"><span>{{ item.error|default:"Het uitschrijven is mislukt." }}</span></p>
+      {% endfor %}
+      {% if recording.waiting %}
+      <p class="recorder-line" data-record-waiting>Er staat een opname van {{ recording.waiting_length }} die nog niet is afgesloten.</p>
+      {% endif %}
+      <div class="recorder-live" data-record-live hidden>
+        <p class="recorder-clock"><span class="recorder-dot" aria-hidden="true"></span><span data-record-clock>0:00:00</span> <span class="item-sub" data-record-state>wordt opgenomen</span></p>
+        <meter class="recorder-meter" data-record-meter min="0" max="1" value="0" aria-label="Geluidsniveau"></meter>
+        <div class="form-actions recorder-actions">
+          <button class="button tonal" type="button" data-record-pause>{% icoon "pauze" %}<span>Pauze</span></button>
+          <button class="button filled" type="button" data-record-stop>{% icoon "check" %}Stoppen en uitschrijven</button>
+        </div>
+      </div>
+      <p class="recorder-note" data-record-note role="status" aria-live="polite"></p>
+      <div class="form-actions recorder-actions" data-record-idle>
+        {% if record_on %}
+        <button class="button {% if recording.waiting or recording.failed %}tonal{% else %}filled{% endif %}" type="button" data-record-start>{% icoon "microfoon" %}<span>{% if recording.waiting %}Verder opnemen{% else %}Opname starten{% endif %}</span></button>
+        <button class="button filled" type="button" data-record-done hidden>{% icoon "check" %}Klaar, uitschrijven</button>
+        {% endif %}
+        {% if recording.waiting %}
+        <form method="post" action="{% url 'festival_recording_finish' meeting.pk %}" data-record-server>{% csrf_token %}<button class="button filled" type="submit">Uitschrijven</button></form>
+        {% endif %}
+        {% if recording.failed %}
+        <form method="post" action="{% url 'festival_recording_retry' meeting.pk %}" data-record-server>{% csrf_token %}<button class="button filled" type="submit">Opnieuw proberen</button></form>
+        {% endif %}
+        {% if recording.waiting or recording.failed %}
+        <form method="post" action="{% url 'festival_recording_discard' meeting.pk %}" data-record-server data-confirm="De opname weggooien?&#10;Wat nog niet is uitgeschreven, is dan weg." data-confirm-label="Weggooien">{% csrf_token %}<button class="button text danger" type="submit">{% icoon "prullenbak" %}Weggooien</button></form>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+</section>

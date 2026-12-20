@@ -1,0 +1,4 @@
+<div class="recorder-busy" hx-get="{% url 'festival_recording_status' meeting.pk %}" hx-trigger="every 20s" hx-swap="outerHTML" role="status">
+  <p class="recorder-line"><strong>De opname wordt uitgeschreven.</strong></p>
+  <p class="item-sub">De tekst komt vanzelf onder de notulen; deze pagina ververst dan. Bij een lange vergadering duurt dat een kwartier tot een half uur. Je kunt de pagina gerust sluiten.</p>
+</div>

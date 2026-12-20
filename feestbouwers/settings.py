@@ -579,6 +579,11 @@ if BACKSTAGE_HOST:
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()
 ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-opus-5-5").strip()
 WEFACT_API_KEY = os.environ.get("WEFACT_API_KEY", "").strip()
+# De uitschrijfdienst voor opnames van vergaderingen (festival/transcribe.py),
+# standaard het Europese adres. Zonder sleutel is er geen opnameknop. De
+# sleutel is geheim en staat alleen in de omgeving.
+ASSEMBLYAI_API_KEY = os.environ.get("ASSEMBLYAI_API_KEY", "").strip()
+ASSEMBLYAI_API_URL = os.environ.get("ASSEMBLYAI_API_URL", "https://api.eu.assemblyai.com").strip().rstrip("/")
 WEFACT_API_URL = os.environ.get("WEFACT_API_URL", "https://api.mijnwefact.nl/v2/").strip()
 WEFACT_TAX_HIGH = os.environ.get("WEFACT_TAX_HIGH", "V21").strip()
 WEFACT_TAX_LOW = os.environ.get("WEFACT_TAX_LOW", "V9").strip()

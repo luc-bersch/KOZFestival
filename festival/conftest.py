@@ -37,6 +37,19 @@ def _no_real_ai(monkeypatch, settings):
     monkeypatch.setattr(ai, "_client", refuse)
 
 
+@pytest.fixture(autouse=True)
+def _no_real_transcription(monkeypatch, settings):
+    """Geen test praat ooit met de echte uitschrijfdienst (festival/transcribe.py)."""
+    from festival import transcribe
+
+    settings.ASSEMBLYAI_API_KEY = ""
+
+    def refuse():
+        raise AssertionError("Een test probeerde de uitschrijfdienst te bereiken.")
+
+    monkeypatch.setattr(transcribe, "_pool", refuse)
+
+
 @pytest.fixture
 def edition(db):
     """De editie die de startgegevens aanmaken (KOZ 2027, huidige)."""

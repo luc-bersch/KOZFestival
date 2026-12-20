@@ -15,7 +15,7 @@ from uren import rate_limits
 from uren.audit import record_event
 from uren.locking import domain_transaction
 
-from . import ai, limits, notify
+from . import ai, limits, notify, recordings, transcribe
 from .access import org_required, org_users
 from .forms import AgendaForm, MeetingForm, OpenPointsForm, ProposedActionForm, ProposedDecisionForm
 from .meeting_agenda import draft as meeting_agenda_draft
@@ -93,6 +93,8 @@ def meeting_detail(request, meeting_id):
             "decisions": meeting.decisions.order_by("pk"),
             "actions": meeting.tasks.select_related("assignee").order_by("status", "due_date", "pk"),
             "ai_on": ai.enabled(),
+            "record_on": transcribe.enabled(),
+            "recording": recordings.summary(meeting),
             "previous": _previous_with_points(meeting.edition, before=meeting),
         },
     )
@@ -302,6 +304,8 @@ def meeting_text_remove(request, meeting_id):
 def meeting_delete(request, meeting_id):
     """De vergadering weg; besluiten en taken blijven, zonder verwijzing."""
     meeting = get_object_or_404(Meeting, pk=meeting_id)
+    # Ook wat er nog van een opname bij de uitschrijfdienst staat.
+    recordings.discard(meeting, everything=True)
     record_event(
         "festival.meeting_deleted",
         target=meeting,

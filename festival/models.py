@@ -225,7 +225,8 @@ class Meeting(models.Model):
     punten); wat iemand overneemt, wordt een gewoon besluit of een taak met
     een verwijzing hierheen (festival/views_meetings.py)."""
 
-    MAX_TEXT = 200_000
+    # Ruim genoeg voor de uitgeschreven opname van een vergadering van zes uur.
+    MAX_TEXT = 400_000
 
     edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="meetings")
     title = models.CharField("onderwerp", max_length=120, default="Vergadering")
@@ -252,6 +253,64 @@ class Meeting(models.Model):
 
     def open_point_lines(self):
         return [line.strip() for line in self.open_points.splitlines() if line.strip()]
+
+
+class Recording(models.Model):
+    """Eén doorlopend stuk geluidsopname van een vergadering.
+
+    De browser stuurt de opname in kleine delen (``RecordingPart``), zodat er
+    bij een lege batterij of een verbroken verbinding hooguit een paar
+    seconden weg is. Begint iemand opnieuw (na een pauze van de telefoon of
+    een herladen pagina), dan is dat een nieuw stuk. Een achtergrondlus
+    (``festival_opnames``) stuurt elk stuk naar de uitschrijfdienst
+    (festival/transcribe.py) en zet de tekst bij de notulen; daarna gaat het
+    geluid hier en bij de dienst weg."""
+
+    class State(models.TextChoices):
+        RECORDING = "opnemen", "Wordt opgenomen"
+        READY = "klaar", "Wacht op uitschrijven"
+        SENT = "bezig", "Wordt uitgeschreven"
+        DONE = "uitgeschreven", "Uitgeschreven"
+        FAILED = "mislukt", "Mislukt"
+
+    meeting = models.ForeignKey(Meeting, on_delete=models.CASCADE, related_name="recordings")
+    mime = models.CharField(max_length=60)
+    state = models.CharField(max_length=14, choices=State.choices, default=State.RECORDING)
+    # Het kenmerk van de opdracht bij de uitschrijfdienst.
+    job_id = models.CharField(max_length=80, blank=True)
+    # Waar het geluid bij de dienst staat zodra het verstuurd is, en hoe vaak
+    # de opdracht geven daarna mislukte: zo gaat het bestand maar één keer.
+    upload_url = models.CharField(max_length=300, blank=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    text = models.TextField(blank=True)
+    error = models.CharField(max_length=200, blank=True)
+    seconds = models.PositiveIntegerField(default=0)
+    size = models.PositiveBigIntegerField(default=0)
+    started_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    changed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["pk"]
+
+    def __str__(self):
+        return f"Opname {self.pk}"
+
+
+class RecordingPart(models.Model):
+    """Een paar seconden geluid; alle delen achter elkaar zijn het bestand."""
+
+    recording = models.ForeignKey(Recording, on_delete=models.CASCADE, related_name="parts")
+    number = models.PositiveIntegerField()
+    data = models.BinaryField()
+
+    class Meta:
+        ordering = ["number"]
+        constraints = [
+            models.UniqueConstraint(fields=["recording", "number"], name="festival_recordingpart_once")
+        ]
 
 
 class Task(models.Model):

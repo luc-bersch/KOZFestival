@@ -105,7 +105,10 @@ class SecurityHeadersMiddleware:
         # de plek op de telefoon (bezoekers/static/bezoekers/app.js, parkHere).
         response["Permissions-Policy"] = (
             f"camera=({'self' if camera_allowed or visitor_camera else ''}), "
-            f"geolocation=({'self' if visitor_camera else ''}), microphone=(), payment=(), "
+            f"geolocation=({'self' if visitor_camera else ''}), "
+            # De microfoon alleen op de pagina van een vergadering, voor de
+            # opname (festival/static/festival/opname.js).
+            f"microphone=({'self' if match and match.url_name == 'festival_meeting' else ''}), payment=(), "
             "usb=(), interest-cohort=()"
         )
         # Sponsorlogo's staan ook op koz-festival.nl (WordPress haalt de lijst
