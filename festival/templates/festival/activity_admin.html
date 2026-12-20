@@ -19,6 +19,7 @@
 </details>
 {% endblock %}
 {% block content %}
+{% include "festival/_tabs.html" %}
 {% if items %}
 <ul class="list">
   {% for activity in items %}{% include "festival/_activity_row.html" %}{% endfor %}

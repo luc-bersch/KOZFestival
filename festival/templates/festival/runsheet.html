@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}Draaiboek · {{ platform_name }}{% endblock %}
+{% block title %}{{ view_title|default:'Draaiboek' }} · {{ platform_name }}{% endblock %}
 {% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
-{% block page_title %}Draaiboek{% endblock %}
+{% block page_title %}{{ view_title|default:'Draaiboek' }}{% endblock %}
 {% block page_actions %}
-{% hulp "Per dag wat er op welk tijdstip gebeurt, waar, en wie het doet. Op de dag zelf vink je af wat gedaan is. De optredens en aankomsten komen uit Bands en pas je daar aan." %}
+{% if view == "programma" %}{% hulp "Wat een bezoeker meemaakt, per dag: de optredens uit Bands en wat er verder op het terrein gebeurt. Een regel van de soort Programma staat hier en in het draaiboek." %}{% elif view == "shots" %}{% hulp "De momenten voor fotografen, video en techniek: confetti, vuurwerk, een groepsfoto. Druk de lijst af of bewaar hem als pdf om te delen. Ze staan ook in het draaiboek." %}{% else %}{% hulp "Per dag wat er op welk tijdstip gebeurt, waar, en wie het doet. Op de dag zelf vink je af wat gedaan is. De optredens en aankomsten komen uit Bands en pas je daar aan." %}{% endif %}
+{% if day %}<button class="icon-button print-hide" type="button" data-print aria-label="Afdrukken" title="Afdrukken">{% icoon "printer" %}</button>{% endif %}
 {% if form %}
 <details class="sheet"{% if form.errors %} open{% endif %}>
   <summary class="fab">{% icoon "plus" %}Regel</summary>
@@ -25,14 +26,14 @@
 {% if not day %}
 <div class="empty">{% icoon "planning" %}<strong>Er zijn nog geen dagen</strong><p>{% if nav_is_admin %}Voeg de showdagen toe onder <a href="{% url 'festival_setup' %}">Inrichting</a>.{% else %}Een beheerder voegt de showdagen toe onder Inrichting.{% endif %}</p></div>
 {% else %}
-<div class="chips" role="group" aria-label="Dag">
-  {% for option in days %}<a class="chip" href="?dag={{ option.pk }}{% if mine %}&amp;wie=mij{% endif %}"{% if option.pk == day.pk %} aria-current="true"{% endif %}>{{ option.name }}</a>{% endfor %}
+<div class="chips print-hide" role="group" aria-label="Dag">
+  {% for option in days %}<a class="chip" href="?dag={{ option.pk }}{{ view_query }}{% if mine %}&amp;wie=mij{% endif %}"{% if option.pk == day.pk %} aria-current="true"{% endif %}>{{ option.name }}</a>{% endfor %}
 </div>
-<div class="chips" role="group" aria-label="Welke regels">
-  <a class="chip" href="?dag={{ day.pk }}"{% if not mine %} aria-current="true"{% endif %}>Alles</a>
-  <a class="chip" href="?dag={{ day.pk }}&amp;wie=mij"{% if mine %} aria-current="true"{% endif %}>Van mij</a>
+<div class="chips print-hide" role="group" aria-label="Welke regels">
+  <a class="chip" href="?dag={{ day.pk }}{{ view_query }}"{% if not mine %} aria-current="true"{% endif %}>Alles</a>
+  <a class="chip" href="?dag={{ day.pk }}{{ view_query }}&amp;wie=mij"{% if mine %} aria-current="true"{% endif %}>Van mij</a>
 </div>
-<p class="intro">{{ day.date|datum }}{% if own_total %} · {{ own_done }} van {{ own_total }} gedaan{% endif %}{% if has_now %} · <a href="#nu">Naar nu</a>{% endif %}</p>
+<p class="intro">{{ view_title }} · {{ day.name }} · {{ day.date|datum }}{% if own_total %} · {{ own_done }} van {{ own_total }} gedaan{% endif %}{% if has_now %}<span class="print-hide"> · <a href="#nu">Naar nu</a></span>{% endif %}</p>
 
 {% if source %}
 <form method="post" action="{% url 'festival_run_copy' day.pk %}" class="banner info run-copy" data-confirm="Draaiboek van {{ source.edition }} overnemen?&#10;Alle regels van {{ source.name }} komen hier te staan, nog niet afgevinkt." data-confirm-label="Overnemen" data-confirm-danger="false">
@@ -45,31 +46,35 @@
 {% if rows %}
 <ul class="run-items">
   {% for row in rows %}
-  {% if row.marker %}<li class="run-now" id="nu">Nu · {{ now|time:"H:i" }}</li>{% endif %}
+  {% if row.marker %}<li class="run-now print-hide" id="nu">Nu · {{ now|time:"H:i" }}</li>{% endif %}
   <li class="run-item{% if row.state %} is-{{ row.state }}{% endif %}{% if row.item.done %} is-done{% endif %}"{% if row.item %} id="regel-{{ row.item.pk }}"{% endif %}>
     <div class="run-time"><strong>{{ row.start|time:"H:i" }}</strong>{% if row.end %}<span>{{ row.end|time:"H:i" }}</span>{% endif %}</div>
     <div class="build-text">
-      <span class="build-what">{% if row.act %}<a href="{% url 'festival_act' row.act.pk %}">{{ row.title }}</a>{% else %}{{ row.title }}{% endif %}{% if row.state == "nu" %} <span class="tag success live">Nu</span>{% endif %}</span>
+      <span class="build-what">{% if row.act %}<a href="{% url 'festival_act' row.act.pk %}">{{ row.title }}</a>{% else %}{{ row.title }}{% endif %}{% if row.state == "nu" %} <span class="tag success live print-hide">Nu</span>{% endif %}{% if not view and row.kind == "programma" %} <span class="tag neutral">Programma</span>{% elif not view and row.kind == "shot" %} <span class="tag neutral">Shot</span>{% endif %}</span>
       {% if row.location or row.owner %}<span class="build-note">{{ row.location }}{% if row.location and row.owner %} · {% endif %}{% if row.owner %}{{ row.owner }}{% endif %}</span>{% endif %}
       {% if row.note %}<span class="build-note event-text">{{ row.note }}</span>{% endif %}
       {% if row.item.done and row.item.done_by %}<span class="build-note">Gedaan: {{ row.item.done_by }}{% if row.item.done_at %} · {{ row.item.done_at|moment }}{% endif %}</span>{% endif %}
     </div>
     {% if row.item %}
-    <form method="post" action="{% url 'festival_run_item_toggle' row.item.pk %}">{% csrf_token %}<input type="hidden" name="done" value="{{ row.item.done|yesno:'0,1' }}">{% if mine %}<input type="hidden" name="wie" value="mij">{% endif %}
+    <form class="print-hide" method="post" action="{% url 'festival_run_item_toggle' row.item.pk %}">{% csrf_token %}<input type="hidden" name="done" value="{{ row.item.done|yesno:'0,1' }}">{% if mine %}<input type="hidden" name="wie" value="mij">{% endif %}{% if view %}<input type="hidden" name="soort" value="{{ view }}">{% endif %}
       <button class="rider-tick{% if row.item.done %} is-on{% endif %}" type="submit" aria-pressed="{{ row.item.done|yesno:'true,false' }}" aria-label="Gedaan: {{ row.title }}">
         <span class="build-box" aria-hidden="true">{% if row.item.done %}{% icoon "vink" %}{% endif %}</span><span class="rider-step" aria-hidden="true">Gedaan</span>
       </button>
     </form>
-    <a class="icon-button" href="{% url 'festival_run_item_edit' row.item.pk %}" data-dialog aria-label="Aanpassen: {{ row.title }}">{% icoon "potlood" %}</a>
+    <a class="icon-button print-hide" href="{% url 'festival_run_item_edit' row.item.pk %}{% if view or mine %}?{% if view %}soort={{ view }}{% endif %}{% if view and mine %}&amp;{% endif %}{% if mine %}wie=mij{% endif %}{% endif %}" data-dialog aria-label="Aanpassen: {{ row.title }}">{% icoon "potlood" %}</a>
     {% else %}
     <span class="run-band" title="Uit Bands">{% icoon "muziek" %}</span>
     {% endif %}
   </li>
   {% endfor %}
-  {% if all_past %}<li class="run-now" id="nu">Nu · {{ now|time:"H:i" }}</li>{% endif %}
+  {% if all_past %}<li class="run-now print-hide" id="nu">Nu · {{ now|time:"H:i" }}</li>{% endif %}
 </ul>
 {% elif mine and has_rows %}
 <div class="empty">{% icoon "vink" %}<strong>Er staat op deze dag niets op jouw naam</strong></div>
+{% elif view == "programma" %}
+<div class="empty">{% icoon "muziek" %}<strong>Nog geen programma voor {{ day.name }}</strong><p>De optredens komen uit Bands. Voeg met de knop Regel toe wat er verder op het terrein gebeurt.</p></div>
+{% elif view == "shots" %}
+<div class="empty">{% icoon "planning" %}<strong>Nog geen shots of effecten voor {{ day.name }}</strong><p>Voeg met de knop Regel de momenten toe die fotografen en techniek moeten weten: confetti, vuurwerk, een groepsfoto.</p></div>
 {% else %}
 <div class="empty">{% icoon "planning" %}<strong>Nog geen draaiboek voor {{ day.name }}</strong><p>Voeg regel voor regel toe wat er gebeurt. Optredens uit Bands komen er vanzelf tussen.</p></div>
 {% endif %}

@@ -207,3 +207,20 @@ def test_the_logos_of_2027_land_on_the_right_relation_once(visitor, edition):
     item = json.loads(visitor.get(URL).content)["tiers"][1]["sponsors"]
     assert [row["name"] for row in item] == ["Bij Rob Menswear", "Jetstone"]
     assert visitor.get(urlparse(item[0]["logo"]).path).status_code == 200
+
+
+def test_the_packages_screen_names_who_has_each_package(client, organiser, edition):
+    client.force_login(organiser)
+    gold = package(edition, 3, "Goud", 700, "goud")
+    package(edition, 4, "Zilver", 475, "zilver")
+    sure = make_deal(edition, Relation.objects.create(name="Bakker Bart"), gold, status=Deal.Status.AGREED)
+    maybe = make_deal(edition, Relation.objects.create(name="Autobedrijf Aad"), gold)
+    html = client.get(reverse("sponsoring_packages")).content.decode()
+    block = html.split('class="package-holders"', 1)[1].split("</details>", 1)[0]
+    assert "2 sponsoren" in block
+    assert block.index("Autobedrijf Aad") < block.index("Bakker Bart")
+    assert reverse("sponsoring_deal", args=[sure.pk]) in block and reverse("sponsoring_deal", args=[maybe.pk]) in block
+    assert block.count("In voorstel") == 1
+    # Een pakket dat niemand heeft, krijgt geen lijstje.
+    assert html.count('class="package-holders"') == 1
+

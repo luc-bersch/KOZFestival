@@ -199,14 +199,25 @@ def web_sponsors(edition):
 
 def package_usage(edition):
     """Per pakket: hoeveel er verkocht zijn (toegezegd of verder), hoeveel er
-    in een voorstel zitten en hoeveel er nog vrij zijn (``None`` = onbeperkt)."""
+    in een voorstel zitten, hoeveel er nog vrij zijn (``None`` = onbeperkt) en
+    welke sponsoren het hebben."""
     sold, proposed, revenue = {}, {}, {}
     rows = (
         DealLine.objects.filter(deal__edition=edition, package__isnull=False)
         .exclude(deal__status=Deal.Status.LOST)
-        .values_list("package_id", "deal__status", "quantity", "unit_price")
+        .order_by("deal__relation__name", "deal_id")
+        .values_list(
+            "package_id", "deal__status", "quantity", "unit_price", "deal_id", "deal__relation__name"
+        )
     )
-    for package_id, status, quantity, unit_price in rows:
+    # Wie het pakket heeft: per deal één regel, met het aantal en of het al
+    # is toegezegd.
+    holders = {}
+    for package_id, status, quantity, unit_price, deal_id, name in rows:
+        holder = holders.setdefault(package_id, {}).setdefault(
+            deal_id, {"deal_id": deal_id, "name": name, "quantity": 0, "confirmed": status in Deal.CONFIRMED}
+        )
+        holder["quantity"] += quantity
         target = sold if status in Deal.CONFIRMED else proposed
         target[package_id] = target.get(package_id, 0) + quantity
         if status in Deal.CONFIRMED:
@@ -229,6 +240,7 @@ def package_usage(edition):
                 "full": left is not None and left <= 0,
                 "over": left is not None and left < 0,
                 "revenue": revenue.get(package.pk, ZERO),
+                "holders": list(holders.get(package.pk, {}).values()),
                 "open_value": package.price * max(left, 0) if for_sale else None,
             }
         )

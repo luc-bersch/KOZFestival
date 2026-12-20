@@ -266,6 +266,12 @@
     });
   };
   markScrollable();
+  // Het tabblad waar je bent staat in beeld, ook als de rij breder is dan het scherm.
+  document.querySelectorAll(".tabs.is-scrollable, .chips.is-scrollable").forEach(strip => {
+    const current = strip.querySelector("[aria-current]");
+    if (current) strip.scrollLeft = Math.max(0, current.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2);
+  });
+  markScrollable();
   window.addEventListener("resize", markScrollable, {passive: true});
   document.addEventListener("scroll", event => {
     if (event.target.matches?.(".tabs, .chips")) markScrollable();

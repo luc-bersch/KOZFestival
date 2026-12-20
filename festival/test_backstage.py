@@ -639,3 +639,24 @@ def test_bands_only_cannot_reach_the_rounds():
     user = make_user("bandjes")
     give(user, "bands")
     assert backstage.path_for(user, "/controle/rondes/starten/") == backstage.BANDS_HOME
+
+
+def test_the_menu_groups_what_belongs_together(crew, stage, organiser):
+    enter(crew, stage)
+    run = stage.get(reverse("festival_runsheet")).content.decode()
+    drawer = run.split('aria-label="Hoofdnavigatie"', 1)[1].split("</nav>", 1)[0]
+    # Eén ingang per onderwerp; de onderdelen staan als tabbladen op de pagina.
+    for label in ("<span>Taken</span>", "<span>Showdagen</span>", "<span>Overleg</span>"):
+        assert drawer.count(label) == 1, label
+    for label in ("Activiteiten", "Besluiten", "Draaiboek", "<span>Bands</span>"):
+        assert label not in drawer, label
+    assert drawer.count("<span>Bezoekersapp</span>") == 1
+    assert 'aria-label="Showdagen"' in run and "Shots en effecten" in run
+    for name in ("festival_meetings", "festival_decisions"):
+        html = stage.get(reverse(name)).content.decode()
+        assert 'aria-label="Overleg"' in html
+        assert reverse("festival_meetings") in html and reverse("festival_decisions") in html
+    activities = stage.get(reverse("festival_activities")).content.decode()
+    tabs = activities.split('aria-label="Taken"', 1)[1].split("</nav>", 1)[0]
+    assert reverse("festival_tasks") in tabs and "Activiteiten</a>" in tabs
+

@@ -739,9 +739,15 @@ class RunItem(models.Model):
     waar, en wie het doet. De optredens staan er niet in: die komen uit de
     module Bands en worden er op het scherm tussen gezet."""
 
+    class Kind(models.TextChoices):
+        CREW = "draaiboek", "Draaiboek, voor de crew"
+        PROGRAMME = "programma", "Programma, ook op het terrein"
+        SHOT = "shot", "Shot of effect, voor fotografen"
+
     edition = models.ForeignKey(
         Edition, on_delete=models.CASCADE, related_name="run_items"
     )
+    kind = models.CharField("soort", max_length=12, choices=Kind.choices, default=Kind.CREW)
     event_day = models.ForeignKey(
         EventDay, verbose_name="dag", on_delete=models.CASCADE, related_name="run_items"
     )

@@ -20,6 +20,7 @@
 </details>
 {% endblock %}
 {% block content %}
+{% include "festival/_tabs.html" %}
 <p class="form-actions"><a class="button tonal" href="{% url 'festival_meeting_agenda' %}">{% icoon "planning" %}Agenda maken</a><a class="button" href="{% url 'festival_ask' %}">{% icoon "zoeken" %}Vraag het de app</a></p>
 {% if open_actions or last.open_points %}
 <section class="section">

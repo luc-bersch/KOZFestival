@@ -338,7 +338,7 @@ class ActForm(forms.ModelForm):
 class RunItemForm(forms.ModelForm):
     class Meta:
         model = RunItem
-        fields = ["event_day", "start_time", "end_time", "title", "location", "owner", "note"]
+        fields = ["event_day", "kind", "start_time", "end_time", "title", "location", "owner", "note"]
         widgets = {
             "start_time": forms.TimeInput(**TIME),
             "end_time": forms.TimeInput(**TIME),
@@ -357,6 +357,11 @@ class RunItemForm(forms.ModelForm):
         self.fields["owner"].queryset = users
         self.fields["owner"].empty_label = "Niemand in het bijzonder"
         self.fields["note"].validators.append(MaxLengthValidator(MAX_TEXT))
+        self.fields["kind"].required = False
+        self.fields["kind"].help_text = "Programma en shots staan ook in het draaiboek."
+
+    def clean_kind(self):
+        return self.cleaned_data.get("kind") or RunItem.Kind.CREW
 
     def clean_title(self):
         return self.cleaned_data["title"].strip()

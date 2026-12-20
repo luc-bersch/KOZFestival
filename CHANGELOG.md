@@ -1,5 +1,18 @@
 # Changelog
 
+## Korter menu, Showdagen en sponsoren per pakket — 2026-12-20
+
+- Het menu van Backstage is korter. **Taken** heeft Activiteiten als tabblad
+  erbij. **Overleg** bundelt Vergaderingen en Besluiten. **Showdagen** bundelt
+  Draaiboek, Programma, Bands en Shots en effecten. **Bezoekersapp** staat voor
+  een beheerder onder Beheer. Alle schermen en adressen blijven bestaan.
+- Een regel in het draaiboek heeft een **soort**: draaiboek, programma of shot.
+  Programma toont per dag de optredens en wat er verder op het terrein
+  gebeurt; Shots en effecten toont de momenten voor fotografen en techniek en
+  is af te drukken. Het draaiboek zelf blijft alles tonen.
+- Sponsoring → Pakketten laat per pakket zien **welke sponsoren het hebben**,
+  met een link naar de deal en of het nog een voorstel is.
+
 ## Sponsorlogo's vanzelf op de website — 2026-12-20
 
 - Elk pakket heeft een **plek op de website**: Hoofdsponsor, Goud, Zilver, Brons

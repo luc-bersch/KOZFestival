@@ -53,6 +53,35 @@ class Row:
     act: Act | None = None
     state: str = ""
     marker: bool = False  # de streep "Nu" staat vóór deze regel
+    kind: str = ""
+    arrival: bool = False
+
+
+# De tabbladen van Showdagen die uit het draaiboek komen: de waarde van
+# ?soort= met de titel en de soort regel die er nieuw bij komt.
+VIEWS = {
+    "": ("Draaiboek", RunItem.Kind.CREW),
+    "programma": ("Programma", RunItem.Kind.PROGRAMME),
+    "shots": ("Shots en effecten", RunItem.Kind.SHOT),
+}
+VIEW_OF_KIND = {RunItem.Kind.PROGRAMME: "programma", RunItem.Kind.SHOT: "shots"}
+
+
+def tab_for(kind, asked):
+    """Het tabblad waar je na een wijziging terugkomt: waar je was, als de
+    regel daar te zien is, anders het tabblad van zijn soort."""
+    own = VIEW_OF_KIND.get(kind, "")
+    return asked if asked in ("", own) else own
+
+
+def in_view(row, view):
+    """Het draaiboek toont alles. Het programma is wat een bezoeker meemaakt:
+    de optredens en de programmaregels. Shots zijn alleen de shots."""
+    if view == "programma":
+        return (row.act is not None and not row.arrival) or row.kind == RunItem.Kind.PROGRAMME
+    if view == "shots":
+        return row.kind == RunItem.Kind.SHOT
+    return True
 
 
 def rows_for(day):
@@ -62,13 +91,17 @@ def rows_for(day):
         Row(
             start=item.start_time, end=item.end_time, title=item.title,
             location=item.location, owner=item.owner, note=item.note, item=item,
+            kind=item.kind,
         )
         for item in RunItem.objects.filter(event_day=day).select_related("owner", "done_by")
     ]
     for act in Act.objects.filter(event_day=day).select_related("host"):
         if act.arrival_time:
             rows.append(
-                Row(start=act.arrival_time, title=f"Aankomst {act.name}", owner=act.host, act=act)
+                Row(
+                    start=act.arrival_time, title=f"Aankomst {act.name}", owner=act.host, act=act,
+                    arrival=True,
+                )
             )
         if act.start_time:
             rows.append(
@@ -133,8 +166,10 @@ def previous_source(day):
     )
 
 
-def _to_day(day, anchor="", mine=False):
+def _to_day(day, anchor="", mine=False, view=""):
     url = f"{reverse('festival_runsheet')}?dag={day.pk}"
+    if view in VIEWS and view:
+        url += f"&soort={view}"
     if mine:
         url += "&wie=mij"
     return redirect(url + (f"#{anchor}" if anchor else ""))
@@ -149,11 +184,18 @@ def runsheet(request):
     days = list(edition.days.all())
     day = pick_day(days, request.GET.get("dag", ""), today)
     mine = request.GET.get("wie") == "mij"
+    view = request.GET.get("soort", "")
+    if view not in VIEWS:
+        view = ""
+    title, new_kind = VIEWS[view]
 
     form = None
     if day:
         form = RunItemForm(
-            request.POST or None, edition=edition, initial={"event_day": day}, auto_id=NEW_IDS
+            request.POST or None,
+            edition=edition,
+            initial={"event_day": day, "kind": new_kind},
+            auto_id=NEW_IDS,
         )
     if request.method == "POST" and form is not None:
         if form.is_valid():
@@ -165,12 +207,12 @@ def runsheet(request):
                 item.edition = edition
                 item.created_by = request.user
                 item.save()
-                return _to_day(target, f"regel-{item.pk}")
-            return _to_day(target)
+                return _to_day(target, f"regel-{item.pk}", view=tab_for(item.kind, view))
+            return _to_day(target, view=view)
 
     rows, is_today, all_past = [], False, False
     if day:
-        rows = rows_for(day)
+        rows = [row for row in rows_for(day) if in_view(row, view)]
         is_today = day.date == today
         if is_today:
             all_past = bool(rows) and not mark_states(rows, now_key)
@@ -193,6 +235,9 @@ def runsheet(request):
             "edition": edition,
             "days": days,
             "day": day,
+            "view": view,
+            "view_title": title,
+            "view_query": f"&soort={view}" if view else "",
             "rows": shown,
             "has_rows": bool(rows),
             "mine": mine,
@@ -202,7 +247,7 @@ def runsheet(request):
             "now": timezone.localtime(),
             "own_total": len(own),
             "own_done": sum(1 for item in own if item.done),
-            "source": previous_source(day) if day and not own else None,
+            "source": previous_source(day) if day and not own and not view else None,
             "form": form,
         },
     )
@@ -212,11 +257,29 @@ def runsheet(request):
 def run_item_edit(request, item_id):
     item = get_object_or_404(RunItem.objects.select_related("event_day"), pk=item_id)
     form = RunItemForm(request.POST or None, instance=item, edition=item.edition)
+    # Het tabblad en het filter waar je vandaan kwam, staan in het adres.
+    asked = request.GET.get("soort", "")
+    if asked not in VIEWS:
+        asked = ""
+    mine = request.GET.get("wie") == "mij"
     if request.method == "POST" and form.is_valid():
         form.save()
         messages.success(request, "De regel is bijgewerkt.")
-        return _to_day(item.event_day, f"regel-{item.pk}")
-    return render(request, "festival/run_item_edit.html", {"form": form, "item": item})
+        return _to_day(
+            item.event_day, f"regel-{item.pk}", mine, view=tab_for(item.kind, asked)
+        )
+    return render(
+        request,
+        "festival/run_item_edit.html",
+        {
+            "form": form,
+            "item": item,
+            "view": asked,
+            "mine": mine,
+            "view_title": VIEWS[asked][0],
+            "back_query": f"?dag={item.event_day_id}" + (f"&soort={asked}" if asked else "") + ("&wie=mij" if mine else ""),
+        },
+    )
 
 
 @require_POST
@@ -227,7 +290,10 @@ def run_item_toggle(request, item_id):
     if want != item.done:
         item.set_done(want, request.user)
         item.save(update_fields=["done", "done_by", "done_at"])
-    return _to_day(item.event_day, f"regel-{item.pk}", request.POST.get("wie") == "mij")
+    return _to_day(
+        item.event_day, f"regel-{item.pk}", request.POST.get("wie") == "mij",
+        view=request.POST.get("soort", ""),
+    )
 
 
 @require_POST
@@ -235,9 +301,10 @@ def run_item_toggle(request, item_id):
 def run_item_delete(request, item_id):
     item = get_object_or_404(RunItem.objects.select_related("event_day"), pk=item_id)
     day, title = item.event_day, item.title
+    view = tab_for(item.kind, request.POST.get("soort", ""))
     item.delete()
     messages.success(request, f"Verwijderd: {title}")
-    return _to_day(day)
+    return _to_day(day, mine=request.POST.get("wie") == "mij", view=view)
 
 
 @require_POST
@@ -254,7 +321,7 @@ def run_copy(request, day_id):
         RunItem(
             edition=day.edition, event_day=day, start_time=item.start_time,
             end_time=item.end_time, title=item.title, location=item.location,
-            owner=item.owner, note=item.note, created_by=request.user,
+            owner=item.owner, note=item.note, kind=item.kind, created_by=request.user,
         )
         for item in source.run_items.all()[: limits.MAX_RUN_ITEMS_PER_DAY]
     )

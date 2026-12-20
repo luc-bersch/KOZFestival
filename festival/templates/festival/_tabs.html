@@ -16,11 +16,32 @@
   <a href="{% url 'festival_decisions' %}"{% if nav_festival_section == "besluiten" %} aria-current="page"{% endif %}>Besluiten</a>
   {% if nav_is_admin %}<a href="{% url 'festival_setup' %}"{% if nav_festival_section == "inrichting" %} aria-current="page"{% endif %}>Inrichting</a>{% endif %}
 </nav>
-{% elif nav_is_org and on_backstage and nav_task_tabs %}
+{% elif nav_is_org and on_backstage and nav_task_tabs or nav_is_org and on_backstage and nav_festival_section == "activiteiten" %}
 <nav class="tabs" aria-label="Taken">
   <a href="{% url 'festival_home' %}"{% if nav_festival_section == "week" %} aria-current="page"{% endif %}>Mijn week</a>
   <a href="{% url 'festival_tasks' %}"{% if nav_festival_section == "taken" and task_phase != "na" %} aria-current="page"{% endif %}>Vooraf</a>
   <a href="{% url 'festival_build_lists' %}"{% if nav_festival_section == "opbouw" %} aria-current="page"{% endif %}>Bouw en breek</a>
   <a href="{% url 'festival_tasks' %}?fase=na"{% if nav_festival_section == "taken" and task_phase == "na" %} aria-current="page"{% endif %}>Na afloop</a>
+  <a href="{% url 'festival_activities' %}"{% if nav_festival_section == "activiteiten" %} aria-current="page"{% endif %}>Activiteiten</a>
 </nav>
+{% elif nav_is_org and on_backstage and nav_festival_section == "vergaderingen" or nav_is_org and on_backstage and nav_festival_section == "besluiten" %}
+<nav class="tabs print-hide" aria-label="Overleg">
+  <a href="{% url 'festival_meetings' %}"{% if nav_festival_section == "vergaderingen" %} aria-current="page"{% endif %}>Vergaderingen</a>
+  <a href="{% url 'festival_decisions' %}"{% if nav_festival_section == "besluiten" %} aria-current="page"{% endif %}>Besluiten</a>
+</nav>
+{% elif on_backstage and nav_is_org and nav_festival_section == "draaiboek" or on_backstage and nav_is_org and nav_festival_section == "bands" %}
+<nav class="tabs print-hide" aria-label="Showdagen">
+  <a href="{% url 'festival_runsheet' %}"{% if nav_festival_section == "draaiboek" and not view %} aria-current="page"{% endif %}>Draaiboek</a>
+  <a href="{% url 'festival_runsheet' %}?soort=programma"{% if nav_festival_section == "draaiboek" and view == "programma" %} aria-current="page"{% endif %}>Programma</a>
+  {% if nav_can_bands %}<a href="{% url 'festival_acts' %}"{% if nav_festival_section == "bands" %} aria-current="page"{% endif %}>Bands</a>{% endif %}
+  <a href="{% url 'festival_runsheet' %}?soort=shots"{% if nav_festival_section == "draaiboek" and view == "shots" %} aria-current="page"{% endif %}>Shots en effecten</a>
+</nav>
+{% endif %}
+{# Zonder Backstage staat het draaiboek in de rij hierboven; zijn onderdelen staan er dan onder. #}
+{% if nav_is_org and not backstage_enabled and nav_festival_section == "draaiboek" %}
+<div class="chips print-hide" role="group" aria-label="Onderdeel van de showdagen">
+  <a class="chip" href="{% url 'festival_runsheet' %}"{% if not view %} aria-current="true"{% endif %}>Draaiboek</a>
+  <a class="chip" href="{% url 'festival_runsheet' %}?soort=programma"{% if view == "programma" %} aria-current="true"{% endif %}>Programma</a>
+  <a class="chip" href="{% url 'festival_runsheet' %}?soort=shots"{% if view == "shots" %} aria-current="true"{% endif %}>Shots en effecten</a>
+</div>
 {% endif %}

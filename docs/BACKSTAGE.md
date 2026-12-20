@@ -14,7 +14,7 @@ Zonder de variabele `BACKSTAGE_HOST` staat het uit en is alles zoals het was.
 | Adres | Schermen |
 | --- | --- |
 | crew-app | Start, Klokken, Mijn uren, Activiteiten, Beschikbaarheid, Tegoeden, Bouw en breek (afvinken), Mijn account (toestel koppelen), inloggen |
-| Backstage | Taken (Mijn week, Vooraf, Bouw en breek, Na afloop), Activiteiten (openzetten), Sponsoring, Vrijkaarten, Contacten, Draaiboek, Bands, Bezoekersapp, Besluiten, Inrichting, Beheer (`/beheer/`: Overzicht, Planning, Crew, Tegoeden met Vergoedingen, Uitbetalen, Instellingen, Apparaten), Controle (`/controle/`) |
+| Backstage | Taken (Mijn week, Vooraf, Bouw en breek, Na afloop, Activiteiten), Sponsoring, Vrijkaarten, Contacten, Showdagen (Draaiboek, Programma, Bands, Shots en effecten), Overleg (Vergaderingen, Besluiten), Vraag het de app, Inrichting, Beheer (`/beheer/`: Overzicht, Planning, Crew, Tegoeden met Vergoedingen, Uitbetalen, Bezoekersapp, Instellingen, Apparaten), Controle (`/controle/`) |
 | beide | Bouw en breek (`/organisatie/opbouw/`): de crew vinkt af in de crew-app, de organisatie zet klaar op Backstage |
 
 Mijn week is precies `/organisatie/` (`BACKSTAGE_EXACT`), zodat de rest onder
@@ -57,9 +57,10 @@ Een nieuw scherm voor de organisatie hoort onder een van de voorvoegsels in
 `/organisatie/backstage/` is het startscherm: alle onderdelen onder elkaar,
 voor wie de module heeft. Het logo en de knop Start wijzen daarheen. De
 onderbalk op een telefoon heeft vijf plaatsen (Start, Taken, Sponsors, Kaarten,
-Bands); voor een beheerder staat Beheer op de plek van Kaarten. Activiteiten,
-Vrijkaarten, Contacten, Draaiboek, Bezoekersapp, Besluiten, Inrichting en
-Controle bereik je via Start. Op Backstage staat er geen rij tabbladen boven de pagina.
+Shows); voor een beheerder staat Beheer op de plek van Kaarten. Vrijkaarten,
+Contacten, Bezoekersapp, Overleg, Inrichting en Controle bereik je via Start.
+Wat bij elkaar hoort, staat als tabbladen boven de pagina: bij Taken (met
+Activiteiten), Showdagen en Overleg.
 
 ## Inloggen en de overstap
 

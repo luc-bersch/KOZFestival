@@ -307,3 +307,81 @@ def test_deleting_a_day_takes_its_run_sheet_along(client, admin, day):
     client.post(reverse("festival_day_delete", args=[day.pk]))
     assert not RunItem.objects.exists()
     assert AuditEvent.objects.get(action="festival.day_deleted").details["run_items"] == 2
+
+
+def test_showdagen_splits_the_day_in_programme_and_shots(client, organiser, edition, day):
+    client.force_login(organiser)
+    row(day, time(12, 0), "Poort open")
+    row(day, time(15, 0), "Springkussen open", kind="programma")
+    row(day, time(22, 0), "Confetti bij de finale", kind="shot")
+    Act.objects.create(
+        edition=edition, event_day=day, name="Queen Tribute",
+        start_time=time(21, 0), arrival_time=time(18, 0),
+    )
+
+    # Het draaiboek houdt alles, met erbij wat voor regel het is.
+    everything = sheet(client, day)
+    for text in ("Poort open", "Springkussen open", "Confetti bij de finale", "Aankomst Queen Tribute"):
+        assert text in everything
+    assert '<span class="tag neutral">Shot</span>' in everything
+
+    programme = sheet(client, day, "&soort=programma")
+    assert "Springkussen open" in programme and "Queen Tribute" in programme
+    for text in ("Poort open", "Confetti", "Aankomst Queen Tribute"):
+        assert text not in programme
+    assert "<h1 class=\"top-bar-title\">Programma</h1>" in programme
+
+    shots = sheet(client, day, "&soort=shots")
+    assert "Confetti bij de finale" in shots and "data-print" in shots
+    for text in ("Poort open", "Springkussen open", "Queen Tribute"):
+        assert text not in shots
+    # De dagknoppen blijven op hetzelfde tabblad.
+    assert f"?dag={day.pk}&amp;soort=shots" in shots or f"?dag={day.pk}&soort=shots" in shots
+
+    # Een nieuwe regel krijgt de soort van het tabblad en komt daar terug.
+    url = reverse("festival_runsheet") + f"?dag={day.pk}&soort=shots"
+    assert 'value="shot" selected' in client.get(url).content.decode()
+    response = client.post(
+        url, {"event_day": day.pk, "kind": "shot", "start_time": "23:00", "title": "Vuurwerk"}
+    )
+    assert response.status_code == 302 and "soort=shots" in response.url
+    assert RunItem.objects.get(title="Vuurwerk").kind == "shot"
+    # Een onbekende soort is gewoon het draaiboek.
+    assert "Poort open" in sheet(client, day, "&soort=iets")
+
+
+def test_you_stay_on_the_tab_you_were_on(client, organiser, day):
+    client.force_login(organiser)
+    shot = row(day, time(22, 0), "Confetti", kind="shot", owner=organiser)
+    edit = reverse("festival_run_item_edit", args=[shot.pk])
+    data = {"event_day": day.pk, "kind": "shot", "start_time": "22:05", "title": "Confetti"}
+    # Vanuit het draaiboek blijf je in het draaiboek, met het filter erbij.
+    assert "soort" not in client.post(edit + "?wie=mij", data).url
+    assert "wie=mij" in client.post(edit + "?wie=mij", data).url
+    assert "soort=shots" in client.post(edit + "?soort=shots", data).url
+    # Wordt het een gewone regel, dan staat hij niet meer bij de shots.
+    assert "soort" not in client.post(edit + "?soort=shots", {**data, "kind": "draaiboek"}).url
+    page = client.get(edit + "?soort=programma&wie=mij").content.decode()
+    assert f"?dag={day.pk}&amp;soort=programma&amp;wie=mij" in page
+    response = client.post(
+        reverse("festival_run_item_delete", args=[shot.pk]), {"soort": "programma", "wie": "mij"}
+    )
+    assert "soort" not in response.url and "wie=mij" in response.url
+
+
+def test_taking_over_keeps_the_kind(client, organiser, day):
+    client.force_login(organiser)
+    old = Edition.objects.create(name="KOZ 2026")
+    before = EventDay.objects.create(edition=old, name="Zaterdag", date=date(2026, 5, 9), kind="show")
+    RunItem.objects.create(edition=old, event_day=before, start_time=time(22, 0), title="Confetti", kind="shot")
+    client.post(reverse("festival_run_copy", args=[day.pk]))
+    assert RunItem.objects.get(event_day=day).kind == "shot"
+
+
+def test_without_backstage_the_parts_are_still_one_tap_away(client, organiser, day):
+    client.force_login(organiser)
+    html = sheet(client, day, "&soort=iets")
+    parts = html.split('aria-label="Onderdeel van de showdagen"', 1)[1].split("</div>", 1)[0]
+    assert "soort=programma" in parts and "soort=shots" in parts
+    assert f'href="{reverse("festival_runsheet")}" aria-current="true"' in parts
+

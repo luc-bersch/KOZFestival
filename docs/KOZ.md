@@ -100,7 +100,7 @@ de crew-app alleen uren en taken; zie `docs/BACKSTAGE.md`.
 | `festival/views_lists.py` | takenlijsten (`TaskList`) en hun categorieën (`Category.task_list`) beheren; lijsten horen niet bij een editie; een categorie zonder lijst is algemeen en wordt onder Inrichting beheerd |
 | `festival/views_build.py` | checklists |
 | `festival/views_bands.py` | bands en riders |
-| `festival/views_runsheet.py` | draaiboek per dag (tabel `RunItem`); optredens en aankomsten komen uit Bands; een festivaldag loopt tot 05:00 |
+| `festival/views_runsheet.py` | Showdagen: draaiboek per dag (tabel `RunItem`, met `kind`: draaiboek, programma of shot; `?soort=programma` en `?soort=shots` zijn de tabbladen Programma en Shots en effecten); optredens en aankomsten komen uit Bands; een festivaldag loopt tot 05:00 |
 | `festival/views_contacts.py`, `contact_import.py` | contacten en leveranciers (tabel `Contact`) en de import uit Excel of CSV; horen niet bij een editie en gaan elk jaar mee; persoonsgegevens, dus alleen de organisatie |
 | `festival/allowance.py`, `views_allowance.py` | vrijwilligersvergoeding, wettelijke bedragen |
 | `festival/views_meetings.py` | vergaderingen, het voorstel uit de notulen en overnemen |
