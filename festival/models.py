@@ -873,6 +873,8 @@ class Contact(models.Model):
         "soort", max_length=20, choices=Kind.choices, default=Kind.SUPPLIER
     )
     role = models.CharField("waarvoor", max_length=120, blank=True)
+    # Een vrij labeltje naast de soort, bijvoorbeeld "Drank" of "Techniek".
+    label = models.CharField("label", max_length=40, blank=True)
     person = models.CharField("contactpersoon", max_length=120, blank=True)
     phone = models.CharField("telefoon", max_length=40, blank=True)
     email = models.EmailField("e-mail", blank=True)

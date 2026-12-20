@@ -1,5 +1,18 @@
 # Changelog
 
+## Contacten: label en vanzelf bijwerken — 2026-12-20
+
+- Contacten: een contact kan een vrij **label** krijgen (bijvoorbeeld Drank,
+  Techniek of Vergunning). Het staat als kaartje achter de naam en je kunt
+  erop zoeken. De soorten blijven zoals ze waren. In een Excel-lijst mag een
+  kolom *Label* staan.
+- Een leverancier uit een offerte, bevestiging of factuur die op de pc wordt
+  verwerkt, komt vanzelf bij Contacten. Bestaat het contact al, dan wordt
+  niets overschreven: een nieuw telefoonnummer of e-mailadres komt als regel
+  in de notitie, zodat je het zelf kunt overnemen. Sponsoren blijven bij
+  Sponsoring. Dit werkt met een eigen sleutel (`CONTACTEN_API_KEY`), waarmee
+  niets te lezen of te verwijderen is (`docs/KOZ.md`).
+
 ## Vergadering opnemen en laten uitschrijven — 2026-12-20
 
 - Overleg → een vergadering: nieuwe knop **Opname starten**. Het toestel neemt

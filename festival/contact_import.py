@@ -40,6 +40,7 @@ PAYLOAD_MAX_AGE = 60 * 60  # een uur om te bevestigen
 COLUMNS = {
     "name": ("naam of bedrijf", "naam", "bedrijf", "bedrijfsnaam", "organisatie", "leverancier"),
     "kind": ("soort", "type", "categorie"),
+    "label": ("label", "etiket", "trefwoord"),
     "role": ("waarvoor", "wat", "levert", "product", "dienst", "omschrijving"),
     "person": ("contactpersoon", "contact", "persoon"),
     "phone": ("telefoon", "telefoonnummer", "tel", "mobiel", "nummer"),

@@ -6,6 +6,7 @@ from django.contrib.staticfiles.urls import staticfiles_urlpatterns
 from festival.views_start import start as festival_start, version as festival_version
 from festival import backstage
 from festival import views_agenda as festival_agenda
+from festival import contact_api as festival_contact_api
 from uren.auth_views import RateLimitedLoginView, RateLimitedPasswordResetView, RevokingPasswordResetConfirmView
 
 
@@ -27,6 +28,9 @@ urlpatterns = [
     # Open adres: het token in het pad is het slot (festival/agenda.py). Staat
     # bewust niet in festival/urls*.py, waar elke route een login vraagt.
     path("agenda/<str:token>.ics", festival_agenda.calendar_feed, name="calendar_feed"),
+    # Geen login maar een eigen sleutel (festival/contact_api.py): het verwerken
+    # van offertes en facturen op de pc zet hier een leverancier bij Contacten.
+    path("koppeling/contacten/", festival_contact_api.contact_push, name="contact_push"),
     path("organisatie/bezoekers/", include("bezoekers.urls")),
     path("organisatie/", include("sponsoring.urls")),
     path("organisatie/", include("festival.urls")),

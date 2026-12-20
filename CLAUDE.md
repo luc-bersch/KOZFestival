@@ -123,6 +123,12 @@ decisions and build lists. Read `docs/KOZ.md` first. It runs on Railway
   key. What comes back is a proposal a person confirms; the module never
   saves anything itself. No test may reach the real service
   (`festival/conftest.py`).
+- `festival/contact_api.py` (`POST /koppeling/contacten/`) is the one
+  organisation route without a login: a bearer key (`CONTACTEN_API_KEY`, a
+  secret like the other keys) may only add a contact or complete one; it
+  never reads, overwrites or deletes.
+  `festival/test_contact_koppeling.py` guards it, same rule as
+  `test_beveiliging.py`.
 - `festival/transcribe.py` sends meeting recordings to AssemblyAI (EU endpoint)
   for transcription (`docs/OPNAME.md`). `ASSEMBLYAI_API_KEY` is a secret like
   the other keys. The audio is deleted after transcription. No test may reach

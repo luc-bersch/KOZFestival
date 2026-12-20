@@ -579,6 +579,13 @@ if BACKSTAGE_HOST:
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()
 ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-opus-5-5").strip()
 WEFACT_API_KEY = os.environ.get("WEFACT_API_KEY", "").strip()
+# De sleutel waarmee het verwerken van offertes en facturen op de pc van de
+# organisatie een leverancier bij Contacten zet (festival/contact_api.py).
+# Zonder sleutel van minstens 32 tekens bestaat dat adres niet.
+CONTACTEN_API_KEY = os.environ.get("CONTACTEN_API_KEY", "").strip()
+RATE_LIMIT_CONTACT_API = int(os.environ.get("RATE_LIMIT_CONTACT_API", "120"))
+# Hoogstens zoveel nieuwe contacten per dag via die sleutel.
+RATE_LIMIT_CONTACT_API_NEW = int(os.environ.get("RATE_LIMIT_CONTACT_API_NEW", "60"))
 # De uitschrijfdienst voor opnames van vergaderingen (festival/transcribe.py),
 # standaard het Europese adres. Zonder sleutel is er geen opnameknop. De
 # sleutel is geheim en staat alleen in de omgeving.

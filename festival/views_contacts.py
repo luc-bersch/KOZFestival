@@ -32,6 +32,7 @@ def search(items, query):
     return items.filter(
         Q(name__icontains=query)
         | Q(role__icontains=query)
+        | Q(label__icontains=query)
         | Q(person__icontains=query)
         | Q(phone__icontains=query)
         | Q(email__icontains=query)

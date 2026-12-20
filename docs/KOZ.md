@@ -54,6 +54,27 @@ iemand *Notulen verwijderen* kiest, of tot hij bij het opruimen onder
 Inrichting › Bewaren meegaat (2 jaar na de editie); besluiten en taken
 blijven dan staan.
 
+**Contacten vanzelf bijwerken** (`festival/contact_api.py`,
+`POST /koppeling/contacten/` op de crew-host): het verwerken van offertes en
+facturen op de pc (skill koz-offerte-verwerken, `scripts/koz_contact.ps1`)
+stuurt de leverancier hierheen. Geen login maar een sleutel in de kop
+`Authorization: Bearer ...` (`CONTACTEN_API_KEY`, minstens 32 tekens; zonder
+sleutel bestaat het adres niet). Met de sleutel kan alleen een contact worden
+toegevoegd of aangevuld; lezen, overschrijven en verwijderen kan niet.
+Bestaat het contact al (zelfde naam), dan worden alleen een leeg label en een
+leeg *waarvoor* ingevuld. Een contactpersoon, telefoonnummer, e-mailadres of
+website die er nog niet stond, komt als regel in de notitie ("Uit een verwerkt
+document (datum): ..."); de organisatie neemt dat zelf over. Staat alleen het
+e-mailadres al bij een contact met een andere naam, dan gebeurt er niets
+("mogelijk dubbel"). Een bedrijf dat bij Sponsoring als relatie staat, wordt
+overgeslagen. *Op de dag* en het aanspreekpunt zet de koppeling nooit. Een
+nieuw contact krijgt in de notitie "Toegevoegd bij het verwerken van een
+document". Hoogstens 120 verzoeken per uur per adres en 60 nieuwe contacten
+per dag. Op de pc staat de sleutel in `%USERPROFILE%\.koz\contacten.key`;
+`scripts/koz_contact.ps1 -NieuweSleutel` maakt er een en zet hem op het
+klembord om in Railway te plakken. `festival/test_contact_koppeling.py`
+bewaakt dit, met dezelfde regel als `test_beveiliging.py`.
+
 **Opnemen**: met `ASSEMBLYAI_API_KEY` in Railway staat er bij een vergadering
 een opnameknop; de uitgeschreven tekst komt onder de notulen. Zie
 `docs/OPNAME.md`.

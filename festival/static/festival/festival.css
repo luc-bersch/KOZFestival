@@ -207,3 +207,6 @@
 .recorder-meter { width: 100%; height: 12px; }
 .recorder-actions { justify-content: flex-start; margin-top: 0; }
 .recorder-busy .item-sub { display: block; margin-top: 4px; }
+
+/* Het label van een contact: een lang woord breekt af in plaats van uit te steken. */
+.contact-label { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }

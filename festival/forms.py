@@ -419,11 +419,12 @@ class ContactForm(forms.ModelForm):
         model = Contact
         formfield_callback = _contact_field
         fields = [
-            "name", "kind", "role", "person", "phone", "email", "website",
+            "name", "kind", "label", "role", "person", "phone", "email", "website",
             "on_day", "owner", "note",
         ]
         widgets = {
             "name": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld de tentenbouwer"}),
+            "label": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld Drank of Techniek"}),
             "role": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld tent en vloer"}),
             "phone": forms.TextInput(attrs={"type": "tel", "autocomplete": "off"}),
             "email": forms.EmailInput(attrs={"autocomplete": "off"}),
@@ -445,6 +446,9 @@ class ContactForm(forms.ModelForm):
 
     def clean_name(self):
         return self.cleaned_data["name"].strip()
+
+    def clean_label(self):
+        return " ".join(self.cleaned_data["label"].split())
 
     def clean_phone(self):
         return " ".join(self.cleaned_data["phone"].split())

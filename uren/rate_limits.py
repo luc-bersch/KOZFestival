@@ -54,6 +54,8 @@ PASSKEY_API = RateLimit("passkey_api", "RATE_LIMIT_PASSKEY_API", 300)
 EXPORT = RateLimit("export", "RATE_LIMIT_EXPORT", 60)
 # Riders uitlezen en bedrijfsgegevens opzoeken (festival/ai.py), per account.
 AI_CALL = RateLimit("ai_call", "RATE_LIMIT_AI_CALL", 3600)
+CONTACT_API = RateLimit("contact_api", "RATE_LIMIT_CONTACT_API", 3600)
+CONTACT_API_NEW = RateLimit("contact_api_new", "RATE_LIMIT_CONTACT_API_NEW", 86400)
 MEDIA_UPLOAD = RateLimit("media_upload", "RATE_LIMIT_MEDIA_UPLOAD", 86400)
 VISITOR_COUNT = RateLimit("visitor_count", "RATE_LIMIT_VISITOR_COUNT", 3600)
 VISITOR_PUSH = RateLimit("visitor_push", "RATE_LIMIT_VISITOR_PUSH", 3600)
