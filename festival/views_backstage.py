@@ -1,6 +1,7 @@
 """Het startscherm van Backstage: alle onderdelen van de organisatie op één
-plek. De onderbalk op een telefoon heeft maar vijf plaatsen; wat daar niet
-staat (Contacten, Bezoekersapp, Besluiten, Inrichting) vind je hier."""
+plek, ingedeeld als het menu. De onderbalk op een telefoon heeft maar vijf
+plaatsen; wat daar niet staat (Contacten, Bezoekersapp, Besluiten,
+Inrichting) vind je hier, als regel of als knopje onder een regel."""
 
 from django.shortcuts import render
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## Pakketten: lagere regels, sponsoren openklappen — 2026-12-20
+
+- Sponsoring → Pakketten: de regels zijn lager. Wie het pakket heeft, de plek
+  op de website en wat de sponsor krijgt staan achter één knop
+  (*3 sponsoren en details*). Die knop was niet aan te klikken: een tik opende
+  het pakket. Dat is hersteld.
+
+## Rustiger startscherm van Backstage — 2026-12-20
+
+- Het startscherm van Backstage volgt het korte menu: zeven regels in plaats
+  van veertien. Wat bij een onderdeel hoort staat als knopje eronder
+  (Activiteiten bij Taken, Vrijkaarten bij Sponsoring, Programma, Bands en
+  Shots bij Showdagen, Besluiten bij Overleg, Inrichting en Bezoekersapp bij
+  Beheer). Alles blijft met één tik bereikbaar.
+
 ## Stagepartner en tekst onder het logo — 2026-12-20
 
 - Een pakket of deal kan op de website nu ook **Stagepartner** zijn, boven

@@ -221,7 +221,7 @@ def test_the_screens_show_and_set_the_place_on_the_website(client, organiser, ed
     assert "Upload het logo voor de website" in client.get(url).content.decode()
     Relation.objects.filter(pk=relation.pk).update(logo_hash="abc")
     assert "Op de website: Goud" in client.get(url).content.decode()
-    assert "Website: Goud" in client.get(reverse("sponsoring_packages")).content.decode()
+    assert "website: Goud" in client.get(reverse("sponsoring_packages")).content.decode()
 
     # Per deal afwijken, en weer terug naar wat de pakketten zeggen.
     client.post(url, {"web_tier": "brons"})
@@ -293,15 +293,21 @@ def test_the_logos_of_2027_land_on_the_right_relation_once(visitor, edition):
 def test_the_packages_screen_names_who_has_each_package(client, organiser, edition):
     client.force_login(organiser)
     gold = package(edition, 3, "Goud", 700, "goud")
+    Package.objects.filter(pk=gold.pk).update(benefits="Logo op de website")
     package(edition, 4, "Zilver", 475, "zilver")
+    package(edition, 30, "Alleen kaarten", 100, "nee")
     sure = make_deal(edition, Relation.objects.create(name="Bakker Bart"), gold, status=Deal.Status.AGREED)
     maybe = make_deal(edition, Relation.objects.create(name="Autobedrijf Aad"), gold)
     html = client.get(reverse("sponsoring_packages")).content.decode()
     block = html.split('class="package-holders"', 1)[1].split("</details>", 1)[0]
-    assert "2 sponsoren" in block
+    assert "2 sponsoren en details" in block
+    assert "Op de website: Goud" in block and "Wat de sponsor krijgt" in block and "Logo op de website" in block
     assert block.index("Autobedrijf Aad") < block.index("Bakker Bart")
     assert reverse("sponsoring_deal", args=[sure.pk]) in block and reverse("sponsoring_deal", args=[maybe.pk]) in block
     assert block.count("In voorstel") == 1
-    # Een pakket dat niemand heeft, krijgt geen lijstje.
-    assert html.count('class="package-holders"') == 1
+    # Een pakket dat niemand heeft, toont alleen de details; zonder details niets.
+    assert html.count('class="package-holders"') == 2
+    silver = html.split('class="package-holders"', 2)[2].split("</details>", 1)[0]
+    assert "Details" in silver and "sponsor" not in silver.split("</summary>", 1)[0]
+    assert "Op de website: Zilver" in silver
 

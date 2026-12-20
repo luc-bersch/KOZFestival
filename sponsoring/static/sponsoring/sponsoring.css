@@ -46,10 +46,15 @@
 .picker-list .picker-new { font-weight: 600; color: var(--primary-text); border-top: 1px solid var(--outline-variant); }
 .picker-list .picker-new:first-child { border-top: 0; }
 .picker-list .picker-more { min-height: 0; color: var(--on-surface-variant); font-size: .875rem; }
-.package-holders { margin-top: 4px; font-size: .875rem; line-height: 1.25rem; }
-.package-holders summary { display: inline-flex; align-items: center; gap: 4px; min-height: 48px; cursor: pointer; color: var(--primary); font-weight: 500; list-style: none; }
+/* Boven de klikbare rij (.item-link::after), anders opent een tik het pakket. */
+.package-holders { position: relative; z-index: 2; flex: none; margin: -6px 0 -8px; font-size: .875rem; line-height: 1.25rem; }
+.package-holders summary { list-style: none; }
+/* Open: de lijst over de volle breedte onder het pakket, ook op een breed scherm. */
+.list > li:has(> .package-holders[open]) { flex-wrap: wrap; }
+.package-holders[open] { flex-basis: 100%; }
 .package-holders summary::-webkit-details-marker { display: none; }
 .package-holders .expand-icon { margin-left: 0; }
 .package-holders[open] .expand-icon { transform: rotate(180deg); }
 .package-holders ul { margin: 0 0 4px; padding-left: 18px; }
-.package-holders li a { display: inline-flex; align-items: center; min-height: 48px; }
+.package-holders .package-what { margin: 4px 0 2px; font-weight: 600; }
+.package-holders li a { display: inline-flex; align-items: center; min-height: 44px; }

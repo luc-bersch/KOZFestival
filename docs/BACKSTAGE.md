@@ -54,11 +54,12 @@ Een nieuw scherm voor de organisatie hoort onder een van de voorvoegsels in
 
 ## Startscherm en menu
 
-`/organisatie/backstage/` is het startscherm: alle onderdelen onder elkaar,
-voor wie de module heeft. Het logo en de knop Start wijzen daarheen. De
+`/organisatie/backstage/` is het startscherm: de onderdelen ingedeeld als het
+menu, met wat erbij hoort als knopje onder de regel, voor wie de module heeft. Het logo en de knop Start wijzen daarheen. De
 onderbalk op een telefoon heeft vijf plaatsen (Start, Taken, Sponsors, Kaarten,
 Shows); voor een beheerder staat Beheer op de plek van Kaarten. Vrijkaarten,
-Contacten, Bezoekersapp, Overleg, Inrichting en Controle bereik je via Start.
+Contacten, Bezoekersapp, Overleg, Inrichting en Controle bereik je via Start,
+als regel of als knopje.
 Wat bij elkaar hoort, staat als tabbladen boven de pagina: bij Taken (met
 Activiteiten), Showdagen en Overleg.
 
