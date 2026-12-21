@@ -5,6 +5,7 @@
 {% block page_actions %}{% hulp "Een Excel-bestand (.xlsx) of CSV met op de eerste regel de kolomkoppen. Alleen 'naam' is verplicht; verder herkent de app soort, waarvoor, contactpersoon, telefoon, e-mail, website, op de dag (ja of nee) en notitie. Wie al in de lijst staat wordt overgeslagen. Er wordt niets opgeslagen voordat je bevestigt." %}{% endblock %}
 {% block body_class %}page-narrow{% endblock %}
 {% block content %}
+<div class="page-only print-hide">{% include "festival/_tabs.html" %}</div>
 {% if not parsed or not parsed.new %}
 <form method="post" enctype="multipart/form-data" class="form-card stack">
   {% csrf_token %}

@@ -30,6 +30,7 @@ UNLOCKED_VIEWS = frozenset({
     # Open voor het internet (met een eigen sleutel): pas na de sleutelcontrole
     # vergrendelt ``festival/contact_api.py`` zelf.
     "contact_push",
+    "shared_days",
     "sponsoring_deal_invoice", "sponsoring_deal_status", "sponsoring_relations_sync",
     # Foto's verkleinen duurt; alleen het vastleggen is vergrendeld
     # (``festival/files.py``).

@@ -79,4 +79,34 @@
 <div class="empty">{% icoon "planning" %}<strong>Nog geen draaiboek voor {{ day.name }}</strong><p>Voeg regel voor regel toe wat er gebeurt. Optredens uit Bands komen er vanzelf tussen.</p></div>
 {% endif %}
 {% endif %}
+{% if shares %}
+<section class="section print-hide" id="delen">
+  <div class="section-head"><h2>Delen</h2>{% hulp "Met een deellink zien mensen zonder account wat voor hun groep bedoeld is, voor alle dagen. De pagina achter de link is altijd actueel: wat je hier wijzigt, staat er meteen. Wie een regel doet en wat er is afgevinkt staan er nooit op. Wat je bij een regel als titel, plek of toelichting typt, staat er wel letterlijk: zet daar geen namen of telefoonnummers in. Beveiliging ziet het hele draaiboek. Media en crew zien alleen de optredens die ook in de bezoekersapp zichtbaar zijn. Wie de link heeft, kan de pagina zien: maak een nieuwe link als hij bij de verkeerde is beland; de oude werkt dan niet meer." %}</div>
+  {% for share in shares %}
+  <details class="card share-card"{% if share.url %} open{% endif %}>
+    <summary><strong>{{ share.label }}</strong><span class="item-sub">{{ share.what|capfirst }}</span>{% if share.url %}<span class="tag success">Gedeeld</span>{% endif %}<span class="share-arrow" aria-hidden="true">{% icoon "omlaag" %}</span></summary>
+    <div class="card stack share-body">
+      {% if share.url %}
+      <div class="field copy-field"><label for="share-{{ share.audience }}">Deellink {{ share.label|lower }}</label><input id="share-{{ share.audience }}" value="{{ share.url }}" readonly></div>
+      <button class="button filled block" type="button" data-copy-link aria-label="Link voor {{ share.label|lower }} kopiëren">{% icoon "kopie" %}Link kopiëren</button>
+      <p class="inline-feedback" aria-live="polite"></p>
+      <a class="button block" href="{{ share.url }}" target="_blank" rel="noopener noreferrer" aria-label="Pagina voor {{ share.label|lower }} bekijken">{% icoon "oog" %}Bekijken</a>
+      <div class="form-actions">
+        <form method="post" action="{% url 'festival_share_stop' %}" data-confirm="Delen met {{ share.label|lower }} stoppen?&#10;De link werkt daarna niet meer." data-confirm-label="Stoppen">{% csrf_token %}<input type="hidden" name="groep" value="{{ share.audience }}"><input type="hidden" name="soort" value="{{ view }}">
+          <button class="button danger" type="submit" aria-label="Delen met {{ share.label|lower }} stoppen">{% icoon "kruis" %}Stoppen</button>
+        </form>
+        <form method="post" action="{% url 'festival_share_create' %}" data-confirm="Nieuwe link voor {{ share.label|lower }} maken?&#10;De oude link werkt daarna niet meer; stuur de nieuwe opnieuw rond." data-confirm-label="Nieuwe link" data-confirm-danger="false">{% csrf_token %}<input type="hidden" name="groep" value="{{ share.audience }}"><input type="hidden" name="soort" value="{{ view }}">
+          <button class="button" type="submit" aria-label="Nieuwe link voor {{ share.label|lower }}">{% icoon "link" %}Nieuwe link</button>
+        </form>
+      </div>
+      {% else %}
+      <form method="post" action="{% url 'festival_share_create' %}">{% csrf_token %}<input type="hidden" name="groep" value="{{ share.audience }}"><input type="hidden" name="soort" value="{{ view }}">
+        <button class="button filled block" type="submit" aria-label="Deellink voor {{ share.label|lower }} maken">{% icoon "link" %}Deellink maken</button>
+      </form>
+      {% endif %}
+    </div>
+  </details>
+  {% endfor %}
+</section>
+{% endif %}
 {% endblock %}

@@ -129,6 +129,10 @@ decisions and build lists. Read `docs/KOZ.md` first. It runs on Railway
   never reads, overwrites or deletes.
   `festival/test_contact_koppeling.py` guards it, same rule as
   `test_beveiliging.py`.
+- `festival/sharing.py` (`GET /delen/<token>/`) shows parts of the show days to
+  people without an account; the token is the lock. Only what `_line` returns
+  leaves: never names, never who ticked what. `festival/test_delen.py` guards
+  it, same rule as `test_beveiliging.py`.
 - `festival/transcribe.py` sends meeting recordings to AssemblyAI (EU endpoint)
   for transcription (`docs/OPNAME.md`). `ASSEMBLYAI_API_KEY` is a secret like
   the other keys. The audio is deleted after transcription. No test may reach

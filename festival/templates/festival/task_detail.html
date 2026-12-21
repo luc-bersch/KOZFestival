@@ -19,6 +19,7 @@
 </details>
 {% endblock %}
 {% block content %}
+<div class="page-only print-hide">{% include "festival/_tabs.html" %}</div>
 <div class="task-card">
   <div class="task-tags">{% if task.is_done %}<span class="tag success">Klaar</span>{% elif task.is_overdue %}<span class="tag error">Te laat</span>{% elif task.status == "bezig" %}<span class="tag warning">Bezig</span>{% endif %}{% if task.priority == "hoog" %}<span class="tag error">Hoge prioriteit</span>{% elif task.priority == "laag" %}<span class="tag neutral">Lage prioriteit</span>{% endif %}{% if task.yearly %}<span class="tag neutral">Jaarlijks</span>{% endif %}</div>
   <dl class="meta-list">

@@ -6,6 +6,7 @@
 {% block page_actions %}{% hulp "Het Excel-bestand van de sponsoradministratie (tabblad Sponsoroverzicht). Elke regel wordt een deal met de pakketten uit de kolommen Pakket 1 tot 3, de vrijkaarten per dag en het vinkje voor het logo. Staat een sponsor er al (of lijkt de naam erop), dan kies je per regel wat er gebeurt: samenvoegen, vervangen, overnemen of laten staan. Er wordt nooit een factuur gemaakt, en er wordt niets opgeslagen voordat je bevestigt." %}{% endblock %}
 {% block body_class %}page-narrow{% endblock %}
 {% block content %}
+<div class="page-only print-hide">{% include "festival/_tabs.html" %}{% include "sponsoring/_nav.html" with part="deals" %}</div>
 {% if not has_packages %}<p class="banner warning"><span>Deze editie heeft nog geen pakketten. Zet die eerst klaar, anders worden alle regels maatwerk.</span><a class="button text" href="{% url 'sponsoring_packages' %}">Pakketten</a></p>{% endif %}
 {% if not parsed or not parsed.actionable %}
 <form method="post" enctype="multipart/form-data" class="form-card stack">

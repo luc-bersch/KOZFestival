@@ -1,5 +1,17 @@
 # Changelog
 
+## Showdagen delen met een link, tabbladen op onderliggende pagina's — 2026-12-21
+
+- Showdagen: onderaan staat het blok **Delen**. Per groep maak je een geheime
+  link voor mensen zonder account: *Media* (shots en effecten en het
+  programma), *Beveiliging* (programma en draaiboek) en *Organisatie en crew*
+  (programma). De pagina achter de link laat altijd de laatste stand zien.
+  Wie een regel doet en wat er is afgevinkt staan er nooit op. Media en crew
+  zien alleen optredens die ook in de bezoekersapp zichtbaar zijn. Met *Nieuwe link*
+  werkt de oude niet meer; *Stoppen* haalt de link weg.
+- Op een onderliggende pagina (een vergadering, een taak, een band, een
+  bouwlijst, een deal) blijven de tabbladen van dat onderdeel bovenaan staan.
+
 ## Contacten: label en vanzelf bijwerken — 2026-12-20
 
 - Contacten: een contact kan een vrij **label** krijgen (bijvoorbeeld Drank,

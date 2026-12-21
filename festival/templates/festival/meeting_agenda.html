@@ -7,6 +7,7 @@
 {% block body_class %}page-narrow{% endblock %}
 {% block page_actions %}{% hulp "De agenda staat al klaar: de open punten en de acties van de vorige keer en de deadlines van de komende twee weken. Typ erbij wat je nog wilt bespreken. Met Laten ordenen zet een AI-dienst (Claude) de punten in een logische volgorde met tijden; je ziet het eerst en past aan wat je wilt. Opslaan maakt de nieuwe vergadering, met de agenda erbij." %}{% endblock %}
 {% block content %}
+<div class="page-only print-hide">{% include "festival/_tabs.html" %}</div>
 <form method="post" class="card stack" data-busy-text="Bezig met ordenen; dit duurt even.">
   {% csrf_token %}
   {% include "uren/partials/form_fields.html" %}

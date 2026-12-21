@@ -276,3 +276,19 @@ def test_the_key_never_reaches_a_page_or_the_audit_log(client, organiser, band, 
     html = client.post(reverse("festival_rider_read", args=[band.pk])).content.decode()
     assert "test-sleutel" not in html
     assert not any("test-sleutel" in str(event.details) for event in AuditEvent.objects.all())
+
+
+@pytest.mark.django_db
+def test_sub_pages_keep_the_tabs_of_their_section(client, organiser):
+    """Op een onderliggende pagina blijf je zien waar je bent en kun je met één
+    tik naar een ander tabblad. In een dialoog staan de tabbladen niet
+    (``page-only`` wordt daar weggelaten, static/uren/ui.js)."""
+    from festival.models import Edition, Meeting
+
+    import re
+
+    with_tabs = re.compile(r'<div class="page-only print-hide">\s*<nav class="tabs')
+    meeting = Meeting.objects.create(edition=Edition.current(), title="Proef")
+    assert with_tabs.search(client.get(reverse("festival_meeting", args=[meeting.pk])).content.decode())
+    assert with_tabs.search(client.get(reverse("festival_meeting_agenda")).content.decode())
+    assert with_tabs.search(client.get(reverse("festival_contact_import")).content.decode())

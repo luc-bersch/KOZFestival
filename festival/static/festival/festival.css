@@ -210,3 +210,20 @@
 
 /* Het label van een contact: een lang woord breekt af in plaats van uit te steken. */
 .contact-label { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+
+/* De gedeelde showdagen: een losse pagina zonder menu. */
+.shared-title { margin: 8px 0 4px; }
+.shared-part { margin: 16px 0 6px; font-size: 1rem; }
+/* Het blok "Delen" onderaan Showdagen: per groep een regel die openklapt. */
+.share-card { padding: 0; margin-bottom: 8px; }
+.share-card > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 56px; padding: 8px 16px; cursor: pointer; }
+.share-card > summary .item-sub { flex: 1 1 160px; }
+.share-card > .share-body { border: 0; box-shadow: none; padding-top: 0; }
+.share-card > summary { list-style: none; }
+.share-card > summary::-webkit-details-marker { display: none; }
+.share-arrow { display: inline-flex; transition: transform .15s; }
+.share-card[open] .share-arrow { transform: rotate(180deg); }
+.share-card > summary .item-sub { order: 3; flex-basis: 100%; }
+.share-arrow { margin-left: auto; }
+/* Tabbladen op een onderliggende pagina: de chips eronder houden hun afstand. */
+.page-only > .tabs + .chips { margin-top: 12px; }

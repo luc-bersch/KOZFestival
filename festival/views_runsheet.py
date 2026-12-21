@@ -17,7 +17,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import limits
+from . import limits, sharing
 from .access import org_required
 from .forms import RunItemForm
 from .models import Act, Edition, EventDay, RunItem
@@ -249,6 +249,7 @@ def runsheet(request):
             "own_done": sum(1 for item in own if item.done),
             "source": previous_source(day) if day and not own and not view else None,
             "form": form,
+            "shares": sharing.cards(request, edition),
         },
     )
 

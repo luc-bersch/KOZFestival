@@ -7,6 +7,7 @@
 {% block body_class %}page-narrow{% endblock %}
 {% block page_actions %}{% hulp "Dit is een voorstel van een AI-dienst. Haal het vinkje weg bij wat niet klopt, en pas de tekst, de persoon of de datum aan waar nodig. Pas na Overnemen staan de acties bij Taken (Vooraf) en de besluiten bij Besluiten. Wie een actie krijgt, krijgt daar een melding van." %}{% endblock %}
 {% block content %}
+<div class="page-only print-hide">{% include "festival/_tabs.html" %}</div>
 <p class="banner info"><span>{{ decisions|length }} besluit{{ decisions|length|pluralize:"en" }}, {{ actions|length }} actie{{ actions|length|pluralize:"s" }} en {{ points|length }} open punt{{ points|length|pluralize:"en" }} gevonden. Er is nog niets opgeslagen.</span></p>
 <form method="post" action="{% url 'festival_meeting_import' meeting.pk %}" data-busy-text="Bezig met overnemen.">
   {% csrf_token %}

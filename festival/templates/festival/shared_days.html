@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load static %}
+{% comment %}
+De gedeelde showdagen (festival/sharing.py): open voor wie de link heeft. Hier
+staat alleen wat ``sharing.days_for`` geeft; geen namen, geen links naar de app.
+{% endcomment %}
+{% block title %}Showdagen · {{ edition }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block top_bar %}{% endblock %}
+{% block messages %}{% endblock %}
+{% block notification_strip %}{% endblock %}
+{% block body_class %}page-narrow shared-days{% endblock %}
+{% block content %}
+<h1 class="shared-title">{{ edition }}</h1>
+<p class="intro">Voor {{ audience|lower }} · bijgewerkt tot {% now "j F, H:i" %}.</p>
+<p class="print-hide"><a class="button" href="">{% icoon "kopie" %}Vernieuwen</a></p>
+{% if days|length > 1 %}
+<div class="chips print-hide" role="group" aria-label="Dag">
+  {% for group in days %}<a class="chip" href="#dag-{{ group.day.pk }}">{{ group.day.name }}</a>{% endfor %}
+</div>
+{% endif %}
+{% for group in days %}
+<section class="section" id="dag-{{ group.day.pk }}">
+  <div class="section-head"><h2>{{ group.day.name }} · {{ group.day.date|datum }}</h2></div>
+  {% for part in group.parts %}
+  <h3 class="shared-part">{{ part.title }}</h3>
+  <ul class="run-items">
+    {% for line in part.lines %}
+    <li class="run-item">
+      <div class="run-time"><strong>{{ line.start|time:"H:i" }}</strong>{% if line.end %}<span>{{ line.end|time:"H:i" }}</span>{% endif %}</div>
+      <div class="build-text">
+        <span class="build-what">{{ line.title }}</span>
+        {% if line.location %}<span class="build-note">{{ line.location }}</span>{% endif %}
+        {% if line.note %}<span class="build-note event-text">{{ line.note }}</span>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endfor %}
+</section>
+{% empty %}
+<div class="empty">{% icoon "planning" %}<strong>Er staat nog niets</strong><p>Zodra de organisatie iets toevoegt, staat het hier.</p></div>
+{% endfor %}
+{% endblock %}
+{% block footer %}{% endblock %}

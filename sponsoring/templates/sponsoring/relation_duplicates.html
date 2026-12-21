@@ -7,6 +7,7 @@
 {% block page_actions %}{% hulp "Relaties met dezelfde naam (zonder hoofdletters, leestekens en B.V.) of een naam die erop lijkt. Kies per groep welke relatie blijft en welke erin opgaan. De deals verhuizen mee; hebben er twee een deal in dezelfde editie, dan worden dat één deal met alle pakketten. Een relatie die in WeFact staat moet blijven, en een deal met een factuur houdt zijn bedrag. Lijkt een naam alleen maar op een andere, vink hem dan uit." %}{% endblock %}
 {% block body_class %}page-narrow{% endblock %}
 {% block content %}
+<div class="page-only print-hide">{% include "festival/_tabs.html" %}{% include "sponsoring/_nav.html" with part="relaties" %}</div>
 {% if not groups %}
 <p class="empty-state">Geen dubbele relaties gevonden.</p>
 {% else %}

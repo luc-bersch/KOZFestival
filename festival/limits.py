@@ -15,6 +15,8 @@ WRITE = RateLimit("festival_write", "RATE_LIMIT_FESTIVAL_WRITE", 300)
 # De agendalink (festival/agenda.py) is een open adres: per IP-adres per uur.
 # Ruim, want een agenda-app ververst zelf en een festivalnetwerk deelt adressen.
 AGENDA = RateLimit("festival_agenda", "RATE_LIMIT_FESTIVAL_AGENDA", 3600)
+# De deellinks van de showdagen (festival/sharing.py), ook een open adres.
+SHARED = RateLimit("festival_shared", "RATE_LIMIT_FESTIVAL_SHARED", 3600)
 
 MAX_STEPS_PER_TASK = 100
 MAX_COMMENTS_PER_TASK = 500

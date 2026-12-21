@@ -22,6 +22,7 @@
 {% endif %}
 {% endblock %}
 {% block content %}
+<div class="page-only print-hide">{% include "festival/_tabs.html" %}</div>
 <div class="task-card">
   <div class="task-tags">{% if total and ready == total %}<span class="tag success">Alles klaar</span>{% elif total and arranged == total %}<span class="tag neutral">Alles geregeld</span>{% endif %}</div>
   <dl class="meta-list">

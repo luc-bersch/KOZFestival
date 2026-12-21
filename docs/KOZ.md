@@ -54,6 +54,22 @@ iemand *Notulen verwijderen* kiest, of tot hij bij het opruimen onder
 Inrichting › Bewaren meegaat (2 jaar na de editie); besluiten en taken
 blijven dan staan.
 
+**Showdagen delen** (`festival/sharing.py`, `GET /delen/<token>/` op de
+crew-host): onderaan Showdagen maakt de organisatie per groep een deellink.
+Geen login; het token in het adres is het slot (43 tekens, leesbaar bewaard
+zodat de link later opnieuw te kopiëren is). Wat een groep ziet staat in
+`PARTS`: media de shots en het programma, beveiliging het programma en het
+draaiboek, organisatie en crew het programma. Media en crew zien alleen
+optredens die ook in de bezoekersapp zichtbaar zijn. Een link van een vorige
+editie werkt niet meer. Per regel gaan alleen tijd, wat,
+waar en toelichting naar buiten (`_line`): geen namen, niet of iets is
+afgevinkt. De pagina wordt niet bewaard door de browser en niet geïndexeerd;
+met *Vernieuwen* haal je de laatste stand op. Hoogstens 3000 keer per uur per
+adres (een festivalnetwerk deelt adressen).
+`festival/test_delen.py` bewaakt dit, met dezelfde regel als
+`test_beveiliging.py`. Let op: de toelichting van een draaiboekregel is voor
+beveiliging zichtbaar; zet daar geen telefoonnummers of namen in.
+
 **Contacten vanzelf bijwerken** (`festival/contact_api.py`,
 `POST /koppeling/contacten/` op de crew-host): het verwerken van offertes en
 facturen op de pc (skill koz-offerte-verwerken, `scripts/koz_contact.ps1`)

@@ -23,6 +23,7 @@
 {% endif %}
 {% endblock %}
 {% block content %}
+<div class="page-only print-hide">{% include "festival/_tabs.html" %}</div>
 <div class="task-card">
   <div class="task-tags"><span class="tag neutral">{{ build_list.get_kind_display }}</span>{% if total and done == total %}<span class="tag success">Alles klaar</span>{% endif %}{% if build_list.yearly %}<span class="tag neutral">Elk jaar</span>{% endif %}</div>
   <dl class="meta-list">

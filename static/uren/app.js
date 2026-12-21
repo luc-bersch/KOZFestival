@@ -579,7 +579,7 @@
       try {
         await navigator.clipboard.writeText(link);
         linkButton.textContent = "Gekopieerd";
-        if (target) target.textContent = "De koppellink staat op je klembord.";
+        if (target) target.textContent = "De link staat op je klembord.";
       } catch (_) {
         input?.select();
         if (target) {

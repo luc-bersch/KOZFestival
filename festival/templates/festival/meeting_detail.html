@@ -15,6 +15,7 @@
 </details>
 {% endblock %}
 {% block content %}
+<div class="page-only print-hide">{% include "festival/_tabs.html" %}</div>
 <div class="task-card">
   <dl class="meta-list">
     <dt>Datum</dt><dd>{{ meeting.held_on|datum }}</dd>

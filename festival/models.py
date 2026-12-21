@@ -1049,6 +1049,35 @@ class CalendarFeed(models.Model):
         return f"agenda van {self.user_id}"
 
 
+class ShareLink(models.Model):
+    """Een deellink van de showdagen (``festival/sharing.py``): een geheim adres
+    waarop mensen zonder account zien wat voor hun groep bedoeld is, altijd
+    zoals het nu in Showdagen staat. Per editie hoogstens één link per groep.
+    Het token staat hier leesbaar, zodat de organisatie de link later opnieuw
+    kan kopiëren; er staat niets anders achter dan die lijsten."""
+
+    class Audience(models.TextChoices):
+        MEDIA = "media", "Media"
+        SECURITY = "beveiliging", "Beveiliging"
+        CREW = "organisatie", "Organisatie en crew"
+
+    edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="share_links")
+    audience = models.CharField("voor", max_length=12, choices=Audience.choices)
+    token = models.CharField(max_length=64, unique=True, editable=False)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["edition", "audience"], name="festival_sharelink_once"),
+        ]
+
+    def __str__(self):
+        return f"deellink {self.audience} {self.edition_id}"
+
+
 class WeeklyMail(models.Model):
     """Het weekoverzicht van iemand van de organisatie (festival/weekly.py):
     of het ook per mail komt, en voor welke week het al is verstuurd. Die week
