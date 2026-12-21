@@ -13,7 +13,7 @@ from django.core.validators import (
 from django.db.models import F, Q
 from django.utils import timezone
 
-from .access import band_users, build_users, org_users
+from .access import band_users, build_users, media_users, org_users
 from .limits import MAX_TEXT
 from .models import (
     Meeting,
@@ -335,11 +335,18 @@ class ActForm(forms.ModelForm):
         return self.cleaned_data["name"].strip()
 
 
+SHOT_FIELDS = ("priority", "photographer", "photographer_name")
+
+
 class RunItemForm(forms.ModelForm):
     class Meta:
         model = RunItem
-        fields = ["event_day", "kind", "start_time", "end_time", "title", "location", "owner", "note"]
+        fields = [
+            "event_day", "kind", "start_time", "end_time", "title", "location", "owner",
+            "priority", "photographer", "photographer_name", "note",
+        ]
         widgets = {
+            "photographer_name": forms.TextInput(attrs={"placeholder": "Naam"}),
             "start_time": forms.TimeInput(**TIME),
             "end_time": forms.TimeInput(**TIME),
             "title": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld Terrein open"}),
@@ -358,10 +365,56 @@ class RunItemForm(forms.ModelForm):
         self.fields["owner"].empty_label = "Niemand in het bijzonder"
         self.fields["note"].validators.append(MaxLengthValidator(MAX_TEXT))
         self.fields["kind"].required = False
-        self.fields["kind"].help_text = "Programma en shots staan ook in het draaiboek."
+        self.fields["kind"].help_text = (
+            "Programma en shots staan ook in het draaiboek. Bij een shot kies je na het opslaan"
+            " de prioriteit en de fotograaf."
+        )
+        # Prioriteit en fotograaf horen alleen bij een shot.
+        kind = self.instance.kind if self.instance.pk else self.initial.get("kind")
+        if kind != RunItem.Kind.SHOT:
+            for name in SHOT_FIELDS:
+                del self.fields[name]
+        else:
+            current = self.instance.photographer_id if self.instance.pk else None
+            self.fields["photographer"].queryset = keeping(media_users(), current)
+            self.fields["photographer"].empty_label = "Nog niemand"
+            self.fields["priority"].required = False
+            self.fields["owner"].label = "Wie van de organisatie"
+            self.fields["photographer_name"].help_text = (
+                "Alleen als de fotograaf geen account heeft. Kies je hierboven een account, dan vervalt deze naam."
+            )
 
     def clean_kind(self):
         return self.cleaned_data.get("kind") or RunItem.Kind.CREW
+
+    def clean_priority(self):
+        return self.cleaned_data.get("priority") or RunItem.Priority.IMPORTANT
+
+    def clean_photographer_name(self):
+        return " ".join(self.cleaned_data.get("photographer_name", "").split())
+
+    def clean(self):
+        data = super().clean()
+        if data.get("kind") != RunItem.Kind.SHOT:
+            # Wordt een shot een gewone regel, dan vervalt wat alleen bij een shot hoort.
+            self.instance.priority = RunItem.Priority.IMPORTANT
+            self.instance.photographer = None
+            self.instance.photographer_name = ""
+            for name in SHOT_FIELDS:
+                data.pop(name, None)
+        elif data.get("photographer"):
+            # Een account gaat voor een losse naam.
+            data["photographer_name"] = ""
+        return data
+
+    def save(self, commit=True):
+        item = super().save(commit=False)
+        # Een andere fotograaf begint met een shot dat nog open staat.
+        if self.instance.pk and "photographer" in self.changed_data or "photographer_name" in self.changed_data:
+            item.set_done(False, None)
+        if commit:
+            item.save()
+        return item
 
     def clean_title(self):
         return self.cleaned_data["title"].strip()

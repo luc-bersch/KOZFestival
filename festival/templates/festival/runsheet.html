@@ -50,9 +50,10 @@
   <li class="run-item{% if row.state %} is-{{ row.state }}{% endif %}{% if row.item.done %} is-done{% endif %}"{% if row.item %} id="regel-{{ row.item.pk }}"{% endif %}>
     <div class="run-time"><strong>{{ row.start|time:"H:i" }}</strong>{% if row.end %}<span>{{ row.end|time:"H:i" }}</span>{% endif %}</div>
     <div class="build-text">
-      <span class="build-what">{% if row.act %}<a href="{% url 'festival_act' row.act.pk %}">{{ row.title }}</a>{% else %}{{ row.title }}{% endif %}{% if row.state == "nu" %} <span class="tag success live print-hide">Nu</span>{% endif %}{% if not view and row.kind == "programma" %} <span class="tag neutral">Programma</span>{% elif not view and row.kind == "shot" %} <span class="tag neutral">Shot</span>{% endif %}</span>
-      {% if row.location or row.owner %}<span class="build-note">{{ row.location }}{% if row.location and row.owner %} · {% endif %}{% if row.owner %}{{ row.owner }}{% endif %}</span>{% endif %}
+      <span class="build-what">{% if row.act %}<a href="{% url 'festival_act' row.act.pk %}">{{ row.title }}</a>{% else %}{{ row.title }}{% endif %}{% if row.state == "nu" %} <span class="tag success live print-hide">Nu</span>{% endif %}{% if not view and row.kind == "programma" %} <span class="tag neutral">Programma</span>{% elif not view and row.kind == "shot" %} <span class="tag neutral">Shot</span>{% endif %}{% if row.kind == "shot" %}{% include "festival/_shot_priority.html" with priority=row.item.priority %}{% endif %}</span>
+      {% if row.location or row.owner %}<span class="build-note">{{ row.location }}{% if row.location and row.owner %} · {% endif %}{% if row.owner %}{% if row.kind == "shot" %}Organisatie: {% endif %}{{ row.owner }}{% endif %}</span>{% endif %}
       {% if row.note %}<span class="build-note event-text">{{ row.note }}</span>{% endif %}
+      {% if row.kind == "shot" %}<span class="build-note">Fotograaf: {% if row.item.is_free %}nog niemand{% else %}{{ row.item.taken_by }}{% endif %}</span>{% endif %}
       {% if row.item.done and row.item.done_by %}<span class="build-note">Gedaan: {{ row.item.done_by }}{% if row.item.done_at %} · {{ row.item.done_at|moment }}{% endif %}</span>{% endif %}
     </div>
     {% if row.item %}
@@ -80,8 +81,9 @@
 {% endif %}
 {% endif %}
 {% if shares %}
+{% if view == "shots" %}<p class="intro print-hide"><a href="{% url 'festival_media_shots' %}?toon=alles">Zo zien fotografen met een account de shots</a></p>{% endif %}
 <section class="section print-hide" id="delen">
-  <div class="section-head"><h2>Delen</h2>{% hulp "Met een deellink zien mensen zonder account wat voor hun groep bedoeld is, voor alle dagen. De pagina achter de link is altijd actueel: wat je hier wijzigt, staat er meteen. Wie een regel doet en wat er is afgevinkt staan er nooit op. Wat je bij een regel als titel, plek of toelichting typt, staat er wel letterlijk: zet daar geen namen of telefoonnummers in. Beveiliging ziet het hele draaiboek. Media en crew zien alleen de optredens die ook in de bezoekersapp zichtbaar zijn. Wie de link heeft, kan de pagina zien: maak een nieuwe link als hij bij de verkeerde is beland; de oude werkt dan niet meer." %}</div>
+  <div class="section-head"><h2>Delen</h2>{% hulp "Met een deellink zien mensen zonder account wat voor hun groep bedoeld is, voor alle dagen. De pagina achter de link is altijd actueel: wat je hier wijzigt, staat er meteen. Wie van de organisatie een regel doet en wat er is afgevinkt staan er nooit op. Media zien bij een shot wel de prioriteit en de naam van de fotograaf, zodat iedereen weet wie wat pakt. Wat je bij een regel als titel, plek of toelichting typt, staat er wel letterlijk: zet daar geen namen of telefoonnummers in. Beveiliging ziet het hele draaiboek. Media en crew zien alleen de optredens die ook in de bezoekersapp zichtbaar zijn. Wie de link heeft, kan de pagina zien: maak een nieuwe link als hij bij de verkeerde is beland; de oude werkt dan niet meer." %}</div>
   {% for share in shares %}
   <details class="card share-card"{% if share.url %} open{% endif %}>
     <summary><strong>{{ share.label }}</strong><span class="item-sub">{{ share.what|capfirst }}</span>{% if share.url %}<span class="tag success">Gedeeld</span>{% endif %}<span class="share-arrow" aria-hidden="true">{% icoon "omlaag" %}</span></summary>

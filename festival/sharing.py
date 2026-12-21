@@ -6,8 +6,9 @@ zoals ze op dat moment in Showdagen staan: een wijziging is er meteen. De link
 vernieuwen maakt de oude ongeldig; stoppen haalt hem weg.
 
 Wat een groep ziet, staat in ``PARTS``. Wat er per regel naar buiten gaat,
-staat in ``_line``: de tijd, wat, waar en de toelichting. Nooit wie het doet,
-nooit of iets is afgevinkt. Media en crew zien alleen optredens die ook in de
+staat in ``_line``: de tijd, wat, waar en de toelichting. Nooit wie van de
+organisatie het doet, nooit of iets is afgevinkt. Alleen media zien bij een
+shot de prioriteit en de naam van de fotograaf. Media en crew zien alleen optredens die ook in de
 bezoekersapp zichtbaar zijn; beveiliging ziet alles.
 """
 
@@ -25,7 +26,7 @@ from uren.audit import record_event
 
 from . import limits
 from .access import org_required
-from .models import Edition, ShareLink
+from .models import Edition, RunItem, ShareLink
 
 Audience = ShareLink.Audience
 # Per groep: welke lijsten, in deze volgorde. De sleutels zijn de tabbladen
@@ -66,8 +67,13 @@ def cards(request, edition):
     ]
 
 
-def _line(row):
-    return {"start": row.start, "end": row.end, "title": row.title, "location": row.location, "note": row.note}
+def _line(row, audience):
+    line = {"start": row.start, "end": row.end, "title": row.title, "location": row.location, "note": row.note}
+    if audience == Audience.MEDIA and row.kind == RunItem.Kind.SHOT:
+        # Fotografen zonder account zien hier wie welk shot pakt.
+        line["priority"] = row.item.priority
+        line["taken_by"] = row.item.taken_by or "nog vrij"
+    return line
 
 
 def days_for(edition, audience):
@@ -88,7 +94,7 @@ def days_for(edition, audience):
             row for row in rows_for(day) if announced is None or row.act is None or row.act.pk in announced
         ]
         parts = [
-            {"title": PART_TITLES[part], "lines": [_line(row) for row in rows if in_view(row, part)]}
+            {"title": PART_TITLES[part], "lines": [_line(row, audience) for row in rows if in_view(row, part)]}
             for part in PARTS[audience]
         ]
         parts = [part for part in parts if part["lines"]]

@@ -30,6 +30,7 @@ def forget_account(user, old_name=""):
     BuildList.objects.filter(lead=user).update(lead=None)
     Act.objects.filter(host=user).update(host=None)
     RunItem.objects.filter(owner=user).update(owner=None)
+    RunItem.objects.filter(photographer=user).update(photographer=None)
     Contact.objects.filter(owner=user).update(owner=None)
 
     # De naam uit logboekregels zoals "Toegewezen aan <naam>". Reacties zijn

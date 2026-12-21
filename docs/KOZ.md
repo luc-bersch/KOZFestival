@@ -54,6 +54,19 @@ iemand *Notulen verwijderen* kiest, of tot hij bij het opruimen onder
 Inrichting › Bewaren meegaat (2 jaar na de editie); besluiten en taken
 blijven dan staan.
 
+**Shots voor fotografen** (`festival/shots.py`, `festival/views_media.py`):
+een regel van de soort *shot* heeft een prioriteit (Moet, Belangrijk, Leuk) en
+een fotograaf: een account met de module **Media** (`RunItem.photographer`) of
+een losse naam (`photographer_name`). De organisatie kent toe in het formulier
+van de regel. Wie de module Media heeft, ziet onder `/organisatie/media/`
+(op beide adressen, net als Bouw en breek) de shots van de editie, pakt een
+vrij shot op, geeft een eigen shot terug en vinkt af; meer van de organisatie
+ziet zo'n account niet. Meldingen (`shots.after_save`, `before_delete`) gaan
+alleen naar een fotograaf met een account en nooit naar wie de wijziging zelf
+deed: toegekend, niet meer van jou, gewijzigd (dag, tijd, plek, titel) en
+vervallen. Een groepslink kan de module Media niet uitdelen.
+`festival/test_media.py` bewaakt dit.
+
 **Showdagen delen** (`festival/sharing.py`, `GET /delen/<token>/` op de
 crew-host): onderaan Showdagen maakt de organisatie per groep een deellink.
 Geen login; het token in het adres is het slot (43 tekens, leesbaar bewaard
@@ -62,8 +75,9 @@ zodat de link later opnieuw te kopiëren is). Wat een groep ziet staat in
 draaiboek, organisatie en crew het programma. Media en crew zien alleen
 optredens die ook in de bezoekersapp zichtbaar zijn. Een link van een vorige
 editie werkt niet meer. Per regel gaan alleen tijd, wat,
-waar en toelichting naar buiten (`_line`): geen namen, niet of iets is
-afgevinkt. De pagina wordt niet bewaard door de browser en niet geïndexeerd;
+waar en toelichting naar buiten (`_line`): niet wie van de organisatie het
+doet, niet of iets is afgevinkt. Alleen media zien bij een shot de prioriteit
+en de naam van de fotograaf. De pagina wordt niet bewaard door de browser en niet geïndexeerd;
 met *Vernieuwen* haal je de laatste stand op. Hoogstens 3000 keer per uur per
 adres (een festivalnetwerk deelt adressen).
 `festival/test_delen.py` bewaakt dit, met dezelfde regel als

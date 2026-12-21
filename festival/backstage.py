@@ -70,7 +70,7 @@ from django.views.decorators.http import require_GET
 
 from uren.audit import record_event
 
-from .access import can_see_bands, is_org_member
+from .access import can_see_bands, can_see_media, is_org_member
 from .models import HandoffNonce
 
 # Wat op Backstage staat. Alles daarbuiten is van de crew-app.
@@ -96,7 +96,10 @@ BACKSTAGE_EXACT = ("/organisatie/",)
 # Checklists voor bouw en breek: de organisatie zet ze klaar op Backstage, de
 # crew vinkt af in de crew-app. Het zijn dezelfde schermen op beide adressen;
 # aanpassen kan alleen op Backstage (festival/views_build.py).
-BOTH_PREFIXES = ("/organisatie/opbouw/",)
+# Ook de shots voor fotografen (festival/views_media.py): wie alleen de module
+# Media heeft, komt niet op Backstage.
+MEDIA_PREFIX = "/organisatie/media/"
+BOTH_PREFIXES = ("/organisatie/opbouw/", MEDIA_PREFIX)
 # Schermen die een bevestiging met een toestel vragen. Ze staan alleen op
 # Backstage als de passkeys daar ook werken (PASSKEY_RP_ID = het gedeelde
 # domein, ``covers``); anders blijven ze op het crew-adres. Zo maakt het niet
@@ -195,6 +198,8 @@ def path_for(user, path):
         return path
     if path.startswith(CHECK_PREFIX) and _controller(user):
         return path
+    if path.startswith(MEDIA_PREFIX):
+        return path if can_see_media(user) else home_for(user)
     if path.startswith(BOTH_PREFIXES):
         return path
     return home_for(user)

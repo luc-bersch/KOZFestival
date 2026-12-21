@@ -152,6 +152,15 @@
 </section>
 {% endif %}
 
+{% if show_media %}
+<section class="section">
+  <div class="section-head"><h2>Shots{% if my_shots %} <span class="count">{{ my_shots }}</span>{% endif %}</h2><a class="button text" href="{% url 'festival_media_shots' %}">Alle shots</a></div>
+  <ul class="list">
+    <li><span class="item-lead icon-tile">{% icoon "afbeelding" %}</span><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_media_shots' %}">{% if my_shots %}{{ my_shots }} shot{{ my_shots|pluralize:"s" }} op jouw naam nog te doen{% else %}Bekijk de shots en pak er een op{% endif %}</a></span></div></li>
+  </ul>
+</section>
+{% endif %}
+
 {% if show_bands and not backstage_enabled or show_bands and not show_org %}
 <section class="section">
   <div class="section-head"><h2>Bands{% if acts.open %} <span class="count">{{ acts.open }}</span>{% endif %}</h2><a class="button text" href="{% url 'festival_acts' %}">Alle bands</a></div>
@@ -186,6 +195,7 @@
 <section class="section">
   <div class="section-head"><h2>Snel naar</h2></div>
   <nav class="quick-tiles" aria-label="Snel naar">
+    {% if show_media %}<a class="quick-tile" href="{% url 'festival_media_shots' %}">{% icoon "afbeelding" %}<span>Shots</span></a>{% endif %}
     {% if show_org %}
     <a class="quick-tile" href="{% url 'festival_home' %}">{% icoon "beschikbaar" %}<span>Mijn week</span></a>
     <a class="quick-tile" href="{% url 'festival_tasks' %}">{% icoon "check" %}<span>Alle taken</span></a>

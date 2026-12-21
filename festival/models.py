@@ -43,6 +43,7 @@ class ModuleAccess(models.Model):
         ORGANISATION = "organisatie", "Organisatie"
         BUILD = "opbouw", "Opbouw"
         BANDS = "bands", "Bands"
+        MEDIA = "media", "Media"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -803,6 +804,11 @@ class RunItem(models.Model):
         PROGRAMME = "programma", "Programma, ook op het terrein"
         SHOT = "shot", "Shot of effect, voor fotografen"
 
+    class Priority(models.TextChoices):
+        MUST = "moet", "Moet"
+        IMPORTANT = "belangrijk", "Belangrijk"
+        NICE = "leuk", "Leuk"
+
     edition = models.ForeignKey(
         Edition, on_delete=models.CASCADE, related_name="run_items"
     )
@@ -823,6 +829,20 @@ class RunItem(models.Model):
         related_name="+",
     )
     note = models.TextField("toelichting", blank=True)
+    # Alleen bij een shot: hoe zwaar hij telt en welke fotograaf hem pakt. Dat
+    # is een account met de module Media, of een naam zonder account.
+    priority = models.CharField(
+        "prioriteit", max_length=12, choices=Priority.choices, default=Priority.IMPORTANT
+    )
+    photographer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="fotograaf",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    photographer_name = models.CharField("fotograaf zonder account", max_length=80, blank=True)
     done = models.BooleanField(default=False)
     done_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -851,6 +871,15 @@ class RunItem(models.Model):
         self.done = done
         self.done_by = actor if done else None
         self.done_at = timezone.now() if done else None
+
+    @property
+    def taken_by(self):
+        """De naam van de fotograaf van dit shot, of leeg."""
+        return str(self.photographer) if self.photographer_id else self.photographer_name
+
+    @property
+    def is_free(self):
+        return not self.photographer_id and not self.photographer_name
 
 
 class Contact(models.Model):

@@ -22,8 +22,8 @@ from uren.security import passkey_required
 from uren.timeutils import format_time
 
 from . import backstage
-from .access import can_see_bands, can_see_build, is_org_member
-from .models import Act, BuildList, Edition, EventDay, Task
+from .access import can_see_bands, can_see_build, can_see_media, is_org_member
+from .models import Act, BuildList, Edition, EventDay, RunItem, Task
 from .views_activities import open_spots
 from .views_bands import in_running_order, with_progress
 from .views_runsheet import festival_now, mark_states, rows_for
@@ -200,6 +200,13 @@ def start(request):
         # Na middernacht is het nog de festivaldag van gisteren: de bands van
         # die avond blijven staan, net als het draaiboek.
         context["acts"] = _acts(edition, festival_now()[0])
+    # Shots: voor wie de module Media zelf heeft (de organisatie komt er via Showdagen).
+    show_media = (not show_org) and can_see_media(user)
+    context["show_media"] = show_media
+    if show_media and edition:
+        context["my_shots"] = RunItem.objects.filter(
+            edition=edition, kind=RunItem.Kind.SHOT, photographer=user, done=False
+        ).count()
     if (show_org or show_build or show_bands) and edition:
         next_day = (
             EventDay.objects.filter(edition=edition, date__gte=today)
@@ -214,6 +221,7 @@ def start(request):
         or show_org
         or show_build
         or show_bands
+        or show_media
         or user.is_controller
         or user.is_admin
     )

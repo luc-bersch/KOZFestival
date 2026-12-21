@@ -5,6 +5,8 @@
   er vanzelf bij; de opbouwploeg krijgt alleen deze module.
 - **Bands**: acts en hun rider bekijken en afvinken, voor wie de artiesten
   ontvangt. Ook dit heeft de organisatie er vanzelf bij.
+- **Media**: fotografen zien de shots, pakken er een op en vinken hem af.
+  Ook dit heeft de organisatie er vanzelf bij; zij kent de shots toe.
 - Beheerders mogen alles: zij richten de app in en bepalen wie wat ziet.
 
 De module Uren is het bestaande recht "eigen uren" van de urenmodule en staat
@@ -31,6 +33,7 @@ MODULE_HINTS = {
     Module.ORGANISATION: "taken, besluiten, checklists en bands klaarzetten",
     Module.BUILD: "checklists bekijken en afvinken; krijgt als opbouwploeg de vrijwilligersvergoeding",
     Module.BANDS: "bands en riders bekijken en afvinken",
+    Module.MEDIA: "voor fotografen: de shots zien, oppakken en afvinken",
 }
 # Een groepslink maakt accounts die meteen actief zijn; daarmee geef je geen
 # toegang tot de organisatie, net zomin als beheerrechten. Ook niet tot Bands:
@@ -57,7 +60,7 @@ def has_module(user, module):
     if user.is_admin:
         return True
     allowed = {module}
-    if module in (Module.BUILD, Module.BANDS):
+    if module in (Module.BUILD, Module.BANDS, Module.MEDIA):
         allowed.add(Module.ORGANISATION)
     return ModuleAccess.objects.filter(user=user, module__in=allowed).exists()
 
@@ -72,6 +75,10 @@ def can_see_build(user):
 
 def can_see_bands(user):
     return has_module(user, Module.BANDS)
+
+
+def can_see_media(user):
+    return has_module(user, Module.MEDIA)
 
 
 def crew_group(user):
@@ -165,6 +172,18 @@ def band_users():
     )
 
 
+def media_users():
+    """Actieve accounts met de module Media: fotografen aan wie een shot kan
+    worden toegekend. De organisatie staat er niet vanzelf bij."""
+    User = get_user_model()
+    return (
+        User.objects.filter(status=User.Status.ACTIVE, is_active=True)
+        .filter(module_access__module=Module.MEDIA)
+        .order_by("full_name", "username")
+        .distinct()
+    )
+
+
 def _module_required(module):
     def decorator(view):
         @login_required
@@ -194,3 +213,4 @@ def _module_required(module):
 org_required = _module_required(Module.ORGANISATION)
 build_required = _module_required(Module.BUILD)
 bands_required = _module_required(Module.BANDS)
+media_required = _module_required(Module.MEDIA)

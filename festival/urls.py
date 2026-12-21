@@ -11,6 +11,7 @@ from . import (
     views_build,
     views_contacts,
     views_lists,
+    views_media,
     views_meetings,
     views_recording,
     views_runsheet,
@@ -117,6 +118,9 @@ urlpatterns = [
     path("bands/bijlage/<int:attachment_id>/verwijderen/", views_bands.act_attachment_delete, name="festival_act_attachment_delete"),
     # Draaiboek
     path("draaiboek/", views_runsheet.runsheet, name="festival_runsheet"),
+    path("media/", views_media.media_shots, name="festival_media_shots"),
+    path("media/<int:item_id>/oppakken/", views_media.media_shot_take, name="festival_media_shot_take"),
+    path("media/<int:item_id>/gedaan/", views_media.media_shot_done, name="festival_media_shot_done"),
     path("draaiboek/delen/", sharing.share_create, name="festival_share_create"),
     path("draaiboek/delen/stoppen/", sharing.share_stop, name="festival_share_stop"),
     path("draaiboek/<int:item_id>/aanpassen/", views_runsheet.run_item_edit, name="festival_run_item_edit"),

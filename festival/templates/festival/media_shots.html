@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Shots · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
+{% block page_title %}Shots{% endblock %}
+{% block page_actions %}{% hulp "De shots en effecten die de organisatie graag vastgelegd wil hebben. Pak een vrij shot op met Ik pak deze; hij staat dan op jouw naam. Vink af wat gelukt is. Verandert de tijd of de plek van jouw shot, dan krijg je een melding. Moet: mag niet gemist worden. Leuk: als het uitkomt. Zonder label: belangrijk. Teruggeven kan zolang het shot niet is afgevinkt." %}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block content %}
+<div class="chips" role="group" aria-label="Welke shots">
+  {% for key, label in filters %}<a class="chip" href="?toon={{ key }}"{% if key == show %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+</div>
+<p class="intro">{{ edition }}{% if mine_total %} · {{ mine_done }} van jouw {{ mine_total }} gedaan{% endif %}{% if is_org %} · <a href="{% url 'festival_runsheet' %}?soort=shots">Shots beheren</a>{% endif %}</p>
+{% for group in days %}
+<section class="section">
+  <div class="section-head"><h2>{{ group.day.name }} · {{ group.day.date|datum }}</h2></div>
+  <ul class="run-items">
+    {% for item in group.items %}
+    <li class="run-item shot-item{% if item.done %} is-done{% endif %}" id="shot-{{ item.pk }}">
+      <div class="run-time"><strong>{{ item.start_time|time:"H:i" }}</strong>{% if item.end_time %}<span>{{ item.end_time|time:"H:i" }}</span>{% endif %}</div>
+      <div class="build-text">
+        <span class="build-what">{{ item.title }}{% include "festival/_shot_priority.html" with priority=item.priority %}</span>
+        {% if item.location %}<span class="build-note">{{ item.location }}</span>{% endif %}
+        {% if item.note %}<span class="build-note event-text">{{ item.note }}</span>{% endif %}
+        <span class="build-note">{% if item.is_mine %}<strong>Van jou</strong>{% elif item.is_free %}Nog vrij{% else %}{{ item.taken_by }}{% endif %}</span>
+      </div>
+      <div class="shot-actions">
+        {% if item.is_mine or is_org and not item.is_free %}
+        <form method="post" action="{% url 'festival_media_shot_done' item.pk %}">{% csrf_token %}<input type="hidden" name="done" value="{{ item.done|yesno:'0,1' }}"><input type="hidden" name="toon" value="{{ show }}">
+          <button class="rider-tick{% if item.done %} is-on{% endif %}" type="submit" aria-pressed="{{ item.done|yesno:'true,false' }}" aria-label="Gedaan: {{ item.title }}">
+            <span class="build-box" aria-hidden="true">{% if item.done %}{% icoon "vink" %}{% endif %}</span><span class="rider-step" aria-hidden="true">Gedaan</span>
+          </button>
+        </form>
+        {% endif %}
+        {% if item.is_free %}
+        <form method="post" action="{% url 'festival_media_shot_take' item.pk %}">{% csrf_token %}<input type="hidden" name="toon" value="{{ show }}">
+          <button class="button tonal" type="submit" aria-label="Ik pak deze: {{ item.title }}">Ik pak deze</button>
+        </form>
+        {% elif item.is_mine and not item.done %}
+        <form method="post" action="{% url 'festival_media_shot_take' item.pk %}" data-confirm="Dit shot teruggeven?&#10;{{ item.title }} is daarna weer vrij." data-confirm-label="Teruggeven" data-confirm-danger="false">{% csrf_token %}<input type="hidden" name="actie" value="terug"><input type="hidden" name="toon" value="{{ show }}">
+          <button class="button text" type="submit" aria-label="Teruggeven: {{ item.title }}">Teruggeven</button>
+        </form>
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% empty %}
+<div class="empty">{% icoon "afbeelding" %}<strong>{% if not total %}Er staan nog geen shots{% elif show == "mij" %}Er staat nog niets op jouw naam{% elif show == "vrij" %}Alle shots zijn opgepakt{% else %}Er staan nog geen shots{% endif %}</strong>{% if total and show == "mij" %}<p>Kijk onder <a href="?toon=vrij">Nog vrij</a> wat je kunt oppakken.</p>{% endif %}</div>
+{% endfor %}
+{% endblock %}

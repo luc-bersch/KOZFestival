@@ -17,7 +17,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import limits, sharing
+from . import limits, sharing, shots
 from .access import org_required
 from .forms import RunItemForm
 from .models import Act, Edition, EventDay, RunItem
@@ -55,6 +55,7 @@ class Row:
     marker: bool = False  # de streep "Nu" staat vóór deze regel
     kind: str = ""
     arrival: bool = False
+    photographer: object = None
 
 
 # De tabbladen van Showdagen die uit het draaiboek komen: de waarde van
@@ -91,9 +92,9 @@ def rows_for(day):
         Row(
             start=item.start_time, end=item.end_time, title=item.title,
             location=item.location, owner=item.owner, note=item.note, item=item,
-            kind=item.kind,
+            kind=item.kind, photographer=item.photographer,
         )
-        for item in RunItem.objects.filter(event_day=day).select_related("owner", "done_by")
+        for item in RunItem.objects.filter(event_day=day).select_related("owner", "done_by", "photographer")
     ]
     for act in Act.objects.filter(event_day=day).select_related("host"):
         if act.arrival_time:
@@ -207,6 +208,7 @@ def runsheet(request):
                 item.edition = edition
                 item.created_by = request.user
                 item.save()
+                shots.after_save(item, request.user)
                 return _to_day(target, f"regel-{item.pk}", view=tab_for(item.kind, view))
             return _to_day(target, view=view)
 
@@ -217,7 +219,7 @@ def runsheet(request):
         if is_today:
             all_past = bool(rows) and not mark_states(rows, now_key)
     own = [row.item for row in rows if row.item]
-    shown = [row for row in rows if row.owner == request.user] if mine else rows
+    shown = [row for row in rows if request.user in (row.owner, row.photographer)] if mine else rows
     has_now = is_today and bool(shown)
     if has_now and mine:
         # De streep "Nu" hoort bij wat er op het scherm staat: de eerste van
@@ -263,8 +265,10 @@ def run_item_edit(request, item_id):
     if asked not in VIEWS:
         asked = ""
     mine = request.GET.get("wie") == "mij"
+    before = shots.snapshot(item)
     if request.method == "POST" and form.is_valid():
-        form.save()
+        item = form.save()
+        shots.after_save(item, request.user, before)
         messages.success(request, "De regel is bijgewerkt.")
         return _to_day(
             item.event_day, f"regel-{item.pk}", mine, view=tab_for(item.kind, asked)
@@ -303,6 +307,7 @@ def run_item_delete(request, item_id):
     item = get_object_or_404(RunItem.objects.select_related("event_day"), pk=item_id)
     day, title = item.event_day, item.title
     view = tab_for(item.kind, request.POST.get("soort", ""))
+    shots.before_delete(item, request.user)
     item.delete()
     messages.success(request, f"Verwijderd: {title}")
     return _to_day(day, mine=request.POST.get("wie") == "mij", view=view)
@@ -322,7 +327,8 @@ def run_copy(request, day_id):
         RunItem(
             edition=day.edition, event_day=day, start_time=item.start_time,
             end_time=item.end_time, title=item.title, location=item.location,
-            owner=item.owner, note=item.note, kind=item.kind, created_by=request.user,
+            owner=item.owner, note=item.note, kind=item.kind, priority=item.priority,
+            created_by=request.user,
         )
         for item in source.run_items.all()[: limits.MAX_RUN_ITEMS_PER_DAY]
     )

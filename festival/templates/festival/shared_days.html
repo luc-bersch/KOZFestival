@@ -13,7 +13,7 @@ staat alleen wat ``sharing.days_for`` geeft; geen namen, geen links naar de app.
 {% block content %}
 <h1 class="shared-title">{{ edition }}</h1>
 <p class="intro">Voor {{ audience|lower }} · bijgewerkt tot {% now "j F, H:i" %}.</p>
-<p class="print-hide"><a class="button" href="">{% icoon "kopie" %}Vernieuwen</a></p>
+<p class="print-hide"><a class="button" href="">Vernieuwen</a></p>
 {% if days|length > 1 %}
 <div class="chips print-hide" role="group" aria-label="Dag">
   {% for group in days %}<a class="chip" href="#dag-{{ group.day.pk }}">{{ group.day.name }}</a>{% endfor %}
@@ -29,9 +29,10 @@ staat alleen wat ``sharing.days_for`` geeft; geen namen, geen links naar de app.
     <li class="run-item">
       <div class="run-time"><strong>{{ line.start|time:"H:i" }}</strong>{% if line.end %}<span>{{ line.end|time:"H:i" }}</span>{% endif %}</div>
       <div class="build-text">
-        <span class="build-what">{{ line.title }}</span>
+        <span class="build-what">{{ line.title }}{% if line.priority %}{% include "festival/_shot_priority.html" with priority=line.priority %}{% endif %}</span>
         {% if line.location %}<span class="build-note">{{ line.location }}</span>{% endif %}
         {% if line.note %}<span class="build-note event-text">{{ line.note }}</span>{% endif %}
+        {% if line.taken_by %}<span class="build-note">Fotograaf: {{ line.taken_by }}</span>{% endif %}
       </div>
     </li>
     {% endfor %}

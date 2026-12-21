@@ -1,5 +1,20 @@
 # Changelog
 
+## Shots toekennen aan fotografen — 2026-12-21
+
+- Showdagen, tabblad *Shots en effecten*: een shot krijgt een **prioriteit**
+  (Moet, Belangrijk of Leuk) en een **fotograaf**. Dat is iemand met een
+  account, of alleen een naam als de fotograaf geen account heeft.
+- Nieuwe module **Media** (onder Crew, bij de modules van een account), voor
+  fotografen. Zij krijgen in de app het scherm *Shots*: wat er op hun naam
+  staat, wat nog vrij is, zelf een shot oppakken of teruggeven en afvinken wat
+  gelukt is. Van de rest van de organisatie zien zij niets.
+- Een fotograaf met een account krijgt een melding als een shot op zijn naam
+  komt, als de tijd, de dag, de plek of de titel verandert en als het shot
+  vervalt.
+- De deellink voor media toont bij elk shot de prioriteit en wie hem pakt,
+  zodat ook fotografen zonder account weten wat van hen is.
+
 ## Showdagen delen met een link, tabbladen op onderliggende pagina's — 2026-12-21
 
 - Showdagen: onderaan staat het blok **Delen**. Per groep maak je een geheime
