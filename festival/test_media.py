@@ -209,3 +209,8 @@ def test_a_phone_has_a_tab_to_the_shots(organiser, day, photographer):
     html = as_user(photographer).get(reverse(LIST)).content.decode()
     bar = html.split('<nav class="nav-bar"', 1)[1].split("</nav>", 1)[0]
     assert reverse(LIST) in bar and "Shots" in bar
+
+
+def test_the_shots_screen_offers_to_switch_on_notifications(organiser, day, photographer):
+    html = as_user(photographer).get(reverse(LIST)).content.decode()
+    assert "data-push-hint" in html and "data-push-toggle" in html

@@ -2,6 +2,8 @@
 
 ## Shots toekennen aan fotografen — 2026-12-21
 
+- Op het scherm *Shots* staat een regel **Meldingen op dit toestel** zolang de
+  telefoon nog geen meldingen krijgt: één tik om ze aan te zetten, of *Niet nu*.
 - Showdagen, tabblad *Shots en effecten*: een shot krijgt een **prioriteit**
   (Moet, Belangrijk of Leuk) en een **fotograaf**. Dat is iemand met een
   account, of alleen een naam als de fotograaf geen account heeft.

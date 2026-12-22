@@ -923,6 +923,16 @@
   // Web push. De server stuurt berichten zonder inhoud; de service worker
   // haalt de tekst daarna zelf op. Zonder toestemming blijven meldingen
   // gewoon in de app zichtbaar.
+  // "Niet nu" onthoudt het toestel zelf; de server weet er niets van.
+  const LATER = "koz-push-hint-uit";
+  const later = () => { try { return localStorage.getItem(LATER) === "1"; } catch (_) { return false; } };
+  document.addEventListener("click", event => {
+    const button = event.target.closest("[data-push-later]");
+    if (!button) return;
+    try { localStorage.setItem(LATER, "1"); } catch (_) { /* dan alleen voor nu */ }
+    button.closest("[data-push-section]")?.setAttribute("hidden", "hidden");
+  });
+
   const initPush = async registration => {
     const toggle = document.querySelector("[data-push-toggle]");
     if (!toggle) return;
@@ -934,7 +944,22 @@
     const explainUnsupported = text => {
       if (unavailable) unavailable.textContent = text;
     };
+    // Op een scherm als Shots staat alleen een geheugensteun: die verschijnt
+    // pas als aanzetten hier ook echt iets oplevert.
+    const hint = Boolean(section?.hasAttribute("data-push-hint"));
     if (!("PushManager" in window) || !("Notification" in window)) {
+      if (hint) {
+        const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+        const apple = /iPhone|iPad|iPod/.test(navigator.userAgent)
+          || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+        if (apple && !standalone && !later()) {
+          explainUnsupported(
+            "Op een iPhone of iPad krijg je meldingen als je de app eerst op je beginscherm zet: tik op Deel en kies Zet op beginscherm."
+          );
+          section.removeAttribute("hidden");
+        }
+        return;
+      }
       explainUnsupported(
         "Deze browser kan geen meldingen buiten de app tonen. In de app zelf zie je ze wel."
       );
@@ -960,6 +985,8 @@
       toggle.dataset.subscribed = subscribed ? "true" : "false";
     };
     render(Boolean(existing));
+    // Wie meldingen eerder blokkeerde of "Niet nu" koos, vragen we het niet steeds opnieuw.
+    if (hint && !existing && Notification.permission !== "denied" && !later()) section.removeAttribute("hidden");
 
     toggle.addEventListener("click", async () => {
       toggle.disabled = true;
@@ -978,6 +1005,10 @@
           return;
         }
         const permission = await Notification.requestPermission();
+        if (permission === "default") {
+          say("Je hebt nog niets gekozen. Tik nog een keer en kies Toestaan.");
+          return;
+        }
         if (permission !== "granted") {
           say("Meldingen zijn geblokkeerd. Sta ze toe in je browserinstellingen.");
           return;

@@ -10,6 +10,20 @@
   {% for key, label in filters %}<a class="chip" href="?toon={{ key }}"{% if key == show %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
 </div>
 <p class="intro">{{ edition }}{% if mine_total %} · {{ mine_done }} van jouw {{ mine_total }} gedaan{% endif %}{% if is_org %} · <a href="{% url 'festival_runsheet' %}?soort=shots">Shots beheren</a>{% endif %}</p>
+{# Alleen zichtbaar zolang dit toestel nog geen meldingen krijgt (app.js). #}
+<div class="list push-hint" data-push-section data-push-hint hidden>
+  <div class="list-item">
+    <span class="item-lead">{% icoon "bel" %}</span>
+    <div class="item-main">
+      <span class="item-title">Meldingen op dit toestel</span>
+      <span class="item-sub" data-push-unavailable>Je ziet meldingen in de app.</span>
+      <span class="item-sub" data-push-extra hidden>Krijg een seintje bij een nieuw of gewijzigd shot, ook als de app dicht is.</span>
+      <span class="inline-feedback" aria-live="polite"></span>
+    </div>
+    <button class="button text" type="button" data-push-toggle hidden>Meldingen aanzetten</button>
+    <button class="button text" type="button" data-push-later>Niet nu</button>
+  </div>
+</div>
 {% for group in days %}
 <section class="section">
   <div class="section-head"><h2>{{ group.day.name }} · {{ group.day.date|datum }}</h2></div>

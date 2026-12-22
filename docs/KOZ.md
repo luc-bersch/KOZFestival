@@ -61,7 +61,9 @@ een losse naam (`photographer_name`). De organisatie kent toe in het formulier
 van de regel. Wie de module Media heeft, ziet onder `/organisatie/media/`
 (op beide adressen, net als Bouw en breek) de shots van de editie, pakt een
 vrij shot op, geeft een eigen shot terug en vinkt af; meer van de organisatie
-ziet zo'n account niet. Meldingen (`shots.after_save`, `before_delete`) gaan
+ziet zo'n account niet. Op het scherm staat een geheugensteun voor push
+(`data-push-hint`, `initPush` in `app.js`): alleen zichtbaar als het toestel
+push kan, nog niet is aangemeld en niet *Niet nu* koos. Meldingen (`shots.after_save`, `before_delete`) gaan
 alleen naar een fotograaf met een account en nooit naar wie de wijziging zelf
 deed: toegekend, niet meer van jou, gewijzigd (dag, tijd, plek, titel) en
 vervallen. Een groepslink kan de module Media niet uitdelen.
