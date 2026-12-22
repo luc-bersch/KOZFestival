@@ -1,5 +1,16 @@
 # Changelog
 
+## Gesprekken, samenvatting en computergeluid — 2026-12-22
+
+- *Laten uitlezen* stelt nu ook een **korte samenvatting** voor. Je past hem
+  aan en neemt hem over; hij staat daarna bovenaan de vergadering.
+- Een overleg kan een **gesprek** zijn met iemand van buiten, met het contact
+  erbij. Filter op de lijst, en bij het contact zie je de gesprekken terug. De
+  open punten van een gesprek komen bij het volgende gesprek met dat contact,
+  niet op de agenda van de vergadering.
+- Bij opnemen op een computer (Chrome of Edge) kun je **het geluid van Teams of
+  Google Meet meenemen**, zodat ook de anderen goed op de opname staan.
+
 ## Shots toekennen aan fotografen — 2026-12-21
 
 - Op het scherm *Shots* staat een regel **Meldingen op dit toestel** zolang de

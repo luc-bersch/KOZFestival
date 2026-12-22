@@ -22,6 +22,8 @@
   var pauseButton = root.querySelector("[data-record-pause]");
   var stopButton = root.querySelector("[data-record-stop]");
   var doneButton = root.querySelector("[data-record-done]");
+  var systemRow = root.querySelector("[data-record-system-row]");
+  var systemBox = root.querySelector("[data-record-system]");
   if (!startButton || !live || !doneButton) {
     return;
   }
@@ -36,6 +38,9 @@
   }
 
   var stream = null;
+  // Bij computergeluid erbij: de microfoon en het gedeelde tabblad of scherm,
+  // die samen in één opname gaan.
+  var extras = [];
   var recorder = null;
   var recordingId = null;
   var queue = [];
@@ -62,6 +67,54 @@
     startButton.hidden = true;
     say("Deze browser kan niet opnemen. Gebruik Chrome, Edge of Safari, of plak de notulen hieronder.", true);
     return;
+  }
+
+  // Het geluid van de computer meenemen kan alleen op een computer.
+  // Alleen Chrome en Edge geven er geluid bij; Firefox en Safari niet.
+  var chromium = Boolean(navigator.userAgentData && (navigator.userAgentData.brands || []).some(function (brand) {
+    return brand.brand === "Chromium";
+  }));
+  if (systemRow && chromium && navigator.mediaDevices.getDisplayMedia && !/Android|iPhone|iPad|iPod/.test(navigator.userAgent)) {
+    systemRow.hidden = false;
+  }
+
+  function shareComputer() {
+    return navigator.mediaDevices.getDisplayMedia({video: {frameRate: 1}, audio: true}).catch(function () {
+      throw new Error("Er is niets gedeeld. Tik opnieuw op Opname starten en kies een tabblad of het hele scherm.");
+    }).then(function (shared) {
+      if (!shared.getAudioTracks().length) {
+        shared.getTracks().forEach(function (track) {
+          track.stop();
+        });
+        throw new Error("Er komt geen geluid mee. Tik opnieuw op Opname starten en zet bij het kiezen Tabbladaudio ook delen of Systeemaudio ook delen aan.");
+      }
+      return shared;
+    });
+  }
+
+  function mix(context, microphone, shared) {
+    var out = context.createMediaStreamDestination();
+    // Een stilgevallen geluidsmenger neemt stilte op: weer aanzetten.
+    context.onstatechange = function () {
+      if (context.state === "suspended" && recorder) {
+        context.resume().catch(function () {
+          interrupted("Het mengen van het geluid is gestopt. Tik op Verder opnemen om door te gaan; wat er al was, is bewaard.");
+        });
+      }
+    };
+    context.createMediaStreamSource(microphone).connect(out);
+    context.createMediaStreamSource(new MediaStream(shared.getAudioTracks())).connect(out);
+    microphone.getTracks().forEach(function (track) {
+      track.onended = function () {
+        interrupted();
+      };
+    });
+    shared.getTracks().forEach(function (track) {
+      track.onended = function () {
+        interrupted("Het delen van het computergeluid is gestopt. Tik op Verder opnemen om door te gaan; wat er al was, is bewaard.");
+      };
+    });
+    return out.stream;
   }
 
   function pickType() {
@@ -128,6 +181,13 @@
   }
 
   function release() {
+    extras.forEach(function (extra) {
+      extra.getTracks().forEach(function (track) {
+        track.onended = null;
+        track.stop();
+      });
+    });
+    extras = [];
     if (stream) {
       stream.getTracks().forEach(function (track) {
         track.onended = null;
@@ -348,8 +408,24 @@
     } catch (error) {
       context = null;
     }
-    navigator.mediaDevices.getUserMedia({
-      audio: {channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true}
+    // Eerst het delen: de browser staat dat alleen direct na een tik toe.
+    var wantSystem = Boolean(systemBox && systemBox.checked && systemRow && !systemRow.hidden);
+    (wantSystem ? shareComputer() : Promise.resolve(null)).then(function (shared) {
+      if (shared) {
+        extras.push(shared);
+        if (!context) {
+          throw new Error("Deze browser kan het geluid van de computer niet mengen. Haal het vinkje weg en probeer het opnieuw.");
+        }
+      }
+      return navigator.mediaDevices.getUserMedia({
+        audio: {channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true}
+      }).then(function (microphone) {
+        if (!shared) {
+          return microphone;
+        }
+        extras.push(microphone);
+        return mix(context, microphone, shared);
+      });
     }).then(function (media) {
       return begin(media, pickType(), context).catch(function (error) {
         media.getTracks().forEach(function (track) {

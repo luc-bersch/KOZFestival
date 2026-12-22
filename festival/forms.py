@@ -569,18 +569,50 @@ class AgendaForm(forms.Form):
 class MeetingForm(forms.ModelForm):
     class Meta:
         model = Meeting
-        fields = ["title", "held_on", "agenda", "transcript"]
+        fields = ["title", "held_on", "kind", "contact", "summary", "agenda", "transcript"]
         widgets = {
             "held_on": forms.DateInput(**DATE),
+            "summary": forms.Textarea(attrs={"rows": 4, "maxlength": Meeting.MAX_SUMMARY}),
             "agenda": forms.Textarea(attrs={"rows": 6, "maxlength": AgendaForm.MAX_AGENDA}),
             "transcript": forms.Textarea(
                 attrs={"rows": 10, "maxlength": Meeting.MAX_TEXT, "placeholder": "Plak hier de notulen of de transcriptie"}
             ),
         }
-        help_texts = {"transcript": "Uit Teams, Zoom, de opname-app van je telefoon of gewoon getypt."}
+        help_texts = {
+            "transcript": "Uit Teams, Zoom, de opname-app van je telefoon of gewoon getypt.",
+            "kind": "Een gesprek is een overleg met iemand van buiten, zoals de stagebouwer.",
+            "contact": "Met wie het gesprek was. Kies je een contact, dan is het een gesprek en staat het ook bij dat contact.",
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["contact"].queryset = Contact.objects.order_by("name")
+        self.fields["contact"].empty_label = "Geen"
+        self.fields["kind"].required = False
+        # Een agenda hoort bij een vergadering (Agenda maken).
+        if self.instance.pk and self.instance.is_talk and not self.instance.agenda:
+            del self.fields["agenda"]
+
+    def clean_kind(self):
+        # Een formulier zonder dit veld verandert de soort niet.
+        return self.cleaned_data.get("kind") or self.instance.kind or Meeting.Kind.MEETING
+
+    def clean(self):
+        data = super().clean()
+        # Met een contact erbij is het een gesprek: zo blijven de open punten
+        # van de vergadering onder elkaar.
+        if data.get("contact"):
+            data["kind"] = Meeting.Kind.TALK
+        return data
+
+    def clean_summary(self):
+        text = self.cleaned_data["summary"].replace("\x00", "").replace("\r\n", "\n").strip()
+        if len(text) > Meeting.MAX_SUMMARY:
+            raise forms.ValidationError(f"Hoogstens {Meeting.MAX_SUMMARY} tekens.")
+        return text
 
     def clean_agenda(self):
-        text = self.cleaned_data["agenda"].replace("\x00", "").replace("\r\n", "\n").strip()
+        text = self.cleaned_data.get("agenda", "").replace("\x00", "").replace("\r\n", "\n").strip()
         if len(text) > AgendaForm.MAX_AGENDA:
             raise forms.ValidationError(f"De agenda mag hoogstens {AgendaForm.MAX_AGENDA} tekens zijn.")
         return text

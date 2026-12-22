@@ -34,8 +34,10 @@ def meetings(request):
     if edition is None:
         return no_edition(request)
     form = MeetingForm(request.POST or None, auto_id=NEW_IDS)
-    # De agenda maak je met Agenda maken; hier alleen notulen.
+    # De agenda maak je met Agenda maken en de samenvatting komt uit het
+    # uitlezen; hier alleen notulen.
     del form.fields["agenda"]
+    del form.fields["summary"]
     if (
         request.method == "POST"
         and form.is_valid()
@@ -48,15 +50,21 @@ def meetings(request):
         meeting.created_by = request.user
         meeting.save()
         record_event("festival.meeting_created", target=meeting, details={"chars": len(meeting.transcript)})
-        messages.success(request, "De vergadering is opgeslagen.")
+        messages.success(request, "Het gesprek is opgeslagen." if meeting.is_talk else "De vergadering is opgeslagen.")
         return redirect("festival_meeting", meeting.pk)
-    items = list(Meeting.objects.filter(edition=edition).defer("transcript"))
+    everything = Meeting.objects.filter(edition=edition).defer("transcript").select_related("contact")
+    show = request.GET.get("soort", "")
+    if show not in Meeting.Kind.values:
+        show = ""
+    items = list(everything.filter(kind=show) if show else everything)
     return render(
         request,
         "festival/meetings.html",
         {
             "form": form,
             "items": items,
+            "show": show,
+            "filters": (("", "Alles"), (Meeting.Kind.MEETING, "Vergaderingen"), (Meeting.Kind.TALK, "Gesprekken")),
             "last": _previous_with_points(edition),
             "open_actions": _open_actions(edition),
         },
@@ -72,6 +80,8 @@ def meeting_detail(request, meeting_id):
     posted_meeting = request.method == "POST" and not posted_points
     form = MeetingForm(request.POST if posted_meeting else None, instance=meeting, prefix="vergadering")
     points = OpenPointsForm(request.POST if posted_points else None, instance=meeting, prefix="punten")
+    if meeting.is_talk:
+        points.fields["open_points"].help_text = "Eén punt per regel. Staat bij het volgende gesprek met dit contact bovenaan."
     if request.method == "POST":
         target = points if posted_points else form
         if target.is_valid():
@@ -123,7 +133,7 @@ def meeting_read(request, meeting_id):
         record_event(
             "festival.meeting_read",
             target=meeting,
-            details={key: len(value) for key, value in found.items()},
+            details={key: len(value) for key, value in found.items() if key != "summary"},
         )
     if not any(found.values()):
         messages.warning(request, "Er is geen besluit, actie of open punt gevonden.")
@@ -144,6 +154,7 @@ def meeting_read(request, meeting_id):
             "decisions": found["decisions"],
             "actions": found["actions"],
             "points": points,
+            "summary": found["summary"],
             "people": org_users(),
         },
     )
@@ -258,10 +269,23 @@ def meeting_import(request, meeting_id):
             added["punt"] = 0
             messages.warning(request, "De open punten passen niet meer; ruim er eerst een paar op.")
 
+    summary = 0
+    if request.POST.get("samenvatting") == "1":
+        text = request.POST.get("samenvatting-tekst", "").replace("\x00", "").replace("\r\n", "\n").strip()
+        if len(text) > Meeting.MAX_SUMMARY:
+            messages.warning(request, f"De samenvatting is niet overgenomen: hij mag hoogstens {Meeting.MAX_SUMMARY} tekens zijn.")
+        elif text:
+            if text != meeting.summary:
+                meeting.summary = text
+                meeting.save(update_fields=["summary"])
+            summary = 1
+
     record_event(
         "festival.meeting_imported",
         target=meeting,
-        details={"decisions": added["besluit"], "tasks": added["actie"], "open_points": added["punt"]},
+        details={
+            "decisions": added["besluit"], "tasks": added["actie"], "open_points": added["punt"], "summary": summary,
+        },
     )
     parts = [
         f"{count} {word if count == 1 else plural}"
@@ -272,6 +296,8 @@ def meeting_import(request, meeting_id):
         )
         if count
     ]
+    if summary:
+        parts.append("de samenvatting")
     if parts:
         messages.success(request, "Overgenomen: " + ", ".join(parts) + ".")
     elif not already:
@@ -311,8 +337,9 @@ def meeting_delete(request, meeting_id):
         target=meeting,
         details={"held_on": str(meeting.held_on), "decisions": meeting.decisions.count(), "tasks": meeting.tasks.count()},
     )
+    word = "Het gesprek" if meeting.is_talk else "De vergadering"
     meeting.delete()
-    messages.success(request, "De vergadering is verwijderd. Besluiten en acties blijven staan.")
+    messages.success(request, f"{word} is verwijderd. Besluiten en acties blijven staan.")
     return redirect("festival_meetings")
 
 

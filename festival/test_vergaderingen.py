@@ -277,3 +277,88 @@ def test_audit_holds_no_text(client, organiser, meeting):
     client.post(reverse("festival_meeting", args=[meeting.pk]), {"punten-open_points": "Geheim punt"})
     event = AuditEvent.objects.get(action="festival.meeting_changed")
     assert "Geheim" not in str(event.details)
+
+
+# --- Samenvatting, gesprekken en computergeluid ---------------------------------
+
+
+def test_the_summary_is_proposed_and_only_kept_when_ticked(client, organiser, meeting, monkeypatch, ai_on):
+    fake_answer(monkeypatch, {"decisions": [], "actions": [], "open_points": [], "summary": "Het ging over de tent.\n\nEr komt een grotere."})
+    html = client.post(reverse("festival_meeting_read", args=[meeting.pk])).content.decode()
+    assert "Het ging over de tent." in html and 'name="samenvatting"' in html
+    meeting.refresh_from_db()
+    assert meeting.summary == ""
+    client.post(reverse("festival_meeting_import", args=[meeting.pk]), {"samenvatting-tekst": "Niet aangevinkt."})
+    meeting.refresh_from_db()
+    assert meeting.summary == ""
+    client.post(reverse("festival_meeting_import", args=[meeting.pk]), {"samenvatting": "1", "samenvatting-tekst": "Het ging over de tent."})
+    meeting.refresh_from_db()
+    assert meeting.summary == "Het ging over de tent."
+    assert "Het ging over de tent." in client.get(reverse("festival_meeting", args=[meeting.pk])).content.decode()
+    event = AuditEvent.objects.filter(action="festival.meeting_imported").order_by("-sequence").first()
+    assert event.details["summary"] == 1 and "tent" not in str(event.details)
+
+
+def test_an_answer_without_a_summary_still_works(monkeypatch, ai_on):
+    fake_answer(monkeypatch, {"decisions": [], "actions": [], "open_points": ["Parkeren"]})
+    assert ai.read_minutes("tekst", date(2027, 1, 10), [])["summary"] == ""
+
+
+def test_points_of_a_talk_stay_off_the_meeting_agenda(client, organiser, meeting, edition):
+    from festival.meeting_agenda import draft
+    from festival.models import Contact
+
+    builder = Contact.objects.create(name="Stagebouwer BV")
+    first = Meeting.objects.create(edition=edition, title="Podium", kind="gesprek", contact=builder, held_on=date(2027, 2, 1), open_points="Hoogte van het dak")
+    second = Meeting.objects.create(edition=edition, title="Podium 2", kind="gesprek", contact=builder, held_on=date(2027, 3, 1))
+    assert "Hoogte van het dak" not in client.get(reverse("festival_meetings")).content.decode().split("Vergaderingen en gesprekken")[0]
+    assert "Hoogte van het dak" not in draft(edition)
+    # Wel bij het volgende gesprek met hetzelfde contact, en bij het contact zelf.
+    assert "Hoogte van het dak" in client.get(reverse("festival_meeting", args=[second.pk])).content.decode()
+    assert "Hoogte van het dak" not in client.get(reverse("festival_meeting", args=[meeting.pk])).content.decode()
+    page = client.get(reverse("festival_contact_edit", args=[builder.pk])).content.decode()
+    assert reverse("festival_meeting", args=[first.pk]) in page
+    only = client.get(reverse("festival_meetings") + "?soort=gesprek").content.decode()
+    assert "Podium 2" in only and "gesprek met Stagebouwer BV" in only and meeting.title not in only.split("<h2>Gesprekken")[1]
+
+
+def test_a_removed_contact_leaves_the_talk(client, organiser, edition):
+    from festival.models import Contact
+
+    builder = Contact.objects.create(name="Stagebouwer BV")
+    talk = Meeting.objects.create(edition=edition, title="Podium", kind="gesprek", contact=builder)
+    builder.delete()
+    talk.refresh_from_db()
+    assert talk.contact is None and talk.is_talk
+
+
+def test_a_contact_makes_it_a_talk_and_a_stale_form_keeps_the_kind(client, organiser, meeting, edition):
+    from festival.models import Contact
+
+    builder = Contact.objects.create(name="Stagebouwer BV")
+    data = {"vergadering-title": "Podium", "vergadering-held_on": "2027-02-01", "vergadering-kind": "vergadering", "vergadering-contact": builder.pk, "vergadering-summary": "", "vergadering-agenda": "", "vergadering-transcript": ""}
+    assert client.post(reverse("festival_meeting", args=[meeting.pk]), data).status_code == 302
+    meeting.refresh_from_db()
+    assert meeting.is_talk and meeting.contact == builder
+    del data["vergadering-kind"]
+    assert client.post(reverse("festival_meeting", args=[meeting.pk]), data).status_code == 302
+    meeting.refresh_from_db()
+    assert meeting.is_talk
+
+
+def test_actions_of_a_talk_stay_off_the_meeting_overview(client, organiser, edition):
+    talk = Meeting.objects.create(edition=edition, title="Podium", kind="gesprek")
+    Task.objects.create(edition=edition, meeting=talk, title="Tekening opvragen", phase="vooraf")
+    assert "Tekening opvragen" not in client.get(reverse("festival_meetings")).content.decode()
+    assert "Tekening opvragen" in client.get(reverse("festival_meeting", args=[talk.pk])).content.decode()
+    # Een gesprek zonder contact heeft geen vorige keer; een onbekende soort wordt genegeerd.
+    assert client.get(reverse("festival_meetings") + "?soort=x").status_code == 200
+
+
+def test_a_ticked_but_empty_summary_changes_nothing(client, organiser, meeting):
+    meeting.summary = "Staat er al."
+    meeting.save()
+    client.post(reverse("festival_meeting_import", args=[meeting.pk]), {"samenvatting": "1", "samenvatting-tekst": "  "})
+    client.post(reverse("festival_meeting_import", args=[meeting.pk]), {"samenvatting": "1", "samenvatting-tekst": "x" * 2001})
+    meeting.refresh_from_db()
+    assert meeting.summary == "Staat er al."

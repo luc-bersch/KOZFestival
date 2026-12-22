@@ -54,6 +54,15 @@ iemand *Notulen verwijderen* kiest, of tot hij bij het opruimen onder
 Inrichting › Bewaren meegaat (2 jaar na de editie); besluiten en taken
 blijven dan staan.
 
+Een overleg is een *vergadering* of een *gesprek* met iemand van buiten, zoals
+de stagebouwer (`Meeting.kind`, `Meeting.contact`; met een contact erbij is het
+altijd een gesprek). De open punten en acties van een gesprek staan niet op het
+overzicht en de agenda van de vergadering: de open punten komen bij het volgende
+gesprek met hetzelfde contact, en het contact toont zijn gesprekken. *Laten
+uitlezen* stelt ook een korte samenvatting voor (`Meeting.summary`, hoogstens
+2000 tekens); die staat bovenaan het overleg en is aan te passen onder *Notulen
+en gegevens*.
+
 **Shots voor fotografen** (`festival/shots.py`, `festival/views_media.py`):
 een regel van de soort *shot* heeft een prioriteit (Moet, Belangrijk, Leuk) en
 een fotograaf: een account met de module **Media** (`RunItem.photographer`) of

@@ -164,8 +164,9 @@ def contact_edit(request, contact_id):
             contact.save()
             messages.success(request, "Het contact is bijgewerkt.")
             return redirect("festival_contacts")
+    talks = contact.meetings.defer("transcript").order_by("-held_on", "-pk")[:30]
     return render(
-        request, "festival/contact_edit.html", {"form": form, "contact": contact}
+        request, "festival/contact_edit.html", {"form": form, "contact": contact, "talks": talks}
     )
 
 

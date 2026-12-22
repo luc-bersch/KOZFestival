@@ -228,6 +228,7 @@
 /* Tabbladen op een onderliggende pagina: de chips eronder houden hun afstand. */
 .page-only > .tabs + .chips { margin-top: 12px; }
 /* Shots voor fotografen: de knoppen staan rechts, op een telefoon eronder. */
+.recorder-option { flex-basis: 100%; display: flex; align-items: center; gap: var(--space-2, 8px); }
 .shot-item { flex-wrap: wrap; }
 .shot-item > .build-text { flex: 1 1 10rem; }
 .shot-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }

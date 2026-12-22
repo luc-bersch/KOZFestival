@@ -92,7 +92,7 @@ def _querysets(today=None):
         "act_files": ActAttachment.objects.filter(act__edition__in=editions),
         "task_files": TaskAttachment.objects.filter(task__edition__in=editions),
         "comments": TaskEvent.objects.filter(task__edition__in=editions, kind=TaskEvent.Kind.COMMENT),
-        "meetings": Meeting.objects.filter(edition__in=editions).filter(~Q(transcript="") | ~Q(open_points="")),
+        "meetings": Meeting.objects.filter(edition__in=editions).filter(~Q(transcript="") | ~Q(open_points="") | ~Q(summary="")),
         "tickets": FreeTicket.objects.filter(edition__in=editions, deal__isnull=True),
         "contacts": Contact.objects.annotate(changed=Coalesce("updated_at", "created_at"))
         .filter(changed__date__lt=limit, on_day=False)
@@ -147,7 +147,7 @@ def run(today=None):
     editions, sets = _querysets(today)
     done = Plan(editions=editions)
     done.acts = sets["acts"].update(contact_name="", contact_phone="", description="")
-    done.meetings = sets["meetings"].update(transcript="", open_points="")
+    done.meetings = sets["meetings"].update(transcript="", open_points="", summary="")
     for name in ("act_files", "task_files", "comments", "tickets", "contacts", "relations"):
         # Tel de rijen zelf: delete() telt ook wat er vanzelf mee weggaat.
         found = sets[name]

@@ -10,7 +10,7 @@
   <summary class="icon-button" aria-label="Meer voor deze vergadering">{% icoon "meer" %}</summary>
   <div class="menu-panel">
     {% if meeting.transcript %}<form method="post" action="{% url 'festival_meeting_text_remove' meeting.pk %}" data-confirm="De notulen verwijderen?&#10;Besluiten en acties die je overnam, blijven staan." data-confirm-label="Verwijderen">{% csrf_token %}<button class="menu-item" type="submit">{% icoon "prullenbak" %}Notulen verwijderen</button></form>{% endif %}
-    <form method="post" action="{% url 'festival_meeting_delete' meeting.pk %}" data-confirm="Vergadering verwijderen?&#10;Besluiten en acties blijven staan." data-confirm-label="Verwijderen">{% csrf_token %}<button class="menu-item danger" type="submit">{% icoon "prullenbak" %}Vergadering verwijderen</button></form>
+    <form method="post" action="{% url 'festival_meeting_delete' meeting.pk %}" data-confirm="{% if meeting.is_talk %}Gesprek{% else %}Vergadering{% endif %} verwijderen?&#10;Besluiten en acties blijven staan." data-confirm-label="Verwijderen">{% csrf_token %}<button class="menu-item danger" type="submit">{% icoon "prullenbak" %}{% if meeting.is_talk %}Gesprek{% else %}Vergadering{% endif %} verwijderen</button></form>
   </div>
 </details>
 {% endblock %}
@@ -19,6 +19,8 @@
 <div class="task-card">
   <dl class="meta-list">
     <dt>Datum</dt><dd>{{ meeting.held_on|datum }}</dd>
+    {% if meeting.is_talk %}<dt>Soort</dt><dd>Gesprek</dd>{% endif %}
+    {% if meeting.contact %}<dt>Contact</dt><dd><a href="{% url 'festival_contact_edit' meeting.contact.pk %}" data-dialog>{{ meeting.contact.name }}</a></dd>{% endif %}
     {% if meeting.read_at %}<dt>Uitgelezen</dt><dd>{{ meeting.read_at|moment }}</dd>{% endif %}
   </dl>
   {% if not meeting.transcript %}
@@ -30,10 +32,16 @@
     {% csrf_token %}
     <span class="inline-feedback" data-busy-status aria-live="polite"></span>
     <button class="button {% if meeting.read_at %}tonal{% else %}filled{% endif %}" type="submit">{% icoon "zoeken" %}{% if meeting.read_at %}Opnieuw laten uitlezen{% else %}Laten uitlezen{% endif %}</button>
-    {% hulp "Een AI-dienst (Claude) leest de notulen en stelt besluiten, acties en open punten voor. Namen koppelt hij aan accounts van de organisatie. Jij kiest wat je overneemt; er wordt niets opgeslagen voordat je bevestigt. De tekst en de namen van de organisatie gaan daarvoor naar die dienst." %}
+    {% hulp "Een AI-dienst (Claude) leest de notulen en stelt een korte samenvatting, besluiten, acties en open punten voor. Namen koppelt hij aan accounts van de organisatie. Jij kiest wat je overneemt; er wordt niets opgeslagen voordat je bevestigt. De tekst en de namen van de organisatie gaan daarvoor naar die dienst." %}
   </form>
   {% endif %}
 </div>
+{% if meeting.summary %}
+<section class="section">
+  <div class="section-head"><h2>Samenvatting</h2></div>
+  <div class="task-card"><p class="event-text">{{ meeting.summary }}</p></div>
+</section>
+{% endif %}
 {% if record_on or recording.any %}{% include "festival/_recording.html" %}{% endif %}
 {% if meeting.agenda %}
 <section class="section">
@@ -55,7 +63,7 @@
     </li>
     {% endfor %}
   </ul>
-  {% else %}<p class="intro">Nog geen acties uit deze vergadering.</p>{% endif %}
+  {% else %}<p class="intro">Nog geen acties uit dit overleg.</p>{% endif %}
 </section>
 <section class="section">
   <div class="section-head"><h2>Besluiten <span class="count">{{ decisions|length }}</span></h2></div>
@@ -65,7 +73,7 @@
     <li><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_decision_edit' decision.pk %}" data-dialog>{{ decision.title }}</a></span><span class="item-sub decision-text">{{ decision.text|linebreaksbr }}</span></div></li>
     {% endfor %}
   </ul>
-  {% else %}<p class="intro">Nog geen besluiten uit deze vergadering.</p>{% endif %}
+  {% else %}<p class="intro">Nog geen besluiten uit dit overleg.</p>{% endif %}
 </section>
 {% if previous %}
 <section class="section">

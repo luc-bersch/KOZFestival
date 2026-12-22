@@ -226,12 +226,26 @@ class Meeting(models.Model):
     punten); wat iemand overneemt, wordt een gewoon besluit of een taak met
     een verwijzing hierheen (festival/views_meetings.py)."""
 
+    class Kind(models.TextChoices):
+        MEETING = "vergadering", "Vergadering"
+        # Een overleg met iemand van buiten (de stagebouwer, de gemeente). De
+        # open punten daarvan horen niet op de agenda van de vergadering.
+        TALK = "gesprek", "Gesprek"
+
     # Ruim genoeg voor de uitgeschreven opname van een vergadering van zes uur.
     MAX_TEXT = 400_000
+    MAX_SUMMARY = 2000
 
     edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="meetings")
     title = models.CharField("onderwerp", max_length=120, default="Vergadering")
     held_on = models.DateField("datum", default=timezone.localdate)
+    kind = models.CharField("soort", max_length=12, choices=Kind.choices, default=Kind.MEETING)
+    contact = models.ForeignKey(
+        "Contact", null=True, blank=True, on_delete=models.SET_NULL, related_name="meetings", verbose_name="contact"
+    )
+    # In een paar zinnen waar het over ging; een voorstel van de AI-dienst dat
+    # iemand overneemt, of zelf getypt.
+    summary = models.TextField("samenvatting", blank=True)
     transcript = models.TextField("notulen of transcriptie", blank=True)
     # Wat nog besproken moet worden, overgenomen uit het voorstel of zelf
     # getypt. Eén punt per regel; staat bij de volgende vergadering bovenaan.
@@ -254,6 +268,10 @@ class Meeting(models.Model):
 
     def open_point_lines(self):
         return [line.strip() for line in self.open_points.splitlines() if line.strip()]
+
+    @property
+    def is_talk(self):
+        return self.kind == self.Kind.TALK
 
 
 class Recording(models.Model):

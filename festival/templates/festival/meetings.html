@@ -5,12 +5,12 @@
 {% block page_title %}Vergaderingen{% endblock %}
 {% block body_class %}page-narrow{% endblock %}
 {% block page_actions %}
-{% hulp "Bewaar hier de notulen of de transcriptie van een vergadering. Met Laten uitlezen stelt een AI-dienst voor wat de besluiten, acties en open punten zijn; jij kiest wat je overneemt. Acties worden taken onder Vooraf, besluiten komen bij Besluiten. Bovenaan zie je wat er nog open staat van eerdere vergaderingen." %}
+{% hulp "Bewaar hier de notulen of de transcriptie van een vergadering, of van een gesprek met iemand van buiten zoals de stagebouwer (kies dan de soort Gesprek en het contact). Met Laten uitlezen stelt een AI-dienst een korte samenvatting voor en wat de besluiten, acties en open punten zijn; jij kiest wat je overneemt. Acties worden taken onder Vooraf, besluiten komen bij Besluiten. Bovenaan zie je wat er nog open staat van eerdere vergaderingen." %}
 <details class="sheet"{% if form.errors %} open{% endif %}>
   <summary class="fab">{% icoon "plus" %}Vergadering</summary>
   <div class="sheet-panel">
     <div class="sheet-handle" aria-hidden="true"></div>
-    <header class="dialog-head"><h2>Vergadering toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <header class="dialog-head"><h2>Vergadering of gesprek toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
     <form method="post" class="dialog-body">
       {% csrf_token %}
       {% include "uren/partials/form_fields.html" %}
@@ -22,6 +22,9 @@
 {% block content %}
 {% include "festival/_tabs.html" %}
 <p class="form-actions"><a class="button tonal" href="{% url 'festival_meeting_agenda' %}">{% icoon "planning" %}Agenda maken</a><a class="button" href="{% url 'festival_ask' %}">{% icoon "zoeken" %}Vraag het de app</a></p>
+<div class="chips" role="group" aria-label="Welk overleg">
+  {% for key, label in filters %}<a class="chip" href="?soort={{ key }}"{% if key == show %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+</div>
 {% if open_actions or last.open_points %}
 <section class="section">
   <div class="section-head"><h2>Van de vorige keer</h2></div>
@@ -47,7 +50,7 @@
 </section>
 {% endif %}
 <section class="section">
-  <div class="section-head"><h2>Alle vergaderingen <span class="count">{{ items|length }}</span></h2></div>
+  <div class="section-head"><h2>{% if show == "gesprek" %}Gesprekken{% elif show %}Vergaderingen{% else %}Vergaderingen en gesprekken{% endif %} <span class="count">{{ items|length }}</span></h2></div>
   {% if items %}
   <ul class="list">
     {% for meeting in items %}
@@ -55,14 +58,14 @@
       <span class="item-lead icon-tile">{% icoon "potlood" %}</span>
       <div class="item-main">
         <span class="item-title"><a class="item-link" href="{% url 'festival_meeting' meeting.pk %}">{{ meeting.title }}</a></span>
-        <span class="item-sub">{{ meeting.held_on|datum }}{% if meeting.read_at %} · uitgelezen{% endif %}</span>
+        <span class="item-sub">{{ meeting.held_on|datum }}{% if meeting.is_talk %} · gesprek{% if meeting.contact %} met {{ meeting.contact.name }}{% endif %}{% endif %}{% if meeting.read_at %} · uitgelezen{% endif %}</span>
       </div>
       {% icoon "verder" "chevron" %}
     </li>
     {% endfor %}
   </ul>
   {% else %}
-  <div class="empty">{% icoon "potlood" %}<strong>Nog geen vergaderingen</strong><p>Voeg er een toe met de knop Vergadering en plak de notulen of de transcriptie erin.</p></div>
+  <div class="empty">{% icoon "potlood" %}<strong>{% if show == "gesprek" %}Nog geen gesprekken{% else %}Nog geen vergaderingen{% endif %}</strong><p>Voeg er een toe met de knop Vergadering{% if show == "gesprek" %}, kies de soort Gesprek{% endif %} en plak de notulen of de transcriptie erin.</p></div>
   {% endif %}
 </section>
 {% endblock %}

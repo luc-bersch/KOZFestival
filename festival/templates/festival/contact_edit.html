@@ -14,6 +14,16 @@
     <button class="button filled" type="submit">Opslaan</button>
   </div>
 </form>
+{% if talks %}
+<section class="section">
+  <div class="section-head"><h2>Gesprekken <span class="count">{{ talks|length }}</span></h2></div>
+  <ul class="list dense">
+    {% for meeting in talks %}
+    <li><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_meeting' meeting.pk %}">{{ meeting.title }}</a></span><span class="item-sub">{{ meeting.held_on|datum }}</span></div></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 <form method="post" action="{% url 'festival_contact_delete' contact.pk %}" class="form-card" data-confirm="Contact verwijderen?&#10;{{ contact.name }}" data-confirm-label="Verwijderen">
   {% csrf_token %}
   <div class="form-actions"><button class="button danger" type="submit">Verwijderen</button></div>

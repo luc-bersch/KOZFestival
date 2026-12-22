@@ -8,9 +8,20 @@
 {% block page_actions %}{% hulp "Dit is een voorstel van een AI-dienst. Haal het vinkje weg bij wat niet klopt, en pas de tekst, de persoon of de datum aan waar nodig. Pas na Overnemen staan de acties bij Taken (Vooraf) en de besluiten bij Besluiten. Wie een actie krijgt, krijgt daar een melding van." %}{% endblock %}
 {% block content %}
 <div class="page-only print-hide">{% include "festival/_tabs.html" %}</div>
-<p class="banner info"><span>{{ decisions|length }} besluit{{ decisions|length|pluralize:"en" }}, {{ actions|length }} actie{{ actions|length|pluralize:"s" }} en {{ points|length }} open punt{{ points|length|pluralize:"en" }} gevonden. Er is nog niets opgeslagen.</span></p>
+<p class="banner info"><span>{{ decisions|length }} besluit{{ decisions|length|pluralize:"en" }}, {{ actions|length }} actie{{ actions|length|pluralize:"s" }} en {{ points|length }} open punt{{ points|length|pluralize:"en" }} gevonden{% if summary %}, met een samenvatting{% endif %}. Er is nog niets opgeslagen.</span></p>
 <form method="post" action="{% url 'festival_meeting_import' meeting.pk %}" data-busy-text="Bezig met overnemen.">
   {% csrf_token %}
+  {% if summary %}
+  <section class="section">
+    <div class="section-head"><h2>Samenvatting</h2></div>
+    <ul class="list proposal-list">
+      <li class="proposal">
+        <label class="proposal-pick"><input type="checkbox" name="samenvatting" value="1" checked><span>Overnemen{% if meeting.summary %} · vervangt de samenvatting die er staat{% endif %}</span></label>
+        <div class="field"><label for="samenvatting-tekst">Samenvatting</label><textarea id="samenvatting-tekst" name="samenvatting-tekst" rows="6" maxlength="{{ meeting.MAX_SUMMARY }}">{{ summary }}</textarea></div>
+      </li>
+    </ul>
+  </section>
+  {% endif %}
   {% if actions %}
   <section class="section">
     <div class="section-head"><h2>Acties <span class="count">{{ actions|length }}</span></h2></div>

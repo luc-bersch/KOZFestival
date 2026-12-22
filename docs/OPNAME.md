@@ -55,6 +55,16 @@ nooit in een melding, logregel of auditgebeurtenis.
   scherm vergrendelt; daarna ga je verder met *Verder opnemen*.
 - De dienst herkent sprekers als Spreker A, B, ...; namen vul je zelf in.
 
+## Een gesprek via Teams of Meet
+
+Op een computer met Chrome of Edge staat boven *Opname starten* het vinkje *Ook
+het geluid van de computer*. De browser vraagt dan wat je deelt: het tabblad
+van het gesprek met *Tabbladaudio ook delen*, of bij de Teams-app het volledige
+scherm met *Systeemaudio ook delen* (alleen op Windows). De app mengt dat geluid
+met de microfoon (`mix` in `opname.js`); er wordt geen beeld bewaard. Stopt het
+delen, dan stopt dat stuk en ga je verder met *Verder opnemen*. Op een telefoon
+en in Safari of Firefox staat het vinkje er niet.
+
 ## Tests
 
 `festival/test_opname.py`. De dienst is in tests altijd nagemaakt;

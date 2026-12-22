@@ -24,6 +24,7 @@
       <p class="recorder-note" data-record-note role="status" aria-live="polite"></p>
       <div class="form-actions recorder-actions" data-record-idle>
         {% if record_on %}
+        <div class="recorder-option" data-record-system-row hidden><label class="proposal-pick"><input type="checkbox" data-record-system><span>Ook het geluid van de computer (Teams, Meet)</span></label>{% hulp "Voor een gesprek via Teams of Google Meet, zodat ook de anderen goed op de opname staan. Na Opname starten vraagt Chrome of Edge wat je wilt delen. Loopt het gesprek in de browser: kies het tabblad van het gesprek en zet Tabbladaudio ook delen aan. Gebruik je de Teams-app: kies Volledig scherm en zet Systeemaudio ook delen aan (alleen op Windows). Er wordt geen beeld bewaard, alleen geluid. Met een koptelefoon staat niemand dubbel op de opname." %}</div>
         <button class="button {% if recording.waiting or recording.failed %}tonal{% else %}filled{% endif %}" type="button" data-record-start>{% icoon "microfoon" %}<span>{% if recording.waiting %}Verder opnemen{% else %}Opname starten{% endif %}</span></button>
         <button class="button filled" type="button" data-record-done hidden>{% icoon "check" %}Klaar, uitschrijven</button>
         {% endif %}
