@@ -44,6 +44,7 @@
       <div class="item-main">
         <span class="item-title"><a class="item-link" href="{% url 'bezoekers_poi_edit' poi.pk %}">{{ poi.name }}</a>{% if not poi.active %}<span class="tag neutral">Verborgen</span>{% endif %}</span>
         {% if poi.description %}<span class="item-sub">{{ poi.description }}</span>{% endif %}
+        {% if poi.category == "eten" %}<span class="item-sub"><a href="{% url 'bezoekers_menu' poi.pk %}">Menukaart{% if poi.menu_count %} ({{ poi.menu_count }}){% else %} invullen{% endif %}</a></span>{% endif %}
       </div>
       {% icoon "verder" "chevron" %}
     </li>

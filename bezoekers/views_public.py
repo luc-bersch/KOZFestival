@@ -19,9 +19,17 @@ from django.views.decorators.http import require_POST, require_safe
 
 from festival.models import Edition
 from uren.push import public_key_b64, push_available
-from uren.rate_limits import VISITOR_COUNT, VISITOR_FEEDBACK, VISITOR_PUSH, VISITOR_SURVEY, hit, ip_identity
+from uren.rate_limits import (
+    VISITOR_COUNT,
+    VISITOR_FEEDBACK,
+    VISITOR_LOST,
+    VISITOR_PUSH,
+    VISITOR_SURVEY,
+    hit,
+    ip_identity,
+)
 
-from . import content, counts, feedback, push, survey
+from . import content, counts, feedback, lost, push, survey
 from .images import jpeg_response
 from .models import DayInfo, Farewell, PublicApp
 
@@ -232,6 +240,45 @@ def feedback_submit(request):
 
 @csrf_exempt
 @require_POST
+def lost_submit(request):
+    """Iets verloren of gevonden (bezoekers/lost.py). De enige route die
+    gegevens van een persoon aanneemt: een naam en een telefoonnummer of
+    e-mailadres om terug te bellen. Alleen de organisatie ziet de melding;
+    er komt nooit iets van terug op dit adres."""
+    edition = Edition.current()
+    if not PublicApp.is_open_for(edition):
+        raise Http404
+    if request.content_type != "application/json":
+        return _no_store(HttpResponse(status=415))
+    try:
+        length = int(request.META.get("CONTENT_LENGTH") or 0)
+    except ValueError:
+        length = lost.MAX_BODY + 1
+    if not 0 < length <= lost.MAX_BODY:
+        return _no_store(HttpResponse(status=413 if length else 400))
+    # Eerst kijken of het een melding is: een tikfout telt niet mee voor de
+    # limiet, want op het festival delen veel telefoons één adres.
+    try:
+        report = lost.clean(json.loads(request.body))
+    except (ValueError, RecursionError):
+        return _no_store(HttpResponse(status=400))
+    if not lost.is_open(edition):
+        return _no_store(HttpResponse(status=410))
+    allowed, retry_after = hit(VISITOR_LOST, visitor_identity(request, ipv6_prefix=48))
+    if not allowed:
+        response = HttpResponse(status=429)
+        response["Retry-After"] = str(retry_after)
+        return _no_store(response)
+    if not lost.room(edition):
+        response = HttpResponse(status=429)
+        response["Retry-After"] = "3600"
+        return _no_store(response)
+    lost.add(edition, report)
+    return _no_store(HttpResponse(status=204))
+
+
+@csrf_exempt
+@require_POST
 def survey_submit(request):
     """De mini-enquête over het hele festival (bezoekers/survey.py): een
     cijfer en keuzes, anoniem. Alleen na de laatste dag, zolang hij open is."""
@@ -381,9 +428,11 @@ def server_error(request):
 # --- Pushmeldingen (bezoekers/push.py) -------------------------------------------------
 
 
-def visitor_identity(request):
+def visitor_identity(request, ipv6_prefix=64):
     """Het adres voor de limieten op de schrijfroutes. Een IPv6-aansluiting
-    krijgt een heel /64-blok, dus tellen we per blok, niet per adres."""
+    krijgt een heel /64-blok, dus tellen we per blok, niet per adres. Waar
+    persoonsgegevens binnenkomen tellen we nog grover (/48): wie een heel
+    blok huurt, heeft anders duizenden adressen."""
     address = ip_identity(request)
     try:
         parsed = ipaddress.ip_address(address)
@@ -392,7 +441,7 @@ def visitor_identity(request):
     if parsed.version == 6:
         if parsed.ipv4_mapped:
             return f"ip:{parsed.ipv4_mapped}"
-        return f"ip6:{ipaddress.ip_network((parsed, 64), strict=False).network_address}"
+        return f"ip6:{ipaddress.ip_network((parsed, ipv6_prefix), strict=False).network_address}"
     return f"ip:{parsed}"
 
 

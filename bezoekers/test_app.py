@@ -111,6 +111,10 @@ def test_the_preview_shows_what_is_visible_while_the_app_is_closed(client, organ
     assert data["acts"][0]["image"] == reverse("bezoekers_listing_image", args=[data["acts"][0]["id"], "abc"])
     assert data["map"]["image"] == reverse("bezoekers_map_image", args=[site.image_hash])
     assert client.get(data["map"]["image"]).status_code == 200
+    # De versie verandert met de inhoud: anders houdt de app het oude pakket vast.
+    assert client.get(reverse("bezoekers_preview_content")).json()["version"] == data["version"]
+    publish(make_act(saturday, name="Nieuw"), mainstage)
+    assert client.get(reverse("bezoekers_preview_content")).json()["version"] != data["version"]
 
 
 def test_the_preview_is_not_on_the_visitor_address(visitor, client, organiser):

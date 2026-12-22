@@ -6,9 +6,13 @@ Voor de organisatie. Wat hier wordt klaargezet gaat via het inhoudspakket
 weer weghaalt, komt in het auditlog.
 """
 
+import hashlib
+import json
+
 from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Count
 from django.http import HttpResponse, JsonResponse
 from django.template import loader
 from django.shortcuts import get_object_or_404, redirect, render
@@ -413,7 +417,7 @@ def site_map(request):
             messages.success(request, f"Toegevoegd: {poi.name}")
             return redirect(reverse("bezoekers_map") + f"#punt-{poi.pk}")
 
-    pois = list(Poi.objects.filter(edition=edition))
+    pois = list(Poi.objects.filter(edition=edition).annotate(menu_count=Count("menu_items")))
     groups = []
     for value, label in Poi.Category.choices:
         items = [poi for poi in pois if poi.category == value]
@@ -523,7 +527,7 @@ def poi_edit(request, poi_id):
     return render(
         request,
         "bezoekers/poi_edit.html",
-        {"form": form, "poi": poi, "site_map": site, "pois": others},
+        {"form": form, "poi": poi, "site_map": site, "pois": others, "menu_count": poi.menu_items.count()},
     )
 
 
@@ -677,7 +681,10 @@ def preview_content(request):
         farewell_image=lambda image_hash: reverse("bezoekers_farewell_photo", args=[image_hash]),
         sponsor_image=lambda sponsor_id, image_hash: reverse("sponsoring_relation_logo", args=[sponsor_id, image_hash]),
     )
-    data["version"] = "voorbeeld"
+    # De app neemt een nieuw pakket alleen over als de versie verschilt. Met
+    # een vaste versie bleef het voorbeeld na een wijziging het oude tonen.
+    digest = hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()[:12]
+    data["version"] = f"voorbeeld-{digest}"
     response = JsonResponse(data)
     response["Cache-Control"] = "private, no-store"
     return response
@@ -760,7 +767,8 @@ def info_edit(request, block_id):
         content.changed()
         messages.success(request, "Opgeslagen.")
         return redirect(reverse("bezoekers_info") + f"#tekst-{block.pk}")
-    return render(request, "bezoekers/info_edit.html", {"form": form, "block": block})
+    # Niet "block": binnen {% block %} is dat in een sjabloon het blok zelf.
+    return render(request, "bezoekers/info_edit.html", {"form": form, "tekst": block})
 
 
 @require_POST

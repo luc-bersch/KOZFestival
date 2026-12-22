@@ -1,5 +1,25 @@
 # Changelog
 
+## Bezoekersapp: menukaart, verloren en gevonden, nieuw welkomstscherm — 2026-12-22
+
+- **Menukaart per kraam**: bij een punt op de plattegrond (*Plattegrond ›
+  Menukaart*) zet je wat er te krijgen is, met de prijs in munten en een
+  vinkje voor vegetarisch of alcoholvrij. Met de hand, of **upload de kaart**
+  (pdf, foto, Excel of csv): de app leest hem uit en doet een voorstel dat je
+  nakijkt voor er iets wordt opgeslagen. Bezoekers zien de kaart bij het punt
+  op de plattegrond en onder *Eten en drinken*, met een filter en in de zoeker.
+- **Iets verloren of gevonden?** Onder Hulp kan een bezoeker dat melden: wat,
+  waar en wanneer ongeveer, en hoe we hem bereiken. Dat kan van een week voor
+  de eerste dag tot twee weken na de laatste. De lijst staat in backstage bij
+  *Bezoekersapp › Gevonden voorwerpen*: afhandelen met een notitie, zelf iets
+  noteren, weghalen. Alleen de organisatie ziet de meldingen; dertig dagen na
+  de laatste dag gaan ze vanzelf weg.
+- Het **welkomstscherm** van de app is opgefrist: grote foto, de data van het
+  festival, wat de app kan en de twee vragen naast elkaar. In stap twee kun je
+  terug.
+- Hersteld: *Tekst aanpassen* gaf een foutpagina, en het voorbeeld van de app
+  bleef oude inhoud tonen.
+
 ## Bezoekersapp: je eigen line-up als affiche — 2026-12-22
 
 - **Mijn line-up**: van je favorieten maakt de app een affiche in KOZ-stijl,

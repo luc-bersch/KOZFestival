@@ -9,7 +9,7 @@ from django.urls import reverse
 
 from bezoekers import urls
 from bezoekers.conftest import image_upload, make_act, make_map
-from bezoekers.models import ActListing, DayInfo, Poi, SiteMap, Stage
+from bezoekers.models import ActListing, DayInfo, InfoBlock, LostReport, MenuItem, Poi, SiteMap, Stage
 from festival.conftest import give, make_user
 from festival.models import Act, EventDay
 from uren.models import AuditEvent
@@ -396,6 +396,8 @@ def test_every_write_counts_towards_the_limit(client, organiser, saturday, mains
     from django.core.cache import cache
 
     poi = Poi.objects.create(edition=edition, name="Bar", x=1, y=1)
+    item = MenuItem.objects.create(poi=poi, name="Bier", price=2)
+    report = LostReport.objects.create(edition=edition, kind="gevonden", what="Jas")
     make_map(edition)
     settings.RATE_LIMIT_FESTIVAL_WRITE = 0
     cache.clear()
@@ -412,10 +414,44 @@ def test_every_write_counts_towards_the_limit(client, organiser, saturday, mains
         ("bezoekers_poi_import", []),
         ("bezoekers_poi_edit", [poi.pk]),
         ("bezoekers_poi_delete", [poi.pk]),
+        ("bezoekers_menu", [poi.pk]),
+        ("bezoekers_menu_read", [poi.pk]),
+        ("bezoekers_menu_import", [poi.pk]),
+        ("bezoekers_menu_clear", [poi.pk]),
+        ("bezoekers_menu_item", [item.pk]),
+        ("bezoekers_menu_item_delete", [item.pk]),
+        ("bezoekers_lost", []),
+        ("bezoekers_lost_handle", [report.pk]),
+        ("bezoekers_lost_delete", [report.pk]),
     ):
         assert client.post(reverse(name, args=args)).status_code == 429, name
         assert client.get(reverse(name, args=args)).status_code in (200, 405), name
     assert Stage.objects.exists() and Poi.objects.exists() and not AuditEvent.objects.filter(action__startswith="bezoekers.").exists()
+    assert MenuItem.objects.exists() and LostReport.objects.filter(handled_at__isnull=True).exists()
+
+
+def test_every_edit_page_opens(client, organiser, saturday, mainstage, edition):
+    """De pagina's om iets aan te passen openen ook echt. Tekst aanpassen gaf
+    een foutpagina zonder dat een test het zag: alleen het opslaan was getest."""
+    poi = Poi.objects.create(edition=edition, name="Bar", category="eten", x=1, y=1)
+    item = MenuItem.objects.create(poi=poi, name="Bier", price=2)
+    text = InfoBlock.objects.create(edition=edition, title="Munten", body="Een munt kost €1,99.")
+    LostReport.objects.create(edition=edition, kind="gevonden", what="Jas")
+    make_map(edition)
+    for name, args in (
+        ("bezoekers_listing_edit", [make_act(saturday).pk]),
+        ("bezoekers_day_edit", [saturday.pk]),
+        ("bezoekers_stage_edit", [mainstage.pk]),
+        ("bezoekers_poi_edit", [poi.pk]),
+        ("bezoekers_menu", [poi.pk]),
+        ("bezoekers_menu_item", [item.pk]),
+        ("bezoekers_info_edit", [text.pk]),
+        ("bezoekers_lost", []),
+        ("bezoekers_map", []),
+    ):
+        assert client.get(reverse(name, args=args)).status_code == 200, name
+    delete = reverse("bezoekers_info_delete", args=[text.pk])
+    assert f'action="{delete}"' in page(client, "bezoekers_info_edit", text.pk)
 
 
 def test_the_tab_is_part_of_the_organisation(client, organiser):

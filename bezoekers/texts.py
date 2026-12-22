@@ -172,6 +172,8 @@ STARTER_TEXTS = [
         "Wat weet de app over mij?",
         "Bijna niets. Je naam, leeftijd, ontmoetingsplek en paklijst blijven op je "
         "telefoon. Naar KOZ gaan alleen de antwoorden op de vragen bij de eerste start, als losse tellingen. "
+        "Meld je iets als verloren of gevonden, dan krijgt KOZ wat je daar invult; een maand na het festival "
+        "gooien we dat weg. "
         "Zet je meldingen aan, dan krijgt KOZ ook het pushadres van je telefoon, de dagen die je koos en je "
         "favoriete acts: zo weet de app voor wie de herinnering een kwartier vooraf is. Zet je meldingen uit, "
         "dan gaat dat weer weg.",

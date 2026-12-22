@@ -475,12 +475,64 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 /* Het welkomstscherm met de sfeerfoto erachter. */
 .start-body { position: relative; }
 .start-body > * { position: relative; }
-.start-body > .start-cover { position: absolute; inset: 0 0 auto 0; height: 300px; }
+.start-body > .start-cover { position: absolute; inset: 0 0 auto 0; height: min(58dvh, 520px); }
 .start-cover-img { width: 100%; height: 100%; object-fit: cover; }
-.start-cover-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(22, 15, 46, 0.55) 0%, rgba(22, 15, 46, 0.8) 60%, var(--bg) 100%); }
+.start-cover-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(22, 15, 46, 0.35) 0%, rgba(22, 15, 46, 0.1) 30%, rgba(22, 15, 46, 0.75) 68%, var(--bg) 100%); }
+
+/* Het welkomstscherm: foto, belofte, twee velden */
+.start { background: radial-gradient(120% 60% at 100% 100%, rgba(255, 79, 129, 0.16), transparent 60%), radial-gradient(90% 50% at 0% 85%, rgba(46, 211, 183, 0.1), transparent 60%), var(--bg); }
+.start-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.start-logo { margin: 0; }
+.start-logo svg, .start-logo .logo-img.big { width: auto; height: 60px; margin: 0; display: block; filter: drop-shadow(0 2px 10px rgb(0 0 0 / 0.5)); }
+.start-steps { display: flex; gap: 6px; margin: 0; }
+.start-steps span { width: 22px; height: 6px; border-radius: 999px; background: rgb(255 255 255 / 0.3); }
+.start-steps span.on { background: var(--yellow); }
+.start-back { width: 44px; height: 44px; margin-left: -10px; border: 0; border-radius: 12px; background: transparent; color: var(--text); display: grid; place-items: center; cursor: pointer; }
+.start-hero { margin-top: auto; padding-top: clamp(12px, 6dvh, 120px); display: flex; flex-direction: column; gap: 10px; text-shadow: 0 2px 14px rgb(0 0 0 / 0.55); }
+.start-when { align-self: flex-start; margin: 0; padding: 6px 12px; border-radius: 999px; background: var(--yellow); color: var(--ink); font-size: 0.8rem; font-weight: 800; letter-spacing: 0.03em; text-shadow: none; }
+.start-body .start-hero h2 { margin: 0; font-size: clamp(2rem, 10vw, 2.8rem); line-height: 1.02; letter-spacing: -0.01em; }
+.start-name { display: block; color: var(--yellow); }
+.start-lead { margin: 0; font-size: 1.05rem; color: var(--text); }
+.start-features { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.start-features li { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border-radius: 14px; background: rgb(36 26 69 / 0.82); font-size: 0.78rem; font-weight: 700; text-align: center; }
+.start-features .icon { color: var(--mint); }
+.start-features li:nth-child(2) .icon { color: var(--yellow); }
+.start-features li:nth-child(3) .icon { color: var(--pink); }
+.start-card { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; }
+.start-fields { display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 10px; }
+.start-fields > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.start-fields input { width: 100%; color: inherit; font: inherit; }
+.start-card p { margin: 0; }
+.start .start-card + .actions { margin-top: 6px; }
+.start h2:focus { outline: none; }
+.start .actions .button:first-child { background: linear-gradient(90deg, var(--pink), #FF8A4C); }
 /* Met een fotootje erbij is er op een smalle telefoon minder ruimte voor de naam. */
 .act-link:has(.act-thumb) { gap: 8px; padding-left: 10px; }
 .act-link:has(.act-thumb) .time { width: 42px; }
 @media (max-width: 359px) {
   .act-thumb { width: 42px; height: 42px; }
 }
+
+/* Eten en drinken: de menukaart per kraam */
+.poi-menu { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--yellow); font-weight: 700; text-decoration: none; }
+.menu-card { display: flex; flex-direction: column; gap: 8px; }
+.menu-head { display: flex; align-items: center; gap: 10px; }
+.menu-head h2 { flex: 1; min-width: 0; margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
+.menu-where { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px; color: var(--mint); font-size: 0.85rem; font-weight: 700; text-decoration: none; }
+.menu-list { list-style: none; margin: 0; padding: 0; }
+.menu-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.menu-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.menu-note { display: block; margin-top: 2px; }
+.menu-price { flex: none; color: var(--yellow); white-space: nowrap; }
+.list.plain a .menu-price { margin-left: auto; }
+.menu-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 800; color: var(--ink); vertical-align: middle; }
+.menu-tag.vega { background: var(--mint); }
+.menu-tag.nul { background: var(--lilac); }
+
+/* Verloren of gevonden */
+.lost-kind { display: flex; flex-wrap: wrap; gap: 8px; }
+.lost-kind .chip { flex: 1 1 auto; justify-content: center; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+.lost-kind .chip[aria-checked="true"] { background: var(--text); color: var(--ink); box-shadow: none; }
+.lost-form input { width: 100%; color: inherit; font: inherit; }
+
+.start .start-body { padding-top: calc(20px + env(safe-area-inset-top)); padding-bottom: calc(16px + env(safe-area-inset-bottom)); }

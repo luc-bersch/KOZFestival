@@ -3,7 +3,7 @@ crew-adres. De publieke routes staan in ``urls_public.py``."""
 
 from django.urls import path
 
-from . import urls_hunt, views, views_extra, views_feedback, views_live
+from . import urls_hunt, views, views_extra, views_feedback, views_live, views_lost, views_menu
 
 urlpatterns = [
     path("", views.timetable, name="bezoekers_timetable"),
@@ -25,6 +25,17 @@ urlpatterns = [
     path("kaart/beeld-<str:image_hash>.jpg", views.site_map_image, name="bezoekers_map_image"),
     path("kaart/punt/<int:poi_id>/", views.poi_edit, name="bezoekers_poi_edit"),
     path("kaart/punt/<int:poi_id>/verwijderen/", views.poi_delete, name="bezoekers_poi_delete"),
+    # De menukaart van een kraam of bar (views_menu.py).
+    path("kaart/punt/<int:poi_id>/menu/", views_menu.menu_page, name="bezoekers_menu"),
+    path("kaart/punt/<int:poi_id>/menu/uitlezen/", views_menu.menu_read, name="bezoekers_menu_read"),
+    path("kaart/punt/<int:poi_id>/menu/overnemen/", views_menu.menu_import, name="bezoekers_menu_import"),
+    path("kaart/punt/<int:poi_id>/menu/leegmaken/", views_menu.menu_clear, name="bezoekers_menu_clear"),
+    path("kaart/menu/<int:item_id>/", views_menu.menu_item, name="bezoekers_menu_item"),
+    path("kaart/menu/<int:item_id>/weghalen/", views_menu.menu_item_delete, name="bezoekers_menu_item_delete"),
+    # Verloren en gevonden voorwerpen (views_lost.py).
+    path("gevonden/", views_lost.lost_page, name="bezoekers_lost"),
+    path("gevonden/<int:report_id>/", views_lost.lost_handle, name="bezoekers_lost_handle"),
+    path("gevonden/<int:report_id>/weghalen/", views_lost.lost_delete, name="bezoekers_lost_delete"),
     path("app/", views.app_status, name="bezoekers_app"),
     path("meldingen/", views.messages_page, name="bezoekers_messages"),
     path("meldingen/<int:message_id>/niet-versturen/", views.message_cancel, name="bezoekers_message_cancel"),

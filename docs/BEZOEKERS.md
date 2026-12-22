@@ -152,6 +152,38 @@ zeven dagen na sluiten; er wordt niets over het toestel of het adres bewaard
 de teksten, en kan een antwoord weghalen (audit
 `bezoekers.feedback_deleted`). Na 400 dagen gaat een antwoord vanzelf weg.
 
+## Menukaart per kraam
+
+`MenuItem` hangt aan een punt op de kaart (`Poi`): naam, prijs in munten (mag
+leeg, één decimaal), een korte toelichting en twee vinkjes (vegetarisch,
+alcoholvrij). Hoogstens 80 regels per punt. Beheer: *Plattegrond › punt ›
+Menukaart* (`bezoekers/views_menu.py`). Vullen kan met de hand of met een
+upload: `bezoekers/menu.py` maakt van Excel, csv of tekst platte tekst en laat
+een pdf of foto zoals hij is; `festival.ai.read_menu` (Claude) maakt er
+regels van. Dat is een voorstel op een eigen scherm: er wordt pas iets
+opgeslagen als iemand de aangevinkte regels overneemt, naar keuze in plaats van
+de huidige kaart. Zonder `ANTHROPIC_API_KEY` is het uploadvak er niet. De kaart
+gaat mee in het inhoudspakket als `menu` bij het punt en is dus pas zichtbaar
+als de plattegrond dat is. In de app: `#/menu` (alle kramen, filter) en
+`#/menu/<punt>`.
+
+## Verloren en gevonden
+
+`bezoekers/lost.py`. Onder Hulp staat *Iets verloren of gevonden?*
+(`#/gevonden`): soort, wat, waar ongeveer, wanneer ongeveer, naam en telefoon
+of e-mail. Wie iets kwijt is moet bereikbaar zijn; wie iets vond mag anoniem
+blijven. `POST /api/gevonden` neemt alleen die velden aan (hoogstens 2 kB),
+alleen als de app open is en van zeven dagen voor de eerste showdag tot
+veertien dagen na de laatste (anders 410), met `RATE_LIMIT_VISITOR_LOST` per
+adres (standaard 100 per uur, IPv6 per /48, en alleen een geldige melding telt mee) en een plafond op het aantal open meldingen. Er
+wordt niets over het toestel of het adres bewaard, en er gaat nooit iets van
+terug naar het publiek: de lijst staat alleen in het beheer (*Gevonden
+voorwerpen*, `bezoekers/views_lost.py`), waar je een notitie bewaart, afhandelt,
+weer openzet, weghaalt of zelf iets noteert. De auditregels
+(`bezoekers.lost_added`, `_handled`, `_deleted`) noemen alleen de soort. De
+meldingenronde ruimt op (`lost.tidy`): dertig dagen na de laatste showdag is
+alles van die editie weg; zonder showdagen na negentig dagen.
+
 ## Liedboek
 
 Een tekst van de soort Liedboek (Bezoekersapp, Teksten) is een lied: de kop
@@ -286,7 +318,7 @@ plek waar gegevens naar het publiek gaan; elk veld staat daar bij naam.
 | showdag | er een `DayInfo` is met het vinkje aan (een dag uit Inrichting begint dus verborgen) |
 | act | `ActListing` met het vinkje aan, op een zichtbare showdag, met een begintijd |
 | podium | er een zichtbare act op staat |
-| plattegrond en punten | de kaart zichtbaar is gemaakt; een nieuwe upload begint weer verborgen |
+| plattegrond en punten, met de menukaart per punt | de kaart zichtbaar is gemaakt; een nieuwe upload begint weer verborgen |
 | tekst (info, hulp) | `InfoBlock` met het vinkje aan |
 | sponsor en logo | een toegezegde deal (of verder) met recht op een logo in de app |
 | sponsoren voor de website (`/api/sponsoren.json`) | een toegezegde deal (of verder) met een plek op de website en een logo; ook als de app dicht is |
@@ -326,10 +358,11 @@ iedereen met de module Organisatie.
 | Scherm | Wat |
 |---|---|
 | Timetable | per showdag de acts, podia met kleur, openingstijden per dag, alles in één keer zichtbaar maken |
-| Plattegrond | kaart uploaden, punten erop zetten door op de kaart te tikken, of een lijst punten importeren |
+| Plattegrond | kaart uploaden, punten erop zetten door op de kaart te tikken, of een lijst punten importeren; per punt een menukaart, met de hand of uitgelezen uit een upload |
 | Teksten | praktische info, veelgestelde vragen, paklijst, liedboek en hulp en nood; het adres van de routeknop; de opzet klaarzetten (alleen wat er nog niet is, verborgen, met [haken] waar nog iets moet; `bezoekers/texts.py`) |
 | Drukte | per plek met één tik rustig, druk of heel druk; voor op de telefoon tijdens het festival |
 | Meldingen | pushberichten klaarzetten, inplannen of tegenhouden; hoeveel telefoons meldingen aan hebben |
+| Gevonden voorwerpen | wat bezoekers als verloren of gevonden meldden; afhandelen met een notitie, zelf noteren, weghalen |
 | Feedback | per dag het gemiddelde cijfer, hoe vaak elk cijfer en de teksten; een antwoord weghalen; de uitkomst van de mini-enquête |
 | Na afloop | het bedankscherm (foto, tekst, knoppen, volgende editie) en de keuzes van de mini-enquête |
 | Partners | wat er op de tegel Mede mogelijk gemaakt door staat (alleen kijken; bijhouden bij Sponsoring) |

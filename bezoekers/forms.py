@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django import forms
 from django.core.validators import MaxLengthValidator
 from django.db.models import Q
@@ -6,7 +8,8 @@ from festival.forms import TIME
 from festival.limits import MAX_TEXT
 from festival.models import EventDay
 
-from .models import ActListing, DayInfo, Farewell, InfoBlock, Poi, Stage
+from . import menu
+from .models import ActListing, DayInfo, Farewell, InfoBlock, LostReport, MenuItem, Poi, Stage
 
 IMAGE_ACCEPT = "image/jpeg,image/png,image/webp"
 
@@ -400,3 +403,95 @@ class FarewellForm(forms.ModelForm):
 
     def clean_survey_missed(self):
         return self._options("survey_missed")
+
+
+class CoinField(forms.DecimalField):
+    """Een prijs in munten. Een komma mag ook: 2,5 is twee en een halve munt."""
+
+    def to_python(self, value):
+        if isinstance(value, str):
+            value = value.strip().replace(",", ".")
+        value = super().to_python(value)
+        # 2,50 is gewoon 2,5: de nul achteraan is geen tweede decimaal.
+        if value is not None and value.is_finite() and value == value.quantize(Decimal("0.1")):
+            value = value.quantize(Decimal("0.1"))
+        return value
+
+
+class MenuItemForm(forms.ModelForm):
+    price = CoinField(
+        label="Prijs in munten",
+        required=False,
+        min_value=0,
+        max_value=99,
+        max_digits=4,
+        decimal_places=1,
+        error_messages={
+            "invalid": "Vul een getal in, bijvoorbeeld 2 of 2,5.",
+            "max_decimal_places": "Gebruik hele of halve munten, bijvoorbeeld 2 of 2,5.",
+            "max_digits": "Gebruik hele of halve munten, bijvoorbeeld 2 of 2,5.",
+            "max_whole_digits": "Dat is te veel: hoogstens 99 munten.",
+        },
+        widget=forms.TextInput(attrs={"inputmode": "decimal", "placeholder": "Bijvoorbeeld 2,5"}),
+        help_text="Leeg als de prijs nog niet bekend is.",
+    )
+
+    class Meta:
+        model = MenuItem
+        fields = ["name", "price", "note", "vegetarian", "alcohol_free"]
+        widgets = {
+            "name": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld Friet met mayonaise"}),
+            "note": forms.TextInput(),
+        }
+
+    def clean_name(self):
+        return " ".join(self.cleaned_data["name"].split())
+
+    def clean_note(self):
+        return " ".join(self.cleaned_data["note"].split())
+
+
+class MenuItemEditForm(MenuItemForm):
+    class Meta(MenuItemForm.Meta):
+        fields = [*MenuItemForm.Meta.fields, "position"]
+        widgets = {
+            **MenuItemForm.Meta.widgets,
+            "position": forms.NumberInput(attrs={"min": 0, "max": 999, "inputmode": "numeric"}),
+        }
+        help_texts = {"position": "Een lager getal staat hoger op de kaart."}
+
+
+class MenuUploadForm(forms.Form):
+    file = forms.FileField(
+        label="Menukaart",
+        widget=forms.ClearableFileInput(attrs={"accept": menu.ACCEPT}),
+        help_text="Een pdf, een foto van de kaart, of een lijst uit Excel.",
+    )
+
+
+class LostNoteForm(forms.ModelForm):
+    class Meta:
+        model = LostReport
+        fields = ["note"]
+        widgets = {"note": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld: ligt bij de info-balie"})}
+
+
+class LostReportForm(forms.ModelForm):
+    """Een melding die de organisatie zelf noteert, bijvoorbeeld iets wat bij
+    de bar is afgegeven."""
+
+    class Meta:
+        model = LostReport
+        fields = ["kind", "what", "where", "when", "name", "contact"]
+        widgets = {
+            "kind": forms.RadioSelect,
+            "what": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld zwarte portemonnee"}),
+            "where": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld bij de Mainstage"}),
+            "when": forms.TextInput(attrs={"placeholder": "Bijvoorbeeld vrijdag rond 22:00"}),
+        }
+        labels = {"name": "Naam (mag leeg)", "contact": "Telefoon of e-mail (mag leeg)"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["kind"].choices = LostReport.Kind.choices
+        self.fields["kind"].initial = LostReport.Kind.FOUND

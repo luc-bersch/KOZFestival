@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% load static l10n %}
+{% block title %}Menukaart uitlezen · {{ poi.name }} · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'bezoekers/beheer.css' %}">{% endblock %}
+{% block back %}{% terug 'bezoekers_menu' 'Menukaart' poi.pk %}{% endblock %}
+{% block page_title %}Menukaart uitlezen{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block page_actions %}{% hulp "Dit is een voorstel van een AI-dienst op basis van het bestand. Controleer vooral de prijzen: haal het vinkje weg bij wat niet klopt of wat je niet wilt overnemen. Pas na Overnemen staat het op de kaart; daar kun je elke regel nog aanpassen." %}{% endblock %}
+{% block content %}
+<p class="banner info"><span>{{ total }} regel{{ total|pluralize:"s" }} gevonden voor {{ poi.name }}. Kijk het voorstel na, vooral de prijzen. Er is nog niets opgeslagen.</span></p>
+<form method="post" action="{% url 'bezoekers_menu_import' poi.pk %}">
+  {% csrf_token %}
+  <ul class="rider-items">
+    {% for row in rows %}
+    <li class="rider-item rider-proposal">
+      <label class="rider-pick">
+        <input type="checkbox" name="use" value="{{ row.index }}" checked>
+        <span class="build-text">
+          <span class="build-what">{{ row.name }}{% if row.price is not None %} · {{ row.price|floatformat:"-1" }} munt{% if row.price != 1 %}en{% endif %}{% endif %}</span>
+          {% if row.note %}<span class="build-note">{{ row.note }}</span>{% endif %}
+          {% if row.vegetarian or row.alcohol_free or row.price is None or row.known %}<span class="build-note">{% if row.vegetarian %}Vegetarisch{% endif %}{% if row.alcohol_free %}{% if row.vegetarian %} · {% endif %}Alcoholvrij{% endif %}{% if row.price is None %}{% if row.vegetarian or row.alcohol_free %} · {% endif %}Geen prijs in munten gevonden{% endif %}{% if row.known %}{% if row.vegetarian or row.alcohol_free or row.price is None %} · {% endif %}Staat er al: komt er niet dubbel bij{% endif %}</span>{% endif %}
+        </span>
+      </label>
+      <input type="hidden" name="name-{{ row.index }}" value="{{ row.name }}">
+      <input type="hidden" name="price-{{ row.index }}" value="{% if row.price is not None %}{{ row.price|unlocalize }}{% endif %}">
+      <input type="hidden" name="note-{{ row.index }}" value="{{ row.note }}">
+      <input type="hidden" name="vegetarian-{{ row.index }}" value="{% if row.vegetarian %}on{% endif %}">
+      <input type="hidden" name="alcohol_free-{{ row.index }}" value="{% if row.alcohol_free %}on{% endif %}">
+    </li>
+    {% endfor %}
+  </ul>
+  {% if current %}
+  <div class="form-card">
+    <label class="check"><input type="checkbox" name="replace" value="1"><span>Vervang de huidige kaart: de {{ current }} regel{{ current|pluralize:"s" }} van nu {{ current|pluralize:"gaat,gaan" }} weg en alleen wat hierboven aangevinkt staat komt terug</span></label>
+  </div>
+  {% endif %}
+  <div class="form-actions">
+    <a class="button text" href="{% url 'bezoekers_menu' poi.pk %}">Niets overnemen</a>
+    <button class="button filled" type="submit">Overnemen</button>
+  </div>
+</form>
+{% endblock %}

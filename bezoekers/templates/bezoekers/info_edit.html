@@ -9,11 +9,11 @@
   {% include "uren/partials/form_fields.html" %}
   <div class="form-actions">
     <span class="inline-feedback" aria-live="polite"></span>
-    <a class="button text" href="{% url 'bezoekers_info' %}#tekst-{{ block.pk }}" data-dialog-close>Annuleren</a>
+    <a class="button text" href="{% url 'bezoekers_info' %}#tekst-{{ tekst.pk }}" data-dialog-close>Annuleren</a>
     <button class="button filled" type="submit">Opslaan</button>
   </div>
 </form>
-<form method="post" action="{% url 'bezoekers_info_delete' block.pk %}" class="form-card" data-confirm="Tekst verwijderen?&#10;{{ block.title }}" data-confirm-label="Verwijderen">
+<form method="post" action="{% url 'bezoekers_info_delete' tekst.pk %}" class="form-card" data-confirm="Tekst verwijderen?&#10;{{ tekst.title }}" data-confirm-label="Verwijderen">
   {% csrf_token %}
   <div class="form-actions"><button class="button danger" type="submit">Verwijderen</button></div>
 </form>

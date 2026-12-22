@@ -37,6 +37,10 @@ PUBLIC_ROUTES = {
     "pub_website_sponsors",
     # De sfeerfoto van een dag (22 december 2026): alleen van een zichtbare dag.
     "pub_day_image",
+    # Iets verloren of gevonden melden (22 december 2026, test_gevonden.py): de
+    # enige route die gegevens van een persoon aanneemt. Alleen schrijven, met
+    # limiet; er komt nooit iets van terug.
+    "pub_lost",
 }
 ACT_FIELDS = {
     "id", "name", "day", "stage", "start", "end", "start_label", "end_label",
@@ -137,6 +141,28 @@ def test_only_the_visitor_address_can_share_a_response(rf, settings):
         response = handler(request)
         assert response["Cache-Control"] == "private, no-store"
         assert not response.allow_public_cache
+
+
+def test_only_the_known_routes_take_a_post():
+    """Een nieuwe schrijfroute op het bezoekersadres is een bewuste keuze."""
+    from bezoekers.middleware import WRITE_PATHS
+
+    assert WRITE_PATHS == {
+        "/api/telling", "/api/push", "/api/push/stop", "/api/feedback", "/api/enquete", "/api/gevonden",
+    }
+
+
+def test_only_named_fields_of_a_point_leave_the_building(visitor, edition, saturday):
+    from bezoekers.models import MenuItem
+
+    stall = Poi.objects.create(edition=edition, name="Frietkraam", category="eten", x=10, y=20)
+    MenuItem.objects.create(poi=stall, name="Friet", price=2, note="met mayo", vegetarian=True)
+    make_map(edition)
+    (poi,) = bundle(visitor)["pois"]
+    assert set(poi) == {"id", "name", "category", "x", "y", "description", "menu", "crowd", "crowd_at"}
+    assert poi["menu"] == [
+        {"name": "Friet", "price": 2.0, "note": "met mayo", "vegetarian": True, "alcohol_free": False}
+    ]
 
 
 def test_public_routes_are_read_only(visitor):

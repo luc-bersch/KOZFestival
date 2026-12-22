@@ -110,8 +110,10 @@ decisions and build lists. Read `docs/KOZ.md` first. It runs on Railway
   leaves through `bezoekers/content.py`, field by field. The only routes there
   that write are `POST /api/telling` (anonymous counts, `bezoekers/counts.py`),
   `POST /api/push` and `/api/push/stop` (push subscriptions, `bezoekers/push.py`),
-  `POST /api/feedback` (anonymous rating after a day, `bezoekers/feedback.py`)
-  and `POST /api/enquete` (anonymous festival survey, `bezoekers/survey.py`).
+  `POST /api/feedback` (anonymous rating after a day, `bezoekers/feedback.py`),
+  `POST /api/enquete` (anonymous festival survey, `bezoekers/survey.py`) and
+  `POST /api/gevonden` (lost or found report with contact details, only the
+  organisation reads it, `bezoekers/lost.py`).
   `bezoekers/test_publiek.py` guards that, same rule as `test_beveiliging.py`.
 - `sponsoring/` holds sponsor packages, deals, the WeFact invoicing link and
   the free-ticket list (`docs/SPONSORING.md`), organisation only.

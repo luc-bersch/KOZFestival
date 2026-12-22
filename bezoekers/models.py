@@ -481,3 +481,74 @@ class FestivalRating(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["edition", "created_at"], name="bezoekers_rating_idx")]
+
+
+class MenuItem(models.Model):
+    """Wat je bij een kraam of bar kunt krijgen, met de prijs in munten.
+
+    Hoort bij een punt op de plattegrond; het publiek ziet de kaart bij dat
+    punt en onder Eten en drinken (``bezoekers/content.py``).
+    """
+
+    poi = models.ForeignKey(Poi, on_delete=models.CASCADE, related_name="menu_items")
+    name = models.CharField("wat", max_length=80)
+    price = models.DecimalField(
+        "prijs in munten",
+        max_digits=4,
+        decimal_places=1,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0), MaxValueValidator(99)],
+        help_text="Hele of halve munten, bijvoorbeeld 2 of 2,5. Leeg als de prijs nog niet bekend is.",
+    )
+    note = models.CharField(
+        "toelichting", max_length=120, blank=True, help_text="Bijvoorbeeld: met friet, of 0,5 liter."
+    )
+    vegetarian = models.BooleanField("vegetarisch", default=False)
+    alcohol_free = models.BooleanField("alcoholvrij", default=False)
+    position = models.PositiveSmallIntegerField("volgorde", default=0)
+
+    class Meta:
+        ordering = ["position", "name", "pk"]
+
+    def __str__(self):
+        return self.name
+
+
+class LostReport(models.Model):
+    """Een melding van een bezoeker: iets verloren of iets gevonden.
+
+    Het enige in de bezoekersapp met gegevens van een persoon (een naam en een
+    telefoonnummer of e-mailadres om terug te bellen). Alleen de organisatie
+    ziet de meldingen; een maand na het festival gaan ze weg
+    (``bezoekers/lost.py``). Er staat niets van in het inhoudspakket.
+    """
+
+    class Kind(models.TextChoices):
+        LOST = "verloren", "Verloren"
+        FOUND = "gevonden", "Gevonden"
+
+    edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="lost_reports")
+    kind = models.CharField("soort", max_length=8, choices=Kind.choices)
+    what = models.CharField("wat", max_length=120)
+    where = models.CharField("waar ongeveer", max_length=120, blank=True)
+    when = models.CharField("wanneer ongeveer", max_length=80, blank=True)
+    name = models.CharField("naam", max_length=60, blank=True)
+    contact = models.CharField("telefoon of e-mail", max_length=120, blank=True)
+    note = models.CharField("notitie van de organisatie", max_length=200, blank=True)
+    handled_at = models.DateTimeField(null=True, blank=True, editable=False)
+    handled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        editable=False,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+
+    def __str__(self):
+        return f"{self.get_kind_display()}: melding {self.pk}"

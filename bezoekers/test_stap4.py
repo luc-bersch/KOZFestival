@@ -22,7 +22,7 @@ from uren.models import AuditEvent
 
 pytestmark = pytest.mark.django_db
 
-POI_FIELDS = {"id", "name", "category", "x", "y", "description", "crowd", "crowd_at"}
+POI_FIELDS = {"id", "name", "category", "x", "y", "description", "crowd", "crowd_at", "menu"}
 
 
 def bundle(visitor):

@@ -272,7 +272,11 @@ def build(
     site_map = visible_map(edition).defer("image").first()
     # Zonder zichtbare kaart ook geen punten: een kaart in aanbouw kan plekken
     # tonen die niet voor het publiek zijn.
-    pois = list(Poi.objects.filter(edition=edition, active=True)) if site_map else []
+    pois = (
+        list(Poi.objects.filter(edition=edition, active=True).prefetch_related("menu_items"))
+        if site_map
+        else []
+    )
     poi_ids = {poi.pk for poi in pois}
     hunt = hunt_content.visible(edition)
     crowd_since = timezone.now() - timedelta(minutes=CROWD_MINUTES)
@@ -321,6 +325,17 @@ def build(
                 "x": float(poi.x),
                 "y": float(poi.y),
                 "description": poi.description,
+                # De menukaart van een kraam of bar; de prijs in munten.
+                "menu": [
+                    {
+                        "name": item.name,
+                        "price": float(item.price) if item.price is not None else None,
+                        "note": item.note,
+                        "vegetarian": item.vegetarian,
+                        "alcohol_free": item.alcohol_free,
+                    }
+                    for item in poi.menu_items.all()
+                ],
                 # Alleen een recente drukte; de app laat hem na CROWD_MINUTES
                 # zelf ook weer los (crowd_at), want het pakket kan blijven staan.
                 **(

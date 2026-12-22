@@ -1060,7 +1060,7 @@
 
   function render() {
     const { name, arg, rest } = route();
-    const active = { punt: "kaart", plek: "kaart", act: "timetable", schema: "timetable", poster: "timetable", hulp: "", zoek: "", mijn: "info", liedboek: "info", feedback: "nu", bedankt: "nu" }[name] ?? name;
+    const active = { punt: "kaart", plek: "kaart", act: "timetable", schema: "timetable", poster: "timetable", menu: "kaart", gevonden: "", hulp: "", zoek: "", mijn: "info", liedboek: "info", feedback: "nu", bedankt: "nu" }[name] ?? name;
     let screen;
     if (closed) screen = h("main", { class: "screen" }, empty("KOZ Festival", "De app is even niet beschikbaar. Kijk later nog eens."));
     else if (!data) screen = h("main", { class: "screen" }, empty("Even geduld", "De app haalt de inhoud op. Zonder netwerk lukt dat de eerste keer niet."));
@@ -1076,6 +1076,8 @@
     else if (name === "feedback") screen = feedbackScreen(arg);
     else if (name === "bedankt") screen = farewellScreen();
     else if (name === "hulp") screen = helpScreen();
+    else if (name === "menu") screen = menuScreen(arg);
+    else if (name === "gevonden") screen = lostScreen();
     else if (name === "zoek") screen = searchScreen();
     else if (name === "mijn") screen = mineScreen();
     else if (name === "robot" && robot) screen = robot.screen();
@@ -1218,7 +1220,7 @@
       link("#/info", "munt", "Munten", h("strong", { class: "price", text: "€1,99" })),
       link("#/kaart/hulp", "hulp", "EHBO"),
       link("#/kaart/voorziening", "toilet", "Toilet"),
-      link("#/kaart/eten", "eten", "Eten"),
+      link(stalls().length ? "#/menu" : "#/kaart/eten", "eten", "Eten"),
       link("#/schema", "hart", "Mijn schema"),
       data.map ? link(meetingPoint ? `#/plek/${meetingPoint.x}/${meetingPoint.y}` : "#/kaart", "plek", "Onze plek") : null,
       cantusDay() ? link("#/liedboek", "liedboek", "Liedboek") : hasPacking ? link("#/info/paklijst", "paklijst", "Paklijst") : link("#/info", "info", "Info"),
@@ -2148,6 +2150,7 @@
             { class: "poi-text" },
             h("strong", {}, selected.name, crowdTag(selected)),
             h("p", { class: "muted small", text: selected.description || (category(selected.category) || {}).name || "" }),
+            menuOf(selected).length ? h("a", { class: "poi-menu", href: `#/menu/${selected.id}` }, icon("eten", 16), `Menukaart (${menuOf(selected).length})`) : null,
           ),
           h(
             "button",
@@ -2178,6 +2181,7 @@
         chips.map(([id, label]) => h("a", { class: "chip", href: id ? `#/kaart/${id}` : "#/kaart", "aria-current": mapState.category === id ? "true" : null, text: label })),
       ),
       viewer,
+      stalls().length && (!mapState.category || mapState.category === "eten") && !mapState.picking ? h("a", { class: "button ghost", href: "#/menu" }, icon("eten", 20), "Menukaart van alle kramen") : null,
       meetingCard(sharedPoint),
       parkCard(),
       selected || mapState.picking ? null : h("p", { class: "muted small", text: "Tik op een punt voor meer informatie. Knijp of scroll om in te zoomen." }),
@@ -2553,6 +2557,206 @@
       h("a", { class: "card emergency", href: "tel:112" }, icon("telefoon", 26), h("span", {}, h("strong", { text: "Levensgevaar? Bel 112" }), h("span", { class: "small", text: "Vertel daarna een medewerker waar je bent." }))),
       blocks("nood"),
       h("a", { class: "button", href: "#/kaart/hulp" }, icon("kaart", 20), "EHBO en hulp op de kaart"),
+      lostOpen() ? h("a", { class: "button ghost", href: "#/gevonden" }, icon("zoek", 20), "Iets verloren of gevonden?") : null,
+    );
+  }
+
+  // --- Eten en drinken: de menukaart per kraam (bezoekers/menu.py) ---------------
+  //
+  // De organisatie zet per punt op de kaart wat je er kunt krijgen, met de
+  // prijs in munten. #/menu toont alle kramen, #/menu/<punt> die ene.
+
+  const menuOf = poi => (poi && Array.isArray(poi.menu) ? poi.menu : []);
+  const stalls = () => pois().filter(poi => menuOf(poi).length);
+  const coins = price => (typeof price === "number" ? `${String(price).replace(".", ",")} ${price === 1 ? "munt" : "munten"}` : "");
+  const MENU_FILTERS = [["", "Alles"], ["vega", "Vegetarisch"], ["nul", "Alcoholvrij"]];
+  let menuFilter = "";
+
+  let menuSeen = null;
+
+  function menuRows(poi) {
+    return menuOf(poi).filter(item => (menuFilter === "vega" ? item.vegetarian : menuFilter === "nul" ? item.alcohol_free : true));
+  }
+
+  function menuCard(poi, rows) {
+    return h(
+      "section",
+      { class: "card menu-card" },
+      h(
+        "div",
+        { class: "menu-head" },
+        h("span", { class: "pin-badge small", dataset: { cat: poi.category } }, icon(poiIcon(poi), 16)),
+        h("h2", { text: poi.name }),
+        h("a", { class: "menu-where", href: `#/punt/${poi.id}`, "aria-label": `${poi.name} op de plattegrond` }, icon("kaart", 18), "Waar?"),
+      ),
+      h(
+        "ul",
+        { class: "menu-list" },
+        rows.map(item =>
+          h(
+            "li",
+            {},
+            h(
+              "span",
+              { class: "menu-name" },
+              h("span", { text: item.name }),
+              item.vegetarian ? h("span", { class: "menu-tag vega", text: "Vega" }) : null,
+              item.alcohol_free ? h("span", { class: "menu-tag nul", text: "Alcoholvrij" }) : null,
+              item.note ? h("span", { class: "muted small menu-note", text: item.note }) : null,
+            ),
+            h("strong", { class: "menu-price", text: coins(item.price) }),
+          ),
+        ),
+      ),
+    );
+  }
+
+  function menuScreen(arg) {
+    const all = stalls();
+    const one = arg ? all.find(poi => poi.id === Number(arg)) : null;
+    const back = one ? h("a", { class: "back", href: "#/menu" }, icon("terug", 18), "Alle kramen") : h("a", { class: "back", href: "#/kaart/eten" }, icon("terug", 18), "Kaart");
+    if (!all.length) return h("main", { class: "screen" }, back, title("Eten en drinken"), empty("De menukaart volgt", "Wat je bij de kramen en bars kunt krijgen, komt hier te staan."));
+    if (arg && !one) return h("main", { class: "screen" }, back, title("Eten en drinken"), empty("Deze kraam heeft nog geen menukaart", "Kijk bij de andere kramen."), h("a", { class: "button ghost", href: "#/menu" }, "Alle kramen"));
+    // Een filter van het vorige scherm gaat niet stil mee naar een andere kraam.
+    if (menuSeen !== (arg || "")) { menuSeen = arg || ""; menuFilter = ""; }
+    const cards = (one ? [one] : all).map(poi => [poi, menuRows(poi)]).filter(([, rows]) => rows.length);
+    return h(
+      "main",
+      { class: "screen" },
+      back,
+      title(one ? one.name : "Eten en drinken", "Prijzen in munten."),
+      h(
+        "div",
+        { class: "chips scroll", role: "group", "aria-label": "Laat zien" },
+        MENU_FILTERS.map(([id, label]) =>
+          h("button", { type: "button", class: "chip", "aria-pressed": menuFilter === id ? "true" : "false", onclick: () => { menuFilter = id; keepScroll(render); } }, label),
+        ),
+      ),
+      cards.length ? cards.map(([poi, rows]) => menuCard(poi, rows)) : empty("Niets gevonden", one ? "Deze kraam heeft dat niet op de kaart." : "Geen kraam heeft dat op de kaart."),
+      h("a", { class: "button ghost", href: "#/info" }, icon("munt", 20), "Hoe werken munten?"),
+    );
+  }
+
+  // --- Iets verloren of gevonden (bezoekers/lost.py) ------------------------------
+  //
+  // Het enige formulier waar je naam en nummer naar KOZ gaan: anders kunnen we
+  // je niet terugbellen. Alleen de organisatie ziet het; een maand na het
+  // festival is het weg. Melden kan van een week voor tot twee weken erna.
+
+  const LOST_URL = "/api/gevonden";
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  // Telt elke wissel van scherm, zodat een formulier weet dat je weg bent geweest.
+  let visitCount = 0;
+  window.addEventListener("hashchange", () => { visitCount += 1; });
+  let lostDraft = { kind: "verloren", what: "", where: "", when: "", name: null, contact: "", state: "" };
+
+  function lostOpen(moment = now()) {
+    const list = days();
+    if (!list.length) return false;
+    const start = Math.min(...list.map(day => opensOf(day).getTime()));
+    const end = Math.max(...list.map(day => closesOf(day).getTime()));
+    return moment.getTime() >= start - 7 * DAY_MS && moment.getTime() <= end + 14 * DAY_MS;
+  }
+
+  function lostScreen() {
+    const back = h("a", { class: "back", href: "#/hulp" }, icon("terug", 18), "Hulp");
+    const draft = lostDraft;
+    if (draft.name === null) draft.name = profile.naam || "";
+    // Terug op dit scherm na iets anders: geen oude melding of bedankje meer.
+    if (draft.seen !== visitCount) { draft.seen = visitCount; if (draft.state !== "late") draft.state = ""; }
+    if (draft.state === "sent") {
+      const found = draft.kind === "gevonden";
+      return h(
+        "main",
+        { class: "screen" },
+        back,
+        title("Dankjewel!", found ? "Je melding is binnen. Geef het voorwerp af bij een medewerker; wij zoeken de eigenaar." : "Je melding is binnen. Vinden we het, dan bellen of mailen we je."),
+        h("button", { type: "button", class: "button ghost", onclick: () => { lostDraft = { ...lostDraft, what: "", where: "", when: "", state: "" }; render(); } }, "Nog iets melden"),
+      );
+    }
+    if (!lostOpen() && draft.state !== "late") {
+      return h("main", { class: "screen" }, back, empty("Melden kan rond het festival", "Vanaf een week voor de eerste dag tot twee weken na de laatste."));
+    }
+    const field = (id, key, label, attrs) => {
+      const input = h("input", { id, maxlength: "120", autocomplete: "off", ...attrs });
+      input.value = draft[key];
+      input.addEventListener("input", () => { draft[key] = input.value; });
+      return [h("label", { for: id, text: label }), input];
+    };
+    const messages = {
+      error: "Versturen lukte niet. Heb je netwerk? Probeer het zo nog eens, of meld het bij een medewerker.",
+      refused: "Dat kwam niet goed aan. Kijk na wat je invulde, of meld het bij een medewerker.",
+      late: "Melden kan nu niet. Dat kan van een week voor tot twee weken na het festival.",
+      busy: "Het is nu te druk. Probeer het over een uur nog eens, of meld het bij een medewerker.",
+      what: "Vul in wat het is.",
+      contact: "Vul een telefoonnummer of e-mailadres in, zodat we je kunnen bereiken.",
+      preview: "Dit is het voorbeeld: hier wordt niets verstuurd.",
+    };
+    const status = h("p", { class: "muted small", role: "status", text: messages[draft.state] || "" });
+    const lost = draft.kind === "verloren";
+    return h(
+      "main",
+      { class: "screen" },
+      back,
+      title("Verloren of gevonden", "Meld het hier. Alleen de organisatie ziet je melding."),
+      h(
+        "form",
+        {
+          class: "card form lost-form",
+          novalidate: "",
+          onsubmit: async event => {
+            event.preventDefault();
+            const report = {
+              kind: draft.kind,
+              what: draft.what.trim().slice(0, 120),
+              where: draft.where.trim().slice(0, 120),
+              when: draft.when.trim().slice(0, 80),
+              name: (draft.name || "").trim().slice(0, 60),
+              contact: draft.contact.trim().slice(0, 120),
+            };
+            // Wie iets vond en geen nummer geeft, blijft anoniem: dan ook geen naam.
+            if (report.kind === "gevonden" && !report.contact) report.name = "";
+            const digits = report.contact.replace(/\D/g, "").length;
+            if (report.what.length < 2) draft.state = "what";
+            else if ((report.kind === "verloren" || report.contact) && digits < 6 && !report.contact.includes("@")) draft.state = "contact";
+            else if (PREVIEW) draft.state = "preview";
+            else {
+              const submit = event.target.querySelector("button[type=submit]");
+              submit.disabled = true;
+              submit.textContent = "Bezig met versturen…";
+              // Op een vol veld blijft een verzoek soms hangen: na een kwartminuut stoppen we.
+              const abort = new AbortController();
+              const timer = setTimeout(() => abort.abort(), 15000);
+              try {
+                const response = await fetch(LOST_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(report), credentials: "omit", signal: abort.signal });
+                const code = response.status;
+                draft.state = code === 204 ? "sent" : code === 410 || code === 404 ? "late" : code === 429 ? "busy" : code === 400 || code === 413 || code === 415 ? "refused" : "error";
+              } catch (error) {
+                draft.state = "error";
+              } finally {
+                clearTimeout(timer);
+              }
+            }
+            if (draft.state === "sent") render();
+            else keepScroll(render);
+          },
+        },
+        h(
+          "div",
+          { class: "lost-kind", role: "radiogroup", "aria-label": "Wat wil je melden?" },
+          [["verloren", "Ik ben iets kwijt"], ["gevonden", "Ik heb iets gevonden"]].map(([id, label]) =>
+            h("button", { type: "button", role: "radio", class: "chip", "aria-checked": draft.kind === id ? "true" : "false", onclick: () => { draft.kind = id; draft.state = ""; keepScroll(render); } }, label),
+          ),
+        ),
+        ...field("lost-wat", "what", "Wat is het?", { placeholder: "Bijvoorbeeld zwarte portemonnee", required: "" }),
+        ...field("lost-waar", "where", lost ? "Waar ongeveer raakte je het kwijt?" : "Waar vond je het?", { placeholder: "Bijvoorbeeld bij de Mainstage" }),
+        ...field("lost-wanneer", "when", "Wanneer ongeveer?", { placeholder: "Bijvoorbeeld vrijdag rond 22:00", maxlength: "80" }),
+        ...field("lost-naam", "name", lost ? "Je naam" : "Je naam (mag leeg)", { maxlength: "60", autocomplete: "name" }),
+        ...field("lost-contact", "contact", lost ? "Je telefoonnummer of e-mailadres" : "Je telefoonnummer of e-mailadres (mag leeg)", { required: lost ? "" : null, autocapitalize: "none", spellcheck: "false" }),
+        h("p", { class: "muted small", text: lost ? "Dit gaat naar de organisatie van KOZ, zodat we je kunnen bereiken. Een maand na het festival wissen we alle meldingen." : "Dit gaat naar de organisatie van KOZ. Geef het voorwerp af bij een medewerker. Een maand na het festival wissen we alle meldingen." }),
+        status,
+        h("button", { type: "submit", class: "button wide" }, "Versturen"),
+      ),
     );
   }
 
@@ -2567,17 +2771,25 @@
       const words = fold(searchQuery).split(/\s+/).filter(Boolean);
       const hit = (...fields) => words.every(word => fold(fields.join(" ")).includes(word));
       if (!words.length) {
-        results.replaceChildren(h("p", { class: "muted small", text: "Zoek in het programma, op de kaart en in de info." }));
+        results.replaceChildren(h("p", { class: "muted small", text: "Zoek in het programma, op de kaart, in de menukaart en in de info." }));
         return;
       }
       const foundActs = acts().filter(act => hit(act.name, act.description, (stage(act.stage) || {}).name));
       const foundPois = pois().filter(poi => hit(poi.name, poi.description, (category(poi.category) || {}).name));
       const foundInfo = ((data && data.info) || []).filter(block => hit(block.title, block.body));
+      const foundFood = stalls().flatMap(poi => menuOf(poi).filter(item => hit(item.name, item.note)).map(item => [poi, item]));
+      const lostHit = lostOpen() && words.some(word => word.length > 2 && ["verloren", "gevonden", "kwijt", "voorwerpen"].some(term => term.startsWith(word)));
       const infoLink = block => (block.kind === "nood" ? "#/hulp" : block.kind === "paklijst" ? "#/info/paklijst" : block.kind === "vraag" ? "#/info/vragen" : block.kind === "liedboek" ? `#/liedboek/${block.id}` : "#/info");
       const groups = [
         foundActs.length ? h("section", { class: "block" }, h("h2", { class: "label", text: "Acts" }), h("ul", { class: "list" }, foundActs.slice(0, 20).map(act => actRow(act, { showDay: true })))) : null,
         foundPois.length
           ? h("section", { class: "block" }, h("h2", { class: "label", text: "Op de kaart" }), h("ul", { class: "list plain card" }, foundPois.slice(0, 20).map(poi => h("li", {}, h("a", { href: `#/punt/${poi.id}` }, h("span", { class: "pin-badge small", dataset: { cat: poi.category } }, icon(poiIcon(poi), 16)), h("span", { text: poi.name }), crowdTag(poi))))))
+          : null,
+        foundFood.length
+          ? h("section", { class: "block" }, h("h2", { class: "label", text: "Eten en drinken" }), h("ul", { class: "list plain card" }, foundFood.slice(0, 20).map(([poi, item]) => h("li", {}, h("a", { href: `#/menu/${poi.id}` }, icon("eten", 18), h("span", {}, item.name, h("span", { class: "muted small", text: ` · ${poi.name}` })), h("strong", { class: "menu-price", text: coins(item.price) }))))))
+          : null,
+        lostHit
+          ? h("section", { class: "block" }, h("h2", { class: "label", text: "Hulp" }), h("ul", { class: "list plain card" }, h("li", {}, h("a", { href: "#/gevonden" }, icon("zoek", 18), h("span", { text: "Iets verloren of gevonden melden" })))))
           : null,
         foundInfo.length
           ? h("section", { class: "block" }, h("h2", { class: "label", text: "Info" }), h("ul", { class: "list plain card" }, foundInfo.slice(0, 20).map(block => h("li", {}, h("a", { href: infoLink(block) }, icon(block.kind === "nood" ? "hulp" : "info", 18), h("span", { text: block.title }))))))
@@ -2652,6 +2864,7 @@
       "Apple, Google of Mozilla bezorgt ze. Die krijgt alleen een seintje, niet de tekst.",
       "Zet je meldingen uit, dan wissen we de code. Open je de app vier maanden niet, dan verdwijnt hij vanzelf.",
       "De vragen bij de eerste start tellen we alleen op. Een beoordeling en de enquête bewaren we ruim een jaar, zonder naam en zonder internetadres; zet er zelf ook geen namen in.",
+      "Meld je iets wat je kwijt bent of gevonden hebt, dan gaat wat je invult (ook je naam en nummer) naar de organisatie. Een maand na het festival wissen we het.",
       "De app draait bij Railway in Amsterdam.",
     ];
     return h("section", { class: "card", id: "privacy" }, h("h2", { text: "Privacy" }), ...lines.map(text => h("p", { class: "muted small", text })));
@@ -2675,6 +2888,18 @@
   // --- Eerste start ------------------------------------------------------------
 
   const GROUPS = [["1", "Alleen"], ["2", "Met z'n 2en"], ["3-4", "3–4"], ["5-8", "5–8"], ["9+", "9 of meer"]];
+
+  /** "6 t/m 8 mei 2027" voor het welkomstscherm, uit de dagen van het pakket. */
+  function startDates() {
+    const dates = days().map(day => day.date).filter(Boolean).sort();
+    if (!dates.length) return "";
+    const part = (iso, options) => new Intl.DateTimeFormat("nl-NL", { timeZone: "UTC", ...options }).format(new Date(`${iso}T12:00:00Z`));
+    const first = dates[0];
+    const last = dates[dates.length - 1];
+    const end = part(last, { day: "numeric", month: "long", year: "numeric" });
+    if (first === last) return end;
+    return `${part(first, first.slice(0, 7) === last.slice(0, 7) ? { day: "numeric" } : { day: "numeric", month: "long" })} t/m ${end}`;
+  }
 
   function startDialog() {
     if (document.getElementById("start")) return;
@@ -2715,25 +2940,36 @@
 
     function draw() {
       const content = [];
+      // Twee stappen: waar je bent, als bolletjes bovenaan.
+      const dots = h("p", { class: "start-steps", role: "img", "aria-label": `Stap ${step} van 2` }, [1, 2].map(n => h("span", { class: n === step ? "on" : "" })));
       if (step === 1) {
         // De sfeerfoto van vandaag of de eerstvolgende dag, als die er is.
         const cover = (liveDay() || {}).image || coverOf(nextDay() || days()[0]);
+        const feature = (iconName, label) => h("li", {}, icon(iconName, 22), h("span", { text: label }));
         content.push(
           cover ? h("div", { class: "start-cover" }, picture(cover, "start-cover-img", true), h("span", { class: "start-cover-shade" })) : null,
-          h("p", { class: "start-logo" }, logo("big")),
-          h("h2", { id: "start-title", text: `Welkom bij ${data.edition || "KOZ Festival"}` }),
-          h("p", { class: "muted", text: "Timetable, plattegrond en alles wat je moet weten. Werkt ook zonder netwerk." }),
-          h("label", { for: "start-naam", text: "Hoe heet je? (mag je overslaan)" }),
-          name,
-          h("label", { for: "start-leeftijd", text: "Hoe oud ben je? (mag je overslaan)" }),
-          age,
-          h("p", { class: "muted small", text: "Je naam en leeftijd blijven op je telefoon." }),
-          h("div", { class: "actions" }, h("button", { type: "button", class: "button", onclick: () => { step = 2; draw(); } }, "Volgende")),
+          h("div", { class: "start-top" }, h("p", { class: "start-logo" }, logo("big")), dots),
+          h(
+            "div",
+            { class: "start-hero" },
+            startDates() ? h("p", { class: "start-when", text: startDates() }) : null,
+            h("h2", { id: "start-title" }, "Welkom bij ", h("span", { class: "start-name", text: data.edition || "KOZ Festival" })),
+            h("p", { class: "start-lead", text: "Alles voor je festivaldag op één plek. Werkt ook zonder netwerk." }),
+          ),
+          h("ul", { class: "start-features" }, feature("timetable", "Timetable"), feature("kaart", "Plattegrond"), feature("hart", "Mijn line-up")),
+          h(
+            "div",
+            { class: "card start-card" },
+            h("div", { class: "start-fields" }, h("div", {}, h("label", { for: "start-naam", text: "Je voornaam" }), name), h("div", {}, h("label", { for: "start-leeftijd", text: "Leeftijd" }), age)),
+            h("p", { class: "muted small", text: "Mag je allebei overslaan. Het blijft op je telefoon." }),
+          ),
+          h("div", { class: "actions" }, h("button", { type: "button", class: "button", onclick: () => { step = 2; show(); } }, "Volgende")),
         );
       } else {
         content.push(
-          h("h2", { id: "start-title", text: "Help ons KOZ beter te maken" }),
-          h("p", { class: "muted", text: "Drie korte vragen, allemaal mogen ze leeg blijven. We tellen alleen de antwoorden op; ze zijn niet terug te leiden naar jou." }),
+          h("div", { class: "start-top" }, h("button", { type: "button", class: "start-back", "aria-label": "Terug", onclick: () => { step = 1; show(); } }, icon("terug", 20)), dots),
+          h("h2", { id: "start-title", text: name.value.trim() ? `Nog even, ${name.value.trim().slice(0, 30)}` : "Nog even dit" }),
+          h("p", { class: "muted", text: "Drie korte vragen die ons helpen KOZ beter te maken. Ze mogen leeg blijven. We tellen alleen op; niets is terug te leiden naar jou." }),
           h("label", { for: "start-postcode", text: "De cijfers van je postcode" }),
           postcode,
           h("label", { class: "check", for: "start-buitenland" }, abroad, "Ik woon niet in Nederland"),
@@ -2759,10 +2995,20 @@
       dialog.replaceChildren(h("div", { class: "start-body" }, content));
     }
 
+    // Een nieuwe stap begint bovenaan, met de kop als plek voor de lezer:
+    // zo springt het toetsenbord niet meteen over de foto heen.
+    function show() {
+      draw();
+      dialog.scrollTop = 0;
+      const head = dialog.querySelector("#start-title");
+      if (head) { head.tabIndex = -1; head.focus({ preventScroll: true }); }
+    }
+
     draw();
     dialog.addEventListener("cancel", event => event.preventDefault());
     document.body.append(dialog);
     dialog.showModal();
+    show();
   }
 
   async function sendCount() {

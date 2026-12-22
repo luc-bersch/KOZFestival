@@ -29,6 +29,9 @@ urlpatterns = [
     path("api/feedback", views_public.feedback_submit, name="pub_feedback"),
     # Na het festival: een cijfer en keuzes, anoniem (bezoekers/survey.py).
     path("api/enquete", views_public.survey_submit, name="pub_survey"),
+    # Iets verloren of gevonden: een melding voor de organisatie (bezoekers/lost.py).
+    # De enige route die gegevens van een persoon aanneemt; niets ervan komt terug.
+    path("api/gevonden", views_public.lost_submit, name="pub_lost"),
     # Voor koz-festival.nl: de sponsoren per categorie, met hun logo.
     path("api/sponsoren.json", views_public.sponsors_json, name="pub_website_sponsors"),
     path("sw.js", views_public.service_worker, name="pub_sw"),

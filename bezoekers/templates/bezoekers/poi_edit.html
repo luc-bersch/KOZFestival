@@ -15,6 +15,16 @@
     <button class="button filled" type="submit">Opslaan</button>
   </div>
 </form>
+<ul class="list">
+  <li>
+    <span class="item-lead icon-tile">{% icoon "overzicht" %}</span>
+    <div class="item-main">
+      <span class="item-title"><a class="item-link" href="{% url 'bezoekers_menu' poi.pk %}">Menukaart</a></span>
+      <span class="item-sub">{% if menu_count %}{{ menu_count }} regel{{ menu_count|pluralize:"s" }}{% else %}Nog leeg. Voor een kraam of bar: wat je er kunt krijgen en wat het kost.{% endif %}</span>
+    </div>
+    {% icoon "verder" "chevron" %}
+  </li>
+</ul>
 <form method="post" action="{% url 'bezoekers_poi_delete' poi.pk %}" class="form-card" data-confirm="Punt verwijderen?&#10;{{ poi.name }}" data-confirm-label="Verwijderen">
   {% csrf_token %}
   <div class="form-actions"><button class="button danger" type="submit">Verwijderen</button></div>

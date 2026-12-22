@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Gevonden voorwerpen · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'bezoekers/beheer.css' %}">{% endblock %}
+{% block page_title %}Bezoekersapp{% endblock %}
+{% block page_actions %}
+{% hulp "Bezoekers melden in de app (onder Hulp) wat ze kwijt zijn of gevonden hebben: wat het is, waar en wanneer ongeveer, en hoe we ze bereiken. Alleen de organisatie ziet deze lijst. Wat bij de bar of de info wordt afgegeven, noteer je hier zelf. Ligt het bij de eigenaar, zet de melding dan op afgehandeld. Melden kan van een week voor tot twee weken na het festival; een maand na de laatste dag gaat alles vanzelf weg." %}
+{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+{% include "bezoekers/_chips.html" with part="gevonden" %}
+{% if not is_open %}<p class="banner info"><span>Bezoekers kunnen nu niet melden: dat kan van een week voor de eerste dag tot twee weken na de laatste. Zelf noteren kan altijd.</span></p>{% endif %}
+{% for group in groups %}
+<section class="section">
+  <div class="section-head"><h2>{{ group.title }}</h2><span class="count">{{ group.reports|length }}</span></div>
+  {% if group.reports %}
+  <ul class="lost-list">
+    {% for report in group.reports %}
+    <li class="card lost-card" id="melding-{{ report.pk }}">
+      {% include "bezoekers/_lost_report.html" %}
+      <form method="post" action="{% url 'bezoekers_lost_handle' report.pk %}" class="lost-handle">
+        {% csrf_token %}
+        <label class="visually-hidden" for="notitie-{{ report.pk }}">Notitie</label>
+        <input type="text" name="note" id="notitie-{{ report.pk }}" maxlength="200" value="{{ report.note }}" placeholder="Notitie, bijvoorbeeld: opgehaald zaterdag">
+        <button class="button text" type="submit">Notitie bewaren</button>
+        <button class="button tonal" type="submit" name="handled" value="1">{% icoon "vink" %}Afgehandeld</button>
+        <button class="button text" type="submit" form="weg-{{ report.pk }}">Weghalen</button>
+      </form>
+      <form method="post" action="{% url 'bezoekers_lost_delete' report.pk %}" id="weg-{{ report.pk }}" hidden data-confirm="Melding weghalen?&#10;{{ report.what }}" data-confirm-label="Weghalen">{% csrf_token %}</form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">{% icoon "info" %}<strong>{{ group.empty }}</strong></div>
+  {% endif %}
+</section>
+{% endfor %}
+
+<section class="section" id="noteren">
+  <div class="section-head"><h2>Zelf noteren {% hulp "Voor wat bij de bar, de info of de crew wordt afgegeven, of voor iemand die zich aan de balie meldt. Naam en nummer mogen leeg bij iets wat gevonden is." %}</h2></div>
+  <form method="post" class="form-card">
+    {% csrf_token %}
+    {% include "uren/partials/form_fields.html" %}
+    <div class="form-actions"><button class="button filled" type="submit">Op de lijst zetten</button></div>
+  </form>
+</section>
+
+{% if handled %}
+<section class="section">
+  <div class="section-head"><h2>Afgehandeld</h2><span class="count">{{ handled|length }}</span></div>
+  <ul class="lost-list">
+    {% for report in handled %}
+    <li class="card lost-card is-handled">
+      {% include "bezoekers/_lost_report.html" %}
+      <div class="lost-actions">
+        <form method="post" action="{% url 'bezoekers_lost_handle' report.pk %}">
+          {% csrf_token %}<input type="hidden" name="handled" value="0"><input type="hidden" name="note" value="{{ report.note }}">
+          <button class="button text" type="submit">Weer openzetten</button>
+        </form>
+        <form method="post" action="{% url 'bezoekers_lost_delete' report.pk %}" data-confirm="Melding weghalen?&#10;{{ report.what }}" data-confirm-label="Weghalen">
+          {% csrf_token %}
+          <button class="button text" type="submit">Weghalen</button>
+        </form>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+<p class="intro">{{ keep_days }} dagen na de laatste festivaldag gaan alle meldingen vanzelf weg.</p>
+{% endblock %}

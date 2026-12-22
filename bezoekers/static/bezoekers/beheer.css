@@ -46,3 +46,20 @@
 .farewell-photo img { display: block; width: 100%; max-height: 260px; object-fit: cover; border-radius: 12px; }
 .sponsor-logo { width: 56px; height: 40px; display: grid; place-items: center; background: #fff; border-radius: 8px; overflow: hidden; }
 .sponsor-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+
+/* Menukaart per punt */
+.menu-price { color: var(--on-surface-variant); font-size: .875rem; white-space: nowrap; }
+
+/* Verloren en gevonden */
+.lost-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.lost-card { display: grid; gap: 12px; padding: 14px 16px; }
+.lost-card > * + * { margin-top: 0; }
+.lost-main { display: grid; gap: 2px; min-width: 0; }
+.lost-what { font-size: 1.0625rem; overflow-wrap: anywhere; }
+.lost-meta, .lost-note { color: var(--on-surface-variant); font-size: .875rem; overflow-wrap: anywhere; }
+.lost-contact { overflow-wrap: anywhere; }
+.lost-note { font-style: italic; }
+.lost-handle { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.lost-handle input[type="text"] { flex: 1 1 180px; min-width: 0; }
+.lost-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.lost-card.is-handled .lost-what { color: var(--on-surface-variant); }

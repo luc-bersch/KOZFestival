@@ -266,9 +266,13 @@ def tick(now=None):
 
     from .models import PublicApp
 
-    from . import feedback, survey
+    from . import feedback, lost, survey
 
-    # Feedback opruimen hoort er altijd bij, ook zonder pushsleutel.
+    # Opruimen hoort er altijd bij, ook zonder pushsleutel: de feedback, en de
+    # meldingen van verloren en gevonden voorwerpen (met een naam en nummer).
+    # Eerst de meldingen met een naam en nummer: die mogen niet blijven
+    # liggen doordat een andere opruimronde struikelt.
+    lost.tidy()
     feedback_removed = feedback.tidy() + survey.tidy()
     if not push_available():
         return {"available": False, "feedback_removed": feedback_removed}

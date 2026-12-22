@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Menukaart · {{ poi.name }} · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'bezoekers/beheer.css' %}"><script src="{% static 'festival/busy.js' %}" defer></script>{% endblock %}
+{% block back %}{% terug 'bezoekers_poi_edit' poi.name poi.pk %}{% endblock %}
+{% block page_title %}Menukaart{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block page_actions %}{% hulp "Wat je bij deze kraam of bar kunt krijgen, met de prijs in munten. Bezoekers zien de kaart als ze op de plattegrond op dit punt tikken, en onder Eten en drinken. Je kunt de regels zelf intikken of een pdf, foto of Excel-lijst laten uitlezen; dat geeft een voorstel dat je eerst nakijkt." %}{% endblock %}
+{% block content %}
+<p class="intro">{{ poi.name }}{% if not public %} <span class="tag neutral">Nog niet zichtbaar in de app</span>{% endif %}</p>
+<section class="section">
+  <div class="section-head"><h2>Op de kaart</h2><span class="count">{{ items|length }}</span></div>
+  {% if items %}
+  <ul class="list">
+    {% for item in items %}
+    <li>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'bezoekers_menu_item' item.pk %}">{{ item.name }}</a>{% if item.vegetarian %}<span class="tag success">Vega</span>{% endif %}{% if item.alcohol_free %}<span class="tag neutral">Alcoholvrij</span>{% endif %}</span>
+        {% if item.note %}<span class="item-sub">{{ item.note }}</span>{% endif %}
+      </div>
+      <span class="menu-price">{% if item.price is not None %}{{ item.price|floatformat:"-1" }} munt{% if item.price != 1 %}en{% endif %}{% else %}Geen prijs{% endif %}</span>
+      {% icoon "verder" "chevron" %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">{% icoon "info" %}<strong>Nog niets op de kaart</strong><span>Voeg hieronder een regel toe{% if ai_enabled %} of laat een menukaart uitlezen{% endif %}.</span></div>
+  {% endif %}
+</section>
+
+<section class="section" id="nieuw">
+  <div class="section-head"><h2>Regel toevoegen</h2></div>
+  <form method="post" class="form-card">
+    {% csrf_token %}
+    {% include "uren/partials/form_fields.html" %}
+    <div class="form-actions"><button class="button filled" type="submit">Toevoegen</button></div>
+  </form>
+</section>
+
+{% if ai_enabled %}
+<section class="section" id="uitlezen">
+  <div class="section-head"><h2>Menukaart laten uitlezen {% hulp "Upload de kaart van de kraam: een pdf, een foto, of een lijst uit Excel. Een AI-dienst leest wat erop staat en maakt een voorstel. Jij kijkt het na en kiest wat je overneemt. Het bestand zelf wordt niet bewaard." %}</h2></div>
+  <form method="post" action="{% url 'bezoekers_menu_read' poi.pk %}" enctype="multipart/form-data" class="form-card" data-busy-text="Bezig met uitlezen. Dit duurt ongeveer een halve minuut.">
+    {% csrf_token %}
+    {% include "uren/partials/form_fields.html" with form=upload %}
+    <div class="form-actions"><span class="inline-feedback" data-busy-status aria-live="polite"></span><button class="button tonal" type="submit">{% icoon "zoeken" %}Uitlezen</button></div>
+  </form>
+</section>
+{% endif %}
+
+{% if items %}
+<form method="post" action="{% url 'bezoekers_menu_clear' poi.pk %}" class="form-card" data-confirm="Menukaart leegmaken?&#10;Alle {{ items|length }} regels van {{ poi.name }} gaan weg." data-confirm-label="Leegmaken">
+  {% csrf_token %}
+  <div class="form-actions"><button class="button danger" type="submit">Kaart leegmaken</button></div>
+</form>
+{% endif %}
+{% endblock %}

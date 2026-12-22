@@ -1,0 +1,9 @@
+<div class="lost-main">
+  <strong class="lost-what">{{ report.what }}</strong>
+  <span class="lost-meta">{% if report.where %}{{ report.where }}{% endif %}{% if report.where and report.when %} · {% endif %}{% if report.when %}{{ report.when }}{% endif %}</span>
+  {% if report.name or report.contact %}
+  <span class="lost-contact">{% if report.name %}{{ report.name }}{% endif %}{% if report.name and report.contact %} · {% endif %}{% if report.contact %}{% if report.contact_link %}<a href="{{ report.contact_link }}">{{ report.contact }}</a>{% else %}{{ report.contact }}{% endif %}{% endif %}</span>
+  {% endif %}
+  <span class="lost-meta">Gemeld {{ report.created_at|date:"D j M H:i" }}{% if report.handled_at %} · afgehandeld {{ report.handled_at|date:"j M H:i" }}{% if report.handled_by %} door {{ report.handled_by.full_name }}{% endif %}{% endif %}</span>
+  {% if report.handled_at and report.note %}<span class="lost-note">{{ report.note }}</span>{% endif %}
+</div>
