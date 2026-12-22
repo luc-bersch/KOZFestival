@@ -117,6 +117,7 @@
     hart: ["M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"],
     hulp: ["M12 5v14M5 12h14"],
     verder: ["M9 6l6 6-6 6"],
+    speel: ["circle:12,12,9", "M10 8.5v7l6-3.5z"],
     terug: ["M15 6l-6 6 6 6"],
     kruis: ["M6 6l12 12M18 6L6 18"],
     plus: ["M12 5v14M5 12h14"],
@@ -1080,6 +1081,9 @@
     // hetzelfde scherm (de klok, een nieuw pakket) blijft het waar het was.
     const oldGrid = root.querySelector(".grid-scroll");
     const gridScroll = oldGrid && renderedHash === location.hash ? [oldGrid.scrollLeft, oldGrid.scrollTop] : null;
+    // Een nieuw scherm komt rustig binnen; de klok die elke minuut opnieuw
+    // tekent laat het scherm staan.
+    if (renderedHash !== location.hash) screen.classList.add("enter");
     root.replaceChildren(header(), screen, tabbar(active));
     const newGrid = root.querySelector(".grid-scroll");
     if (newGrid && gridScroll) [newGrid.scrollLeft, newGrid.scrollTop] = gridScroll;
@@ -1099,6 +1103,63 @@
 
   // --- Nu --------------------------------------------------------------------
 
+  // --- Kleur en foto --------------------------------------------------------
+  // Elke dag heeft een eigen kleur, in de volgorde van het programma. De kleur
+  // komt terug op het kaartje van de dag, in de timetable en bovenaan Nu.
+  const TONES = ["roze", "mint", "geel", "lila"];
+
+  function toneOf(day) {
+    const index = day ? days().findIndex(item => item.id === day.id) : 0;
+    return TONES[Math.max(0, index) % TONES.length];
+  }
+
+  // Wat bovenaan het scherm staat laadt meteen; de rest pas als het in beeld komt.
+  const picture = (src, name, eager = false) => (src ? h("img", { class: name, src, alt: "", loading: eager ? "eager" : "lazy", decoding: "async" }) : null);
+
+  /** Het grote vak bovenaan: met een foto staat de tekst er wit overheen,
+   *  zonder foto is het een vlak in de kleur van de dag. */
+  function hero(image, day, extra, ...children) {
+    return h(
+      "section",
+      { class: `hero tone-${toneOf(day)}${image ? " has-photo" : ""}${extra ? ` ${extra}` : ""}` },
+      picture(image, "hero-bg", true),
+      image ? h("span", { class: "hero-shade" }) : null,
+      children,
+    );
+  }
+
+  const hasPhotos = () => acts().some(act => act.image);
+
+  /** Het fotootje voor een act in een lijst. Zolang geen enkele act een foto
+   *  heeft blijft de lijst zoals hij was; anders krijgt een act zonder foto
+   *  zijn beginletter, zodat de rij recht blijft. */
+  function thumb(act) {
+    if (!hasPhotos()) return null;
+    if (act.image) return picture(act.image, "act-thumb");
+    return h("span", { class: "act-thumb letter", "aria-hidden": "true", text: act.name.trim().charAt(0).toUpperCase() });
+  }
+
+  /** De knop Luisteren: alleen Spotify of YouTube (het beheer laat niets
+   *  anders toe; hier nog een keer, voor het geval dat). */
+  function listenButton(act) {
+    let host = "";
+    try {
+      const url = new URL(act.listen || "");
+      if (url.protocol === "https:") host = url.hostname;
+    } catch (error) {
+      host = "";
+    }
+    const spotify = ["open.spotify.com", "spotify.link"].includes(host);
+    const youtube = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"].includes(host);
+    if (!spotify && !youtube) return null;
+    return h(
+      "a",
+      { class: "button listen", href: act.listen, target: "_blank", rel: "noopener noreferrer", "aria-label": `${spotify ? "Luister op Spotify" : "Kijk op YouTube"} (opent in een nieuw venster)` },
+      icon("speel", 20),
+      h("span", { text: spotify ? "Luister op Spotify" : "Kijk op YouTube" }),
+    );
+  }
+
   function actRow(act, { showDay = false } = {}) {
     const place = stage(act.stage);
     const day = dayById(act.day);
@@ -1113,10 +1174,12 @@
         "a",
         { class: "act-link", href: `#/act/${act.id}` },
         h("span", { class: "time" }, playing ? h("span", { class: "now-badge", text: "Nu" }) : act.start_label),
+        thumb(act),
         h(
           "span",
           { class: "act-main" },
           h("strong", { text: act.name }),
+          act.tribute ? h("span", { class: "tribute small", text: `Tribute: ${act.tribute}` }) : null,
           h(
             "span",
             { class: "muted small" },
@@ -1235,6 +1298,30 @@
     );
   }
 
+  /** De dagen als kaartjes naast elkaar: foto, kleur van de dag, datum en
+   *  openingstijden. Veeg opzij voor de volgende. */
+  function dayCards() {
+    return h(
+      "ul",
+      { class: "day-cards", role: "list" },
+      days().map(day => {
+        return h(
+          "li",
+          {},
+          h(
+            "a",
+            { class: `day-card tone-${toneOf(day)}${day.image ? " has-photo" : ""}`, href: `#/timetable/${day.id}` },
+            picture(day.image, "day-card-bg"),
+            day.image ? h("span", { class: "day-card-shade" }) : null,
+            h("span", { class: "day-chip", text: shortDay(day) }),
+            h("strong", { class: "day-card-name", text: day.name }),
+            h("span", { class: "small", text: [longDay(day), hours(day)].filter(Boolean).join(" · ") }),
+          ),
+        );
+      }),
+    );
+  }
+
   function nowScreen() {
     const moment = now();
     const live = liveDay(moment);
@@ -1251,19 +1338,22 @@
       if (playing.length) {
         playing.forEach((act, index) => {
           const place = stage(act.stage);
+          const photo = index === 0 ? act.image || live.image : null;
           parts.push(
-            h(
-              "section",
-              { class: index === 0 ? "hero" : "hero small" },
+            hero(
+              photo,
+              live,
+              index === 0 ? "" : "small",
               h("p", { class: "eyebrow" }, h("span", { class: "live-dot" }), place ? `Nu op ${place.name}` : "Nu"),
               h("a", { class: "hero-name", href: `#/act/${act.id}`, text: act.name }),
+              act.tribute ? h("p", { class: "hero-sub", text: `Tribute: ${act.tribute}` }) : null,
               progressBar(act, moment),
-              h("div", { class: "hero-foot" }, h("span", { text: `${act.start_label}${act.end_label ? `–${act.end_label}` : ""}` }), favButton(act, "dark")),
+              h("div", { class: "hero-foot" }, h("span", { text: `${act.start_label}${act.end_label ? `–${act.end_label}` : ""}` }), favButton(act, photo ? "" : "dark")),
             ),
           );
         });
       } else {
-        parts.push(h("section", { class: "hero" }, h("p", { class: "eyebrow", text: live.name }), h("p", { class: "hero-name", text: "Het terrein is open" }), h("p", { text: live.closes ? `Tot ${clock(at(live.closes))}` : "" })));
+        parts.push(hero(live.image, live, "", h("p", { class: "eyebrow", text: live.name }), h("p", { class: "hero-name", text: "Het terrein is open" }), h("p", { text: live.closes ? `Tot ${clock(at(live.closes))}` : "" })));
       }
       parts.push(nextFavouriteCard(moment));
       const perStage = nowAndNext(today, moment);
@@ -1291,9 +1381,10 @@
             ? `Morgen vanaf ${clock(opens)}`
             : `Nog ${daysLeft} dagen`;
         parts.push(
-          h(
-            "section",
-            { class: "hero" },
+          hero(
+            next.image,
+            next,
+            "",
             h("p", { class: "eyebrow", text: next.name }),
             // Binnen een maand telt de app af, tot op de minuut.
             h("p", { class: "hero-name", text: opens - moment < 31 * 86400000 && daysLeft > 1 ? "Het aftellen is begonnen" : when }),
@@ -1308,13 +1399,7 @@
               "section",
               { class: "block" },
               h("h2", { class: "label", text: data.edition || "Programma" }),
-              h(
-                "ul",
-                { class: "list" },
-                days().map(day =>
-                  h("li", { class: "day-row" }, h("a", { href: `#/timetable/${day.id}` }, h("strong", { text: day.name }), h("span", { class: "muted small", text: `${longDay(day)}${hours(day) ? ` · ${hours(day)}` : ""}` })), icon("verder", 18)),
-                ),
-              ),
+              dayCards(),
             ),
           );
         }
@@ -1379,7 +1464,7 @@
         "div",
         { class: "segmented", role: "group", "aria-label": "Dag" },
         all.map(day =>
-          h("a", { href: `#/timetable/${day.id}`, class: "segment", "aria-current": day.id === chosen.id ? "true" : null }, h("span", { class: "small", text: shortDay(day) }), h("strong", { text: day.name.replace(/^KOZ[- ]/i, "") })),
+          h("a", { href: `#/timetable/${day.id}`, class: `segment tone-${toneOf(day)}`, "aria-current": day.id === chosen.id ? "true" : null }, h("span", { class: "small", text: shortDay(day) }), h("strong", { text: day.name.replace(/^KOZ[- ]/i, "") })),
         ),
       ),
       h("p", { class: "muted small", text: [chosen.name, hours(chosen)].filter(Boolean).join(" · ") }),
@@ -1436,11 +1521,12 @@
       "main",
       { class: "screen" },
       h("a", { class: "back", href: `#/timetable/${act.day}` }, icon("terug", 18), "Timetable"),
-      act.image ? h("img", { class: "act-photo", src: act.image, alt: "", loading: "lazy" }) : null,
-      h("div", { class: "act-head" }, h("h1", { text: act.name }), favButton(act)),
+      act.image ? h("div", { class: "act-cover" }, h("img", { class: "act-photo", src: act.image, alt: "" }), h("span", { class: "act-cover-shade" })) : null,
+      h("div", { class: `act-head${act.image ? " on-cover" : ""}` }, h("div", {}, act.tribute ? h("p", { class: `tribute-chip tone-${toneOf(day)}`, text: `Tribute: ${act.tribute}` }) : null, h("h1", { text: act.name })), favButton(act)),
       h("p", { class: "muted", text: [day ? longDay(day) : null, `${act.start_label}${act.end_label ? `–${act.end_label}` : ""}`, place ? place.name : null].filter(Boolean).join(" · ") }),
       overlap.length ? h("p", { class: "card warn-card", text: `Overlapt met ${overlap.map(item => item.name).join(", ")}.` }) : null,
       act.description ? paragraphs(act.description) : null,
+      listenButton(act),
       h(
         "div",
         { class: "action-row" },
@@ -2404,7 +2490,10 @@
     function draw() {
       const content = [];
       if (step === 1) {
+        // De sfeerfoto van vandaag of de eerstvolgende dag, als die er is.
+        const cover = (liveDay() || nextDay() || days()[0] || {}).image;
         content.push(
+          cover ? h("div", { class: "start-cover" }, picture(cover, "start-cover-img", true), h("span", { class: "start-cover-shade" })) : null,
           h("p", { class: "start-logo" }, logo("big")),
           h("h2", { id: "start-title", text: `Welkom bij ${data.edition || "KOZ Festival"}` }),
           h("p", { class: "muted", text: "Timetable, plattegrond en alles wat je moet weten. Werkt ook zonder netwerk." }),

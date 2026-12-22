@@ -35,10 +35,12 @@ PUBLIC_ROUTES = {
     # Voor koz-festival.nl (20 december 2026, test_website_sponsors.py): de
     # sponsoren per categorie. Alleen naam, website en logo.
     "pub_website_sponsors",
+    # De sfeerfoto van een dag (22 december 2026): alleen van een zichtbare dag.
+    "pub_day_image",
 }
 ACT_FIELDS = {
     "id", "name", "day", "stage", "start", "end", "start_label", "end_label",
-    "description", "image",
+    "description", "image", "tribute", "listen",
 }
 
 
@@ -138,7 +140,7 @@ def test_only_the_visitor_address_can_share_a_response(rf, settings):
 
 
 def test_public_routes_are_read_only(visitor):
-    for path in ("/", "/api/inhoud.json", "/media/kaart-abc.jpg", "/media/act/1-abc.jpg"):
+    for path in ("/", "/api/inhoud.json", "/media/kaart-abc.jpg", "/media/act/1-abc.jpg", "/media/dag/1-abc.jpg"):
         assert visitor.post(path).status_code == 405, path
 
 
@@ -361,7 +363,7 @@ def test_the_version_changes_with_the_content(visitor, saturday):
 
 
 def test_errors_are_never_shared(visitor):
-    for path in ("/bestaat-niet/", "/media/kaart-nep.jpg", "/media/act/1-nep.jpg"):
+    for path in ("/bestaat-niet/", "/media/kaart-nep.jpg", "/media/act/1-nep.jpg", "/media/dag/1-nep.jpg"):
         response = visitor.get(path)
         assert response.status_code == 404 and "no-store" in response["Cache-Control"], path
 
@@ -469,7 +471,7 @@ def test_upload_routes_take_one_photo_and_no_more(client, organiser):
     from festival.files import MAX_IMAGE_BYTES
     from festival.middleware import DEFAULT_LIMIT, UPLOAD_LIMIT, limit_for
 
-    for name, args in (("bezoekers_map", []), ("bezoekers_listing_edit", [1])):
+    for name, args in (("bezoekers_map", []), ("bezoekers_listing_edit", [1]), ("bezoekers_day_edit", [1])):
         limit = limit_for(reverse(name, args=args))
         assert MAX_IMAGE_BYTES < limit < UPLOAD_LIMIT, name
     assert limit_for(reverse("bezoekers_poi_import")) == DEFAULT_LIMIT
@@ -539,3 +541,91 @@ def test_strangers_cannot_send_big_requests_anywhere(client):
             CONTENT_LENGTH=str(DEFAULT_LIMIT + 1),
         )
         assert response.status_code == 413, path
+
+
+# --- Sfeerfoto van een dag, tribute en luisterlink (22 december 2026) ----------
+
+
+DAY_FIELDS = {"id", "name", "date", "opens", "closes", "image"}
+
+
+def test_only_named_fields_of_a_day_leave_the_building(visitor, saturday):
+    for day in bundle(visitor)["days"]:
+        assert set(day) == DAY_FIELDS
+
+
+def test_a_day_photo_is_public_only_while_the_day_is(visitor, saturday, edition):
+    data, image_hash, *_ = read_image(image_upload("sfeer.png"), ACT_SIDE)
+    DayInfo.objects.filter(event_day=saturday).update(image=data, image_hash=image_hash)
+    url = f"/media/dag/{saturday.pk}-{image_hash}.jpg"
+    day = next(day for day in bundle(visitor)["days"] if day["id"] == saturday.pk)
+    assert day["image"] == url
+    response = visitor.get(url)
+    assert response.status_code == 200 and response["Content-Type"] == "image/jpeg"
+    assert response["Cache-Control"] == "public, max-age=3600"
+    assert response["X-Content-Type-Options"] == "nosniff"
+    assert response["X-Robots-Tag"] == "noindex"
+    assert visitor.get(url.replace(image_hash, "0" * 16)).status_code == 404
+    assert visitor.post(url).status_code == 405
+
+    DayInfo.objects.filter(event_day=saturday).update(published=False)
+    assert visitor.get(url).status_code == 404
+    DayInfo.objects.filter(event_day=saturday).update(published=True)
+    assert visitor.get(url).status_code == 200
+
+    # Niet van een eerdere editie.
+    from festival.models import Edition
+
+    Edition.objects.create(name="KOZ 2028", is_current=True)
+    assert visitor.get(url).status_code == 404
+
+
+def test_the_organiser_sets_and_removes_a_day_photo(client, organiser, saturday):
+    url = reverse("bezoekers_day_edit", args=[saturday.pk])
+    base = {"title": "", "opens": "14:00", "closes": "01:00", "published": "on"}
+    assert client.post(url, {**base, "photo": image_upload("sfeer.png")}).status_code == 302
+    info = DayInfo.objects.get(event_day=saturday)
+    assert info.image_hash and bytes(info.image)[:2] == b"\xff\xd8"
+    assert client.get(reverse("bezoekers_day_image", args=[saturday.pk, info.image_hash])).status_code == 200
+
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    broken = SimpleUploadedFile("kapot.jpg", b"geen foto", content_type="image/jpeg")
+    response = client.post(url, {**base, "photo": broken})
+    assert response.status_code == 200 and response.context["form"].errors.get("photo")
+    assert DayInfo.objects.get(event_day=saturday).image_hash == info.image_hash
+
+    assert client.post(url, {**base, "remove_photo": "on"}).status_code == 302
+    assert DayInfo.objects.get(event_day=saturday).image_hash == ""
+
+
+def test_the_listen_link_only_goes_to_spotify_or_youtube(saturday):
+    from bezoekers.forms import ListingForm
+    from bezoekers.models import ActListing
+
+    act = make_act(saturday)
+
+    def errors(url):
+        form = ListingForm(
+            {"name": act.name, "event_day": saturday.pk, "listen_url": url}, instance=ActListing(act=act), act=act
+        )
+        form.is_valid()
+        return form.errors.get("listen_url")
+
+    assert errors("https://open.spotify.com/artist/abc") is None
+    assert errors("https://youtu.be/abc") is None
+    assert errors("http://open.spotify.com/artist/abc")
+    assert errors("https://evil.example/open.spotify.com")
+    assert errors("javascript:alert(1)")
+    assert errors("https://evil.example\\@open.spotify.com/x")
+    assert errors("https://naam@open.spotify.com/x")
+    assert errors("https://open.spotify.com:8443/x")
+    # Zonder https:// ervoor geplakt: dat vullen we aan.
+    assert errors("open.spotify.com/artist/abc") is None
+    assert errors("https://m.youtube.com/watch?v=abc") is None
+
+
+def test_tribute_and_listen_are_in_the_bundle(visitor, saturday):
+    publish(make_act(saturday, name="Bad Medicine"), tribute_of="Bon Jovi", listen_url="https://open.spotify.com/artist/abc")
+    act = bundle(visitor)["acts"][0]
+    assert act["tribute"] == "Bon Jovi" and act["listen"] == "https://open.spotify.com/artist/abc"

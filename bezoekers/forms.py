@@ -41,7 +41,40 @@ class StageForm(forms.ModelForm):
         return name
 
 
+# Waar de knop Luisteren heen mag: alleen de diensten zelf, nooit een
+# willekeurig adres dat iemand in het beheer plakt.
+LISTEN_HOSTS = {
+    "open.spotify.com", "spotify.link",
+    "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be",
+}
+
+
+def photo_fields(label="Foto"):
+    return (
+        forms.FileField(
+            label=label,
+            required=False,
+            widget=forms.ClearableFileInput(attrs={"accept": IMAGE_ACCEPT}),
+            help_text="JPG, PNG of WebP. Wordt verkleind opgeslagen.",
+        ),
+        forms.BooleanField(label="Foto weghalen", required=False),
+    )
+
+
 class DayInfoForm(forms.ModelForm):
+    photo, remove_photo = photo_fields("Sfeerfoto")
+
+    field_order = ["title", "opens", "closes", "photo", "remove_photo", "published"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["photo"].help_text = (
+            "Niet verplicht. Staat op het kaartje van de dag en groot bovenaan Nu als het die dag is "
+            "of de eerstvolgende. Liggend, zonder tekst erin. JPG, PNG of WebP."
+        )
+        if not self.instance.image_hash:
+            del self.fields["remove_photo"]
+
     class Meta:
         model = DayInfo
         fields = ["title", "opens", "closes", "published"]
@@ -100,16 +133,17 @@ class ListingForm(_ActTimesMixin, forms.ModelForm):
 
     field_order = [
         "name", "event_day", "stage", "start_time", "end_time",
-        "description", "photo", "remove_photo", "published",
+        "tribute_of", "description", "listen_url", "photo", "remove_photo", "published",
     ]
 
     class Meta:
         model = ActListing
-        fields = ["stage", "description", "published"]
+        fields = ["stage", "tribute_of", "description", "listen_url", "published"]
         widgets = {"description": forms.Textarea(attrs={"rows": 4, "maxlength": MAX_TEXT})}
 
     def __init__(self, *args, act, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["listen_url"].assume_scheme = "https"
         self.act = act
         self._setup_act_fields(act.edition)
         if act.event_day_id:
@@ -143,6 +177,20 @@ class ListingForm(_ActTimesMixin, forms.ModelForm):
                 "Zichtbaar maken kan pas als de dag en de begintijd zijn ingevuld.",
             )
         return data
+
+    def clean_listen_url(self):
+        from urllib.parse import urlsplit
+
+        url = self.cleaned_data.get("listen_url", "").strip()
+        if not url:
+            return ""
+        parts = urlsplit(url)
+        # Niets waar een browser een ander adres in leest dan wij: geen
+        # naam@, geen poort, geen backslash of spatie.
+        odd = "@" in parts.netloc or ":" in parts.netloc or "\\" in url or any(c.isspace() for c in url)
+        if odd or parts.scheme != "https" or (parts.hostname or "").lower() not in LISTEN_HOSTS:
+            raise forms.ValidationError("Plak een link van Spotify of YouTube die met https:// begint.")
+        return url
 
     def save_act(self):
         """Schrijft naam, dag, tijden en podium terug naar de act van Bands.

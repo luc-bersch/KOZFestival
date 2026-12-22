@@ -75,6 +75,8 @@ def visible_days(edition):
             edition=edition, kind=EventDay.Kind.SHOW, visitor_info__published=True
         )
         .select_related("visitor_info")
+        # De sfeerfoto is een blob; het pakket heeft alleen de hash nodig.
+        .defer("visitor_info__image")
         .order_by("date", "name")
     )
 
@@ -103,6 +105,10 @@ def visible_map(edition):
 
 def public_act_image(act_id, image_hash):
     return f"/media/act/{act_id}-{image_hash}.jpg"
+
+
+def public_day_image(day_id, image_hash):
+    return f"/media/dag/{day_id}-{image_hash}.jpg"
 
 
 def public_map_image(image_hash):
@@ -218,6 +224,7 @@ def build(
     map_image=public_map_image,
     farewell_image=public_farewell_image,
     sponsor_image=public_sponsor_image,
+    day_image=public_day_image,
 ):
     """Het pakket voor één editie, als gewone dict.
 
@@ -254,6 +261,10 @@ def build(
                 "end_label": _clock(act.end_time),
                 "description": listing.description,
                 "image": act_image(act.pk, listing.image_hash) if listing.image_hash else None,
+                # Van wie een tributeband de muziek speelt, en waar je alvast
+                # kunt luisteren (alleen Spotify of YouTube, forms.LISTEN_HOSTS).
+                "tribute": listing.tribute_of,
+                "listen": listing.listen_url or None,
             }
         )
     acts.sort(key=lambda item: (item["start"], item["name"].casefold()))
@@ -277,6 +288,7 @@ def build(
                 "date": day.date.isoformat(),
                 "opens": _moment(day, day.visitor_info.opens),
                 "closes": _moment(day, day.visitor_info.closes, day.visitor_info.opens),
+                "image": day_image(day.pk, day.visitor_info.image_hash) if day.visitor_info.image_hash else None,
             }
             for day in days.values()
         ],

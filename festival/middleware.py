@@ -33,6 +33,7 @@ SINGLE_IMAGE_ROUTES = frozenset(
     {
         "bezoekers_map",
         "bezoekers_listing_edit",
+        "bezoekers_day_edit",
         "bezoekers_farewell",
         "sponsoring_relation_edit",
     }

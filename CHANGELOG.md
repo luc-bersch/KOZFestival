@@ -1,5 +1,14 @@
 # Changelog
 
+## Bezoekersapp: foto's, kleur per dag en luisteren — 2026-12-22
+
+- De bezoekersapp heeft een **nieuw uiterlijk**: een sfeerfoto bovenaan, de
+  dagen als kaartjes met elk een eigen kleur, fotootjes van de acts in de
+  lijsten en een grote foto op de pagina van de act.
+- Per dag kun je een **sfeerfoto** instellen (*Bezoekersapp › dag aanpassen*).
+- Bij een act kun je invullen **van wie het een tribute is** en een link om
+  alvast te **luisteren** (Spotify of YouTube).
+
 ## Gesprekken, samenvatting en computergeluid — 2026-12-22
 
 - *Laten uitlezen* stelt nu ook een **korte samenvatting** voor. Je past hem

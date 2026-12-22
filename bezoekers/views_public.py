@@ -23,7 +23,7 @@ from uren.rate_limits import VISITOR_COUNT, VISITOR_FEEDBACK, VISITOR_PUSH, VISI
 
 from . import content, counts, feedback, push, survey
 from .images import jpeg_response
-from .models import Farewell, PublicApp
+from .models import DayInfo, Farewell, PublicApp
 
 # De bestanden die de telefoon bij de eerste keer bewaart, zodat de app daarna
 # zonder netwerk opent (zie sw.js). Allemaal met een hash in de naam.
@@ -335,6 +335,15 @@ def sponsors_json(request):
     )
     response["X-Robots-Tag"] = "noindex"
     return _shared(response, WEBSITE_CACHE)
+
+
+@require_safe
+def day_image(request, day_id, image_hash):
+    # Alleen van een dag die in het pakket staat.
+    day = _first_or_404(
+        content.visible_days(_open_edition()).filter(pk=day_id, visitor_info__image_hash=image_hash)
+    )
+    return jpeg_response(DayInfo.objects.values_list("image", flat=True).get(event_day=day), public=True)
 
 
 @require_safe

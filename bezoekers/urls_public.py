@@ -40,6 +40,7 @@ urlpatterns = [
         views_public.sponsor_image,
         name="pub_sponsor_image",
     ),
+    path("media/dag/<int:day_id>-<str:image_hash>.jpg", views_public.day_image, name="pub_day_image"),
     path(
         "media/act/<int:act_id>-<str:image_hash>.jpg",
         views_public.act_image,

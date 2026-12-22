@@ -108,8 +108,6 @@ p { margin: 0; }
 .act-main .muted { display: flex; align-items: center; gap: 6px; }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--pink); flex: none; }
 .warn { color: var(--yellow); font-weight: 600; }
-.day-row { background: var(--card); border-radius: 16px; display: flex; align-items: center; padding-right: 12px; }
-.day-row a { flex: 1; display: flex; flex-direction: column; padding: 12px 16px; min-height: 56px; text-decoration: none; }
 
 .fav { width: 44px; height: 44px; flex: none; border-radius: 50%; border: 0; background: var(--line); color: var(--muted); display: grid; place-items: center; cursor: pointer; }
 .fav.on { background: var(--yellow); color: var(--ink); }
@@ -410,3 +408,83 @@ input:not([type="checkbox"]) { min-height: 48px; padding: 0 14px; border-radius:
 /* Op Nu: hoe lang het nog duurt tot wat straks begint. */
 .stage-act { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .stage-until { color: var(--muted); font-size: 0.8rem; }
+
+/* --- Kleur per dag en foto's (22 december 2026) --------------------------------
+   Elke dag heeft een toon; --tone kleurt het kaartje van de dag, de timetable
+   en het vak bovenaan Nu. Tekst op een toon is donkerpaars, op een foto wit. */
+.tone-roze { --tone: var(--pink); --tone-2: #FF8A5C; }
+.tone-mint { --tone: var(--mint); --tone-2: #6FE3FF; }
+.tone-geel { --tone: var(--yellow); --tone-2: #FF9D5C; }
+.tone-lila { --tone: var(--lilac); --tone-2: #FF8FD0; }
+
+/* Een zachte gloed achter alles, zodat het donker niet vlak is. */
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(70% 38% at 100% 0, rgba(255, 79, 129, 0.2), transparent 70%), radial-gradient(60% 34% at 0 42%, rgba(46, 211, 183, 0.1), transparent 70%), radial-gradient(70% 40% at 100% 100%, rgba(183, 155, 255, 0.12), transparent 70%); }
+
+.hero { position: relative; overflow: hidden; background: linear-gradient(135deg, var(--tone, var(--pink)), var(--tone-2, var(--pink))); box-shadow: 0 14px 34px -18px var(--tone, var(--pink)); }
+.hero.small { background: var(--card-2); box-shadow: none; }
+.hero > * { position: relative; }
+.hero.has-photo { color: var(--text); min-height: 248px; justify-content: flex-end; background: var(--card); }
+.hero .hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hero .hero-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(22, 15, 46, 0.45) 0%, rgba(22, 15, 46, 0.7) 45%, rgba(22, 15, 46, 0.94) 100%); }
+.hero.has-photo .eyebrow { align-self: flex-start; padding: 4px 10px; border-radius: 999px; background: rgba(22, 15, 46, 0.78); color: var(--tone, var(--pink)); }
+.hero.has-photo .hero-name { text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45); }
+.hero.has-photo .progress { background: rgba(255, 255, 255, 0.25); }
+.hero.has-photo .progress span { background: var(--tone, var(--pink)); }
+.hero.has-photo .count-box { background: rgba(22, 15, 46, 0.6); color: var(--text); }
+.hero-sub { font-weight: 600; margin: 0; }
+
+.day-cards { list-style: none; margin: -4px -20px; padding: 6px 20px 10px; display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 20px; scrollbar-width: none; }
+.day-cards::-webkit-scrollbar { display: none; }
+.day-cards li { flex: none; width: min(62vw, 240px); scroll-snap-align: start; }
+.day-cards li:only-child { width: 100%; }
+.day-card { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; height: 168px; padding: 14px; border-radius: 20px; text-decoration: none; color: var(--ink); background: linear-gradient(150deg, var(--tone), var(--tone-2)); }
+.day-card > * { position: relative; }
+.day-card.has-photo { color: var(--text); background: var(--card); }
+.day-card-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.day-card-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(22, 15, 46, 0.05) 20%, rgba(22, 15, 46, 0.9) 100%); }
+.day-card-name { font-family: var(--head); font-size: 1.25rem; font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; }
+.day-chip { position: absolute; top: 12px; left: 12px; padding: 4px 10px; border-radius: 999px; background: var(--ink); color: var(--tone); font-size: 0.75rem; font-weight: 700; }
+.day-card.has-photo .day-chip { background: var(--tone); color: var(--ink); }
+
+.segment[aria-current="true"] { background: var(--tone, var(--pink)); }
+
+.act-thumb { flex: none; width: 48px; height: 48px; border-radius: 12px; object-fit: cover; background: var(--card-2); }
+.act-thumb.letter { display: flex; align-items: center; justify-content: center; font-family: var(--head); font-weight: 800; font-size: 1.2rem; color: var(--lilac); }
+.tribute { color: var(--lilac); font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.act-cover { position: relative; margin: 0 -20px; height: min(78vw, 380px); overflow: hidden; }
+.act-cover .act-photo { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
+.act-cover-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(22, 15, 46, 0.1) 20%, rgba(22, 15, 46, 0.7) 70%, var(--bg) 100%); }
+.act-head.on-cover { position: relative; margin-top: -72px; align-items: flex-end; }
+.act-head.on-cover h1 { text-shadow: 0 2px 14px rgba(0, 0, 0, 0.5); }
+.act-head h1 { margin: 0; }
+.tribute-chip { display: inline-block; margin: 0 0 6px; padding: 4px 10px; border-radius: 999px; background: var(--tone, var(--lilac)); color: var(--ink); font-size: 0.78rem; font-weight: 700; }
+.button.listen { background: var(--mint); color: var(--ink); }
+
+.quick { border: 1px solid var(--line); background: linear-gradient(160deg, var(--card-2), var(--card)); }
+.quick:nth-child(4n + 1) .icon { color: var(--pink); }
+.quick:nth-child(4n + 3) .icon { color: var(--yellow); }
+.quick:nth-child(4n + 4) .icon { color: var(--lilac); }
+
+.screen.enter { animation: screen-in 0.28s ease-out both; }
+@keyframes screen-in { from { opacity: 0; } to { opacity: 1; } }
+@media (min-width: 640px) {
+  .day-cards { margin: -4px -28px; padding-left: 28px; padding-right: 28px; scroll-padding: 0 28px; }
+  .act-cover { margin: 0 -28px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .screen.enter { animation: none; }
+}
+
+/* Het welkomstscherm met de sfeerfoto erachter. */
+.start-body { position: relative; }
+.start-body > * { position: relative; }
+.start-body > .start-cover { position: absolute; inset: 0 0 auto 0; height: 300px; }
+.start-cover-img { width: 100%; height: 100%; object-fit: cover; }
+.start-cover-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(22, 15, 46, 0.55) 0%, rgba(22, 15, 46, 0.8) 60%, var(--bg) 100%); }
+/* Met een fotootje erbij is er op een smalle telefoon minder ruimte voor de naam. */
+.act-link:has(.act-thumb) { gap: 8px; padding-left: 10px; }
+.act-link:has(.act-thumb) .time { width: 42px; }
+@media (max-width: 359px) {
+  .act-thumb { width: 42px; height: 42px; }
+}

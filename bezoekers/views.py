@@ -35,7 +35,7 @@ from .forms import (
     StageForm,
     show_days,
 )
-from .images import ACT_SIDE, MAP_SIDE, jpeg_response, read_image
+from .images import ACT_SIDE, DAY_SIDE, MAP_SIDE, jpeg_response, read_image
 from .models import ActListing, DayInfo, HuntPost, InfoBlock, Poi, PublicApp, SiteMap, Stage
 from .guard import broadcast_needs_passkey, guarded
 from .views_live import AlertForm
@@ -282,9 +282,22 @@ def day_edit(request, day_id):
     day = get_object_or_404(EventDay, pk=day_id, kind=EventDay.Kind.SHOW)
     info = DayInfo.objects.filter(event_day=day).first() or DayInfo(event_day=day)
     was_visible = bool(info.pk and info.published)
-    form = DayInfoForm(request.POST or None, instance=info)
+    form = DayInfoForm(request.POST or None, request.FILES or None, instance=info)
+    photo = None
+    if request.method == "POST" and form.is_valid() and form.cleaned_data.get("photo"):
+        try:
+            photo = read_image(form.cleaned_data["photo"], DAY_SIDE, quality=78)
+        except ValidationError as exc:
+            form.add_error("photo", exc.messages[0])
     if request.method == "POST" and form.is_valid():
-        info = form.save()
+        info = form.save(commit=False)
+        if photo:
+            info.image, info.image_hash = photo[0], photo[1]
+        elif form.cleaned_data.get("remove_photo"):
+            info.image, info.image_hash = b"", ""
+        info.save()
+        if photo or form.cleaned_data.get("remove_photo"):
+            form.changed_data.append("photo")
         if info.published != was_visible:
             record_event(
                 "bezoekers.day_visibility",
@@ -292,11 +305,18 @@ def day_edit(request, day_id):
                 details={"day": day.name, "visible": info.published},
             )
         elif was_visible:
-            _public_change("dag", day, day.name, set(form.changed_data) - {"published"})
+            _public_change("dag", day, day.name, set(form.changed_data) - {"published", "remove_photo"})
         content.changed()
         messages.success(request, "De dag is bijgewerkt.")
         return _to_day(day)
-    return render(request, "bezoekers/day_edit.html", {"form": form, "day": day})
+    return render(request, "bezoekers/day_edit.html", {"form": form, "day": day, "info": info})
+
+
+@require_GET
+@org_required
+def day_image(request, day_id, image_hash):
+    info = get_object_or_404(DayInfo, event_day_id=day_id, image_hash=image_hash)
+    return jpeg_response(info.image)
 
 
 @org_required
@@ -612,6 +632,10 @@ def _preview_act_image(act_id, image_hash):
     return reverse("bezoekers_listing_image", args=[act_id, image_hash])
 
 
+def _preview_day_image(day_id, image_hash):
+    return reverse("bezoekers_day_image", args=[day_id, image_hash])
+
+
 def _preview_map_image(image_hash):
     return reverse("bezoekers_map_image", args=[image_hash])
 
@@ -648,6 +672,7 @@ def preview_content(request):
     data = content.build(
         edition,
         act_image=_preview_act_image,
+        day_image=_preview_day_image,
         map_image=_preview_map_image,
         farewell_image=lambda image_hash: reverse("bezoekers_farewell_photo", args=[image_hash]),
         sponsor_image=lambda sponsor_id, image_hash: reverse("sponsoring_relation_logo", args=[sponsor_id, image_hash]),

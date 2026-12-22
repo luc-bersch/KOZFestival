@@ -16,6 +16,7 @@ from festival.files import IMAGE_FORMATS, MAX_IMAGE_BYTES, MAX_PIXELS
 
 MAP_SIDE = 2400
 ACT_SIDE = 900
+DAY_SIDE = 1400
 # De hash van de inhoud staat in het adres, dus een nieuwe afbeelding krijgt
 # een nieuw adres en is meteen zichtbaar. De bewaartijd bepaalt daarom alleen
 # hoe lang een *weggehaalde* afbeelding nog bij telefoons en een CDN kan

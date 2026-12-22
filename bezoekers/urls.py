@@ -15,6 +15,7 @@ urlpatterns = [
         name="bezoekers_listing_image",
     ),
     path("dag/<int:day_id>/", views.day_edit, name="bezoekers_day_edit"),
+    path("dag/<int:day_id>/foto-<str:image_hash>.jpg", views.day_image, name="bezoekers_day_image"),
     path("dag/<int:day_id>/zichtbaar/", views.day_publish, name="bezoekers_day_publish"),
     path("podium/<int:stage_id>/", views.stage_edit, name="bezoekers_stage_edit"),
     path("podium/<int:stage_id>/verwijderen/", views.stage_delete, name="bezoekers_stage_delete"),

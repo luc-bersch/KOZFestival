@@ -41,6 +41,10 @@ class DayInfo(models.Model):
         default=False,
         help_text="Uit: de dag en zijn optredens staan niet in de bezoekersapp.",
     )
+    # De sfeerfoto van de dag: groot bovenaan Nu en op het kaartje van de dag.
+    # Een door ons opnieuw gemaakte JPEG, net als de foto bij een act.
+    image = models.BinaryField(blank=True, default=bytes, editable=False)
+    image_hash = models.CharField(max_length=16, blank=True, editable=False)
 
     def __str__(self):
         return self.title or self.event_day.name
@@ -137,6 +141,18 @@ class ActListing(models.Model):
         related_name="listings",
     )
     description = models.TextField("omschrijving voor het publiek", blank=True)
+    tribute_of = models.CharField(
+        "tribute van",
+        max_length=80,
+        blank=True,
+        help_text="Bij een tributeband: van wie, bijvoorbeeld Bon Jovi. Anders leeg.",
+    )
+    listen_url = models.URLField(
+        "link om te luisteren",
+        max_length=300,
+        blank=True,
+        help_text="Link naar Spotify of YouTube. Bezoekers krijgen er een knop van bij de act.",
+    )
     # Een door ons opnieuw gemaakte JPEG (bezoekers/images.py). De hash staat in
     # het adres van de afbeelding, zodat telefoons hem voorgoed mogen bewaren.
     image = models.BinaryField(blank=True, default=bytes, editable=False)

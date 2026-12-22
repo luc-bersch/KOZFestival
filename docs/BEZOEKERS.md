@@ -104,6 +104,23 @@ veel telefoons één adres). Per vraag wordt alleen opgeteld (`VisitorCount`);
 welke antwoorden bij elkaar horen wordt niet bewaard. Wie wil, kan de tellers
 opblazen; het zijn ruwe aantallen, geen administratie.
 
+## Uiterlijk: foto's en een kleur per dag
+
+De app is donker, met foto's en per dag een eigen kleur (roze, mint, geel,
+lila, in de volgorde van het programma).
+
+- **Sfeerfoto per dag**: *Bezoekersapp › dag aanpassen › Sfeerfoto*. Die staat
+  groot bovenaan Nu, op het kaartje van de dag en achter het welkomstscherm.
+  Kies een liggende foto zonder tekst erin en zonder bezoekers groot in beeld.
+  Zonder foto is het vak een kleurvlak in de kleur van de dag.
+- **Foto per act**: die stond er al; hij staat nu ook klein in de lijsten en
+  groot bovenaan de pagina van de act. Zodra één act een foto heeft, krijgen
+  acts zonder foto hun beginletter, zodat de lijst recht blijft.
+- **Tribute van** en **Luisteren** bij een act: de app toont "Tribute: Bon
+  Jovi" en een knop *Luister op Spotify* of *Bekijk op YouTube*. De link mag
+  alleen naar Spotify of YouTube wijzen (`forms.LISTEN_HOSTS`); de app speelt
+  zelf niets af en laadt niets van die diensten tot je op de knop tikt.
+
 ## Pushmeldingen
 
 `bezoekers/push.py`. Een bezoeker zet ze aan onder Info; de telefoon stuurt zijn
@@ -276,6 +293,7 @@ plek waar gegevens naar het publiek gaan; elk veld staat daar bij naam.
 | bedankscherm, foto, keuzes van de enquête | altijd (de app toont het pas na de laatste dag) |
 | alles hierboven | bovendien alleen als de app open is |
 | foto van een act, kaartbeeld | hetzelfde als hierboven (`visible_listings`, `visible_map`) |
+| sfeerfoto van een dag (`/media/dag/…`) | de dag zichtbaar is (`visible_days`) |
 
 - Een act staat ook bij Bands (`festival.Act`), met rider, contactpersoon en
   telefoonnummer. Wat het publiek ziet staat apart in `ActListing`.
