@@ -50,7 +50,7 @@ installeerbaar. `?nu=2027-05-08T21:00` achter het adres laat de app doen alsof
 het dan is, om het festival vooraf te bekijken.
 
 Favorieten, naam en leeftijd staan alleen op het toestel (localStorage), net als
-de ontmoetingsplek, de vinkjes van de paklijst en het kind kwijt-kaartje.
+de ontmoetingsplek en de vinkjes van de paklijst.
 
 **De Kids-tab** staat alleen onderin op de dag van KOZ Kids (een showdag met
 "Kids" in de naam) en als je via een bord van de speurtocht binnenkomt.
@@ -68,7 +68,7 @@ Info blijft, zodat wie nog bezig is de speurtocht kan afmaken.
 | Onze plek | `#/plek/x/y` | ontmoetingsplek op de kaart in procenten, te delen als link; geen live-locatie |
 | Zoeken | `#/zoek` | acts, plekken en teksten |
 | Paklijst, vragen | `#/info/paklijst`, `#/info/vragen` | tekst van de soort Paklijst (elke regel met "- " is af te vinken) en Veelgestelde vragen (in te klappen) |
-| Kind kwijt-kaartje | `#/hulp` | naam en telefoonnummer van de ouder, groot in beeld |
+| Mijn line-up | `#/poster` | een affiche (1080×1920) van je favorieten, getekend op een canvas op het toestel, met hoogstens drie foto's van je acts en je voornaam als je die invulde; bewaren of delen als plaatje |
 
 Alles achter het hekje komt nooit bij de server. Een gedeelde link bevat alleen
 nummers van acts of een plek op de kaart.

@@ -66,6 +66,9 @@
   let data = store.get("inhoud", null);
   let favourites = new Set(store.get("favorieten", []));
   let profile = store.get("profiel", {});
+  // Het kind kwijt-kaartje bestaat niet meer (december 2026): wat een telefoon
+  // er nog van bewaarde, gaat weg.
+  store.remove("kindkaart");
   let started = store.get("gestart", false);
   let mapState = { category: "", selected: null, picking: false };
   let ttState = { day: null, stage: "", onlyFavourites: false, view: store.get("weergave", "lijst") === "schema" ? "schema" : "lijst" };
@@ -119,6 +122,7 @@
     verder: ["M9 6l6 6-6 6"],
     speel: ["circle:12,12,9", "M10 8.5v7l6-3.5z"],
     terug: ["M15 6l-6 6 6 6"],
+    download: ["M12 4v11M7 11l5 5 5-5M5 20h14"],
     kruis: ["M6 6l12 12M18 6L6 18"],
     plus: ["M12 5v14M5 12h14"],
     min: ["M5 12h14"],
@@ -470,12 +474,12 @@
         const first = !data;
         data = fresh;
         store.set("inhoud", data);
-        // Wie aan het typen is (zoeken, kind kwijt-kaartje, je gegevens), krijgt
+        // Wie aan het typen is (zoeken, je gegevens), krijgt
         // het nieuwe pakket bij de volgende stap; anders was de invoer weg.
         const typing = document.activeElement && root.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
         // In de speurtocht niet: daar zou de camera uitgaan of een spel opnieuw
         // beginnen. Het nieuwe pakket geldt vanaf de volgende stap.
-        if (first || (!typing && route().name !== "robot")) {
+        if (first || (!typing && !["robot", "poster"].includes(route().name))) {
           if (["kaart", "punt", "plek"].includes(route().name)) keepView = true; // de kaart houdt haar zoom
           keepScroll(render);
         }
@@ -1056,12 +1060,13 @@
 
   function render() {
     const { name, arg, rest } = route();
-    const active = { punt: "kaart", plek: "kaart", act: "timetable", schema: "timetable", hulp: "", zoek: "", mijn: "info", liedboek: "info", feedback: "nu", bedankt: "nu" }[name] ?? name;
+    const active = { punt: "kaart", plek: "kaart", act: "timetable", schema: "timetable", poster: "timetable", hulp: "", zoek: "", mijn: "info", liedboek: "info", feedback: "nu", bedankt: "nu" }[name] ?? name;
     let screen;
     if (closed) screen = h("main", { class: "screen" }, empty("KOZ Festival", "De app is even niet beschikbaar. Kijk later nog eens."));
     else if (!data) screen = h("main", { class: "screen" }, empty("Even geduld", "De app haalt de inhoud op. Zonder netwerk lukt dat de eerste keer niet."));
     else if (name === "timetable") screen = timetableScreen(arg);
     else if (name === "schema") screen = scheduleScreen(arg);
+    else if (name === "poster") screen = posterScreen();
     else if (name === "kaart") screen = mapScreen(arg);
     else if (name === "punt") screen = mapScreen("", Number(arg));
     else if (name === "plek") screen = mapScreen("", null, cleanPoint({ x: arg, y: rest[0] }));
@@ -1126,6 +1131,17 @@
       image ? h("span", { class: "hero-shade" }) : null,
       children,
     );
+  }
+
+  /** De foto bovenaan zolang het festival nog moet beginnen: die van de
+   *  slotdag, het grote feest. Op de eerste dag zelf en daarna is het de foto
+   *  van de dag waar het om gaat. */
+  function coverOf(day, moment = now()) {
+    if (!day) return null;
+    const all = days();
+    const last = all[all.length - 1];
+    const before = all.length > 1 && day.id === all[0].id && !sameCalendarDay(opensOf(day), moment);
+    return (before && last.image) || day.image;
   }
 
   const hasPhotos = () => acts().some(act => act.image);
@@ -1382,7 +1398,7 @@
             : `Nog ${daysLeft} dagen`;
         parts.push(
           hero(
-            next.image,
+            coverOf(next, moment),
             next,
             "",
             h("p", { class: "eyebrow", text: next.name }),
@@ -1683,9 +1699,272 @@
               h("button", { type: "button", class: "button ghost", disabled: upcoming.length ? null : true, onclick: () => downloadCalendar(upcoming, "koz-mijn-schema") }, icon("agenda", 20), h("span", { text: "In je agenda" })),
               h("button", { type: "button", class: "button ghost", onclick: event => share("Mijn KOZ-schema", `Mijn favorieten op ${data.edition || "KOZ Festival"}. Open de link om ze over te nemen.`, shareUrl(`#/schema/${mine.map(act => act.id).join(".")}`), event.currentTarget) }, icon("delen", 20), h("span", { text: "Delen met je groep" })),
             ),
+            h("a", { class: "button poster-link", href: "#/poster" }, icon("ster", 20), h("span", { text: "Maak je affiche" })),
             sections,
           ]
         : empty("Nog geen favorieten", "Tik in de timetable op het hartje bij een act. Dan staat hier je eigen schema, met een waarschuwing als twee acts tegelijk zijn."),
+    );
+  }
+
+  // --- Poster: mijn line-up ------------------------------------------------------
+  // Van je favorieten maakt de app een affiche om te bewaren of te delen. Het
+  // plaatje ontstaat op de telefoon zelf (een canvas); er gaat niets naar KOZ.
+
+  const POSTER_W = 1080;
+  const POSTER_H = 1920;
+  const TONE_HEX = { roze: "#FF4F81", mint: "#2ED3B7", geel: "#FFC43D", lila: "#B79BFF" };
+  const HEAD_FONT = '"Bricolage Grotesque", system-ui, sans-serif';
+
+  const loadImage = src =>
+    new Promise(resolve => {
+      if (!src) return resolve(null);
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+
+  /** Tekent een foto vullend in een vak (zoals object-fit: cover). */
+  function drawCover(ctx, img, x, y, w, hgt) {
+    const scale = Math.max(w / img.naturalWidth, hgt / img.naturalHeight);
+    const sw = w / scale;
+    const sh = hgt / scale;
+    // Iets boven het midden: op een bandfoto staan de gezichten meestal hoog.
+    ctx.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) * 0.35, sw, sh, x, y, w, hgt);
+  }
+
+  /** Verdeelt de namen van één dag over regels. Een naam blijft bij elkaar
+   *  als hij op een regel past; een heel lange naam loopt per woord door op
+   *  de volgende regel. Geeft regels van [{text, width, cont}] terug; ``cont``
+   *  is een vervolg van dezelfde naam (een spatie ervoor, geen stip). */
+  function posterLines(ctx, names, size, width) {
+    ctx.font = `800 ${size}px ${HEAD_FONT}`;
+    const dot = size * 0.9;
+    const space = size * 0.26;
+    const lines = [];
+    let line = [];
+    let used = 0;
+    const put = (text, cont) => {
+      while (ctx.measureText(text).width > width && text.length > 4) text = `${text.slice(0, -2).trimEnd()}…`;
+      const w = ctx.measureText(text).width;
+      const gap = line.length ? (cont ? space : dot) : 0;
+      if (line.length && used + gap + w > width) {
+        lines.push(line);
+        line = [];
+        used = 0;
+      }
+      used += (line.length ? gap : 0) + w;
+      line.push({ text, width: w, cont: cont && line.length > 0 });
+    };
+    for (const name of names) {
+      const text = name.toUpperCase();
+      if (ctx.measureText(text).width <= width) put(text, false);
+      else text.split(/\s+/).forEach((word, index) => put(word, index > 0));
+    }
+    if (line.length) lines.push(line);
+    return lines;
+  }
+
+  async function drawPoster(canvas, mine) {
+    canvas.width = POSTER_W;
+    canvas.height = POSTER_H;
+    const ctx = canvas.getContext("2d");
+    const margin = 72;
+    const inner = POSTER_W - margin * 2;
+    try {
+      await Promise.all([document.fonts.load(`800 80px ${HEAD_FONT}`), document.fonts.load(`600 40px ${HEAD_FONT}`)]);
+    } catch (error) {
+      /* zonder het eigen lettertype tekent de telefoon met zijn eigen letter */
+    }
+    const sections = days()
+      .map(day => ({ day, names: mine.filter(act => act.day === day.id).map(act => act.name) }))
+      .filter(section => section.names.length);
+    const photos = (await Promise.all([...new Set(mine.map(act => act.image).filter(Boolean))].slice(0, 3).map(loadImage))).filter(Boolean);
+    const logoImg = await loadImage(LOGO);
+
+    // Achtergrond: donker met een gloed, zoals de app zelf.
+    ctx.fillStyle = "#160F2E";
+    ctx.fillRect(0, 0, POSTER_W, POSTER_H);
+    const glow = (x, y, r, color) => {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, color);
+      g.addColorStop(1, "rgba(22,15,46,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, POSTER_W, POSTER_H);
+    };
+    glow(120, 700, 900, "rgba(255,79,129,0.30)");
+    glow(1000, 1700, 900, "rgba(183,155,255,0.26)");
+
+    // Bovenaan de foto's van je favorieten, met een verloop naar het donker.
+    // Met veel favorieten is de foto lager: de namen hebben de ruimte nodig.
+    const top = photos.length ? (mine.length > 14 ? 400 : 620) : 0;
+    if (photos.length) {
+      const each = POSTER_W / photos.length;
+      photos.forEach((img, index) => drawCover(ctx, img, Math.round(index * each), 0, Math.ceil(each), top));
+      const shade = ctx.createLinearGradient(0, 0, 0, top);
+      shade.addColorStop(0, "rgba(22,15,46,0.35)");
+      shade.addColorStop(0.55, "rgba(22,15,46,0.25)");
+      shade.addColorStop(1, "#160F2E");
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, 0, POSTER_W, top + 1);
+    }
+    if (logoImg) {
+      const w = 210;
+      ctx.drawImage(logoImg, margin, 64, w, (w * logoImg.naturalHeight) / logoImg.naturalWidth);
+    }
+
+    // De kop.
+    let y = photos.length ? top - 40 : 330;
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = `800 132px ${HEAD_FONT}`;
+    ctx.fillText("MIJN", margin, y);
+    y += 124;
+    ctx.fillStyle = TONE_HEX.geel;
+    ctx.fillText("LINE-UP", margin, y);
+    y += 64;
+    ctx.fillStyle = "rgba(255,255,255,0.78)";
+    ctx.font = `600 40px ${HEAD_FONT}`;
+    const owner = profile.naam ? `van ${profile.naam} · ` : "";
+    ctx.fillText([...`${owner}${data.edition || "KOZ Festival"}`].slice(0, 44).join(""), margin, y);
+    y += 70;
+
+    // De dagen. De letter krimpt tot alles past.
+    const footer = 150;
+    const room = POSTER_H - footer - y;
+    let size = 92;
+    let plan;
+    for (;;) {
+      const label = Math.max(34, Math.round(size * 0.42));
+      plan = sections.map(section => ({ ...section, label, lines: posterLines(ctx, section.names, size, inner) }));
+      const height = plan.reduce((sum, section) => sum + label * 1.9 + section.lines.length * size * 1.12 + size * 0.55, 0);
+      if (height <= room || size <= 26) break;
+      size -= 4;
+    }
+    // Past het zelfs met de kleinste letter niet, dan staat er eerlijk bij
+    // hoeveel acts er niet meer op konden.
+    const limit = POSTER_H - footer - 50;
+    let drawn = 0;
+    let full = false;
+    for (const section of plan) {
+      const color = TONE_HEX[toneOf(section.day)];
+      if (full || y + section.label * 1.9 + size * 1.12 > limit) {
+        full = true;
+        break;
+      }
+      ctx.fillStyle = color;
+      ctx.font = `800 ${section.label}px ${HEAD_FONT}`;
+      y += section.label * 1.3;
+      ctx.fillText(`${shortDay(section.day)} · ${section.day.name}`.toUpperCase(), margin, y);
+      y += section.label * 0.6;
+      ctx.font = `800 ${size}px ${HEAD_FONT}`;
+      for (const line of section.lines) {
+        if (y + size * 1.12 > limit) {
+          full = true;
+          break;
+        }
+        y += size * 1.12;
+        let x = margin;
+        line.forEach((word, index) => {
+          if (index && word.cont) {
+            x += size * 0.26;
+          } else if (index) {
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(x + size * 0.45, y - size * 0.34, size * 0.11, 0, Math.PI * 2);
+            ctx.fill();
+            x += size * 0.9;
+          }
+          if (!word.cont) drawn += 1;
+          ctx.fillStyle = "#FFFFFF";
+          ctx.fillText(word.text, x, y);
+          x += word.width;
+        });
+      }
+      y += size * 0.55;
+    }
+    const total = plan.reduce((sum, section) => sum + section.names.length, 0);
+    if (full && total > drawn) {
+      ctx.fillStyle = "rgba(255,255,255,0.78)";
+      ctx.font = `600 34px ${HEAD_FONT}`;
+      ctx.fillText(`en nog ${total - drawn} in de KOZ-app`, margin, POSTER_H - footer - 6);
+    }
+
+    // Onderaan: waar je dit zelf maakt.
+    ctx.fillStyle = "rgba(255,255,255,0.16)";
+    ctx.fillRect(margin, POSTER_H - footer + 20, inner, 3);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = `800 40px ${HEAD_FONT}`;
+    ctx.fillText("koz-festival.nl", margin, POSTER_H - 84);
+    ctx.fillStyle = "rgba(255,255,255,0.7)";
+    ctx.font = `600 30px ${HEAD_FONT}`;
+    ctx.fillText("Maak je eigen line-up in de KOZ-app", margin, POSTER_H - 40);
+  }
+
+  const posterBlob = canvas => new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+
+  function posterScreen() {
+    // Alleen acts van een dag die (nog) in het programma staat.
+    const shown = new Set(days().map(day => day.id));
+    const mine = acts().filter(act => favourites.has(act.id) && shown.has(act.day));
+    if (!mine.length) {
+      return h(
+        "main",
+        { class: "screen" },
+        h("a", { class: "back", href: "#/schema" }, icon("terug", 18), "Mijn schema"),
+        title("Mijn line-up"),
+        empty("Nog geen favorieten", "Tik in de timetable op het hartje bij de acts die je wilt zien. Daarna maak je hier je eigen affiche."),
+        h("a", { class: "button", href: "#/timetable" }, icon("timetable", 20), "Naar de timetable"),
+      );
+    }
+    const canvas = h("canvas", { class: "poster", role: "img", "aria-label": `Affiche met jouw line-up: ${mine.map(act => act.name).join(", ")}` });
+    const fileName = "mijn-koz-line-up.png";
+    const status = h("p", { class: "muted small poster-status", role: "status", text: "Je affiche wordt gemaakt…" });
+    const save = h("button", { type: "button", class: "button ghost", disabled: true }, icon("download", 20), h("span", { text: "Bewaren" }));
+    const send = h("button", { type: "button", class: "button", disabled: true }, icon("delen", 20), h("span", { text: "Delen" }));
+    const buttons = h("div", { class: "action-row" }, send, save);
+    // Het plaatje staat klaar vóór je tikt: een iPhone laat delen alleen toe
+    // als het meteen op de tik volgt.
+    let file = null;
+    const download = () => {
+      const link = h("a", { href: URL.createObjectURL(file), download: fileName });
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+      status.textContent = "Bewaard als plaatje bij je downloads of foto's.";
+    };
+    save.onclick = () => file && download();
+    send.onclick = () => {
+      if (!file) return;
+      if (!(navigator.canShare && navigator.canShare({ files: [file] }))) return download();
+      navigator.share({ files: [file], title: "Mijn KOZ line-up" }).catch(error => {
+        if (!error || error.name !== "AbortError") download();
+      });
+    };
+    const failed = () => {
+      status.textContent = "Het affiche maken lukt niet op deze telefoon.";
+      canvas.remove();
+      buttons.remove();
+    };
+    drawPoster(canvas, mine)
+      .then(() => posterBlob(canvas))
+      .then(blob => {
+        if (!blob) return failed();
+        file = new File([blob], fileName, { type: "image/png" });
+        save.disabled = false;
+        send.disabled = false;
+        status.textContent = "Klaar. Bewaar je affiche of deel het met je groep.";
+      })
+      .catch(failed);
+    return h(
+      "main",
+      { class: "screen" },
+      h("a", { class: "back", href: "#/schema" }, icon("terug", 18), "Mijn schema"),
+      title("Mijn line-up", `Jouw affiche met ${mine.length} favoriet${mine.length === 1 ? "" : "en"}. Andere acts erop? Tik in de timetable op het hartje.`),
+      canvas,
+      status,
+      buttons,
     );
   }
 
@@ -2274,59 +2553,6 @@
       h("a", { class: "card emergency", href: "tel:112" }, icon("telefoon", 26), h("span", {}, h("strong", { text: "Levensgevaar? Bel 112" }), h("span", { class: "small", text: "Vertel daarna een medewerker waar je bent." }))),
       blocks("nood"),
       h("a", { class: "button", href: "#/kaart/hulp" }, icon("kaart", 20), "EHBO en hulp op de kaart"),
-      childCard(),
-    );
-  }
-
-  /** Het kind-kwijt-kaartje: naam en telefoonnummer, groot in beeld om te
-   *  laten zien of over te schrijven op een polsbandje. Alleen op deze telefoon. */
-  function childCard() {
-    const saved = store.get("kindkaart", null);
-    if (saved && saved.telefoon && !childCard.editing) {
-      return h(
-        "section",
-        { class: "card child-card" },
-        h("p", { class: "label", text: "Kind kwijt-kaartje" }),
-        saved.naam ? h("p", { class: "child-name", text: `Ik ben ${saved.naam}.` }) : null,
-        h("p", { class: "child-line", text: "Ben ik kwijt? Bel mijn ouders:" }),
-        h("a", { class: "child-phone", href: `tel:${saved.telefoon.replace(/[^0-9+]/g, "")}`, text: saved.telefoon }),
-        h("p", { class: "muted small", text: "Schrijf het nummer op het polsbandje van je kind, of laat dit scherm zien aan een medewerker. Het blijft op deze telefoon." }),
-        h(
-          "div",
-          { class: "action-row" },
-          h("button", { type: "button", class: "button ghost", onclick: () => { childCard.editing = true; render(); } }, "Aanpassen"),
-          h("button", { type: "button", class: "button ghost danger", onclick: () => { if (window.confirm("Het kind kwijt-kaartje van deze telefoon weghalen?")) { store.remove("kindkaart"); render(); } } }, "Weghalen"),
-        ),
-      );
-    }
-    const name = h("input", { id: "kind-naam", maxlength: "30", autocomplete: "off", value: (saved && saved.naam) || "" });
-    const phone = h("input", { id: "kind-telefoon", type: "tel", maxlength: "20", autocomplete: "tel", inputmode: "tel", value: (saved && saved.telefoon) || "" });
-    // Een eerdere melding "vul een nummer in" weer weghalen zodra je verder typt.
-    phone.addEventListener("input", () => phone.setCustomValidity(""));
-    return h(
-      "form",
-      {
-        class: "card form child-form",
-        onsubmit: event => {
-          event.preventDefault();
-          const telefoon = phone.value.trim().slice(0, 20);
-          if (!/[0-9]{6,}/.test(telefoon.replace(/[^0-9]/g, ""))) {
-            phone.setCustomValidity("Vul een telefoonnummer in.");
-            phone.reportValidity();
-            return;
-          }
-          store.set("kindkaart", { naam: name.value.trim().slice(0, 30), telefoon });
-          childCard.editing = false;
-          render();
-        },
-      },
-      h("h2", { text: "Kind kwijt-kaartje" }),
-      h("p", { class: "muted small", text: "Maak vooraf een kaartje met je telefoonnummer. Het blijft op deze telefoon; er gaat niets naar KOZ." }),
-      h("label", { for: "kind-naam", text: "Naam van je kind (mag leeg)" }),
-      name,
-      h("label", { for: "kind-telefoon", text: "Jouw telefoonnummer" }),
-      phone,
-      h("button", { type: "submit", class: "button", text: "Kaartje maken" }),
     );
   }
 
@@ -2394,14 +2620,14 @@
         age,
         h("button", { type: "submit", class: "button", text: "Bewaren" }),
       ),
-      h("p", { class: "muted small", text: `Favorieten: ${favourites.size}. Ontmoetingsplek: ${meetingPoint ? "ja" : "nee"}. Fiets of auto: ${parked ? "ja" : "nee"}. Kind kwijt-kaartje: ${store.get("kindkaart", null) ? "ja" : "nee"}.` }),
+      h("p", { class: "muted small", text: `Favorieten: ${favourites.size}. Ontmoetingsplek: ${meetingPoint ? "ja" : "nee"}. Fiets of auto: ${parked ? "ja" : "nee"}.` }),
       h(
         "button",
         {
           type: "button",
           class: "button ghost danger",
           onclick: () => {
-            if (!window.confirm("Je naam, leeftijd, favorieten, ontmoetingsplek, fiets of auto, paklijst en kind kwijt-kaartje van deze telefoon wissen?")) return;
+            if (!window.confirm("Je naam, leeftijd, favorieten, ontmoetingsplek, fiets of auto en paklijst van deze telefoon wissen?")) return;
             favourites = new Set();
             profile = {};
             meetingPoint = null;
@@ -2421,7 +2647,7 @@
    *  altijd staat; geen tekst van de server. */
   function privacyCard() {
     const lines = [
-      "Je hebt geen account nodig. Je naam, leeftijd, plekken en het kind kwijt-kaartje blijven op deze telefoon.",
+      "Je hebt geen account nodig. Je naam, leeftijd en plekken blijven op deze telefoon.",
       "Zet je meldingen aan, dan bewaren we een code van deze telefoon met de dagen en favorieten die je koos. Zo kunnen we je berichten sturen.",
       "Apple, Google of Mozilla bezorgt ze. Die krijgt alleen een seintje, niet de tekst.",
       "Zet je meldingen uit, dan wissen we de code. Open je de app vier maanden niet, dan verdwijnt hij vanzelf.",
@@ -2491,7 +2717,7 @@
       const content = [];
       if (step === 1) {
         // De sfeerfoto van vandaag of de eerstvolgende dag, als die er is.
-        const cover = (liveDay() || nextDay() || days()[0] || {}).image;
+        const cover = (liveDay() || {}).image || coverOf(nextDay() || days()[0]);
         content.push(
           cover ? h("div", { class: "start-cover" }, picture(cover, "start-cover-img", true), h("span", { class: "start-cover-shade" })) : null,
           h("p", { class: "start-logo" }, logo("big")),

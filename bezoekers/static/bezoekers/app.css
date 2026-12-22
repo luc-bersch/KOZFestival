@@ -194,7 +194,7 @@ input:not([type="checkbox"]) { min-height: 48px; padding: 0 14px; border-radius:
 .start .actions { margin-top: auto; padding-top: 16px; display: flex; flex-direction: column; gap: 8px; }
 
 /* Stap 4: zoeken, noodmelding, aftellen, blokkenschema, mijn schema,
-   ontmoetingsplek, drukte, veelgestelde vragen, paklijst, kind kwijt-kaartje */
+   ontmoetingsplek, drukte, veelgestelde vragen, paklijst */
 .search-button { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; background: var(--card); color: var(--text); }
 .pill + .search-button { margin-left: 0; }
 .top > .logo + .search-button { margin-left: auto; }
@@ -306,15 +306,11 @@ input:not([type="checkbox"]) { min-height: 48px; padding: 0 14px; border-radius:
 .tick.on > span:last-child { color: var(--muted); text-decoration: line-through; }
 .small-button { margin-top: 8px; min-height: 44px; }
 
-/* Kind kwijt-kaartje: groot genoeg om voor te lezen of over te schrijven */
-.child-card { background: var(--text); color: var(--ink); display: flex; flex-direction: column; gap: 6px; }
-.child-card .label { color: var(--ink); margin: 0; }
-.child-card .muted { color: #4A3F6B; }
-.child-name { font-family: var(--head); font-size: 1.6rem; font-weight: 800; }
-.child-line { font-weight: 600; }
-.child-phone { font-family: var(--head); font-size: 2.2rem; font-weight: 800; letter-spacing: 0.02em; color: var(--ink); text-decoration: none; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.child-card .button.ghost { background: var(--ink); color: var(--text); }
-.child-card .button.danger { color: var(--pink); }
+/* Het affiche met je eigen line-up (#/poster) */
+.poster { display: block; width: 100%; max-width: 340px; height: auto; aspect-ratio: 9 / 16; margin: 0 auto; border-radius: 18px; background: var(--card); box-shadow: 0 10px 30px rgb(0 0 0 / 0.45); }
+.poster-link { width: 100%; background: var(--yellow); }
+.poster-status { text-align: center; }
+.button:disabled { opacity: 0.5; cursor: default; }
 
 /* Zoeken */
 .search-box { display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 14px; background: var(--card); color: var(--muted); }

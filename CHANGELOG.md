@@ -1,5 +1,14 @@
 # Changelog
 
+## Bezoekersapp: je eigen line-up als affiche — 2026-12-22
+
+- **Mijn line-up**: van je favorieten maakt de app een affiche in KOZ-stijl,
+  met de foto's van je acts en de namen per dag. Bewaren of delen kan vanaf
+  *Mijn schema*. Het plaatje ontstaat op de telefoon; er gaat niets naar KOZ.
+- Tot de eerste dag begint staat bovenaan Nu de **foto van de slotdag**.
+- Het **kind kwijt-kaartje** onder Hulp is weg. De tekst "Kind kwijt?" met wat
+  je moet doen blijft staan.
+
 ## Bezoekersapp: foto's, kleur per dag en luisteren — 2026-12-22
 
 - De bezoekersapp heeft een **nieuw uiterlijk**: een sfeerfoto bovenaan, de

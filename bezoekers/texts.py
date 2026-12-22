@@ -170,7 +170,7 @@ STARTER_TEXTS = [
     (
         FAQ,
         "Wat weet de app over mij?",
-        "Bijna niets. Je naam, leeftijd, ontmoetingsplek, paklijst en kind kwijt-kaartje blijven op je "
+        "Bijna niets. Je naam, leeftijd, ontmoetingsplek en paklijst blijven op je "
         "telefoon. Naar KOZ gaan alleen de antwoorden op de vragen bij de eerste start, als losse tellingen. "
         "Zet je meldingen aan, dan krijgt KOZ ook het pushadres van je telefoon, de dagen die je koos en je "
         "favoriete acts: zo weet de app voor wie de herinnering een kwartier vooraf is. Zet je meldingen uit, "
