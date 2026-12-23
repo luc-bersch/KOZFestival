@@ -85,6 +85,7 @@ def copy_yearly_tasks(edition, actor=None):
             category=source.category,
             task_list=source.task_list,
             assignee=source.assignee,
+            contact=source.contact,
             priority=source.priority,
             yearly=True,
             source_task=source,

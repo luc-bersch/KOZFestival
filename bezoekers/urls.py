@@ -54,6 +54,7 @@ urlpatterns = [
     path("teksten/", views.info_list, name="bezoekers_info"),
     path("teksten/klaarzetten/", views.info_seed, name="bezoekers_info_seed"),
     path("teksten/<int:block_id>/", views.info_edit, name="bezoekers_info_edit"),
+    path("teksten/<int:block_id>/zichtbaar/", views.info_visible, name="bezoekers_info_visible"),
     path("teksten/<int:block_id>/verwijderen/", views.info_delete, name="bezoekers_info_delete"),
 ]
 

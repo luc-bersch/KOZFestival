@@ -62,7 +62,7 @@
 
 {% if week.signups %}
 <section class="section">
-  <div class="section-head"><h2>Nieuwe inschrijvingen</h2><a class="button text" href="{% url 'festival_activities' %}">Klussen</a></div>
+  <div class="section-head"><h2>Nieuwe inschrijvingen</h2><a class="button text" href="{% url 'festival_activities' %}">Activiteiten</a></div>
   <ul class="list dense">
     {% for row in week.signups %}
     <li><div class="item-main"><span class="item-title"><a class="item-link" href="{% url 'festival_activity' row.activity %}">{{ row.activity__title }}</a></span><span class="item-sub">{{ row.count }} nieuw deze week · {{ row.activity__date|datum }}</span></div></li>

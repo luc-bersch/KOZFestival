@@ -25,7 +25,7 @@
 {# categorieën krijgen alleen een eigen rij binnen een lijst (het bord); in #}
 {# de algemene weergave staan ze in het menu, zodat de taken hoger beginnen. #}
 <div class="task-bar">
-  <div class="chips" role="group" aria-label="Welke taken">
+  <div class="chips" id="taak-tellers" role="group" aria-label="Welke taken">
     {% for chip in scope_chips %}<a class="chip" href="{{ chip.url }}"{% if chip.current %} aria-current="true"{% endif %}>{{ chip.label }} ({{ chip.count }})</a>{% endfor %}
   </div>
   <details class="menu" data-dismiss-on-outside>
@@ -83,7 +83,7 @@
       </div>
       <div class="item-trail">
         {% if not task.is_done %}
-        <form method="post" action="{% url 'festival_task_status' task.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="status" value="klaar"><button class="icon-button" type="submit" aria-label="Klaar: {{ task.title }}">{% icoon "check" %}</button></form>
+        <form method="post" action="{% url 'festival_task_status' task.pk %}" hx-post="{% url 'festival_task_status' task.pk %}" hx-target="closest li" hx-select="#taak-{{ task.pk }}" hx-swap="outerHTML" hx-select-oob="#taak-tellers">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="status" value="klaar"><button class="icon-button" type="submit" aria-label="Klaar: {{ task.title }}">{% icoon "check" %}</button></form>
         {% endif %}
         <details class="menu" data-dismiss-on-outside>
           <summary class="icon-button" aria-label="Meer voor {{ task.title }}">{% icoon "meer" %}</summary>
@@ -112,7 +112,7 @@
 </section>
 {% endfor %}
 {% else %}
-  <div class="empty">{% icoon "check" %}<strong>{% if query %}Geen taak gevonden voor "{{ query }}"{% elif scope == "mij" %}Je hebt hier geen open taken{% elif scope == "klaar" %}Nog niets afgerond{% elif after %}Nog niets voor na afloop{% else %}Er zijn geen open taken{% endif %}</strong>{% if scope != "klaar" and not query %}<p>Typ hierboven een taak, of gebruik de knop Taak voor alle velden.</p>{% endif %}</div>
+  <div class="empty">{% icoon "check" %}<strong>{% if query %}Geen taak gevonden voor "{{ query }}"{% elif scope == "mij" %}Je hebt hier geen open taken{% elif scope == "niemand" %}Elke taak heeft iemand{% elif scope == "klaar" %}Nog niets afgerond{% elif after %}Nog niets voor na afloop{% else %}Er zijn geen open taken{% endif %}</strong>{% if scope != "klaar" and not query %}<p>Typ hierboven een taak, of gebruik de knop Taak voor alle velden.</p>{% endif %}</div>
 {% endif %}
 {% if not lists and not after %}<p class="intro">Tip: deel de taken in met eigen <a href="{% url 'festival_task_lists' %}">lijsten en categorieën</a>, bijvoorbeeld Sponsoring of Productie.</p>{% endif %}
 {% endblock %}

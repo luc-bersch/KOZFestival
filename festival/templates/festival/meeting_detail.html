@@ -49,7 +49,7 @@
   <div class="task-card"><p class="event-text">{{ meeting.agenda }}</p></div>
 </section>
 {% endif %}
-<section class="section">
+<section class="section" id="acties">
   <div class="section-head"><h2>Acties <span class="count">{{ actions|length }}</span></h2></div>
   {% if actions %}
   <ul class="list dense">
@@ -64,8 +64,15 @@
     {% endfor %}
   </ul>
   {% else %}<p class="intro">Nog geen acties uit dit overleg.</p>{% endif %}
+  {% if can_add %}<form class="inline-add{% if not actions %} alone{% endif %} quick-add print-hide" method="post" action="{% url 'festival_task_quick_add' %}">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.path }}#acties"><input type="hidden" name="overleg" value="{{ meeting.pk }}">
+    <div class="field"><label class="visually-hidden" for="snel-actie">Nieuwe actie</label><input id="snel-actie" type="text" name="title" maxlength="160" placeholder="Actie: wat moet er gebeuren?" enterkeyhint="done" required></div>
+    <label class="chip quick-who">{% icoon "ik" %}<span class="visually-hidden">Voor wie</span><select name="wie"><option value="">Nog niemand</option>{% for person in people %}<option value="{{ person.pk }}"{% if person.pk == quick_who %} selected{% endif %}>{{ person.label }}</option>{% endfor %}</select></label>
+    <button class="button tonal" type="submit">{% icoon "plus" %}Actie</button>
+  </form>{% endif %}
 </section>
-<section class="section">
+<section class="section" id="besluiten">
   <div class="section-head"><h2>Besluiten <span class="count">{{ decisions|length }}</span></h2></div>
   {% if decisions %}
   <ul class="list dense">
@@ -74,6 +81,12 @@
     {% endfor %}
   </ul>
   {% else %}<p class="intro">Nog geen besluiten uit dit overleg.</p>{% endif %}
+  {% if can_add %}<form class="inline-add{% if not decisions %} alone{% endif %} quick-add print-hide" method="post" action="{% url 'festival_meeting_decision_add' meeting.pk %}">
+    {% csrf_token %}
+    <div class="field"><label class="visually-hidden" for="snel-besluit">Nieuw besluit</label><input id="snel-besluit" type="text" name="title" maxlength="160" placeholder="Besluit: waar gaat het over?" required></div>
+    <div class="field"><label class="visually-hidden" for="snel-besluit-tekst">Wat is besloten</label><input id="snel-besluit-tekst" type="text" name="text" maxlength="2000" placeholder="Wat is er besloten? (mag later)" enterkeyhint="done"></div>
+    <button class="button tonal" type="submit">{% icoon "plus" %}Besluit</button>
+  </form>{% endif %}
 </section>
 {% if previous %}
 <section class="section">

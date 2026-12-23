@@ -630,3 +630,17 @@ def test_only_a_real_stage_change_at_bands_touches_the_timetable(client, organis
     client.post(reverse("bezoekers_stage_delete", args=[mainstage.pk]))
     act.refresh_from_db()
     assert act.stage == ""
+
+
+def test_a_text_is_shown_or_hidden_from_the_list(client, organiser, edition):
+    block = InfoBlock.objects.create(edition=edition, title="Parkeren", body="Op het veld.")
+    url = reverse("bezoekers_info_visible", args=[block.pk])
+    assert url in client.get(reverse("bezoekers_info")).content.decode()
+    assert client.get(url).status_code == 405
+    assert client.post(url, {"visible": "1"}).status_code == 302
+    block.refresh_from_db()
+    assert block.published
+    client.post(url, {"visible": "0"})
+    block.refresh_from_db()
+    assert not block.published
+    assert AuditEvent.objects.filter(action="bezoekers.info_visibility").count() == 2

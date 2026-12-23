@@ -20,7 +20,7 @@ from .access import build_required, can_see_bands, is_org_member
 from .files import MAX_FILES_PER_UPLOAD, fetch, serve, store_uploads
 from .forms import BuildItemForm, BuildListForm
 from .models import Act, BuildAttachment, BuildItem, BuildList, Edition
-from .shortcuts import no_edition, to_anchor, wanted
+from .shortcuts import NEW_IDS, no_edition, to_anchor, wanted
 
 
 def can_manage_here(request):
@@ -155,7 +155,7 @@ def build_list_detail(request, list_id):
             "done": sum(1 for item in items if item.done),
             "attachments": build_list.attachments.defer("data", "thumbnail"),
             "can_manage": can_manage,
-            "item_form": BuildItemForm() if can_manage else None,
+            "item_form": BuildItemForm(auto_id=NEW_IDS) if can_manage else None,
             "max_files": MAX_FILES_PER_UPLOAD,
         },
     )
@@ -215,6 +215,19 @@ def build_list_reset(request, list_id):
 
 
 # --- Regels ------------------------------------------------------------------
+
+
+@build_required
+def build_item_edit(request, item_id):
+    """Een regel verbeteren zonder hem weg te gooien en opnieuw te typen."""
+    _manager_only(request)
+    item = get_object_or_404(BuildItem.objects.select_related("build_list"), pk=item_id)
+    form = BuildItemForm(request.POST or None, instance=item)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "De regel is bijgewerkt.")
+        return _to_list(item.build_list, f"regel-{item.pk}")
+    return render(request, "festival/build_item_edit.html", {"form": form, "item": item, "build_list": item.build_list})
 
 
 @require_POST

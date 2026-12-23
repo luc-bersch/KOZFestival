@@ -299,7 +299,7 @@ def availability_save(request, day_id):
     if error:
         messages.error(request, error)
     elif saved:
-        messages.success(request, f"Beschikbaarheid voor {format_date(build_day.date)} opgeslagen.")
+        messages.success(request, f"Je keuze voor {format_date(build_day.date)} is opgeslagen.")
     else:
-        messages.success(request, f"Beschikbaarheid voor {format_date(build_day.date)} gewist.")
+        messages.success(request, f"Je keuze voor {format_date(build_day.date)} is gewist.")
     return redirect(f"{reverse('availability')}#dag-{build_day.pk}")

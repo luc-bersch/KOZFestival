@@ -2,6 +2,6 @@
 {% block title %}Scan niet gelukt · {{ platform_name }}{% endblock %}
 {% block notification_strip %}{% endblock %}
 {% block auth_icon %}<div class="state-icon error">{% icoon "let-op" %}</div>{% endblock %}
-{% block auth_title %}{{ error }}{% endblock %}
-{% block auth_lead %}<p>{% if scan_error %}Scan de QR-code op het scherm of de sticker opnieuw. Een oude link of foto werkt niet.{% else %}Ga terug en probeer het opnieuw. Vraag een beheerder als het blijft gebeuren.{% endif %}</p>{% endblock %}
+{% block auth_title %}{% if scan_error %}Scannen is niet gelukt{% else %}Dat is niet gelukt{% endif %}{% endblock %}
+{% block auth_lead %}<p>{% if scan_error %}Scan de QR-code op het scherm of de sticker opnieuw. Een oude link of foto werkt niet.{% else %}Ga terug en probeer het opnieuw. Vraag een beheerder als het blijft gebeuren.{% endif %}</p><p><strong>{{ error }}</strong></p>{% endblock %}
 {% block auth_body %}<a class="button filled large block" href="{% url 'dashboard' %}">Naar het begin</a>{% endblock %}

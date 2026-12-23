@@ -1,5 +1,37 @@
 # Changelog
 
+## Minder tikken in Backstage — 2026-12-23
+
+- **Afvinken zonder wachten**: een vinkje in Bouw en breek, de rider, het
+  draaiboek, de vrijkaarten of *Klaar* bij een taak ververst alleen die regel.
+  Je blijft staan waar je was; de tellers erboven lopen mee.
+- **Taken**: filter *Nog niemand* voor wat nog niemand heeft opgepakt.
+- **Contact bij een taak**: kies op de taak wie van buiten erbij helpt of
+  erover gaat (uit Contacten). Op de taak staan dan knoppen **WhatsApp**,
+  **Bellen** en **Mailen**; het bericht begint al met de naam van de taak. Met
+  *Naar iemand anders* kies je in WhatsApp zelf aan wie. De app verstuurt
+  zelf niets: de knop opent je eigen WhatsApp of mail.
+- **Vergadering**: een actie of besluit tik je in op de pagina van het
+  overleg zelf; hij hangt er meteen aan.
+- **Draaiboek**: potloodje bij een band om tijd en podium aan te passen; je
+  komt terug in het draaiboek.
+- **Bouw en breek**: een regel kun je aanpassen (potloodje) in plaats van
+  weggooien en opnieuw typen.
+- **Bezoekersapp-beheer**: knop *Tonen* / *Verbergen* per tekst in de lijst,
+  een eigen titel per onderdeel, en wat je zelden nodig hebt staat achter
+  *Meer onderdelen*.
+- **Contacten**: een nieuw contact vraagt alleen naam, soort, contactpersoon,
+  telefoon en e-mail; de rest staat achter *Meer velden*. Bij een contact
+  staat *+ Gesprek*, met dat contact al ingevuld.
+- **Eén naam per onderdeel**: Sponsoring, Vrijkaarten en Showdagen in de
+  onderbalk; in de crew-app heet *Wanneer kun je?* nu Bouwdagen.
+- **Scannen mislukt**: vaste kop *Scannen is niet gelukt* met de reden eronder.
+- **Start van Backstage** laat zien wat er wacht: open taken voor jou, taken
+  die nog niemand heeft, het volgende overleg en open meldingen bij gevonden
+  voorwerpen.
+- Opgelost: na aanpassen in een venster bleef soms de oude tekst staan tot je
+  zelf ververste.
+
 ## Taken sneller toewijzen — 2026-12-23
 
 - **Wie doet het** kies je nu in de takenlijst zelf: tik op de naam (of op

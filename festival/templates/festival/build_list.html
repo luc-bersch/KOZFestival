@@ -24,7 +24,7 @@
 {% endblock %}
 {% block content %}
 <div class="page-only print-hide">{% include "festival/_tabs.html" %}</div>
-<div class="task-card">
+<div class="task-card" id="voortgang">
   <div class="task-tags"><span class="tag neutral">{{ build_list.get_kind_display }}</span>{% if total and done == total %}<span class="tag success">Alles klaar</span>{% endif %}{% if build_list.yearly %}<span class="tag neutral">Elk jaar</span>{% endif %}</div>
   <dl class="meta-list">
     {% if build_list.event_day %}<dt>Dag</dt><dd>{{ build_list.event_day }} · {{ build_list.event_day.date|datum }}</dd>{% endif %}
@@ -38,12 +38,12 @@
 {% for section in sections %}
 {% if section.items or can_manage %}
 <section class="section" id="soort-{{ section.kind }}">
-  <div class="section-head"><h2>{{ section.title }}{% if section.items %} <span class="count">{{ section.done }}/{{ section.items|length }}</span>{% endif %}</h2></div>
+  <div class="section-head"><h2>{{ section.title }}{% if section.items %} <span class="count" id="tel-{{ section.kind }}">{{ section.done }}/{{ section.items|length }}</span>{% endif %}</h2></div>
   {% if section.items %}
   <ul class="build-items">
     {% for item in section.items %}
     <li id="regel-{{ item.pk }}" class="build-item{% if item.done %} is-done{% endif %}">
-      <form method="post" action="{% url 'festival_build_item_toggle' item.pk %}">{% csrf_token %}<input type="hidden" name="done" value="{{ item.done|yesno:'0,1' }}">
+      <form method="post" action="{% url 'festival_build_item_toggle' item.pk %}" hx-post="{% url 'festival_build_item_toggle' item.pk %}" hx-target="closest li" hx-select="#regel-{{ item.pk }}" hx-swap="outerHTML" hx-select-oob="#voortgang,#tel-{{ section.kind }}">{% csrf_token %}<input type="hidden" name="done" value="{{ item.done|yesno:'0,1' }}">
         <button class="build-tick" type="submit" aria-pressed="{{ item.done|yesno:'true,false' }}">
           <span class="build-box" aria-hidden="true">{% if item.done %}{% icoon "vink" %}{% endif %}</span>
           <span class="build-text">
@@ -53,6 +53,7 @@
           </span>
         </button>
       </form>
+      {% if can_manage %}<a class="icon-button" href="{% url 'festival_build_item_edit' item.pk %}" data-dialog aria-label="Aanpassen: {{ item.text }}">{% icoon "potlood" %}</a>{% endif %}
       {% if can_manage %}<form method="post" action="{% url 'festival_build_item_delete' item.pk %}" data-confirm="Regel verwijderen?&#10;{{ item.text }}" data-confirm-label="Verwijderen">{% csrf_token %}<button class="icon-button" type="submit" aria-label="Verwijder regel {{ item.text }}">{% icoon "prullenbak" %}</button></form>{% endif %}
     </li>
     {% endfor %}

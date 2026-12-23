@@ -13,7 +13,12 @@
     <form method="post" class="dialog-body">
       {% csrf_token %}
       <input type="hidden" name="next" value="{{ request.get_full_path }}">
-      {% include "uren/partials/form_fields.html" %}
+      {% if form.non_field_errors %}<div class="errorlist nonfield" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+      <div class="fields">{% for field in main_fields %}{% include "uren/partials/_field.html" %}{% endfor %}</div>
+      <details class="more-fields"{% if more_open %} open{% endif %}>
+        <summary class="button text">{% icoon "plus" %}Meer velden</summary>
+        <div class="fields">{% for field in more_fields %}{% include "uren/partials/_field.html" %}{% endfor %}</div>
+      </details>
       <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
     </form>
   </div>

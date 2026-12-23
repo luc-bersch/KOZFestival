@@ -195,8 +195,20 @@
         headers: {"X-Dialog": "1", "X-CSRFToken": csrf()}
       });
       const location = response.headers.get("X-Location");
-      if (location) { window.location.assign(location); return; }
-      if (response.redirected) { window.location.assign(response.url); return; }
+      // Terug naar dezelfde pagina met alleen een ander anker laadt niets
+      // opnieuw: dan bleef de oude tekst staan. Daarom dan echt verversen.
+      const go = url => {
+        const target = new URL(url, window.location.href);
+        if (target.origin === window.location.origin && target.pathname === window.location.pathname
+            && target.search === window.location.search) {
+          if (target.hash) window.history.replaceState(null, "", target.hash);
+          window.location.reload();
+        } else {
+          window.location.assign(target.href);
+        }
+      };
+      if (location) { go(location); return; }
+      if (response.redirected) { go(response.url); return; }
       if (response.headers.get("Content-Type")?.includes("text/html")) {
         fillDialog(await response.text(), dialogTitle.textContent);
         dialogBody.querySelector(".errorlist, [aria-invalid=true]")?.scrollIntoView({block: "center"});

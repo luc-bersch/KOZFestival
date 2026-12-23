@@ -21,9 +21,9 @@ from .forms import AgendaForm, MeetingForm, OpenPointsForm, ProposedActionForm, 
 from .meeting_agenda import draft as meeting_agenda_draft
 from .meeting_agenda import open_actions as _open_actions
 from .meeting_agenda import previous_with_points as _previous_with_points
-from .models import Decision, Edition, Meeting, Phase, Task
-from .shortcuts import NEW_IDS, no_edition
-from .views_tasks import log
+from .models import Contact, Decision, Edition, Meeting, Phase, Task
+from .shortcuts import NEW_IDS, as_id, no_edition, to_anchor
+from .views_tasks import QUICK_WHO, log, people_for
 
 MAX_MEETINGS_PER_EDITION = 300
 
@@ -33,7 +33,17 @@ def meetings(request):
     edition = Edition.current()
     if edition is None:
         return no_edition(request)
-    form = MeetingForm(request.POST or None, auto_id=NEW_IDS)
+    # Vanaf een contact: het formulier staat open, met dat contact al gekozen.
+    contact = Contact.objects.filter(pk=as_id(request.GET.get("contact"))).first()
+    initial = {}
+    if contact is not None:
+        initial = {
+            "contact": contact.pk,
+            "kind": Meeting.Kind.TALK,
+            "title": f"Gesprek met {contact.name}"[:160],
+            "held_on": timezone.localdate(),
+        }
+    form = MeetingForm(request.POST or None, auto_id=NEW_IDS, initial=initial)
     # De agenda maak je met Agenda maken en de samenvatting komt uit het
     # uitlezen; hier alleen notulen.
     del form.fields["agenda"]
@@ -62,6 +72,7 @@ def meetings(request):
         "festival/meetings.html",
         {
             "form": form,
+            "open_form": contact is not None,
             "items": items,
             "show": show,
             "filters": (("", "Alles"), (Meeting.Kind.MEETING, "Vergaderingen"), (Meeting.Kind.TALK, "Gesprekken")),
@@ -106,8 +117,39 @@ def meeting_detail(request, meeting_id):
             "record_on": transcribe.enabled(),
             "recording": recordings.summary(meeting),
             "previous": _previous_with_points(meeting.edition, before=meeting),
+            "people": people_for(request.user),
+            # Intikken hoort bij deze editie; een overleg van vorig jaar is om te lezen.
+            "can_add": meeting.edition_id == getattr(Edition.current(), "pk", None),
+            "quick_who": request.session.get(QUICK_WHO),
         },
     )
+
+
+@require_POST
+@org_required
+def meeting_decision_add(request, meeting_id):
+    """Een besluit intikken op de pagina van het overleg zelf: het onderwerp
+    en, als je wilt, wat er besloten is."""
+    meeting = get_object_or_404(Meeting, pk=meeting_id, edition=Edition.current())
+    title = " ".join(request.POST.get("title", "").replace("\x00", "").split())[:160]
+    text = request.POST.get("text", "").replace("\x00", "").strip()[: limits.MAX_TEXT]
+    if not title:
+        messages.error(request, "Typ eerst waar het besluit over gaat.")
+    elif Decision.objects.filter(meeting=meeting, title=title).exists():
+        messages.info(request, "Dat besluit staat er al.")
+    elif limits.room_left(
+        request, Decision.objects.filter(edition=meeting.edition).count(), limits.MAX_DECISIONS_PER_EDITION, "besluiten"
+    ):
+        Decision.objects.create(
+            edition=meeting.edition,
+            meeting=meeting,
+            title=title,
+            text=text or title,
+            decided_on=meeting.held_on,
+            created_by=request.user,
+        )
+        messages.success(request, f"Besluit genoteerd: {title}")
+    return to_anchor("festival_meeting", meeting.pk, "besluiten")
 
 
 @require_POST

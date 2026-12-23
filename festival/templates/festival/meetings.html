@@ -6,7 +6,7 @@
 {% block body_class %}page-narrow{% endblock %}
 {% block page_actions %}
 {% hulp "Bewaar hier de notulen of de transcriptie van een vergadering, of van een gesprek met iemand van buiten zoals de stagebouwer (kies dan de soort Gesprek en het contact). Met Laten uitlezen stelt een AI-dienst een korte samenvatting voor en wat de besluiten, acties en open punten zijn; jij kiest wat je overneemt. Acties worden taken onder Vooraf, besluiten komen bij Besluiten. Bovenaan zie je wat er nog open staat van eerdere vergaderingen." %}
-<details class="sheet"{% if form.errors %} open{% endif %}>
+<details class="sheet"{% if form.errors or open_form %} open{% endif %}>
   <summary class="fab">{% icoon "plus" %}Vergadering</summary>
   <div class="sheet-panel">
     <div class="sheet-handle" aria-hidden="true"></div>

@@ -34,7 +34,7 @@
     {% if act.host %}<dt>Begeleider</dt><dd>{{ act.host }}</dd>{% endif %}
   </dl>
   {% if total %}
-  <div class="rider-progress">
+  <div class="rider-progress" id="voortgang">
     <span>Geregeld</span><progress value="{{ arranged }}" max="{{ total }}" aria-label="{{ arranged }} van {{ total }} geregeld"></progress><span>{{ arranged }} van {{ total }}</span>
     <span>Klaar</span><progress value="{{ ready }}" max="{{ total }}" aria-label="{{ ready }} van {{ total }} klaar"></progress><span>{{ ready }} van {{ total }}</span>
   </div>
@@ -48,7 +48,7 @@
 
 {% for section in sections %}
 <section class="section" id="soort-{{ section.kind }}">
-  <div class="section-head"><h2>{{ section.title }} <span class="count">{{ section.ready }}/{{ section.items|length }}</span></h2></div>
+  <div class="section-head"><h2>{{ section.title }} <span class="count" id="tel-{{ section.kind }}">{{ section.ready }}/{{ section.items|length }}</span></h2></div>
   <ul class="rider-items">
     {% for item in section.items %}
     <li id="regel-{{ item.pk }}" class="rider-item{% if item.ready %} is-ready{% endif %}">
@@ -57,12 +57,12 @@
         {% if item.description %}<span class="build-note">{{ item.description|truncatechars:200 }}</span>{% endif %}
         {% if item.ready and item.completed_by %}<span class="build-note">Klaar: {{ item.completed_by }}{% if item.completed_at %} · {{ item.completed_at|moment }}{% endif %}</span>{% endif %}
       </div>
-      <form method="post" action="{% url 'festival_rider_item_arranged' item.pk %}">{% csrf_token %}<input type="hidden" name="done" value="{{ item.arranged|yesno:'0,1' }}">
+      <form method="post" action="{% url 'festival_rider_item_arranged' item.pk %}" hx-post="{% url 'festival_rider_item_arranged' item.pk %}" hx-target="closest li" hx-select="#regel-{{ item.pk }}" hx-swap="outerHTML" hx-select-oob="#voortgang,#tel-{{ section.kind }}">{% csrf_token %}<input type="hidden" name="done" value="{{ item.arranged|yesno:'0,1' }}">
         <button class="rider-tick{% if item.arranged %} is-on{% endif %}" type="submit" aria-pressed="{{ item.arranged|yesno:'true,false' }}" aria-label="Geregeld: {{ item.title }}">
           <span class="build-box" aria-hidden="true">{% if item.arranged %}{% icoon "vink" %}{% endif %}</span><span class="rider-step" aria-hidden="true">Geregeld</span>
         </button>
       </form>
-      <form method="post" action="{% url 'festival_rider_item_ready' item.pk %}">{% csrf_token %}<input type="hidden" name="done" value="{{ item.ready|yesno:'0,1' }}">
+      <form method="post" action="{% url 'festival_rider_item_ready' item.pk %}" hx-post="{% url 'festival_rider_item_ready' item.pk %}" hx-target="closest li" hx-select="#regel-{{ item.pk }}" hx-swap="outerHTML" hx-select-oob="#voortgang,#tel-{{ section.kind }}">{% csrf_token %}<input type="hidden" name="done" value="{{ item.ready|yesno:'0,1' }}">
         <button class="rider-tick{% if item.ready %} is-on{% endif %}" type="submit" aria-pressed="{{ item.ready|yesno:'true,false' }}" aria-label="Klaar: {{ item.title }}">
           <span class="build-box" aria-hidden="true">{% if item.ready %}{% icoon "vink" %}{% endif %}</span><span class="rider-step" aria-hidden="true">Klaar</span>
         </button>

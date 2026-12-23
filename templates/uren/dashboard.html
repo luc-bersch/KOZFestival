@@ -53,7 +53,7 @@
         {% if availability_summary.open_days %}
         <li>
           <span class="item-lead">{% icoon "beschikbaar" %}</span>
-          <div class="item-main"><a class="item-link item-title" href="{% url 'availability' %}">Wanneer kun je?</a><span class="item-sub">{% if availability_summary.unanswered %}{{ availability_summary.unanswered }} bouwdag{{ availability_summary.unanswered|pluralize:"en" }} nog niet ingevuld{% else %}Alles ingevuld{% endif %}</span></div>
+          <div class="item-main"><a class="item-link item-title" href="{% url 'availability' %}">Bouwdagen</a><span class="item-sub">{% if availability_summary.unanswered %}{{ availability_summary.unanswered }} bouwdag{{ availability_summary.unanswered|pluralize:"en" }} nog niet ingevuld{% else %}Alles ingevuld{% endif %}</span></div>
           {% icoon "verder" "chevron" %}
         </li>
         {% endif %}

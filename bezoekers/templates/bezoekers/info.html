@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}Teksten · {{ platform_name }}{% endblock %}
 {% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'bezoekers/beheer.css' %}">{% endblock %}
-{% block page_title %}Bezoekersapp{% endblock %}
+{% block page_title %}Teksten{% endblock %}
 {% block page_actions %}
 {% hulp "De teksten onder Info en Hulp in de app. Platte tekst: een witregel begint een nieuwe alinea, een regel met '- ' wordt een opsomming. Een veelgestelde vraag: de kop is de vraag, de tekst het antwoord. Bij de paklijst wordt elke regel met '- ' in de app iets om af te vinken. Liedboek: de kop is de titel (zet het nummer uit de codex ervoor, bijvoorbeeld 214 · Io vivat), de tekst het lied; een witregel tussen de coupletten. Zet alleen liederen in de app die je mag publiceren (traditionele liederen, of met toestemming). Een tekst staat pas in de app als hij zichtbaar is." %}
 <details class="sheet"{% if open_form %} open{% endif %}>
@@ -40,7 +40,9 @@
         <span class="item-title"><a class="item-link" href="{% url 'bezoekers_info_edit' block.pk %}">{{ block.title }}</a>{% if not block.published %}<span class="tag neutral">Verborgen</span>{% endif %}{% if "[" in block.body %}<span class="tag warning">Nog invullen</span>{% endif %}</span>
         <span class="item-sub">{{ block.body|truncatechars:90 }}</span>
       </div>
-      {% icoon "verder" "chevron" %}
+      <div class="item-trail">
+        <form method="post" action="{% url 'bezoekers_info_visible' block.pk %}" hx-post="{% url 'bezoekers_info_visible' block.pk %}" hx-target="closest li" hx-select="#tekst-{{ block.pk }}" hx-swap="outerHTML">{% csrf_token %}<input type="hidden" name="visible" value="{{ block.published|yesno:'0,1' }}"><button class="button {% if block.published %}text{% else %}tonal{% endif %}" type="submit" aria-label="{% if block.published %}Verbergen{% else %}Tonen{% endif %}: {{ block.title }}">{% if block.published %}Verbergen{% else %}{% icoon "oog" %}Tonen{% endif %}</button></form>
+      </div>
     </li>
     {% endfor %}
   </ul>

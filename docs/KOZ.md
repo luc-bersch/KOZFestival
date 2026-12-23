@@ -35,6 +35,18 @@ elk jaar terug, en een taak zonder eigenaar herinnert de hele organisatie.
 Vooraf en na afloop zijn `Task.phase`; `koz_na_het_festival` zet één keer de
 taken voor ASML en Stichting Welzijnszorg klaar.
 
+**Contact bij een taak.** Een taak kan naast *wie het doet* een contact van
+buiten dragen (`Task.contact`, uit Contacten). Op de taak staan dan knoppen
+WhatsApp, Bellen en Mailen (`festival/task_ask.py`): gewone links (`wa.me`, `tel:`,
+`mailto:`) met de taak al in het bericht. De app verstuurt zelf niets en
+bewaart niet dat er op getikt is.
+
+**Afvinken ververst alleen de regel.** De vinkformulieren dragen `hx-post`,
+`hx-select` en `hx-target="closest li"`: de view stuurt gewoon terug naar de
+pagina, htmx haalt daar de eigen regel (en de tellers, `hx-select-oob`) uit.
+Zonder JavaScript werkt het formulier als altijd. Komt er een andere pagina
+terug (inloggen), dan gaat de browser daarheen (`static/uren/app.js`).
+
 **Activiteiten** (`festival/activities.py`, `views_activities.py`): klussen
 naast de bouwdagen met een aantal plekken. Klaarzetten op Backstage
 (`/organisatie/activiteiten/`), inschrijven in de crew-app (`/activiteiten/`,

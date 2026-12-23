@@ -890,6 +890,70 @@
     document.body.addEventListener("uren-gewijzigd", () => window.setTimeout(refresh, 100));
   });
 
+  // Afvinken ververst alleen de eigen regel (hx-select haalt die uit de
+  // pagina waar de server naar terugstuurt). Komt er een andere pagina terug,
+  // zoals het inlogscherm na een verlopen sessie, ga daar dan gewoon heen:
+  // anders verdween de regel terwijl er niets bewaard was.
+  // Een melding onderin, voor wat geen eigen plek op de pagina heeft.
+  const snack = (text, error = false) => {
+    let host = document.querySelector(".snackbars");
+    if (!host) {
+      host = document.createElement("div");
+      host.className = "snackbars";
+      host.setAttribute("aria-live", "polite");
+      document.body.append(host);
+    }
+    host.querySelectorAll("[data-feedback-snackbar]").forEach(node => node.remove());
+    const bar = document.createElement("div");
+    bar.className = `snackbar${error ? " error" : ""}`;
+    bar.dataset.feedbackSnackbar = "true";
+    bar.setAttribute("role", error ? "alert" : "status");
+    const span = document.createElement("span");
+    span.textContent = text;
+    bar.append(span);
+    host.append(bar);
+    window.setTimeout(() => bar.remove(), error ? 10000 : 5000);
+  };
+  let rowFocus = null;
+  document.body.addEventListener("htmx:beforeSwap", event => {
+    const form = event.detail.requestConfig?.elt?.closest?.("form[hx-select]");
+    if (!form) return;
+    // Een fout (403, 404, 500) is geen omleiding: die meldt htmx:responseError.
+    const xhr = event.detail.xhr;
+    if (event.detail.isError || !xhr || xhr.status >= 300) return;
+    const landed = xhr.responseURL;
+    const there = landed ? new URL(landed, window.location.href) : null;
+    if (there && (there.origin !== window.location.origin || there.pathname !== window.location.pathname)) {
+      event.detail.shouldSwap = false;
+      window.location.assign(landed);
+      return;
+    }
+    // De melding van de server ("Klaar: ...") staat in de pagina die terugkomt;
+    // alleen de regel wordt vervangen, dus tonen we hem zelf.
+    const told = new DOMParser().parseFromString(event.detail.xhr.responseText || "", "text/html")
+      .querySelector(".snackbars [data-message]");
+    if (told) snack(told.querySelector("span")?.textContent.trim() || "", told.classList.contains("error"));
+    // Na het verversen staat de focus weer op dezelfde knop van die regel.
+    const row = form.closest("li[id]");
+    const buttons = row ? [...row.querySelectorAll("button")] : [];
+    rowFocus = row ? {id: row.id, index: buttons.indexOf(document.activeElement)} : null;
+  });
+  document.body.addEventListener("htmx:afterSettle", () => {
+    if (!rowFocus) return;
+    const {id, index} = rowFocus;
+    rowFocus = null;
+    if (index < 0) return;
+    // Is de regel uit de lijst verdwenen (een taak die klaar is), dan gaat de
+    // focus naar de lijst erboven in plaats van nergens heen.
+    const row = document.getElementById(id);
+    if (row) row.querySelectorAll("button")[index]?.focus({preventScroll: true});
+    else {
+      const main = document.getElementById("inhoud");
+      main?.setAttribute("tabindex", "-1");
+      main?.focus({preventScroll: true});
+    }
+  });
+
   // Geen netwerk of te traag: zonder melding leek een tik gelukt terwijl er
   // niets bewaard was.
   ["htmx:sendError", "htmx:timeout"].forEach(name => document.body.addEventListener(name, event => {
@@ -897,7 +961,7 @@
     const target = form?.querySelector(".inline-feedback")
       || event.detail.elt?.closest?.("li, tr, .task-card, .form-card, section")?.querySelector(".inline-feedback");
     const text = "Geen verbinding: niet bewaard. Probeer het opnieuw.";
-    if (!target) { window.alert(text); return; }
+    if (!target) { snack(text, true); return; }
     target.textContent = text;
     target.classList.add("error");
   }));

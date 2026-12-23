@@ -80,7 +80,7 @@ class TaskForm(_EditionScopedForm):
     class Meta:
         model = Task
         fields = [
-            "title", "phase", "task_list", "category", "assignee", "due_date", "priority",
+            "title", "phase", "task_list", "category", "assignee", "contact", "due_date", "priority",
             "event_day", "yearly", "description",
         ]
         widgets = {
@@ -95,6 +95,8 @@ class TaskForm(_EditionScopedForm):
         users = keeping(users, current)
         self.fields["assignee"].queryset = users
         self.fields["assignee"].empty_label = "Nog niemand"
+        self.fields["contact"].queryset = Contact.objects.order_by("name")
+        self.fields["contact"].empty_label = "Geen"
         self.fields["task_list"].empty_label = "Geen lijst"
         # Wie het niet kiest (snel toevoegen, een oud formulier), houdt wat er
         # al stond: een nieuwe taak is van vooraf.

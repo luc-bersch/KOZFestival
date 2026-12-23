@@ -87,6 +87,9 @@ def sponsors(query=""):
     return [SponsorRow(item) for item in items if name_key(item.name) not in known]
 
 
+QUICK_FIELDS = ("name", "kind", "person", "phone", "email")
+
+
 @org_required
 def contacts(request):
     form = ContactForm(request.POST or None, auto_id=NEW_IDS)
@@ -133,6 +136,11 @@ def contacts(request):
         "festival/contacts.html",
         {
             "form": form,
+            # Voor een nieuw contact is een naam en een nummer genoeg; de rest
+            # staat achter Meer velden (open als daar een fout in zit).
+            "main_fields": [form[name] for name in QUICK_FIELDS],
+            "more_fields": [field for field in form if field.name not in QUICK_FIELDS],
+            "more_open": any(field.errors for field in form if field.name not in QUICK_FIELDS),
             "query": query,
             "kind": kind,
             "groups": [

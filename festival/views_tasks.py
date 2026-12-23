@@ -22,7 +22,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from uren.audit import record_event
 
-from . import limits, notify, weekly
+from . import limits, notify, task_ask, weekly
 from .access import org_required, org_users
 from .files import MAX_FILES_PER_UPLOAD, fetch, serve, store_uploads
 from .forms import CommentForm, SubtaskForm, TaskForm
@@ -30,6 +30,7 @@ from .models import (
     Category,
     Decision,
     Edition,
+    Meeting,
     Phase,
     EventDay,
     Subtask,
@@ -276,7 +277,7 @@ def tasks(request):
     # die lijst. Zonder lijst blijft het wat het was: mijn taken op datum.
     in_list = current is not None or loose
     scope = request.GET.get("toon", "")
-    if scope not in {"mij", "alle", "klaar"}:
+    if scope not in {"mij", "alle", "niemand", "klaar"}:
         scope = "alle" if in_list or after else "mij"
     grouping = request.GET.get("per", "")
     if grouping not in GROUPINGS:
@@ -333,12 +334,15 @@ def tasks(request):
     counts = {
         "mij": open_items.filter(assignee=request.user).count(),
         "alle": open_items.count(),
+        "niemand": open_items.filter(assignee__isnull=True).count(),
         "klaar": items.filter(status=Task.Status.DONE).count(),
     }
     if scope == "mij":
         items = open_items.filter(assignee=request.user)
     elif scope == "alle":
         items = open_items
+    elif scope == "niemand":
+        items = open_items.filter(assignee__isnull=True)
     else:
         items = items.filter(status=Task.Status.DONE).order_by("-completed_at")
 
@@ -445,7 +449,7 @@ def tasks(request):
                     "current": scope == key,
                     "count": counts[key],
                 }
-                for key, label in (("mij", "Van mij"), ("alle", "Iedereen"), ("klaar", "Klaar"))
+                for key, label in (("mij", "Van mij"), ("alle", "Iedereen"), ("niemand", "Nog niemand"), ("klaar", "Klaar"))
             ],
             "grouping_label": GROUPINGS[grouping],
             # In de algemene weergave staat de categorie in het menu; de knop
@@ -514,6 +518,8 @@ def task_quick_add(request):
     category = Category.objects.filter(pk=as_id(request.POST.get("cat")), active=True).first()
     if category is not None and category.task_list_id:
         task_list = category.task_list  # de categorie bepaalt de lijst
+    # Getypt op de pagina van een overleg: dan hoort de actie daarbij.
+    meeting = Meeting.objects.filter(pk=as_id(request.POST.get("overleg")), edition=edition).first()
     after = request.POST.get("fase") == Phase.AFTER
     if after:
         task_list = None
@@ -538,6 +544,7 @@ def task_quick_add(request):
             # Wat na afloop moet, moet dat volgend jaar meestal weer.
             yearly=after,
             assignee=assignee,
+            meeting=meeting,
             created_by=request.user,
         )
         log(task, request.user, "Taak aangemaakt")
@@ -553,7 +560,7 @@ def task_quick_add(request):
 def task_detail(request, task_id):
     task = get_object_or_404(
         Task.objects.select_related(
-            "category", "task_list", "assignee", "event_day", "created_by", "completed_by"
+            "category", "task_list", "assignee", "event_day", "created_by", "completed_by", "contact"
         ),
         pk=task_id,
     )
@@ -564,6 +571,7 @@ def task_detail(request, task_id):
         "festival/task_detail.html",
         {
             "task": task,
+            "ask": task_ask.links(task),
             "task_phase": task.phase,
             "subtasks": subtasks,
             "subtasks_done": sum(1 for item in subtasks if item.done),

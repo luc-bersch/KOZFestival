@@ -24,6 +24,7 @@
   <div class="task-tags">{% if task.is_done %}<span class="tag success">Klaar</span>{% elif task.is_overdue %}<span class="tag error">Te laat</span>{% elif task.status == "bezig" %}<span class="tag warning">Bezig</span>{% endif %}{% if task.priority == "hoog" %}<span class="tag error">Hoge prioriteit</span>{% elif task.priority == "laag" %}<span class="tag neutral">Lage prioriteit</span>{% endif %}{% if task.yearly %}<span class="tag neutral">Jaarlijks</span>{% endif %}</div>
   <dl class="meta-list">
     <dt>Wie</dt><dd><form method="post" action="{% url 'festival_task_assign' task.pk %}" class="task-who">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><label class="chip{% if not task.assignee_id %} chip-action{% endif %}">{% icoon "ik" %}<span class="visually-hidden">Wie doet {{ task.title }}</span><select name="assignee" data-autosubmit><option value="">Nog niemand</option>{% for person in people %}<option value="{{ person.pk }}"{% if person.pk == task.assignee_id %} selected{% endif %}>{{ person.label }}</option>{% endfor %}{% if task.assignee_id and task.assignee_id not in people_ids %}<option value="{{ task.assignee_id }}" selected>{{ task.assignee }}</option>{% endif %}</select></label><button class="button text" type="submit" data-autosubmit-fallback>Opslaan</button></form></dd>
+    {% if ask.contact %}<dt>Contact</dt><dd><a href="{% url 'festival_contact_edit' ask.contact.pk %}">{{ ask.contact.name }}</a>{% if ask.contact.person %} · {{ ask.contact.person }}{% endif %}</dd>{% endif %}
     <dt>Klaar vóór</dt><dd>{% if task.due_date %}{{ task.due_date|datum }}{% else %}Geen datum{% endif %}</dd>
     {% if task.phase == "na" %}<dt>Wanneer</dt><dd><a href="{% url 'festival_tasks' %}?fase=na">Na afloop</a></dd>{% endif %}
     {% if task.meeting %}<dt>Uit</dt><dd><a href="{% url 'festival_meeting' task.meeting.pk %}">{{ task.meeting.title }}, {{ task.meeting.held_on|datum }}</a></dd>{% endif %}
@@ -32,6 +33,12 @@
     {% if task.event_day %}<dt>Eventdag</dt><dd>{{ task.event_day }} · {{ task.event_day.date|datum }}</dd>{% endif %}
     {% if task.is_done and task.completed_at %}<dt>Afgerond</dt><dd>{{ task.completed_at|moment }}{% if task.completed_by %} door {{ task.completed_by }}{% endif %}</dd>{% endif %}
   </dl>
+  <div class="task-ask print-hide" role="group" aria-label="Vraag stellen over deze taak">
+    {% if ask.whatsapp %}<a class="button tonal" href="{{ ask.whatsapp }}" target="_blank" rel="noopener noreferrer">{% icoon "bericht" %}WhatsApp {{ ask.first_name|default:ask.contact.name|truncatechars:18 }}</a>{% endif %}
+    {% if ask.tel %}<a class="button text" href="{{ ask.tel }}">{% icoon "telefoon" %}Bellen</a>{% endif %}
+    {% if ask.mail %}<a class="button text" href="{{ ask.mail }}">{% icoon "mail" %}Mailen</a>{% endif %}
+    <a class="button {% if ask.whatsapp %}text{% else %}tonal{% endif %}" href="{{ ask.share }}" target="_blank" rel="noopener noreferrer">{% icoon "bericht" %}{% if ask.whatsapp %}Naar iemand anders{% else %}Vraag sturen via WhatsApp{% endif %}</a>
+  </div>
   {% if task.description %}<p class="task-description event-text">{{ task.description }}</p>{% endif %}
 </div>
 

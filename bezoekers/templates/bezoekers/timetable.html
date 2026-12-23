@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}Bezoekersapp · {{ platform_name }}{% endblock %}
 {% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'bezoekers/beheer.css' %}"><script src="{% static 'bezoekers/beheer.js' %}" defer></script>{% endblock %}
-{% block page_title %}Bezoekersapp{% endblock %}
+{% block page_title %}Timetable{% endblock %}
 {% block page_actions %}
 {% hulp "Wat het publiek in de bezoekersapp ziet. Een act staat ook bij Bands; naam, dag en tijden zijn hier en daar dezelfde. Pas als een act zichtbaar is gemaakt, staat hij in de timetable van het publiek." %}
 <details class="sheet"{% if open_form == "act" %} open{% endif %}>

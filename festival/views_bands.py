@@ -12,6 +12,7 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db.models import Case, Count, F, Q, Value, When
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
 from uren import rate_limits
@@ -23,8 +24,19 @@ from .access import bands_required, is_org_member
 from .files import MAX_FILES_PER_UPLOAD, fetch, serve, store_uploads
 from .forms import ActForm, RiderItemForm
 from .models import RIDER_CATEGORY, Act, ActAttachment, Category, Edition, RiderKind, Task, TaskEvent
-from .shortcuts import no_edition, search_term, to_anchor, wanted
+from .shortcuts import back, no_edition, search_term, to_anchor, wanted
 from .views_runsheet import DAY_STARTS
+
+
+def _safe_next(request):
+    """Het scherm om naar terug te gaan, alleen als het een adres op deze
+    site is: het komt in een link op de pagina te staan."""
+    target = request.POST.get("next") or request.GET.get("next", "")
+    if target and url_has_allowed_host_and_scheme(
+        target, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return target
+    return ""
 
 
 def _manager_only(request):
@@ -193,8 +205,15 @@ def act_edit(request, act_id):
         # De riderregels horen bij de dag van de act.
         act.tasks.exclude(event_day=act.event_day).update(event_day=act.event_day)
         messages.success(request, "De band is bijgewerkt.")
+        # Vanuit het draaiboek aangepast: daar ook weer terug.
+        if request.POST.get("next"):
+            return back(request, "festival_runsheet")
         return _to_act(act)
-    return render(request, "festival/act_edit.html", {"form": form, "act": act})
+    return render(
+        request,
+        "festival/act_edit.html",
+        {"form": form, "act": act, "next": _safe_next(request)},
+    )
 
 
 @require_POST

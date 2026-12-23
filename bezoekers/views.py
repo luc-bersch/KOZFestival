@@ -773,6 +773,27 @@ def info_edit(request, block_id):
 
 @require_POST
 @org_required
+def info_visible(request, block_id):
+    """Een tekst zichtbaar maken of verbergen vanuit de lijst, zonder het
+    hele formulier te openen."""
+    block = get_object_or_404(InfoBlock, pk=block_id)
+    visible = request.POST.get("visible") == "1"
+    if visible != block.published:
+        block.published = visible
+        block.updated_by = request.user
+        block.save()
+        record_event(
+            "bezoekers.info_visibility",
+            target=block,
+            details={"title": block.title, "visible": block.published},
+        )
+        content.changed()
+    messages.success(request, f"Zichtbaar in de app: {block.title}" if visible else f"Verborgen: {block.title}")
+    return redirect(reverse("bezoekers_info") + f"#tekst-{block.pk}")
+
+
+@require_POST
+@org_required
 def info_delete(request, block_id):
     block = get_object_or_404(InfoBlock, pk=block_id)
     title = block.title

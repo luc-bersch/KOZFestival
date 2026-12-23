@@ -94,6 +94,7 @@
 .build-item { display: flex; align-items: stretch; gap: 4px; background: var(--card); border-radius: var(--r-m); scroll-margin-top: 96px; }
 .build-item > form:first-child { flex: 1; min-width: 0; display: flex; }
 .build-item > form:last-child:not(:first-child) { display: flex; align-items: center; padding-right: 4px; }
+.build-item > a.icon-button { align-self: center; }
 .build-tick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 10px 14px; border: 0; border-radius: var(--r-m); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .build-tick:hover { background: var(--state-hover); }
 .build-tick:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; }
@@ -160,6 +161,15 @@
 .task-group-head { display: flex; align-items: center; gap: 8px; margin: 0 4px 8px; font-size: 1rem; }
 .task-group-head .count { color: var(--on-surface-variant); font-size: .875rem; font-weight: 500; }
 .quick-add input { border-color: transparent; background: transparent; }
+.task-ask { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.more-chips { margin-top: 8px; }
+.more-chips > summary { display: inline-flex; list-style: none; cursor: pointer; }
+.more-chips > summary::-webkit-details-marker { display: none; }
+.more-chips[open] > summary { display: none; }
+.more-fields { margin-top: 8px; }
+.more-fields > summary { list-style: none; margin-left: -12px; }
+.more-fields > summary::-webkit-details-marker { display: none; }
+.more-fields[open] > summary { display: none; }
 /* Wie doet het: één keuzelijst in de rij, die meteen opslaat */
 .task-who { position: relative; z-index: 2; align-self: flex-start; display: flex; align-items: center; gap: 4px; max-width: 100%; margin-left: -4px; }
 .task-who .chip { min-width: 0; max-width: 100%; }

@@ -5,11 +5,11 @@
 {% block body_class %}page-narrow{% endblock %}
 {% block content %}
 <form method="post" class="form-card">
-  {% csrf_token %}
+  {% csrf_token %}{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
   {% include "uren/partials/form_fields.html" %}
   <div class="form-actions">
     <span class="inline-feedback" aria-live="polite"></span>
-    <a class="button text" href="{% url 'festival_act' act.pk %}" data-dialog-close>Annuleren</a>
+    <a class="button text" href="{% if next %}{{ next }}{% else %}{% url 'festival_act' act.pk %}{% endif %}" data-dialog-close>Annuleren</a>
     <button class="button filled" type="submit">Opslaan</button>
   </div>
 </form>

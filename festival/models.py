@@ -397,6 +397,17 @@ class Task(models.Model):
         max_length=10, choices=RiderKind.choices, blank=True, editable=False
     )
     due_date = models.DateField("klaar vóór", null=True, blank=True)
+    # Wie van buiten erbij helpt of erover gaat (de leverancier, de gemeente):
+    # op de taak staat dan een knop om die persoon een vraag te sturen.
+    contact = models.ForeignKey(
+        "Contact",
+        verbose_name="contact",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="tasks",
+        help_text="Wie van buiten hierbij helpt of erover gaat. Op de taak komt een knop om een vraag te sturen.",
+    )
     # De vergadering waar deze actie werd afgesproken.
     meeting = models.ForeignKey(
         Meeting, null=True, blank=True, editable=False, on_delete=models.SET_NULL, related_name="tasks"
