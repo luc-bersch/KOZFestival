@@ -14,6 +14,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import ProtectedError
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -561,7 +562,7 @@ def admin_devices(request):
         request,
         "uren/admin_devices.html",
         {
-            "locations": Location.objects.order_by("name"),
+            "locations": Location.objects.filter(deleted_at__isnull=True).order_by("name"),
             "kiosks": Kiosk.objects.filter(deleted_at__isnull=True)
             .select_related("location")
             .order_by("name"),
@@ -580,7 +581,7 @@ def admin_devices(request):
 
 @admin_required
 def location_edit(request, location_id):
-    location = get_object_or_404(Location, pk=location_id)
+    location = get_object_or_404(Location, pk=location_id, deleted_at__isnull=True)
     old = {"name": location.name, "active": location.active}
     affected_kiosks = list(
         Kiosk.objects.filter(
@@ -641,6 +642,7 @@ def location_edit(request, location_id):
             "title": "Werkplek aanpassen",
             "intro": "Wijzig de naam of maak deze werkplek tijdelijk onbeschikbaar.",
             "form": form,
+            "delete_location": location,
             "affected_devices": affected_devices,
             "confirm_disable_required": confirm_disable_required,
         },
@@ -798,6 +800,51 @@ def kiosk_reenroll(request, kiosk_id):
             "device_url": enrollment_url,
         },
     )
+
+
+@require_POST
+@admin_required
+def location_delete(request, location_id):
+    """Een werkplek weghalen. Is er nooit iets mee gedaan, dan verdwijnt hij
+    echt; hangen er uren of oude klokpunten aan, dan verdwijnt hij uit elke
+    lijst en blijven die uren staan."""
+    require_recent_passkey(request)
+    location = get_object_or_404(Location, pk=location_id, deleted_at__isnull=True)
+    back_to = f"{reverse('admin_devices')}?tab=werkplekken"
+    screens = Kiosk.objects.filter(location=location, deleted_at__isnull=True).count()
+    stickers = NFCTag.objects.filter(location=location, deleted_at__isnull=True).count()
+    if screens or stickers:
+        parts = []
+        if screens:
+            parts.append(f"{screens} QR-scherm{'en' if screens != 1 else ''}")
+        if stickers:
+            parts.append(f"{stickers} NFC-sticker{'s' if stickers != 1 else ''}")
+        tabs = " en ".join(
+            tab for tab, count in (("QR-schermen", screens), ("NFC-stickers", stickers)) if count
+        )
+        messages.error(
+            request,
+            f"{location.name} kan nog niet weg: er hoort nog {' en '.join(parts)} bij. "
+            f"Verwijder die eerst op het tabblad {tabs}, of zet ze daar op een andere werkplek.",
+        )
+        return redirect(back_to)
+    name = location.name
+    try:
+        with transaction.atomic():
+            record_event("location.deleted", target=location, details={"kept": False})
+            location.delete()
+    except ProtectedError:
+        # De naam komt vrij voor een nieuwe werkplek; bij oude uren staat erbij
+        # dat de plek is verwijderd.
+        location.active = False
+        location.deleted_at = timezone.now()
+        location.name = f"{name[:100]} (verwijderd {location.pk})"
+        location.save(update_fields=("active", "deleted_at", "name"))
+        record_event("location.deleted", target=location, details={"kept": True})
+        messages.success(request, f"De werkplek {name} is verwijderd. Geregistreerde uren blijven bewaard.")
+        return redirect(back_to)
+    messages.success(request, f"De werkplek {name} is verwijderd.")
+    return redirect(back_to)
 
 
 @require_POST

@@ -4,6 +4,7 @@ from decimal import Decimal
 from django import forms
 from django.conf import settings
 from django.contrib.auth.forms import UserCreationForm
+from django.db.models import Q
 from django.utils import timezone
 from . import iban as iban_tools
 from .services import manual_interval_issues
@@ -1860,6 +1861,15 @@ class LocationEditForm(forms.ModelForm):
         labels = {"name": "Naam", "active": "In gebruik"}
 
 
+def _live_locations(instance):
+    """Werkplekken om uit te kiezen: geen verwijderde, behalve de plek waar
+    dit klokpunt al op staat."""
+    live = Q(deleted_at__isnull=True)
+    if instance.pk and instance.location_id:
+        live |= Q(pk=instance.location_id)
+    return Location.objects.filter(live).order_by("name")
+
+
 class KioskForm(forms.ModelForm):
     class Meta:
         model = Kiosk
@@ -1874,6 +1884,7 @@ class KioskForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["location"].empty_label = "Kies een werkplek"
+        self.fields["location"].queryset = _live_locations(self.instance)
 
 
 class NFCTagForm(forms.ModelForm):
@@ -1889,6 +1900,7 @@ class NFCTagForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["location"].empty_label = "Kies een werkplek"
+        self.fields["location"].queryset = _live_locations(self.instance)
 
 
 

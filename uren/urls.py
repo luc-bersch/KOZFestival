@@ -251,6 +251,7 @@ urlpatterns = [
         name="availability_save",
     ),
     path("beheer/locaties/nieuw/", views.location_create, name="location_create"),
+    path("beheer/locaties/<int:location_id>/verwijderen/", views.location_delete, name="location_delete"),
     path(
         "beheer/locaties/<int:location_id>/aanpassen/",
         views.location_edit,

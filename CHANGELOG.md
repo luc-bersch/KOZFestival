@@ -1,5 +1,20 @@
 # Changelog
 
+## Werkplek verwijderen en een rondgang over alle schermen — 2026-12-23
+
+- **Werkplek verwijderen** (Beheer › Klokpunten › Werkplekken): open de
+  werkplek en kies *Verwijderen*. Hangt er nog een QR-scherm of NFC-sticker
+  aan, dan haal je die eerst weg. Uren die op de werkplek zijn geklokt blijven
+  bewaard; de naam komt vrij voor een nieuwe werkplek.
+- De namen in de onderbalk zijn weer 12 px (waren op smalle telefoons kleiner).
+- De keuzelijst *Wie* bij een taak is overal 44 px hoog en naast de knop even
+  hoog als die knop.
+- Sectiekoppen zijn op elke pagina even groot (ook Mijn account, een persoon
+  onder Beheer en Controle starten).
+- De browsertests (`make e2e`) werkten niet meer door een verouderde
+  inlogstap; die is hersteld en de ontwerptest volgt weer het huidige ontwerp.
+  `E2E_ARGS="-k design_system" bash scripts/test.sh e2e` draait één deel.
+
 ## Minder tikken in Backstage — 2026-12-23
 
 - **Afvinken zonder wachten**: een vinkje in Bouw en breek, de rider, het

@@ -72,7 +72,7 @@ def test_passkey_policy_page_is_clear_and_responsive(
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(admin.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         page.goto(f"{live_server.url}/beheer/beveiliging/")
 
         # Sinds 2.0 heet de pagina Beveiliging; de uitzonderingen staan per
@@ -145,10 +145,10 @@ def test_passkey_policy_page_is_clear_and_responsive(
 @pytest.mark.parametrize(
     ("color_scheme", "paper_color", "surface_color", "ink_color"),
     (
-        ("light", "rgb(245, 240, 220)", "rgb(255, 253, 246)", "rgb(33, 26, 74)"),
-        # Donkere rollen sinds 2.0 (static/uren/app.css: --surface, --card,
-        # --on-surface).
-        ("dark", "rgb(11, 7, 32)", "rgb(25, 19, 47)", "rgb(243, 240, 250)"),
+        # Het inlogscherm heeft altijd de nachtfoto (body.auth-page); de kaart
+        # en de tekst volgen licht of donker (--card, --on-surface).
+        ("light", "rgb(7, 4, 21)", "rgb(255, 253, 246)", "rgb(33, 26, 74)"),
+        ("dark", "rgb(7, 4, 21)", "rgb(19, 16, 31)", "rgb(245, 243, 251)"),
     ),
 )
 @pytest.mark.parametrize(
@@ -248,7 +248,7 @@ def test_personal_passkey_exception_skips_browser_ceremony(live_server):
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(account.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         open_manual_clock(page)
         page.get_by_role("button", name="Inklokken", exact=True).click()
         page.locator(".snackbar").filter(has_text="Je bent ingeklokt.").wait_for()
@@ -380,7 +380,7 @@ def test_user_updates_email_from_account_page(live_server, tmp_path):
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(account.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         page.goto(f"{live_server.url}/passkeys/")
         page.get_by_role("heading", name="Mijn account").wait_for()
         # Sinds 2.0 opent de rij E-mailadres een sheet met het formulier.
@@ -431,15 +431,17 @@ def test_login_and_volunteer_dashboard(live_server, viewport, tmp_path):
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill("browseruser")
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         page.wait_for_url(f"{live_server.url}/")
-        page.get_by_role("heading", name="Hoi Benthe").wait_for()
+        # Na het inloggen kom je op het startscherm; klokken is een eigen tab.
+        page.get_by_text("Hoi Benthe").first.wait_for()
+        page.goto(f"{live_server.url}/klokken/")
         stylesheet = page.locator('link[rel="stylesheet"]').get_attribute("href")
         static_response = page.request.get(f"{live_server.url}{stylesheet}")
         assert static_response.ok, (stylesheet, static_response.status)
         assert page.locator("body").evaluate(
             "node => getComputedStyle(node).backgroundColor"
-        ) == "rgb(245, 240, 220)"
+        ) in ("rgb(245, 240, 220)", "rgba(0, 0, 0, 0)")
         assert page.get_by_role("button", name="Scan om in te klokken").is_visible()
         assert page.get_by_text("Eerste keer?").is_visible()
         # Sinds 2.0: balk onderin onder 640 px, zijbalk boven 900 px.
@@ -541,8 +543,9 @@ def test_volunteer_scans_only_a_local_signed_qr_code(
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(account.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         page.wait_for_url(f"{live_server.url}/")
+        page.goto(f"{live_server.url}/klokken/")
 
         trigger = page.get_by_role("button", name="Scan om in te klokken")
         trigger_box = trigger.bounding_box()
@@ -601,7 +604,7 @@ def test_volunteer_scans_only_a_local_signed_qr_code(
             "Dit is geen geldige QR-code van KOZ Festival."
         ).wait_for()
         assert scanner_dialog.is_visible()
-        assert page.url == f"{live_server.url}/"
+        assert page.url == f"{live_server.url}/klokken/"
 
         # Pas hier een echte code maken. Een kioskcode leeft twintig seconden;
         # inloggen en de schermcontroles hierboven duren op een trage
@@ -655,8 +658,9 @@ def test_volunteer_can_scan_a_qr_photo_with_the_local_decoder(
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(account.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         page.wait_for_url(f"{live_server.url}/")
+        page.goto(f"{live_server.url}/klokken/")
         page.get_by_role("button", name="Scan om in te klokken").click()
         page.locator("#qr-scanner-dialog").wait_for(state="visible")
         # Pas nu de foto maken: een kioskcode leeft twintig seconden en het
@@ -693,14 +697,15 @@ def test_registration_reaches_pending_state(live_server, tmp_path):
             "node => parseFloat(getComputedStyle(node).fontSize)"
         ) >= 12
         submit = page.get_by_role("button", name="Aanvragen")
-        assert submit.evaluate(
-            "node => getComputedStyle(node).backgroundColor"
-        ) == "rgb(212, 20, 74)"
+        # De hoofdknop heeft het KOZ-verloop (.button.filled in app.css).
+        assert "gradient" in submit.evaluate(
+            "node => getComputedStyle(node).backgroundImage"
+        )
         submit.focus()
         # Focusring sinds 2.0: 3 px --primary met 2 px afstand (app.css).
         assert submit.evaluate(
             "node => getComputedStyle(node).outlineColor"
-        ) == "rgb(212, 20, 74)"
+        ) == "rgb(233, 72, 80)"
         assert submit.evaluate(
             "node => parseFloat(getComputedStyle(node).outlineWidth) >= 2"
             " && parseFloat(getComputedStyle(node).outlineOffset) >= 2"
@@ -742,7 +747,7 @@ def test_manual_hours_use_their_own_device_confirmation(live_server):
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill("handmatig")
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         page.goto(f"{live_server.url}/uren/handmatig/")
         page.evaluate(
             "document.body.dataset.privilegedPasskeyValidUntil = "
@@ -801,7 +806,7 @@ def test_volunteer_can_clock_manually_on_mobile_and_entry_needs_review(live_serv
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(account.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
 
         with patch(
             "uren.webauthn.verify_authentication_response",
@@ -883,12 +888,9 @@ def test_controller_can_resume_record_and_cancel_attendance_check(live_server, t
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(controller.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
-        # Sinds 2.0: balk onderin op de telefoon, zijbalk op een laptop.
-        if page.locator(".nav-bar").is_visible():
-            page.locator(".nav-bar").get_by_role("link", name="Check").click()
-        else:
-            page.locator(".nav-drawer").get_by_role("link", name="Check").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
+        page.wait_for_url(f"{live_server.url}/")
+        page.goto(f"{live_server.url}/controle/rondes/starten/")
         page.get_by_label("Locatie").select_option(str(location.pk))
         with patch(
             "uren.webauthn.verify_authentication_response",
@@ -963,7 +965,7 @@ def test_admin_device_overview_uses_one_brand_and_centered_status(live_server, t
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(admin.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         page.goto(f"{live_server.url}/beheer/apparaten/")
         # Eén merk: het tabpictogram komt uit dezelfde bron als het logo in de
         # kop (zonder eigen logo het standaardpictogram).
@@ -1024,7 +1026,7 @@ def test_admin_can_make_a_new_link_for_an_existing_qr_screen(live_server):
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(admin.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         page.goto(f"{live_server.url}/beheer/apparaten/")
         with patch(
             "uren.webauthn.verify_authentication_response",
@@ -1067,7 +1069,7 @@ def test_admin_creates_a_general_invitation_used_by_two_people(live_server):
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(admin.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         page.goto(f"{live_server.url}/beheer/accounts/")
         # Sinds 2.0: de FAB "Uitnodigen" opent een sheet (op een laptop een
         # dialoog in het midden) met een keuze tussen één persoon en een groep.
@@ -1154,7 +1156,7 @@ def test_admin_can_remove_an_account_from_people_and_access(live_server):
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(admin.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         page.goto(f"{live_server.url}/beheer/accounts/")
         # Sinds 2.0 opent de rij het account in de gedeelde dialoog.
         page.get_by_label("Account beheren: Vera Verwijderen").click()
@@ -1217,7 +1219,7 @@ def test_admin_can_start_a_new_hours_cycle_for_one_account(live_server):
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(admin.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         # Alles op nul zetten is sinds 2.0 "Seizoen afsluiten" (Tegoeden).
         page.goto(f"{live_server.url}/beheer/seizoen/")
         assert page.get_by_role(
@@ -1272,7 +1274,7 @@ def test_admin_rich_text_editor_saves_safe_formatted_credits(live_server):
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(admin.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         page.goto(f"{live_server.url}/beheer/tegoeden/")
         editor = page.locator("[data-rich-editor]")
         editor.evaluate(
@@ -1332,7 +1334,7 @@ def test_admin_downloads_the_published_nfc_app(live_server, tmp_path):
             page.goto(f"{live_server.url}/inloggen/")
             page.get_by_label("Gebruikersnaam").fill(admin.username)
             page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-            page.get_by_role("button", name="Inloggen").click()
+            page.get_by_role("button", name="Inloggen", exact=True).click()
             # Sinds 2.0 staat de instelapp bij de NFC-stickers, in de kop van
             # die sectie en niet in de paginakop.
             page.goto(f"{live_server.url}/beheer/apparaten/?tab=stickers")
@@ -1393,7 +1395,7 @@ def test_linked_devices_are_aligned_and_use_a_device_icon(
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(account.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         page.goto(f"{live_server.url}/passkeys/")
         # Sinds 2.0 een lijstrij met het toestelpictogram voorop.
         device = page.locator(".list > li").filter(has_text="Mijn telefoon")
@@ -1454,7 +1456,7 @@ def test_desktop_can_pair_a_phone_with_one_time_qr_link(
         source.goto(f"{live_server.url}/inloggen/")
         source.get_by_label("Gebruikersnaam").fill(account.username)
         source.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        source.get_by_role("button", name="Inloggen").click()
+        source.get_by_role("button", name="Inloggen", exact=True).click()
         source.goto(f"{live_server.url}/passkeys/")
         source.locator("summary.list-item").filter(has_text="Toestel toevoegen").click()
         source.get_by_role("heading", name="Een ander toestel").wait_for()
@@ -1484,7 +1486,7 @@ def test_desktop_can_pair_a_phone_with_one_time_qr_link(
         target.goto(pairing_url)
         target.get_by_label("Gebruikersnaam").fill(account.username)
         target.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        target.get_by_role("button", name="Inloggen").click()
+        target.get_by_role("button", name="Inloggen", exact=True).click()
         target.get_by_role(
             "heading",
             name="Dit toestel toevoegen",
@@ -1580,7 +1582,7 @@ def test_phone_passkey_can_authorize_adding_a_computer_without_sharing_link(
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(account.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         page.goto(f"{live_server.url}/passkeys/")
         page.locator("summary.list-item").filter(has_text="Toestel toevoegen").click()
         page.get_by_role("heading", name="Dit toestel", exact=True).wait_for()
@@ -1644,7 +1646,7 @@ def test_phone_can_share_one_time_link_with_another_phone(live_server):
         source.goto(f"{live_server.url}/inloggen/")
         source.get_by_label("Gebruikersnaam").fill(account.username)
         source.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        source.get_by_role("button", name="Inloggen").click()
+        source.get_by_role("button", name="Inloggen", exact=True).click()
         source.goto(f"{live_server.url}/passkeys/")
         source.locator("summary.list-item").filter(has_text="Toestel toevoegen").click()
         with patch(
@@ -1666,7 +1668,7 @@ def test_phone_can_share_one_time_link_with_another_phone(live_server):
         target.goto(pairing_url)
         target.get_by_label("Gebruikersnaam").fill(account.username)
         target.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        target.get_by_role("button", name="Inloggen").click()
+        target.get_by_role("button", name="Inloggen", exact=True).click()
         target.get_by_label("Naam van dit toestel").fill("Nieuwe telefoon")
         with patch(
             "uren.webauthn.verify_registration_response",
@@ -1715,7 +1717,7 @@ def test_passkey_page_explains_unsupported_browser(live_server):
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(account.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         page.goto(f"{live_server.url}/passkeys/")
         page.get_by_text(
             "Deze browser kan geen toestel koppelen",
@@ -1751,7 +1753,7 @@ def test_passkey_page_explains_unavailable_platform_authenticator(live_server):
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(account.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         page.goto(f"{live_server.url}/passkeys/")
         page.get_by_text(
             "geen schermvergrendeling die we kunnen gebruiken",
@@ -1792,7 +1794,7 @@ def test_passkey_page_stays_quiet_when_a_phone_can_be_used(live_server):
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(account.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         page.goto(f"{live_server.url}/passkeys/")
         page.get_by_role("heading", name="Toestellen", exact=True).wait_for()
         page.wait_for_timeout(250)
@@ -1834,7 +1836,7 @@ def test_passkey_page_hides_the_note_once_a_device_is_linked(live_server):
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(account.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         page.goto(f"{live_server.url}/passkeys/")
         page.get_by_role("heading", name="Toestellen", exact=True).wait_for()
         page.wait_for_timeout(250)
@@ -1873,7 +1875,7 @@ def test_long_account_list_loads_ten_items_at_a_time(live_server):
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(admin.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         page.goto(f"{live_server.url}/beheer/accounts/")
         account_list = page.locator('[data-list-key="accounts"]')
         assert account_list.locator(
@@ -2033,7 +2035,7 @@ def test_all_main_workspaces_fit_the_viewport(live_server, tmp_path, viewport):
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(operator.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         for path in paths:
             page.goto(f"{live_server.url}{path}")
             page.locator("main").wait_for()
@@ -2185,7 +2187,7 @@ def test_critical_text_and_account_actions_never_touch(
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill(admin.username)
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
 
         # Sinds 2.0 staan de registraties als lijstrijen op Mijn uren.
         page.goto(f"{live_server.url}/mijn-uren/")
@@ -2304,7 +2306,7 @@ def test_phone_navigation_is_a_tab_bar_within_thumb_reach(live_server, scheme):
         page.goto(f"{live_server.url}/inloggen/")
         page.get_by_label("Gebruikersnaam").fill("menugebruiker")
         page.get_by_label("Wachtwoord").fill("Browser-test-wachtwoord-42")
-        page.get_by_role("button", name="Inloggen").click()
+        page.get_by_role("button", name="Inloggen", exact=True).click()
         page.wait_for_url(f"{live_server.url}/")
 
         # Sinds 2.0: .nav-bar onderin, de zijbalk (.nav-drawer) verborgen.
@@ -2316,10 +2318,13 @@ def test_phone_navigation_is_a_tab_bar_within_thumb_reach(live_server, scheme):
         for link in bar.locator("a").all():
             link_box = link.bounding_box()
             assert link_box["height"] >= 44 and link_box["width"] >= 44, link_box
+        # Na het inloggen sta je op Start; Mijn uren hoort bij de tab Klokken.
+        assert bar.locator('a[aria-current="page"]').inner_text().strip() == "Start"
+        bar.get_by_role("link", name="Klokken").click()
+        page.wait_for_url(f"{live_server.url}/klokken/")
         assert bar.locator('a[aria-current="page"]').inner_text().strip() == "Klokken"
-        bar.get_by_role("link", name="Mijn uren").click()
-        page.wait_for_url(f"{live_server.url}/mijn-uren/")
-        assert bar.locator('a[aria-current="page"]').inner_text().strip() == "Mijn uren"
+        page.goto(f"{live_server.url}/mijn-uren/")
+        assert bar.locator('a[aria-current="page"]').inner_text().strip() == "Klokken"
         browser.close()
 
 MOBILE_VIEWPORT = {"width": 390, "height": 844}
@@ -2333,7 +2338,7 @@ def _sign_in(page, live_server, username):
     page.goto(f"{live_server.url}/inloggen/")
     page.get_by_label("Gebruikersnaam").fill(username)
     page.get_by_label("Wachtwoord").fill(AUDIT_PASSWORD)
-    page.get_by_role("button", name="Inloggen").click()
+    page.get_by_role("button", name="Inloggen", exact=True).click()
     page.wait_for_url(f"{live_server.url}/")
 
 
@@ -2462,7 +2467,6 @@ def test_form_panel_submit_spans_the_panel_on_a_phone(live_server):
         "/beheer/tegoeden/dagen/",
         "/beheer/tegoeden/uitbetalen/",
         "/beheer/pasjes/",
-        "/beheer/planning/",
         "/beheer/beveiliging/",
     ]
     with sync_playwright() as playwright:

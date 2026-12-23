@@ -284,6 +284,34 @@ class DeviceProvisioningTests(TestCase):
         self.assertEqual(kiosk.location, other)
         self.assertEqual(kiosk.clock_mode, "clock_in")
 
+    def test_a_workplace_can_be_deleted(self):
+        back = f"{reverse('admin_devices')}?tab=werkplekken"
+        # Nooit gebruikt: echt weg.
+        unused = Location.objects.create(name="Nooit gebruikt")
+        self.assertEqual(self.client.get(reverse("location_delete", args=[unused.pk])).status_code, 405)
+        self.assertRedirects(self.client.post(reverse("location_delete", args=[unused.pk])), back)
+        self.assertFalse(Location.objects.filter(pk=unused.pk).exists())
+        # Met een klokpunt eraan: eerst dat klokpunt weg.
+        used = Location.objects.create(name="Met scherm")
+        kiosk = Kiosk.objects.create(name="Scherm", location=used)
+        self.client.post(reverse("location_delete", args=[used.pk]))
+        used.refresh_from_db()
+        self.assertIsNone(used.deleted_at)
+        # Een verwijderd klokpunt verwijst er nog naar: uit de lijst, de naam vrij.
+        self.client.post(reverse("kiosk_delete", args=[kiosk.pk]))
+        self.assertRedirects(self.client.post(reverse("location_delete", args=[used.pk])), back)
+        used.refresh_from_db()
+        self.assertIsNotNone(used.deleted_at)
+        self.assertFalse(used.active)
+        page = self.client.get(back).content.decode()
+        self.assertNotIn("Met scherm", page)
+        self.assertEqual(self.client.get(reverse("location_edit", args=[used.pk])).status_code, 404)
+        # Een verwijderde werkplek is niet meer te kiezen bij een nieuw klokpunt.
+        self.assertNotIn(f'<option value="{used.pk}"', self.client.get(reverse("admin_devices")).content.decode())
+        self.client.post(reverse("kiosk_create"), {"kiosk-name": "Nieuw scherm", "kiosk-location": used.pk, "kiosk-clock_mode": "toggle"})
+        self.assertFalse(Kiosk.objects.filter(name="Nieuw scherm").exists())
+        Location.objects.create(name="Met scherm")
+
     def test_deleted_devices_disappear_but_history_record_is_preserved(self):
         tag = NFCTag.objects.create(name="Oude sticker", location=self.location)
         kiosk = Kiosk.objects.create(name="Oud scherm", location=self.location)

@@ -32,8 +32,8 @@ muur van uitleg. Eén taak per scherm, weinig tekst, uitleg achter een `?`.
 - Rubik voor alles, in drie diktes: 400, 500 en 600 ✓. Bebas Neue alleen voor het
   merk, grote getallen (`.stat-value`, `.big-number`, `.hero-title`) en de kiosk.
 - Typografieschaal ✓: 12 (labels, meta), 13 (uitleg onder een veld), 14 (lijst-
-  subtekst, knoppen), 16 (tekst, lijsttitels, sectiekoppen), 22 (paginatitel op
-  telefoon), 24 (titel van een los scherm), 28 (paginatitel op laptop).
+  subtekst, knoppen), 16 (tekst, lijsttitels), 22 (paginatitel op
+  telefoon), 24 (sectiekop, titel van een los scherm), 28 (paginatitel op laptop).
 - Vormen: 6 (statuslabel), 8 (veld, menu), 12 (kaart, lijst), 16 (FAB), 28
   (dialoog, sheet), rond (knoppen, chips).
 - Geen schaduwen op kaarten; alleen zwevende lagen (menu, FAB, dialoog,

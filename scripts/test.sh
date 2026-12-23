@@ -17,8 +17,9 @@ set -euo pipefail
 MODE="${1:-unit}"
 case "$MODE" in
   unit) PYTEST='python -m pytest -q -p no:cacheprovider' ;;
-  e2e)  PYTEST='python -m playwright install --with-deps chromium >/dev/null
-    python -m pytest -q -p no:cacheprovider -o addopts= -m e2e' ;;
+  # E2E_ARGS="-k design_system" draait een deel van de suite.
+  e2e)  PYTEST="python -m playwright install --with-deps chromium >/dev/null
+    python -m pytest -q -p no:cacheprovider -o addopts= -m e2e ${E2E_ARGS:-}" ;;
   *) echo "Onbekende modus: $MODE (unit of e2e)" >&2; exit 2 ;;
 esac
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

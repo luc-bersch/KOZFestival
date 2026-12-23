@@ -23,4 +23,10 @@
     {% endif %}
   </div>
 </form>
+{% if delete_location %}
+<form method="post" action="{% url 'location_delete' delete_location.pk %}" class="form-card" data-requires-passkey data-confirm="Werkplek ‘{{ delete_location.name }}’ verwijderen?&#10;Geregistreerde uren blijven bewaard." data-confirm-label="Verwijderen">
+  {% csrf_token %}
+  <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button danger" type="submit">Verwijderen</button></div>
+</form>
+{% endif %}
 {% endblock %}

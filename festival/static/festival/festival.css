@@ -173,7 +173,9 @@
 /* Wie doet het: één keuzelijst in de rij, die meteen opslaat */
 .task-who { position: relative; z-index: 2; align-self: flex-start; display: flex; align-items: center; gap: 4px; max-width: 100%; margin-left: -4px; }
 .task-who .chip { min-width: 0; max-width: 100%; }
-.task-who select, .quick-who select { max-width: 11rem; text-overflow: ellipsis; }
+.task-who select, .quick-who select { max-width: 11rem; text-overflow: ellipsis; min-height: 44px; }
+/* Naast de knop even hoog als die knop. */
+.quick-who::before { inset: 0; }
 .meta-list .task-who { margin: -8px 0 -8px -4px; }
 .quick-add { flex-wrap: wrap; }
 .quick-add .field { flex: 1 1 100%; }

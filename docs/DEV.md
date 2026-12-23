@@ -155,6 +155,8 @@ Voor browserflows, in Docker zonder iets op de host te installeren:
 
 ```bash
 make e2e          # = bash scripts/test.sh e2e, zo'n tien minuten
+E2E_ARGS="-k design_system" bash scripts/test.sh e2e   # een deel van de suite
+# Op Windows (Git Bash): zet er MSYS_NO_PATHCONV=1 voor.
 ```
 
 Lokaal in een eigen venv kan ook:

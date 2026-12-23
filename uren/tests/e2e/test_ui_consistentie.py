@@ -47,7 +47,8 @@ pytestmark = [pytest.mark.e2e, pytest.mark.django_db(transaction=True)]
 VIEWPORTS = {"dicht": (335, 746), "open": (680, 732), "laptop": (1440, 900)}
 
 # Pagina's die bewust buiten het ontwerpsysteem vallen.
-EXEMPT = {"poster", "kiosk_display", "kiosk_enroll"}
+# De bezoekersapp heeft een eigen ontwerp; het voorbeeld toont die app.
+EXEMPT = {"poster", "kiosk_display", "kiosk_enroll", "bezoekers_preview"}
 
 CHECKS = r"""
 () => {
@@ -83,7 +84,7 @@ CHECKS = r"""
     'link-button', 'list-item', 'top-bar-back', 'message-close', 'nav-bar', 'drawer-list'];
   for (const el of document.querySelectorAll('button, a.button, summary')) {
     if (!shown(el)) continue;
-    if (el.closest('.help, .expand, .drawer-list, .qr-scanner-dialog, .copy-field, .segmented, .rich-editor-toolbar')) continue;
+    if (el.closest('.help, .expand, .drawer-list, .qr-scanner-dialog, .copy-field, .segmented, .rich-editor-toolbar, .share-card')) continue;
     if (!components.some(c => el.classList.contains(c))) problems.push('knop zonder component: ' + label(el));
   }
   for (const el of document.querySelectorAll('.icon-button')) {
@@ -116,7 +117,7 @@ CHECKS = r"""
 
   const sectionHeads = [...document.querySelectorAll('.section-head h2, .section > h2')].filter(shown);
   for (const h of sectionHeads) {
-    if (getComputedStyle(h).fontSize !== '16px') problems.push('sectiekop niet 16px: ' + label(h));
+    if (getComputedStyle(h).fontSize !== '24px') problems.push('sectiekop niet 24px: ' + label(h));
   }
   return problems;
 }

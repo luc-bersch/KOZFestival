@@ -233,6 +233,9 @@ class User(AbstractUser):
 class Location(models.Model):
     name = models.CharField(max_length=120, unique=True)
     active = models.BooleanField(default=True)
+    # Een werkplek waar ooit uren op zijn geklokt kan niet echt weg: die uren
+    # verwijzen ernaar. Verwijderd betekent dan: uit elke lijst, de uren blijven.
+    deleted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ("name",)
@@ -2918,6 +2921,7 @@ class AuditEvent(models.Model):
         "export.created": "Bestand gedownload",
         "location.created": "Werkplek toegevoegd",
         "location.updated": "Werkplek aangepast",
+        "location.deleted": "Werkplek verwijderd",
         "kiosk.created": "QR-scherm toegevoegd",
         "kiosk.updated": "QR-scherm aangepast",
         "kiosk.revoked": "QR-scherm uitgeschakeld",

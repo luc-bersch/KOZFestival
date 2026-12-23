@@ -1343,11 +1343,11 @@ html {
 }
 
 /* Koppen in het merklettertype. */
-.top-bar-title, .section-head h2, .auth-card h1, .dialog-head h2 {
+.top-bar-title, .section-head h2, .section > h2, .auth-card h1, .dialog-head h2 {
   font-family: var(--font-display); font-weight: 400; letter-spacing: .03em;
 }
 .top-bar-title { font-size: 1.875rem; line-height: 2.25rem; }
-.section-head h2 { font-size: 1.5rem; line-height: 1.75rem; }
+.section-head h2, .section > h2 { font-size: 1.5rem; line-height: 1.75rem; }
 .section-head h2 .count { font-family: var(--font-ui); font-size: .875rem; font-weight: 600; letter-spacing: 0; }
 .auth-card h1 { font-size: 2rem; line-height: 2.25rem; }
 .dialog-head h2 { font-size: 1.625rem; line-height: 2rem; }
@@ -1439,4 +1439,5 @@ body.auth-page {
 }
 /* Vijf namen naast elkaar op een smalle telefoon: iets kleiner, nooit afgebroken. */
 .nav-bar a > span:last-child { white-space: nowrap; }
-@media (max-width: 400px) { .nav-bar a { font-size: .6875rem; } }
+/* Niet kleiner dan 12 px (docs/UI.md): de ruimte komt van de rand en de spatiëring. */
+@media (max-width: 400px) { .nav-bar { padding-inline: 0; } .nav-bar a { letter-spacing: -.02em; } }

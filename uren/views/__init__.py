@@ -71,6 +71,7 @@ from .beheer_uren import (  # noqa: F401
     kiosk_reenroll,
     kiosk_revoke,
     location_create,
+    location_delete,
     location_edit,
     poster,
     poster_qr,
