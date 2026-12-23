@@ -1113,3 +1113,59 @@
 document.addEventListener("click", event => {
   if (event.target.closest("[data-print]")) window.print();
 });
+
+// Onderbalk altijd in beeld. In de geïnstalleerde app op een iPhone kan het
+// scherm na het inloggen op het andere adres hoger zijn dan wat je ziet
+// (de ruimte van het toetsenbord blijft hangen): de onderbalk en de laatste
+// regels vallen dan onder de rand. Het zichtbare deel (visualViewport) klopt
+// wel; het verschil gaat als --vv-gap naar de opmaak (app.css), die alles aan
+// de onderrand omhoog zet. Alleen in de geïnstalleerde app: een gewone browser
+// heeft balken die in- en uitschuiven en daar hoort een verschil bij.
+(() => {
+  const view = window.visualViewport;
+  const installed = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  if (!view || !installed) return;
+  const root = document.documentElement;
+  const TEXT = /^(text|search|email|number|tel|url|password|date|time|datetime-local|month|week)$/;
+  let current = 0;
+  let queued = false;
+  const typing = () => {
+    const el = document.activeElement;
+    if (!el) return false;
+    if (el.isContentEditable || el.tagName === "TEXTAREA") return true;
+    return el.tagName === "INPUT" && TEXT.test(el.type);
+  };
+  const measure = () => {
+    queued = false;
+    // Tijdens typen (toetsenbord) of inzoomen hoort het verschil erbij: laat
+    // staan wat er stond.
+    if (typing() || Math.abs(view.scale - 1) >= 0.01) return;
+    let gap = Math.round(window.innerHeight - view.height - view.offsetTop);
+    if (gap < 8) gap = 0;
+    if (gap === current) return;
+    current = gap;
+    // Via het CSSOM, dus toegestaan onder style-src 'self'.
+    if (gap) root.style.setProperty("--vv-gap", `${gap}px`);
+    else root.style.removeProperty("--vv-gap");
+  };
+  const soon = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(measure);
+  };
+  const later = () => setTimeout(soon, 300);
+  view.addEventListener("resize", soon);
+  window.addEventListener("resize", soon);
+  window.addEventListener("pageshow", soon);
+  window.addEventListener("orientationchange", later);
+  document.addEventListener("focusout", later);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) soon(); });
+  soon();
+})();
+
+// Inloggen: het toetsenbord dicht voordat de pagina wisselt, zodat een iPhone
+// de ruimte ervan niet meeneemt naar het volgende scherm.
+document.addEventListener("submit", event => {
+  const el = document.activeElement;
+  if (event.target.closest(".auth-card") && el && typeof el.blur === "function") el.blur();
+});

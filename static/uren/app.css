@@ -1441,3 +1441,20 @@ body.auth-page {
 .nav-bar a > span:last-child { white-space: nowrap; }
 /* Niet kleiner dan 12 px (docs/UI.md): de ruimte komt van de rand en de spatiëring. */
 @media (max-width: 400px) { .nav-bar { padding-inline: 0; } .nav-bar a { letter-spacing: -.02em; } }
+
+/* Zichtbaar scherm lager dan het scherm waar de browser mee rekent (iPhone,
+   geïnstalleerde app): app.js zet het verschil in --vv-gap en alles wat aan de
+   onderrand hangt schuift mee omhoog. */
+@media (max-width: 639px) {
+  .nav-bar { bottom: var(--vv-gap, 0px); }
+  body.has-nav .app-frame { padding-bottom: calc(var(--nav-bar) + env(safe-area-inset-bottom) + var(--vv-gap, 0px)); }
+  .fab { bottom: calc(var(--nav-bar) + env(safe-area-inset-bottom) + 16px + var(--vv-gap, 0px)); }
+  body:not(.has-nav) .fab, body.no-nav .fab { bottom: calc(16px + env(safe-area-inset-bottom) + var(--vv-gap, 0px)); }
+  .snackbars, .help-panel { bottom: calc(var(--nav-bar) + env(safe-area-inset-bottom) + 16px + var(--vv-gap, 0px)); }
+  body:not(.has-nav) .snackbars, body:not(.has-nav) .help-panel { bottom: calc(16px + env(safe-area-inset-bottom) + var(--vv-gap, 0px)); }
+  body:has(.fab) .snackbars { bottom: calc(var(--nav-bar) + env(safe-area-inset-bottom) + 88px + var(--vv-gap, 0px)); }
+  .bottom-action { bottom: calc(var(--nav-bar) + env(safe-area-inset-bottom) + var(--vv-gap, 0px)); }
+  html:has(body.has-nav) { scroll-padding-bottom: calc(var(--nav-bar) + env(safe-area-inset-bottom) + 16px + var(--vv-gap, 0px)); }
+  .app-dialog { inset: auto 0 var(--vv-gap, 0px) 0; }
+  details.sheet > .sheet-panel { bottom: var(--vv-gap, 0px); }
+}

@@ -1,5 +1,13 @@
 # Changelog
 
+## Onderbalk blijft in beeld op de iPhone — 2026-12-23
+
+- In de geïnstalleerde app op een iPhone kon na het inloggen de onderbalk
+  onder de rand van het scherm vallen, met de laatste regels van de pagina
+  erbij. De app meet nu het zichtbare scherm en zet de onderbalk, meldingen,
+  de plusknop en schuifpanelen daarop. Bij het inloggen gaat het toetsenbord
+  eerst dicht. Niet op een echte iPhone kunnen testen; wel nagebootst.
+
 ## Werkplek verwijderen en een rondgang over alle schermen — 2026-12-23
 
 - **Werkplek verwijderen** (Beheer › Klokpunten › Werkplekken): open de
