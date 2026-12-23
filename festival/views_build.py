@@ -233,8 +233,8 @@ def build_item_add(request, list_id):
         last = build_list.items.filter(kind=item.kind).aggregate(last=Max("position"))["last"]
         item.position = (last or 0) + 1
         item.save()
-    kind = form.cleaned_data.get("kind") if form.is_valid() else ""
-    return _to_list(build_list, f"soort-{kind}" if kind else "toevoegen")
+    # Terug naar het formulier: wie een lijst vult, tikt de regels achter elkaar in.
+    return _to_list(build_list, "toevoegen")
 
 
 @require_POST

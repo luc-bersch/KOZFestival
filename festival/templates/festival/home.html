@@ -78,7 +78,7 @@
     {% for item in decisions %}
     <li>
       <div class="item-main">
-        <span class="item-title"><a class="item-link" href="{% url 'festival_decisions' %}">{{ item.title }}</a></span>
+        <span class="item-title"><a class="item-link" href="{% url 'festival_decision_edit' item.pk %}" data-dialog>{{ item.title }}</a></span>
         <span class="item-sub event-text">{{ item.text|truncatechars:140 }}</span>
         <span class="item-sub">{% if item.event_day %}{{ item.event_day }}{% else %}Algemeen{% endif %} · {{ item.decided_on|datum }}</span>
       </div>

@@ -115,6 +115,7 @@ def test_state_only_changes_through_post(client, organiser, edition):
     step = Subtask.objects.create(task=task, title="Stap")
     for name, pk in (
         ("festival_task_status", task.pk),
+        ("festival_task_assign", task.pk),
         ("festival_task_delete", task.pk),
         ("festival_subtask_toggle", step.pk),
         ("festival_subtask_delete", step.pk),

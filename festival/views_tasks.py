@@ -23,7 +23,7 @@ from django.views.decorators.http import require_GET, require_POST
 from uren.audit import record_event
 
 from . import limits, notify, weekly
-from .access import org_required
+from .access import org_required, org_users
 from .files import MAX_FILES_PER_UPLOAD, fetch, serve, store_uploads
 from .forms import CommentForm, SubtaskForm, TaskForm
 from .models import (
@@ -68,6 +68,15 @@ PRIORITY_RANK = Case(
     default=Value(2),
     output_field=IntegerField(),
 )
+
+
+def people_for(user):
+    """De keuzelijst Wie: jijzelf bovenaan, dan de rest op naam."""
+    people = [{"pk": person.pk, "label": str(person)} for person in org_users()]
+    mine = [person for person in people if person["pk"] == user.pk]
+    for person in mine:
+        person["label"] = f"Ik ({person['label']})"
+    return mine + [person for person in people if person["pk"] != user.pk]
 
 
 def log(task, actor, text):
@@ -232,6 +241,7 @@ def tasks(request):
     lists = [] if after else list(TaskList.objects.all())
     current, loose = _chosen_list(request, lists)
 
+    people = people_for(request.user)
     form = TaskForm(
         request.POST or None,
         edition=edition,
@@ -448,7 +458,12 @@ def tasks(request):
                 for key, label in GROUPINGS.items()
             ],
             "hidden": {key: value for key, value in params.items() if value and key != "q"},
+            "people": people,
+            "people_ids": {person["pk"] for person in people},
             "quick": {
+                # Wie je het laatst koos blijft staan: zo wijs je een rij
+                # taken uit een overleg achter elkaar aan dezelfde toe.
+                "who": request.user.pk if scope == "mij" else request.session.get(QUICK_WHO),
                 "list": chosen if current else "",
                 "cat": category.pk if category else "",
                 "scope": scope,
@@ -456,6 +471,31 @@ def tasks(request):
             },
         },
     )
+
+
+QUICK_WHO = "taak_snel_wie"
+
+
+@require_POST
+@org_required
+def task_assign(request, task_id):
+    """Een taak aan iemand geven (of aan niemand) met één keuze in de lijst,
+    zonder het hele formulier."""
+    task = get_object_or_404(Task, pk=task_id)
+    raw = request.POST.get("assignee", "")
+    person = org_users().filter(pk=as_id(raw)).first() if raw else None
+    if raw and person is None:
+        messages.error(request, "Die persoon kan geen taken krijgen.")
+        return back(request, "festival_tasks")
+    if (person.pk if person else None) != task.assignee_id:
+        task.assignee = person
+        task.save(update_fields=["assignee"])
+        # Een ander krijgt de taak: die is over deze deadline nog niet herinnerd.
+        Task.objects.filter(pk=task.pk).update(reminded_soon_for=None, reminded_late_for=None)
+        log(task, request.user, f"Toegewezen aan {person}" if person else "Niemand meer toegewezen")
+        notify.task_assigned(task, request.user)
+    messages.success(request, f"{task.title}: voor {person}" if person else f"{task.title}: nog niemand")
+    return back(request, "festival_tasks")
 
 
 @require_POST
@@ -479,6 +519,13 @@ def task_quick_add(request):
         task_list = None
         if category is not None and category.task_list_id:
             category = None
+    # Wie: de keuze naast het typvak. Zonder die keuze (een oud scherm) geldt
+    # wat er altijd gold: in "Van mij" is de taak voor jezelf.
+    if "wie" in request.POST:
+        assignee = org_users().filter(pk=as_id(request.POST.get("wie"))).first()
+        request.session[QUICK_WHO] = assignee.pk if assignee else None
+    else:
+        assignee = request.user if request.POST.get("toon") == "mij" else None
     if limits.room_left(
         request, Task.objects.filter(edition=edition).count(), limits.MAX_TASKS_PER_EDITION, "taken"
     ):
@@ -490,15 +537,15 @@ def task_quick_add(request):
             phase=Phase.AFTER if after else Phase.BEFORE,
             # Wat na afloop moet, moet dat volgend jaar meestal weer.
             yearly=after,
-            # Wie in "Van mij" typt, bedoelt een taak voor zichzelf; anders
-            # zou hij meteen uit beeld verdwijnen.
-            assignee=request.user if request.POST.get("toon") == "mij" else None,
+            assignee=assignee,
             created_by=request.user,
         )
         log(task, request.user, "Taak aangemaakt")
+        notify.task_assigned(task, request.user)
         # Op Start staat alleen wat deze week af moet; zonder melding leek
         # een taak zonder datum daar in het niets te verdwijnen.
-        messages.success(request, f"Toegevoegd: {task.title}")
+        other = assignee is not None and assignee.pk != request.user.pk
+        messages.success(request, f"Toegevoegd voor {assignee}: {task.title}" if other else f"Toegevoegd: {task.title}")
     return back(request, "festival_tasks")
 
 
@@ -511,6 +558,7 @@ def task_detail(request, task_id):
         pk=task_id,
     )
     subtasks = list(task.subtasks.select_related("done_by"))
+    people = people_for(request.user)
     return render(
         request,
         "festival/task_detail.html",
@@ -521,6 +569,8 @@ def task_detail(request, task_id):
             "subtasks_done": sum(1 for item in subtasks if item.done),
             "attachments": task.attachments.defer("data", "thumbnail").select_related("uploaded_by"),
             "events": task.events.select_related("actor"),
+            "people": people,
+            "people_ids": {person["pk"] for person in people},
             "subtask_form": SubtaskForm(auto_id="stap-%s"),
             "comment_form": CommentForm(),
             "max_files": MAX_FILES_PER_UPLOAD,

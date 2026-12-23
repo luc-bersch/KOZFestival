@@ -890,6 +890,18 @@
     document.body.addEventListener("uren-gewijzigd", () => window.setTimeout(refresh, 100));
   });
 
+  // Geen netwerk of te traag: zonder melding leek een tik gelukt terwijl er
+  // niets bewaard was.
+  ["htmx:sendError", "htmx:timeout"].forEach(name => document.body.addEventListener(name, event => {
+    const form = event.detail.elt?.closest?.("form");
+    const target = form?.querySelector(".inline-feedback")
+      || event.detail.elt?.closest?.("li, tr, .task-card, .form-card, section")?.querySelector(".inline-feedback");
+    const text = "Geen verbinding: niet bewaard. Probeer het opnieuw.";
+    if (!target) { window.alert(text); return; }
+    target.textContent = text;
+    target.classList.add("error");
+  }));
+
   document.body.addEventListener("htmx:responseError", event => {
     const form = event.detail.elt?.closest?.("form");
     // De plek voor de melding staat vaak naast het formulier in dezelfde

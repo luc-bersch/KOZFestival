@@ -37,6 +37,7 @@ urlpatterns = [
     path("taken/<int:task_id>/", views_tasks.task_detail, name="festival_task"),
     path("taken/<int:task_id>/aanpassen/", views_tasks.task_edit, name="festival_task_edit"),
     path("taken/<int:task_id>/status/", views_tasks.task_status, name="festival_task_status"),
+    path("taken/<int:task_id>/wie/", views_tasks.task_assign, name="festival_task_assign"),
     path("taken/<int:task_id>/verwijderen/", views_tasks.task_delete, name="festival_task_delete"),
     path("taken/<int:task_id>/stap/", views_tasks.subtask_add, name="festival_subtask_add"),
     path("taken/stap/<int:subtask_id>/", views_tasks.subtask_toggle, name="festival_subtask_toggle"),

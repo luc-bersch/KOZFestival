@@ -62,6 +62,7 @@
   {% csrf_token %}
   <input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="lijst" value="{{ quick.list }}"><input type="hidden" name="cat" value="{{ quick.cat }}"><input type="hidden" name="toon" value="{{ quick.scope }}"><input type="hidden" name="fase" value="{{ quick.phase }}">
   <div class="field"><label class="visually-hidden" for="snel-taak">Nieuwe taak</label><input id="snel-taak" type="text" name="title" maxlength="160" placeholder="Nieuwe taak" enterkeyhint="done" required></div>
+  <label class="chip quick-who">{% icoon "ik" %}<span class="visually-hidden">Voor wie</span><select name="wie"><option value="">Nog niemand</option>{% for person in people %}<option value="{{ person.pk }}"{% if person.pk == quick.who %} selected{% endif %}>{{ person.label }}</option>{% endfor %}</select></label>
   <button class="button tonal" type="submit">{% icoon "plus" %}Taak</button>
 </form>
 {% endif %}
@@ -72,10 +73,11 @@
   {% if group.tasks %}
   <ul class="list">
     {% for task in group.tasks %}
-    <li>
+    <li id="taak-{{ task.pk }}">
       <div class="item-main">
         <span class="item-title"><a class="item-link" href="{% url 'festival_task' task.pk %}">{{ task.title }}</a>{% if task.is_overdue %}<span class="tag error">Te laat</span>{% elif task.status == "bezig" %}<span class="tag warning">Bezig</span>{% endif %}{% if task.priority == "hoog" and not task.is_done %}<span class="tag error">Hoog</span>{% endif %}</span>
-        <span class="item-sub">{% if task.due_date %}{{ task.due_date|datum }}{% else %}Geen datum{% endif %}{% if grouping != "persoon" and scope != "mij" %} · {{ task.assignee|default:"Nog niemand" }}{% endif %}{% if task.task_list and not current_list %} · {{ task.task_list }}{% endif %}{% if task.category and grouping != "categorie" %} · {{ task.category }}{% endif %}{% if task.event_day and grouping != "dag" %} · {{ task.event_day }}{% endif %}{% if task.yearly %} · jaarlijks{% endif %}</span>
+        <span class="item-sub">{% if task.due_date %}{{ task.due_date|datum }}{% else %}Geen datum{% endif %}{% if task.task_list and not current_list %} · {{ task.task_list }}{% endif %}{% if task.category and grouping != "categorie" %} · {{ task.category }}{% endif %}{% if task.event_day and grouping != "dag" %} · {{ task.event_day }}{% endif %}{% if task.yearly %} · jaarlijks{% endif %}</span>
+        {% if not task.is_done %}<form method="post" action="{% url 'festival_task_assign' task.pk %}" class="task-who">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}#taak-{{ task.pk }}"><label class="chip{% if not task.assignee_id %} chip-action{% endif %}">{% icoon "ik" %}<span class="visually-hidden">Wie doet {{ task.title }}</span><select name="assignee" data-autosubmit><option value="">Nog niemand</option>{% for person in people %}<option value="{{ person.pk }}"{% if person.pk == task.assignee_id %} selected{% endif %}>{{ person.label }}</option>{% endfor %}{% if task.assignee_id and task.assignee_id not in people_ids %}<option value="{{ task.assignee_id }}" selected>{{ task.assignee }}</option>{% endif %}</select></label><button class="button text" type="submit" data-autosubmit-fallback>Opslaan</button></form>{% else %}<span class="item-sub">{{ task.assignee|default:"Nog niemand" }}</span>{% endif %}
         {% if task.subtask_total or task.attachment_total or task.comment_total %}<span class="item-sub">{% if task.subtask_total %}{{ task.subtask_done }}/{{ task.subtask_total }} stappen{% endif %}{% if task.attachment_total %}{% if task.subtask_total %} · {% endif %}{{ task.attachment_total }} bijlage{{ task.attachment_total|pluralize:"n" }}{% endif %}{% if task.comment_total %}{% if task.subtask_total or task.attachment_total %} · {% endif %}{{ task.comment_total }} reactie{{ task.comment_total|pluralize:"s" }}{% endif %}</span>{% endif %}
         {% if task.subtask_total %}<progress class="task-progress" value="{{ task.subtask_done }}" max="{{ task.subtask_total }}" aria-label="{{ task.subtask_done }} van {{ task.subtask_total }} stappen klaar"></progress>{% endif %}
       </div>
@@ -103,6 +105,7 @@
     {% csrf_token %}
     <input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="lijst" value="{{ quick.list }}"><input type="hidden" name="cat" value="{% if group.category %}{{ group.category.pk }}{% endif %}"><input type="hidden" name="toon" value="{{ quick.scope }}">
     <div class="field"><label class="visually-hidden" for="snel-{{ forloop.counter }}">Nieuwe taak in {{ group.heading }}</label><input id="snel-{{ forloop.counter }}" type="text" name="title" maxlength="160" placeholder="Taak toevoegen" required></div>
+    <label class="chip quick-who">{% icoon "ik" %}<span class="visually-hidden">Voor wie</span><select name="wie"><option value="">Nog niemand</option>{% for person in people %}<option value="{{ person.pk }}"{% if person.pk == quick.who %} selected{% endif %}>{{ person.label }}</option>{% endfor %}</select></label>
     <button class="button tonal" type="submit" aria-label="Toevoegen in {{ group.heading }}">{% icoon "plus" %}</button>
   </form>
   {% endif %}

@@ -1,5 +1,20 @@
 # Changelog
 
+## Taken sneller toewijzen — 2026-12-23
+
+- **Wie doet het** kies je nu in de takenlijst zelf: tik op de naam (of op
+  *Nog niemand*) bij de taak en kies. Het is meteen opgeslagen en je blijft
+  op dezelfde plek in de lijst. Op de pagina van een taak werkt het net zo.
+- Bij **een nieuwe taak intikken** kies je er meteen bij voor wie hij is. De
+  keuze blijft staan, zodat je de acties uit een overleg achter elkaar aan
+  dezelfde persoon geeft.
+- Vrijkaarten: na *Uitgegeven* blijf je bij dezelfde kaart in de lijst.
+- Bouw en breek: na een regel toevoegen sta je weer bij het formulier, klaar
+  voor de volgende.
+- Mijn week: een besluit onder *Laatste besluiten* opent dat besluit.
+- Zonder verbinding zegt de app nu dat een vinkje niet is bewaard, en de
+  bezoekersapp heeft een knop *Opnieuw proberen* als de inhoud niet laadt.
+
 ## Bezoekersapp: menukaart, verloren en gevonden, nieuw welkomstscherm — 2026-12-22
 
 - **Menukaart per kraam**: bij een punt op de plattegrond (*Plattegrond ›

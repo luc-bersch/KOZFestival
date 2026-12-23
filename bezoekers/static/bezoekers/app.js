@@ -1063,7 +1063,7 @@
     const active = { punt: "kaart", plek: "kaart", act: "timetable", schema: "timetable", poster: "timetable", menu: "kaart", gevonden: "", hulp: "", zoek: "", mijn: "info", liedboek: "info", feedback: "nu", bedankt: "nu" }[name] ?? name;
     let screen;
     if (closed) screen = h("main", { class: "screen" }, empty("KOZ Festival", "De app is even niet beschikbaar. Kijk later nog eens."));
-    else if (!data) screen = h("main", { class: "screen" }, empty("Even geduld", "De app haalt de inhoud op. Zonder netwerk lukt dat de eerste keer niet."));
+    else if (!data) screen = h("main", { class: "screen" }, empty("Even geduld", "De app haalt de inhoud op. Zonder netwerk lukt dat de eerste keer niet."), h("button", { type: "button", class: "button wide", onclick: () => location.reload() }, "Opnieuw proberen"));
     else if (name === "timetable") screen = timetableScreen(arg);
     else if (name === "schema") screen = scheduleScreen(arg);
     else if (name === "poster") screen = posterScreen();
