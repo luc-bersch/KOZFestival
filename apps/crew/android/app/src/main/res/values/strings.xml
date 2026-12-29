@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">KOZ Crew</string>
+    <string name="title_activity_main">KOZ Crew</string>
+    <string name="package_name">nl.kozfestival.crew</string>
+    <string name="custom_url_scheme">nl.kozfestival.crew</string>
+</resources>

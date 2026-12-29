@@ -19,6 +19,12 @@ PROVIDERS = {
 
 
 def validate_endpoint(endpoint):
+    # Een app uit de App Store of Play Store meldt zich aan met een FCM-token
+    # (uren/push_native.py) in plaats van een webpush-adres.
+    if isinstance(endpoint, str) and endpoint.startswith("fcm:"):
+        from .push_native import validate
+
+        return "fcm", validate(endpoint)
     if not isinstance(endpoint, str) or len(endpoint) > 500 or any(ord(c) < 33 or ord(c) > 126 for c in endpoint):
         raise ValueError("Ongeldig pushadres.")
     parsed = urlsplit(endpoint)

@@ -407,6 +407,9 @@ VAPID_PRIVATE_KEY_FILE = os.environ.get(
 # Verplicht door de pushdiensten: een contactadres bij problemen.
 # Verplicht voor pushdiensten: een mailto- of https-adres waar ze de afzender
 # kunnen bereiken. Zonder eigen waarde het adres van de crew-app.
+# Pushmeldingen naar de apps in de App Store en Play Store (uren/push_native.py,
+# docs/APPS.md): de JSON van een Firebase-serviceaccount. Een geheim.
+FCM_SERVICE_ACCOUNT = os.environ.get("FCM_SERVICE_ACCOUNT", "")
 VAPID_CONTACT = os.environ.get("VAPID_CONTACT", "") or (f"https://{CREW_HOST}" if CREW_HOST else "")
 PUSH_TTL_SECONDS = int(os.environ.get("PUSH_TTL_SECONDS", "3600"))
 # Na hoeveel uur een nog lopende registratie een herinnering krijgt. De
@@ -456,6 +459,18 @@ ANDROID_APP_FINGERPRINTS = [
 # dan krijgt elk toestel met de oude app een link die het niet kan openen.
 # Vandaar twee schakelaars in plaats van één.
 ANDROID_APP_LINK_ENABLED = os.environ.get("ANDROID_APP_LINK_ENABLED", "0") == "1"
+# De crew-app uit de Play Store en de App Store (apps/crew, docs/APPS.md). Met
+# deze waarden mag de app de passkeys en wachtwoorden van dit domein gebruiken.
+CREW_APP_ANDROID_PACKAGE = os.environ.get("CREW_APP_ANDROID_PACKAGE", "nl.kozfestival.crew")
+CREW_APP_ANDROID_FINGERPRINTS = [
+    value.strip().upper()
+    for value in os.environ.get("CREW_APP_ANDROID_FINGERPRINTS", "").split(",")
+    if value.strip()
+]
+# Teamcode van Apple en bundel, als "ABCDE12345.nl.kozfestival.crew".
+CREW_APP_IOS_IDS = [
+    value.strip() for value in os.environ.get("CREW_APP_IOS_IDS", "").split(",") if value.strip()
+]
 
 RATE_LIMIT_ENABLED = os.environ.get("RATE_LIMIT_ENABLED", "1") == "1"
 RATE_LIMIT_LOGIN_IP = int(os.environ.get("RATE_LIMIT_LOGIN_IP", "300"))

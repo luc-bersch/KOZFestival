@@ -216,10 +216,9 @@ def assetlinks(request):
     scheme is niet exclusief: elke andere app die het registreert kan de
     instellink en daarmee het tagsleutelmateriaal onderscheppen.
     """
-    if not settings.ANDROID_APP_FINGERPRINTS:
-        raise Http404("Er zijn geen Android-vingerafdrukken geconfigureerd.")
-    return JsonResponse(
-        [
+    statements = []
+    if settings.ANDROID_APP_FINGERPRINTS:
+        statements.append(
             {
                 "relation": ["delegate_permission/common.handle_all_urls"],
                 "target": {
@@ -228,6 +227,32 @@ def assetlinks(request):
                     "sha256_cert_fingerprints": settings.ANDROID_APP_FINGERPRINTS,
                 },
             }
-        ],
-        safe=False,
-    )
+        )
+    # De crew-app uit de Play Store (docs/APPS.md): mag inloggen met de
+    # passkeys en wachtwoorden van dit domein.
+    if settings.CREW_APP_ANDROID_FINGERPRINTS:
+        statements.append(
+            {
+                "relation": [
+                    "delegate_permission/common.handle_all_urls",
+                    "delegate_permission/common.get_login_creds",
+                ],
+                "target": {
+                    "namespace": "android_app",
+                    "package_name": settings.CREW_APP_ANDROID_PACKAGE,
+                    "sha256_cert_fingerprints": settings.CREW_APP_ANDROID_FINGERPRINTS,
+                },
+            }
+        )
+    if not statements:
+        raise Http404("Er zijn geen Android-vingerafdrukken geconfigureerd.")
+    return JsonResponse(statements, safe=False)
+
+
+def apple_app_site_association(request):
+    """Voor de crew-app uit de App Store (docs/APPS.md): de app mag de
+    passkeys en wachtwoorden van dit domein gebruiken. Zonder ingestelde app
+    bestaat het bestand niet."""
+    if not settings.CREW_APP_IOS_IDS:
+        raise Http404("Er is geen iOS-app geconfigureerd.")
+    return JsonResponse({"webcredentials": {"apps": settings.CREW_APP_IOS_IDS}})

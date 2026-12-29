@@ -2942,7 +2942,9 @@
     const lines = [
       "Je hebt geen account nodig. Je naam, leeftijd en plekken blijven op deze telefoon.",
       "Zet je meldingen aan, dan bewaren we een code van deze telefoon met de dagen en favorieten die je koos. Zo kunnen we je berichten sturen.",
-      "Apple, Google of Mozilla bezorgt ze. Die krijgt alleen een seintje, niet de tekst.",
+      window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()
+        ? "In deze app uit de App Store of Play Store bezorgen Apple of Google de meldingen, met de tekst erbij."
+        : "Apple, Google of Mozilla bezorgt ze. Die krijgt alleen een seintje, niet de tekst.",
       "Zet je meldingen uit, dan wissen we de code. Open je de app vier maanden niet, dan verdwijnt hij vanzelf.",
       "De vragen bij de eerste start tellen we alleen op. Een beoordeling en de enquête bewaren we ruim een jaar, zonder naam en zonder internetadres; zet er zelf ook geen namen in.",
       "Meld je iets wat je kwijt bent of gevonden hebt, dan gaat wat je invult (ook je naam en nummer) naar de organisatie. Een maand na het festival wissen we het.",

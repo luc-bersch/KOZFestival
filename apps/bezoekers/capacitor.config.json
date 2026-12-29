@@ -1,0 +1,23 @@
+{
+  "appId": "nl.kozfestival.app",
+  "appName": "KOZ Festival",
+  "webDir": "www",
+  "server": {
+    "url": "https://app.koz-festival.nl/",
+    "allowNavigation": ["app.koz-festival.nl"],
+    "errorPath": "offline.html"
+  },
+  "ios": {
+    "limitsNavigationsToAppBoundDomains": true,
+    "contentInset": "never"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "FirebaseMessaging": {
+      "presentationOptions": ["badge", "sound", "alert"]
+    }
+  }
+}

@@ -1,5 +1,18 @@
 # Changelog
 
+## Apps voor de App Store en de Play Store — 2026-12-29
+
+- **Twee apps klaargezet** in `apps/`: *KOZ Festival* voor bezoekers en
+  *KOZ Crew* voor crew en Backstage. Omhulsels om de bestaande sites, dus
+  nieuwe functies staan er meteen in. Zie docs/APPS.md voor wat er nog
+  geregeld moet worden (Apple, Google, Firebase).
+- **Pushmeldingen via Apple en Google** voor die apps: de server stuurt de
+  titel en tekst mee via Firebase zodra `FCM_SERVICE_ACCOUNT` in Railway staat.
+  De browsers houden gewoon webpush.
+- De privacyteksten zeggen dat de meldingstekst in de app via Apple of
+  Google gaat.
+
+
 ## Gebruik van de bezoekersapp meten — 2026-12-29
 
 - Onder Bezoekersapp, **Gebruik**: hoeveel telefoons de app nu open hebben

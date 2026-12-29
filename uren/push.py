@@ -68,7 +68,9 @@ def public_key_b64():
 
 
 def push_available():
-    return bool(public_key_b64() and settings.VAPID_CONTACT)
+    from . import push_native
+
+    return bool(public_key_b64() and settings.VAPID_CONTACT) or push_native.available()
 
 
 def generate_private_key_pem():
@@ -111,13 +113,38 @@ def _vapid_headers(endpoint):
     }
 
 
-def send_wakeup(subscription, *, timeout=2):
+def _latest_message(subscription):
+    """De tekst voor een app uit de store: de nieuwste ongelezen melding van
+    het account. Een bezoeker heeft geen account; daar geeft de aanroeper de
+    tekst zelf mee."""
+    from .models import Notification
+
+    user_id = getattr(subscription, "user_id", None)
+    latest = (
+        Notification.objects.filter(user_id=user_id, read_at__isnull=True).order_by("-created_at").first()
+        if user_id
+        else None
+    )
+    if latest is None:
+        return ("KOZ Festival", "Er is een nieuwe melding.", "")
+    return (latest.title, latest.body, latest.url)
+
+
+def send_wakeup(subscription, *, timeout=2, message=None):
     """Wek de service worker van één abonnement.
 
     Geeft (geslaagd, verwijderen) terug. ``verwijderen`` is True wanneer de
     pushdienst meldt dat het abonnement niet meer bestaat; dan hoort het uit de
     database te verdwijnen.
+
+    Een app uit de store (``fcm:``) krijgt de tekst mee: ``message`` is
+    (titel, tekst, adres), anders de nieuwste melding van het account.
     """
+    from . import push_native
+
+    if push_native.is_native(subscription.endpoint):
+        title, body, url = message or _latest_message(subscription)
+        return push_native.send(subscription.endpoint, title, body, url, timeout=max(timeout, 3))
     try:
         validate_endpoint(subscription.endpoint)
         headers = _vapid_headers(subscription.endpoint)

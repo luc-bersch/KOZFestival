@@ -1,0 +1,16 @@
+node_modules/
+# Uit Firebase en de stores: alleen in de geheimen van de bouwomgeving.
+google-services.json
+GoogleService-Info.plist
+*.keystore
+*.jks
+*.p8
+*.mobileprovision
+# Bouwresten
+**/android/app/build/
+**/android/build/
+**/android/.gradle/
+**/ios/App/build/
+**/ios/DerivedData/
+# Maakt "npx cap sync ios" zelf aan (koppeling naar node_modules).
+**/ios/App/CapApp-SPM/symlinks/

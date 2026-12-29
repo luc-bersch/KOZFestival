@@ -24,3 +24,6 @@ android/keystore.properties
 android/*.jks
 android/*.keystore
 state/
+
+# De store-apps (docs/APPS.md) horen niet in de server.
+apps/

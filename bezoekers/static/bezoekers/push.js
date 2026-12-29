@@ -5,6 +5,9 @@
  * /api/meldingen.json op en kiest wat hij laat zien. Daarvoor bewaart deze code
  * de dagen, favorieten en wat al getoond is in een cache die de service worker
  * ook kan lezen ("koz-state").
+ *
+ * In de app uit de App Store of Play Store (Capacitor, docs/APPS.md) gaat het
+ * via Firebase: de app meldt zich aan met "fcm:<token>" en toont de tekst zelf.
  */
 (() => {
   "use strict";
@@ -35,10 +38,35 @@
     return state;
   }
 
+  // --- In de app uit de store (Capacitor + Firebase Messaging) -------------
+  const cap = window.Capacitor;
+  const isNative = () => Boolean(cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform());
+  const messaging = () => (isNative() && cap.Plugins ? cap.Plugins.FirebaseMessaging : null);
+  const TOKEN_KEY = "koz.fcm-token";
+  const savedToken = () => {
+    try { return localStorage.getItem(TOKEN_KEY) || ""; } catch (error) { return ""; }
+  };
+  const saveToken = token => {
+    try {
+      if (token) localStorage.setItem(TOKEN_KEY, token);
+      else localStorage.removeItem(TOKEN_KEY);
+    } catch (error) { /* dan alleen voor nu */ }
+  };
+  if (messaging()) {
+    // Android wil een kanaal voor meldingen (AndroidManifest: "koz").
+    if (cap.getPlatform() === "android") messaging().createChannel({ id: "koz", name: "Meldingen", importance: 4 }).catch(() => {});
+    // Tik op een melding: naar het scherm dat erbij hoort.
+    messaging().addListener("notificationActionPerformed", event => {
+      const url = event && event.notification && event.notification.data && event.notification.data.url;
+      if (typeof url === "string" && url.startsWith("#/")) location.hash = url;
+    });
+  }
+
   const standalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   const ios = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
 
   function supported() {
+    if (messaging()) return true;
     return Boolean(KEY && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window);
   }
 
@@ -60,12 +88,26 @@
 
   /** "aan", "uit", "geblokkeerd", "beginscherm" (iOS: eerst installeren) of "niet". */
   async function status() {
+    const native = messaging();
+    if (native) {
+      const permission = (await native.checkPermissions()).receive;
+      if (permission === "denied") return "geblokkeerd";
+      return permission === "granted" && savedToken() ? "aan" : "uit";
+    }
     if (!supported()) return ios() && !standalone() ? "beginscherm" : "niet";
     if (Notification.permission === "denied") return "geblokkeerd";
     return (await subscription()) ? "aan" : "uit";
   }
 
   async function enable(days, acts) {
+    const native = messaging();
+    if (native) {
+      if ((await native.requestPermissions()).receive !== "granted") return status();
+      const { token } = await native.getToken();
+      await post("/api/push", { endpoint: `fcm:${token}`, days, acts });
+      saveToken(token);
+      return "aan";
+    }
     if ((await Notification.requestPermission()) !== "granted") return status();
     const registration = await navigator.serviceWorker.ready;
     const sub =
@@ -77,6 +119,14 @@
   }
 
   async function disable() {
+    const native = messaging();
+    if (native) {
+      const token = savedToken();
+      if (token) await post("/api/push/stop", { endpoint: `fcm:${token}` }).catch(() => {});
+      await native.deleteToken().catch(() => {});
+      saveToken("");
+      return "uit";
+    }
     const sub = await subscription();
     if (sub) {
       const endpoint = sub.endpoint;
@@ -92,6 +142,10 @@
     writeState({ days, acts }).catch(() => {});
     clearTimeout(pending);
     pending = setTimeout(async () => {
+      if (messaging()) {
+        if (savedToken()) post("/api/push", { endpoint: `fcm:${savedToken()}`, days, acts }).catch(() => {});
+        return;
+      }
       const sub = await subscription().catch(() => null);
       if (sub) post("/api/push", { endpoint: sub.endpoint, days, acts }).catch(() => {});
     }, 2500);

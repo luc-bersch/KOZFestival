@@ -1104,7 +1104,84 @@
     });
   };
 
-  if ("serviceWorker" in navigator) {
+  // In de app uit de App Store of Play Store (Capacitor, docs/APPS.md): meldingen
+  // via Firebase. De knop is dezelfde; het toestel meldt zich aan met
+  // "fcm:<token>" en de app toont de tekst zelf.
+  const capacitor = window.Capacitor;
+  const nativeMessaging = () => (capacitor && typeof capacitor.isNativePlatform === "function"
+    && capacitor.isNativePlatform() && capacitor.Plugins ? capacitor.Plugins.FirebaseMessaging : null);
+  const NATIVE_TOKEN = "koz-fcm-token";
+  const initNativePush = async () => {
+    const messaging = nativeMessaging();
+    const toggle = document.querySelector("[data-push-toggle]");
+    // Android wil een kanaal voor meldingen (AndroidManifest: "koz").
+    if (capacitor.getPlatform() === "android") messaging.createChannel({id: "koz", name: "Meldingen", importance: 4}).catch(() => {});
+    messaging.addListener("notificationActionPerformed", event => {
+      const url = event && event.notification && event.notification.data && event.notification.data.url;
+      if (typeof url === "string" && url.startsWith("/")) window.location.assign(url);
+    });
+    if (!toggle) return;
+    const section = toggle.closest("[data-push-section]");
+    section?.querySelector("[data-push-unavailable]")?.setAttribute("hidden", "hidden");
+    section?.querySelector("[data-push-extra]")?.removeAttribute("hidden");
+    toggle.removeAttribute("hidden");
+    const feedbackTarget = section?.querySelector(".inline-feedback");
+    const say = text => { if (feedbackTarget) feedbackTarget.textContent = text; };
+    const saved = () => { try { return localStorage.getItem(NATIVE_TOKEN) || ""; } catch (_) { return ""; } };
+    const render = on => {
+      toggle.textContent = on ? "Meldingen uitzetten" : "Meldingen aanzetten";
+      toggle.dataset.subscribed = on ? "true" : "false";
+    };
+    const granted = (await messaging.checkPermissions()).receive === "granted";
+    render(granted && Boolean(saved()));
+    const send = (path, token) => fetch(path, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {"X-CSRFToken": csrf(), "Content-Type": "application/json"},
+      body: JSON.stringify({endpoint: `fcm:${token}`})
+    });
+    // Een token kan vernieuwd worden; bij het openen opnieuw melden.
+    if (granted && saved()) {
+      messaging.getToken().then(({token}) => {
+        if (token && token !== saved()) {
+          send("/api/push/aanmelden/", token);
+          try { localStorage.setItem(NATIVE_TOKEN, token); } catch (_) { /* niet erg */ }
+        }
+      }).catch(() => {});
+    }
+    toggle.addEventListener("click", async () => {
+      toggle.disabled = true;
+      try {
+        if (toggle.dataset.subscribed === "true") {
+          if (saved()) await send("/api/push/afmelden/", saved());
+          await messaging.deleteToken().catch(() => {});
+          try { localStorage.removeItem(NATIVE_TOKEN); } catch (_) { /* niet erg */ }
+          render(false);
+          say("Je krijgt geen meldingen meer op dit toestel.");
+          return;
+        }
+        if ((await messaging.requestPermissions()).receive !== "granted") {
+          say("Meldingen zijn geblokkeerd. Sta ze toe in de instellingen van je telefoon.");
+          return;
+        }
+        const {token} = await messaging.getToken();
+        const response = await send("/api/push/aanmelden/", token);
+        if (!response.ok) throw new Error(`push ${response.status}`);
+        try { localStorage.setItem(NATIVE_TOKEN, token); } catch (_) { /* niet erg */ }
+        render(true);
+        say("Dit toestel krijgt voortaan meldingen.");
+      } catch (error) {
+        say(readableError(error, "Aanmelden voor meldingen is niet gelukt."));
+      } finally {
+        toggle.disabled = false;
+      }
+    });
+  };
+
+  if (nativeMessaging()) {
+    initNativePush();
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/service-worker.js").catch(() => {});
+  } else if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/service-worker.js").then(initPush).catch(() => {});
   }
 })();

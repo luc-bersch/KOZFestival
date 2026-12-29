@@ -181,6 +181,7 @@ from .klokken import (  # noqa: F401
     tag_validate_api,
 )
 from .pwa import (  # noqa: F401
+    apple_app_site_association,
     assetlinks,
     health,
     manifest,

@@ -337,6 +337,11 @@ urlpatterns = [
         name="assetlinks",
     ),
     path(
+        ".well-known/apple-app-site-association",
+        views.apple_app_site_association,
+        name="apple_app_site_association",
+    ),
+    path(
         "nfc/instellen/<str:token>/",
         views.tag_provision_applink,
         name="tag_provision_applink",

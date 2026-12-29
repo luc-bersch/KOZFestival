@@ -34,7 +34,7 @@ def woken(monkeypatch):
     """Geen echte pushdienst: we onthouden wie gewekt wordt."""
     calls = []
 
-    def fake(subscription, timeout=2):
+    def fake(subscription, timeout=2, message=None):
         calls.append(subscription.endpoint)
         return (not subscription.endpoint.endswith("dood"), subscription.endpoint.endswith("dood"))
 
@@ -314,7 +314,7 @@ def test_a_new_message_is_in_the_feed_when_the_phones_wake(vapid, edition, visit
     seen = []
     # In plaats van de telefoons: op het moment van wekken de feed ophalen.
     monkeypatch.setattr(
-        push, "wake", lambda subscriptions: seen.append(json.loads(visitor.get("/api/meldingen.json").content)) or 1
+        push, "wake", lambda subscriptions, message=None: seen.append(json.loads(visitor.get("/api/meldingen.json").content)) or 1
     )
     push.tick()
     assert [m["title"] for m in seen[0]["messages"]] == ["Onweer"]
@@ -422,3 +422,22 @@ def test_with_a_phone_linked_reaching_all_visitors_needs_it(client, organiser, e
 def test_the_question_names_how_many_phones(client, organiser, edition, vapid):
     html = client.get(reverse("bezoekers_messages")).content.decode()
     assert "klaarzetten voor maximaal 0 telefoons?" in html
+
+
+def test_the_store_app_registers_with_a_firebase_token_and_gets_the_text(visitor, vapid, edition, monkeypatch):
+    """De app uit de App Store of Play Store meldt zich aan met "fcm:<token>"
+    en krijgt de tekst van een bericht mee (docs/APPS.md)."""
+    token = "fcm:" + "t" * 150
+    assert subscribe(visitor, {"endpoint": token, "days": [], "acts": []}).status_code == 204
+    assert VisitorPush.objects.filter(endpoint=token).exists()
+
+    sent = []
+    monkeypatch.setattr(
+        "uren.push_native.send",
+        lambda endpoint, title, body, url="", timeout=3: sent.append((endpoint, title, body, url)) or (True, False),
+    )
+    VisitorMessage.objects.create(
+        edition=edition, title="Regen", body="Neem een poncho mee", send_at=timezone.now() - timedelta(minutes=1)
+    )
+    push.due_messages(edition)
+    assert sent == [(token, "Regen", "Neem een poncho mee", "#/nu")]

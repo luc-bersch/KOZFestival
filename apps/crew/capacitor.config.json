@@ -1,0 +1,23 @@
+{
+  "appId": "nl.kozfestival.crew",
+  "appName": "KOZ Crew",
+  "webDir": "www",
+  "server": {
+    "url": "https://crew.koz-festival.nl/",
+    "allowNavigation": ["crew.koz-festival.nl", "backstage.koz-festival.nl"],
+    "errorPath": "offline.html"
+  },
+  "ios": {
+    "limitsNavigationsToAppBoundDomains": true,
+    "contentInset": "never"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "FirebaseMessaging": {
+      "presentationOptions": ["badge", "sound", "alert"]
+    }
+  }
+}

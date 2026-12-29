@@ -183,14 +183,16 @@ def _audience(edition, day_id=None):
     return subscriptions
 
 
-def wake(subscriptions):
+def wake(subscriptions, message=None):
     """Wekt alle telefoons; ruimt abonnementen op die niet meer bestaan.
-    Geeft het aantal geslaagde wekken terug."""
+    Geeft het aantal geslaagde wekken terug. ``message`` (titel, tekst, adres)
+    is voor de app uit de store, die de tekst zelf toont; een browser haalt
+    hem op uit de feed."""
     items = list(subscriptions.only("pk", "endpoint"))
     if not items:
         return 0
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        results = list(pool.map(lambda item: send_wakeup(item, timeout=3), items))
+        results = list(pool.map(lambda item: send_wakeup(item, timeout=3, message=message), items))
     gone = [item.pk for item, (_ok, remove) in zip(items, results, strict=True) if remove]
     if gone:
         VisitorPush.objects.filter(pk__in=gone).delete()
@@ -223,7 +225,7 @@ def due_messages(edition, now=None):
             # als de telefoons wakker worden.
             message.sent_at = timezone.now()
             message.save(update_fields=["sent_at"])
-        message.recipients = wake(_audience(message.edition, message.day_id))
+        message.recipients = wake(_audience(message.edition, message.day_id), (message.title, message.body, "#/nu"))
         message.save(update_fields=["recipients"])
         sent.append(message)
     return sent
@@ -248,7 +250,8 @@ def due_reminders(edition, now=None):
             )
             if not claimed:
                 continue  # een andere ronde was net eerder
-        reminder.recipients = wake(VisitorPush.objects.filter(edition=edition, acts__contains=[act["id"]]))
+        text = (f"Over een kwartier: {act['name']}", f"Begint om {act.get('start_label', '')}", f"#/act/{act['id']}")
+        reminder.recipients = wake(VisitorPush.objects.filter(edition=edition, acts__contains=[act["id"]]), text)
         reminder.save(update_fields=["recipients"])
         done.append(act["name"])
     return done

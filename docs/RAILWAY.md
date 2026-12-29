@@ -190,7 +190,10 @@ draaien.
   over; dat is geen breuk.
 - **Pushberichten.** Werken pas met `VAPID_PRIVATE_KEY` en `VAPID_CONTACT`
   (`python manage.py generate_vapid_key`). Zonder staan meldingen alleen in de
-  app.
+  app. De apps uit de stores krijgen hun meldingen via Firebase:
+  `FCM_SERVICE_ACCOUNT` (de JSON van het service-account), en voor inloggen
+  met een passkey in de crew-app `CREW_APP_ANDROID_FINGERPRINTS` en
+  `CREW_APP_IOS_IDS`. Zie docs/APPS.md.
 - **Mail.** Zonder `EMAIL_HOST` is er geen "wachtwoord vergeten"; een beheerder
   maakt dan een herstellink onder Crew.
 - **Foto's van de opbouw.** Een Railway-bucket in hetzelfde project, gekoppeld
