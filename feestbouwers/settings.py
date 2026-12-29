@@ -471,6 +471,7 @@ RATE_LIMIT_PUBLIC_FORM = int(os.environ.get("RATE_LIMIT_PUBLIC_FORM", "150"))
 # Tellingen uit de bezoekersapp, per IP-adres per uur. Ruim: op 4G/5G delen veel
 # telefoons één adres. Een telling is één keer per toestel.
 RATE_LIMIT_VISITOR_COUNT = int(os.environ.get("RATE_LIMIT_VISITOR_COUNT", "300"))
+RATE_LIMIT_VISITOR_USAGE = int(os.environ.get("RATE_LIMIT_VISITOR_USAGE", "20000"))
 # Aan- en afmelden voor pushmeldingen; ook bij elke wijziging van favorieten.
 RATE_LIMIT_VISITOR_PUSH = int(os.environ.get("RATE_LIMIT_VISITOR_PUSH", "1200"))
 # Nieuwe telefoons voor pushmeldingen: per adres per uur, en alle adressen samen.

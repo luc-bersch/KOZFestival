@@ -21,6 +21,8 @@ urlpatterns = [
     # De enige route die iets opslaat: tellingen van de eerste start. De
     # middleware laat hier, en alleen hier, een POST door.
     path("api/telling", views_public.count, name="pub_count"),
+    # Het anonieme gebruik: alleen optellingen (bezoekers/usage.py).
+    path("api/gebruik", views_public.usage_report, name="pub_usage"),
     # Pushmeldingen: aan- en afmelden (POST) en de berichten zelf.
     path("api/push", views_public.push_subscribe, name="pub_push"),
     path("api/push/stop", views_public.push_unsubscribe, name="pub_push_stop"),

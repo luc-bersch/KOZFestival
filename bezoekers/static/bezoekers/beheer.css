@@ -63,3 +63,17 @@
 .lost-handle input[type="text"] { flex: 1 1 180px; min-width: 0; }
 .lost-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .lost-card.is-handled .lost-what { color: var(--on-surface-variant); }
+
+/* Gebruik van de app (bezoekers/usage.py): het getal van nu groot, daaronder
+   rijen met een balk, zoals de cijfers bij Feedback. */
+.usage-now { text-align: center; padding: 20px 16px; }
+.usage-big { margin: 0; font-size: 3rem; line-height: 1; }
+.usage-figures .item-title { font-size: 1.25rem; }
+.usage-hours { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.usage-hours li { display: grid; grid-template-columns: 4.5em 1fr 3.5em 3em; align-items: center; gap: 8px; }
+.usage-ranking li { grid-template-columns: minmax(7em, 11em) 1fr 3.5em; }
+.usage-hours progress { width: 100%; height: 14px; }
+.usage-n { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.usage-sub, .usage-hour { color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
+.usage-label { overflow-wrap: anywhere; }
+.usage-subhead { margin: 20px 0 8px; font-size: 1rem; }

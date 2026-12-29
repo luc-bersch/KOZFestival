@@ -21,6 +21,7 @@ from festival.models import Edition
 from uren.push import public_key_b64, push_available
 from uren.rate_limits import (
     VISITOR_COUNT,
+    VISITOR_USAGE,
     VISITOR_FEEDBACK,
     VISITOR_LOST,
     VISITOR_PUSH,
@@ -29,7 +30,7 @@ from uren.rate_limits import (
     ip_identity,
 )
 
-from . import content, counts, feedback, lost, push, survey
+from . import content, counts, feedback, lost, push, survey, usage
 from .images import jpeg_response
 from .models import DayInfo, Farewell, PublicApp
 
@@ -197,6 +198,35 @@ def count(request):
     except (ValueError, RecursionError, counts.Invalid):
         return _no_store(HttpResponse(status=400))
     counts.add(edition, answers)
+    return _no_store(HttpResponse(status=204))
+
+
+@csrf_exempt
+@require_POST
+def usage_report(request):
+    """Het anonieme gebruik van de app (bezoekers/usage.py): alleen optellingen,
+    zonder toestel of adres. Het adres telt alleen even mee voor de limiet."""
+    edition = Edition.current()
+    if not PublicApp.is_open_for(edition):
+        raise Http404
+    if request.content_type != "application/json":
+        return _no_store(HttpResponse(status=415))
+    try:
+        length = int(request.META.get("CONTENT_LENGTH") or 0)
+    except ValueError:
+        length = usage.MAX_BODY + 1
+    if not 0 < length <= usage.MAX_BODY:
+        return _no_store(HttpResponse(status=413 if length else 400))
+    allowed, retry_after = hit(VISITOR_USAGE, visitor_identity(request))
+    if not allowed:
+        response = HttpResponse(status=429)
+        response["Retry-After"] = str(retry_after)
+        return _no_store(response)
+    try:
+        report = usage.clean(json.loads(request.body))
+    except (ValueError, RecursionError):
+        return _no_store(HttpResponse(status=400))
+    usage.record(edition, report)
     return _no_store(HttpResponse(status=204))
 
 

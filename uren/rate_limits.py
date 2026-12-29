@@ -58,6 +58,9 @@ CONTACT_API = RateLimit("contact_api", "RATE_LIMIT_CONTACT_API", 3600)
 CONTACT_API_NEW = RateLimit("contact_api_new", "RATE_LIMIT_CONTACT_API_NEW", 86400)
 MEDIA_UPLOAD = RateLimit("media_upload", "RATE_LIMIT_MEDIA_UPLOAD", 86400)
 VISITOR_COUNT = RateLimit("visitor_count", "RATE_LIMIT_VISITOR_COUNT", 3600)
+# Het anonieme gebruik (bezoekers/usage.py): elke twee minuten per open app.
+# Ruim, want op het terrein delen veel telefoons één adres van de provider.
+VISITOR_USAGE = RateLimit("visitor_usage", "RATE_LIMIT_VISITOR_USAGE", 3600)
 VISITOR_PUSH = RateLimit("visitor_push", "RATE_LIMIT_VISITOR_PUSH", 3600)
 VISITOR_FEEDBACK = RateLimit("visitor_feedback", "RATE_LIMIT_VISITOR_FEEDBACK", 3600)
 VISITOR_SURVEY = RateLimit("visitor_survey", "RATE_LIMIT_VISITOR_SURVEY", 3600)

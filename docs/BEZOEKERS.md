@@ -305,6 +305,27 @@ is er een opdracht voor drie niveaus (Robotje, Uitvinder, Meester-uitvinder).
   deelt het met de deelknop van de telefoon, anders als download. Zonder de
   code voor de beloning: het plaatje gaat de groepsapp in.
 
+## Gebruik van de app meten
+
+Onder Bezoekersapp, **Gebruik** (`bezoekers/usage.py`, `views_usage.py`) ziet
+de organisatie hoeveel telefoons de app nu open hebben (ververst elke halve
+minuut), en per dag en per uur: toestellen, keer geopend, minuten, het drukste
+moment en welke schermen en acties het meest gebruikt werden.
+
+Alles is een optelling (`VisitorUsage`): per vijf minuten (open), per uur of per
+dag. Een open app stuurt elke twee minuten en bij wegklikken wat er sinds de
+vorige keer gebeurde (`POST /api/gebruik`): schermen en acties uit een vaste
+lijst, seconden in beeld, en of het het begin van een sessie, de eerste keer
+vandaag of de allereerste keer is. Die laatste twee onthoudt de telefoon zelf
+als datum. De sessiecode is willekeurig, leeft alleen in het geheugen van de
+app en staat hier alleen als hash, een uur lang, om een telefoon binnen vijf
+minuten niet dubbel te tellen (`VisitorPresence`). Geen toestel-id, geen
+internetadres, geen combinatie van gegevens.
+
+Onder Info, Jouw gegevens, Privacy staat het in de app, met de knop *Niet
+meetellen*. De limiet per adres is ruim (`RATE_LIMIT_VISITOR_USAGE`, 20.000
+per uur): op het terrein delen veel telefoons één adres van de provider.
+
 ## Wat naar buiten gaat
 
 Eén bestand, het inhoudspakket: `GET /api/inhoud.json`. De telefoon bewaart het

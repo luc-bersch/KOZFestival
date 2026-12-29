@@ -552,3 +552,48 @@ class LostReport(models.Model):
 
     def __str__(self):
         return f"{self.get_kind_display()}: melding {self.pk}"
+
+
+class VisitorUsage(models.Model):
+    """Hoe de app gebruikt wordt, als optelling (``bezoekers/usage.py``).
+
+    Per soort een aantal per vijf minuten (actief), per uur (sessies, nieuwe
+    toestellen, seconden, schermen, acties) of per dag (toestellen). Geen
+    toestel, geen adres, geen combinatie: geen regel leidt naar een persoon.
+    """
+
+    class Kind(models.TextChoices):
+        ACTIVE = "actief", "Toestellen met de app open (per 5 minuten)"
+        SESSION = "sessie", "Sessies"
+        DEVICE_DAY = "toestel", "Toestellen per dag"
+        NEW_DEVICE = "nieuw", "Nieuwe toestellen"
+        SECONDS = "seconden", "Seconden in beeld"
+        SCREEN = "scherm", "Schermen"
+        ACTION = "actie", "Acties"
+
+    edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="visitor_usage")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    key = models.CharField(max_length=20, blank=True)
+    bucket = models.DateTimeField()
+    count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["bucket", "kind", "key"]
+        constraints = [
+            models.UniqueConstraint(fields=["edition", "kind", "key", "bucket"], name="bezoekers_usage_once")
+        ]
+        indexes = [models.Index(fields=["edition", "kind", "bucket"])]
+
+    def __str__(self):
+        return f"{self.kind}/{self.key} {self.bucket}: {self.count}"
+
+
+class VisitorPresence(models.Model):
+    """Welke sessie al meetelt in het huidige venster van vijf minuten. Alleen
+    een hash van een code die de app per sessie verzint; na een uur weg."""
+
+    token_hash = models.CharField(max_length=64, unique=True)
+    window = models.DateTimeField(db_index=True)
+
+    def __str__(self):
+        return f"aanwezig {self.window}"

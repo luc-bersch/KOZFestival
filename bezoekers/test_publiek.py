@@ -29,6 +29,8 @@ PUBLIC_ROUTES = {
     "pub_push", "pub_push_stop", "pub_push_feed",
     # Feedback na een dag (1 december 2026, test_feedback.py): anoniem, met limiet.
     "pub_feedback",
+    # Het anonieme gebruik (29 december 2026, test_gebruik.py): alleen optellingen.
+    "pub_usage",
     # Na het festival (2 december 2026, test_na_afloop.py): de mini-enquête
     # (anoniem, met limiet), de foto van het bedankscherm en de partnerlogo's.
     "pub_survey", "pub_farewell_image", "pub_sponsor_image",
@@ -149,6 +151,7 @@ def test_only_the_known_routes_take_a_post():
 
     assert WRITE_PATHS == {
         "/api/telling", "/api/push", "/api/push/stop", "/api/feedback", "/api/enquete", "/api/gevonden",
+        "/api/gebruik",
     }
 
 

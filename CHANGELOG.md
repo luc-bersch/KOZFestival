@@ -1,5 +1,14 @@
 # Changelog
 
+## Gebruik van de bezoekersapp meten — 2026-12-29
+
+- Onder Bezoekersapp, **Gebruik**: hoeveel telefoons de app nu open hebben
+  (ververst vanzelf), en per dag en per uur hoe vaak en hoe lang hij gebruikt
+  werd, het drukste moment en welke schermen en acties het meest.
+- Anoniem: alleen optellingen, geen toestel-id en geen internetadres. In de app
+  staat het bij Privacy, met de knop *Niet meetellen*.
+
+
 ## Vormgeving: bestellijst drukwerk en ontwerpen — 2026-12-29
 
 - **Nieuwe module Vormgeving** op Backstage (`/organisatie/vormgeving/`), voor

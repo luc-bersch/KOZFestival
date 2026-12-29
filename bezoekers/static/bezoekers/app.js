@@ -3,7 +3,8 @@
  * Eén pagina, gevoed door het inhoudspakket (/api/inhoud.json). Het pakket en
  * alles wat de bezoeker zelf kiest (favorieten, naam, leeftijd) staan in
  * localStorage, zodat de app zonder netwerk werkt. Naar de server gaan alleen
- * de antwoorden van de eerste start, één keer, als tellingen (bezoekers/counts.py).
+ * de antwoorden van de eerste start, één keer, als tellingen (bezoekers/counts.py),
+ * en het anonieme gebruik: schermen en tijd, opgeteld (bezoekers/usage.py).
  *
  * Strenge CSP: geen inline stijl of script. Alles wordt met DOM-methodes
  * gebouwd (textContent, nooit innerHTML met inhoud), stijl via classes en
@@ -376,6 +377,7 @@
   const shareUrl = hash => `${location.origin}${location.pathname}${hash}`;
 
   async function share(title, text, url, button) {
+    countAction("delen");
     try {
       if (navigator.share) {
         await navigator.share({ title, text, url });
@@ -489,11 +491,88 @@
     }
   }
 
+
+  // --- Anoniem gebruik (bezoekers/usage.py) -----------------------------------
+  //
+  // Alleen optellingen: welke schermen, hoe lang in beeld, hoeveel telefoons
+  // tegelijk. De code van een sessie leeft alleen hier in het geheugen en is na
+  // een half uur weg weer nieuw. Uit te zetten onder Info, Privacy.
+
+  const USAGE_URL = "/api/gebruik";
+  const USAGE_SCREENS = new Set(["nu", "timetable", "schema", "poster", "act", "kaart", "punt", "plek", "menu", "info", "mijn", "liedboek", "zoek", "gevonden", "feedback", "bedankt", "hulp", "robot"]);
+  const SESSION_GAP_MS = 30 * 60000;
+  const usage = { session: "", isNew: false, today: false, first: false, views: {}, actions: {}, seconds: 0, visibleSince: 0, hiddenAt: 0 };
+  const measuring = () => !PREVIEW && !closed && store.get("meten", true);
+
+  function newSession() {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    usage.session = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+    usage.isNew = true;
+    usage.visibleSince = Date.now();
+    const today = new Date().toLocaleDateString("sv", { timeZone: TZ });
+    if (store.get("gebruik-dag", "") !== today) {
+      store.set("gebruik-dag", today);
+      usage.today = true;
+    }
+    if (!store.get("gebruik-ooit", false)) {
+      store.set("gebruik-ooit", true);
+      usage.first = true;
+    }
+  }
+
+  function countScreen(name) {
+    const key = USAGE_SCREENS.has(name) ? name : "anders";
+    usage.views[key] = Math.min((usage.views[key] || 0) + 1, 200);
+  }
+
+  function countAction(key) {
+    usage.actions[key] = Math.min((usage.actions[key] || 0) + 1, 200);
+  }
+
+  function sendUsage(beacon = false) {
+    if (!usage.session || !measuring()) return;
+    if (document.visibilityState === "visible" && usage.visibleSince) {
+      usage.seconds += (Date.now() - usage.visibleSince) / 1000;
+      usage.visibleSince = Date.now();
+    }
+    const payload = { s: usage.session };
+    if (usage.isNew) payload.n = 1;
+    if (usage.today) payload.d = 1;
+    if (usage.first) payload.f = 1;
+    if (Object.keys(usage.views).length) payload.v = usage.views;
+    if (Object.keys(usage.actions).length) payload.a = usage.actions;
+    const seconds = Math.min(Math.round(usage.seconds), 900);
+    if (seconds) payload.t = seconds;
+    Object.assign(usage, { isNew: false, today: false, first: false, views: {}, actions: {}, seconds: 0 });
+    const body = JSON.stringify(payload);
+    try {
+      if (beacon && navigator.sendBeacon && navigator.sendBeacon(USAGE_URL, new Blob([body], { type: "application/json" }))) return;
+      fetch(USAGE_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body, credentials: "omit", keepalive: true }).catch(() => {});
+    } catch (error) {
+      /* geen netwerk: dit stukje telt dan niet mee */
+    }
+  }
+
+  function usageCard() {
+    if (PREVIEW) return null;
+    const on = store.get("meten", true);
+    return h(
+      "div",
+      {},
+      h("p", { class: "muted small", text: on ? "We tellen anoniem mee welke schermen gebruikt worden en hoeveel telefoons de app tegelijk open hebben. Zonder naam, zonder internetadres, zonder code van deze telefoon." : "Anoniem meetellen staat uit." }),
+      h("button", { type: "button", class: "button ghost", onclick: () => { store.set("meten", !on); render(); } }, on ? "Niet meetellen" : "Toch meetellen"),
+    );
+  }
+
   // --- Favorieten --------------------------------------------------------------
 
   function toggleFavourite(id) {
     if (favourites.has(id)) favourites.delete(id);
-    else favourites.add(id);
+    else {
+      favourites.add(id);
+      countAction("favoriet");
+    }
     store.set("favorieten", [...favourites]);
     syncPush();
     render();
@@ -530,7 +609,9 @@
     button.addEventListener("click", async () => {
       button.disabled = true;
       try {
-        show(pushStatus === "aan" ? await window.KOZPush.disable() : await window.KOZPush.enable(store.get("dagen", []), [...favourites]));
+        const wasOn = pushStatus === "aan";
+        show(wasOn ? await window.KOZPush.disable() : await window.KOZPush.enable(store.get("dagen", []), [...favourites]));
+        if (!wasOn && pushStatus === "aan") countAction("meldingen");
       } catch (error) {
         text.textContent = "Dat lukte niet. Probeer het zo nog eens.";
       }
@@ -2867,7 +2948,7 @@
       "Meld je iets wat je kwijt bent of gevonden hebt, dan gaat wat je invult (ook je naam en nummer) naar de organisatie. Een maand na het festival wissen we het.",
       "De app draait bij Railway in Amsterdam.",
     ];
-    return h("section", { class: "card", id: "privacy" }, h("h2", { text: "Privacy" }), ...lines.map(text => h("p", { class: "muted small", text })));
+    return h("section", { class: "card", id: "privacy" }, h("h2", { text: "Privacy" }), ...lines.map(text => h("p", { class: "muted small", text })), usageCard());
   }
 
   function cleanAge(value) {
@@ -3056,6 +3137,7 @@
   window.addEventListener("hashchange", () => {
     render();
     window.scrollTo(0, 0);
+    countScreen(route().name);
   });
   window.addEventListener("beforeinstallprompt", event => {
     event.preventDefault();
@@ -3064,10 +3146,21 @@
   });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
+      if (Date.now() - usage.hiddenAt > SESSION_GAP_MS) newSession();
+      usage.visibleSince = Date.now();
+      sendUsage();
       refresh();
       sendCount();
+    } else {
+      sendUsage(true);
+      usage.hiddenAt = Date.now();
+      usage.visibleSince = 0;
     }
   });
+  // Wie de app open heeft, telt elke twee minuten mee bij "nu in de app".
+  setInterval(() => {
+    if (document.visibilityState === "visible") sendUsage();
+  }, 2 * 60000);
   window.addEventListener("online", sendCount);
   // De klok loopt door: "Nu" en "Straks" schuiven elke minuut mee, net als de
   // streep "nu" in het blokkenschema.
@@ -3085,6 +3178,9 @@
   render();
   refresh();
   sendCount();
+  newSession();
+  countScreen(route().name);
+  setTimeout(() => sendUsage(), 3000);
   // Een aangemeld toestel houdt zijn favorieten en dagen bij de server actueel.
   syncPush();
   if (!PREVIEW && body.dataset.sw && "serviceWorker" in navigator) {

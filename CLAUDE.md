@@ -112,6 +112,7 @@ decisions and build lists. Read `docs/KOZ.md` first. It runs on Railway
   `POST /api/push` and `/api/push/stop` (push subscriptions, `bezoekers/push.py`),
   `POST /api/feedback` (anonymous rating after a day, `bezoekers/feedback.py`),
   `POST /api/enquete` (anonymous festival survey, `bezoekers/survey.py`) and
+  `POST /api/gebruik` (anonymous usage counts, `bezoekers/usage.py`),
   `POST /api/gevonden` (lost or found report with contact details, only the
   organisation reads it, `bezoekers/lost.py`).
   `bezoekers/test_publiek.py` guards that, same rule as `test_beveiliging.py`.

@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Gebruik · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}"><link rel="stylesheet" href="{% static 'bezoekers/beheer.css' %}">{% endblock %}
+{% block page_title %}Gebruik van de app{% endblock %}
+{% block page_actions %}
+{% hulp "Hoe de bezoekersapp gebruikt wordt. Alleen optellingen: geen toestel, geen naam en geen adres, dus niemand is terug te vinden. Nu in de app zijn de telefoons die de app de laatste vijf minuten open hadden. Een toestel telt één keer per dag; een sessie begint als de app opengaat (na een half uur weg begint een nieuwe). Wie in de app onder Info het meetellen uitzet, telt niet mee." %}
+{% endblock %}
+{% block content %}
+{% include "festival/_tabs.html" %}
+{% include "bezoekers/_chips.html" with part="gebruik" %}
+
+<section class="section" id="nu" hx-get="{{ request.get_full_path }}" hx-trigger="every 30s" hx-select="#nu" hx-swap="outerHTML">
+  <div class="usage-now card">
+    <p class="usage-big"><strong>{{ now }}</strong></p>
+    <p class="muted">telefoon{{ now|pluralize:"s" }} met de app nu open · ververst elke halve minuut</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head"><h2>Hele editie</h2></div>
+  <ul class="list dense usage-figures">
+    <li><div class="item-main"><span class="item-title">{{ total.devices }}</span><span class="item-sub">toestellen, per dag opgeteld</span></div></li>
+    <li><div class="item-main"><span class="item-title">{{ total.new_devices }}</span><span class="item-sub">nieuwe toestellen (eerste keer open)</span></div></li>
+    <li><div class="item-main"><span class="item-title">{{ total.sessions }}</span><span class="item-sub">keer geopend</span></div></li>
+    <li><div class="item-main"><span class="item-title">{{ total.minutes_per_session }} min</span><span class="item-sub">gemiddeld per keer, {{ total.screens_per_session }} schermen</span></div></li>
+    <li><div class="item-main"><span class="item-title">{{ total.peak }}</span><span class="item-sub">tegelijk op het drukst{% if total.peak_at %}, {{ total.peak_at|date:"j F H:i" }}{% endif %}</span></div></li>
+  </ul>
+</section>
+
+{% if days %}
+<section class="section">
+  <div class="section-head"><h2>Per dag</h2></div>
+  <ul class="list">
+    {% for entry in days %}
+    <li{% if entry.day == day %} aria-current="true"{% endif %}>
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="?dag={{ entry.day|date:'Y-m-d' }}">{{ entry.day|datum }}</a></span>
+        <span class="item-sub">{{ entry.devices }} toestel{{ entry.devices|pluralize:"len" }} · {{ entry.sessions }} keer geopend · {{ entry.minutes }} minuten{% if entry.new %} · {{ entry.new }} nieuw{% endif %}</span>
+        <span class="item-sub">Drukst: {{ entry.peak }} tegelijk{% if entry.peak_at %} om {{ entry.peak_at|time:"H:i" }}{% endif %}</span>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if day %}
+<section class="section">
+  <div class="section-head"><h2>{{ day|datum }} per uur</h2></div>
+  {% if hours %}
+  <ul class="usage-hours" aria-label="Tegelijk in de app per uur">
+    {% for slot in hours %}
+    <li><span class="usage-hour">{{ slot.hour|stringformat:"02d" }}:00</span><progress max="100" value="{{ slot.share }}" aria-label="{{ slot.peak }} tegelijk"></progress><span class="usage-n">{{ slot.peak }}</span><span class="usage-sub">{{ slot.sessions }}×</span></li>
+    {% endfor %}
+  </ul>
+  <p class="intro">De balk is het drukste moment van dat uur; het getal erachter hoe vaak de app toen werd geopend.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% with figures=day_summary|default:total %}
+<section class="section">
+  <div class="section-head"><h2>Meest gebruikt{% if day_summary %} op {{ day|datum }}{% endif %}</h2></div>
+  {% if figures.screens %}
+  <ul class="usage-hours usage-ranking" aria-label="Schermen">
+    {% for row in figures.screens %}
+    <li><span class="usage-label">{{ row.label }}</span><progress max="100" value="{{ row.share }}" aria-label="{{ row.total }} keer"></progress><span class="usage-n">{{ row.total }}</span></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">{% icoon "toestel" %}<strong>Nog geen gebruik gemeten</strong><p>Zodra de app open is voor publiek, telt hij hier mee.</p></div>
+  {% endif %}
+  {% if figures.actions %}
+  <h3 class="usage-subhead">Gedaan in de app</h3>
+  <ul class="usage-hours usage-ranking" aria-label="Acties">
+    {% for row in figures.actions %}
+    <li><span class="usage-label">{{ row.label }}</span><progress max="100" value="{{ row.share }}" aria-label="{{ row.total }} keer"></progress><span class="usage-n">{{ row.total }}</span></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endwith %}
+{% endblock %}
