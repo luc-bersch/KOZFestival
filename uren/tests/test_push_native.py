@@ -36,7 +36,7 @@ def fake_google(monkeypatch, settings):
     push_native._cached.update(token="", expires=0)
 
     def post(url, data, headers, timeout):
-        if url == push_native.TOKEN_URI:
+        if url == push_native.OAUTH_URL:
             assert b"assertion=" in data
             return 200, json.dumps({"access_token": "ya29.test", "expires_in": 3600}).encode()
         assert url == "https://fcm.googleapis.com/v1/projects/koz-test/messages:send"

@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 PREFIX = "fcm:"
 TOKEN = re.compile(r"^[A-Za-z0-9_:\-]{20,400}$")
 SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
-TOKEN_URI = "https://oauth2.googleapis.com/token"
+OAUTH_URL = "https://oauth2.googleapis.com/token"
 SEND_URL = "https://fcm.googleapis.com/v1/projects/{project}/messages:send"
 
 _lock = threading.Lock()
@@ -79,7 +79,7 @@ def _assertion(account, now):
     header = _b64(json.dumps({"alg": "RS256", "typ": "JWT"}).encode())
     claims = _b64(
         json.dumps(
-            {"iss": account["client_email"], "scope": SCOPE, "aud": TOKEN_URI, "iat": int(now), "exp": int(now) + 3600}
+            {"iss": account["client_email"], "scope": SCOPE, "aud": OAUTH_URL, "iat": int(now), "exp": int(now) + 3600}
         ).encode()
     )
     key = serialization.load_pem_private_key(account["private_key"].encode(), password=None)
@@ -88,7 +88,7 @@ def _assertion(account, now):
 
 
 def _post(url, data, headers, timeout):
-    request = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    request = urllib.request.Request(url, data=data, headers=headers, method="POST")  # noqa: S310 — vaste https-adressen
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 — vaste https-adressen
             return response.status, response.read(65536)
@@ -104,7 +104,7 @@ def _access_token(account, timeout):
         body = urllib.parse.urlencode(
             {"grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer", "assertion": _assertion(account, time.time())}
         ).encode()
-        status, raw = _post(TOKEN_URI, body, {"Content-Type": "application/x-www-form-urlencoded"}, timeout)
+        status, raw = _post(OAUTH_URL, body, {"Content-Type": "application/x-www-form-urlencoded"}, timeout)
         if status != 200:
             raise RuntimeError(f"Google gaf {status} op het toegangstoken.")
         data = json.loads(raw)
