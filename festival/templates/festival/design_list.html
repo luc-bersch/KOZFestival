@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Vormgeving · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
+{% block page_title %}Vormgeving{% endblock %}
+{% block page_actions %}
+{% hulp "De bestellijst voor drukwerk bij TVE. De bestandsnaam is de sleutel: TVE koppelt een pdf op de naam aan de bestelling, letter voor letter. Laat hem leeg, dan maakt de app hem uit naam, formaat, materiaal en aantal. Vink 'ontwerp nodig' aan en kies een soort ontwerp, dan maakt de app de pdf zelf, in de huisstijl en volgens de aanleverspecificaties van TVE. Zonder soort ontwerp is het werk voor de vormgever." %}
+<details class="sheet"{% if form.errors %} open{% endif %}>
+  <summary class="fab">{% icoon "plus" %}Regel</summary>
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="dialog-head"><h2>Drukwerk toevoegen</h2><button class="icon-button" type="button" data-sheet-close aria-label="Sluiten">{% icoon "kruis" %}</button></header>
+    <form method="post" class="dialog-body">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      {% include "uren/partials/form_fields.html" %}
+      <div class="form-actions"><span class="inline-feedback" aria-live="polite"></span><button class="button filled" type="submit">Toevoegen</button></div>
+    </form>
+  </div>
+</details>
+{% endblock %}
+{% block content %}
+<div class="design-actions">
+  {% if renderable %}<a class="button filled" href="{% url 'festival_design_zip' %}">{% icoon "downloaden" %}Ontwerpen ({{ renderable }})</a>{% endif %}
+  {% if total %}<a class="button tonal" href="{% url 'festival_design_order' %}">{% icoon "downloaden" %}Bestellijst voor TVE</a>{% endif %}
+  <a class="button text" href="{% url 'festival_design_import' %}">{% icoon "uploaden" %}Importeren uit Excel</a>
+</div>
+{% if scale != 1.0 %}
+<p class="banner info" role="status">Alle ontwerpen gaan op 10%: {% for item in big %}{{ item.name }}{% if not forloop.last %}, {% endif %}{% endfor %} {{ big|length|pluralize:"is,zijn" }} groter dan 5 meter, en TVE wil alles van één bestelling op dezelfde schaal. Zeg dat erbij als je bestelt.</p>
+{% endif %}
+{% if total %}
+<div class="chips" role="group" aria-label="Welke regels">
+  {% for key, label, count in filters %}{% if count or not key or chosen == key %}<a class="chip" href="?{% if key %}toon={{ key }}{% endif %}{% if query %}{% if key %}&amp;{% endif %}q={{ query|urlencode }}{% endif %}"{% if chosen == key %} aria-current="true"{% endif %}>{{ label }} ({{ count }})</a>{% endif %}{% endfor %}
+</div>
+<form method="get" class="search-form" role="search">
+  {% if chosen %}<input type="hidden" name="toon" value="{{ chosen }}">{% endif %}
+  <div class="field"><label class="visually-hidden" for="drukwerk-zoek">Zoeken in drukwerk</label><input id="drukwerk-zoek" type="search" name="q" value="{{ query }}" placeholder="Zoeken in naam, bestandsnaam of opmerking"></div>
+</form>
+{% endif %}
+{% for group, items in groups %}
+<section class="task-group">
+  <h2 class="task-group-head">{{ group }} <span class="count">{{ items|length }}</span></h2>
+  <ul class="list">
+    {% for item in items %}
+    <li id="drukwerk-{{ item.pk }}">
+      <div class="item-main">
+        <span class="item-title"><a class="item-link" href="{% url 'festival_design_edit' item.pk %}">{{ item.name }}</a>{% if item.status == "gereed" or item.status == "besteld" %}<span class="tag success">{{ item.get_status_display }}</span>{% elif item.status == "kan_starten" %}<span class="tag warning">Kan starten</span>{% else %}<span class="tag neutral">Kan niet starten</span>{% endif %}{% if item.design_needed %}<span class="tag info">Ontwerp nodig</span>{% endif %}</span>
+        <span class="item-sub print-file">{{ item.effective_filename }}{% if not item.filename %} <span class="muted">(gemaakt)</span>{% endif %}</span>
+        <span class="item-sub">{% if item.size_label %}{{ item.size_label }}{% else %}Nog geen formaat{% endif %}{% if item.quantity_label %} · {{ item.quantity_label }}{% endif %}{% if item.material_label %} · {{ item.material_label }}{% endif %}{% if item.deadline %} · uiterlijk {{ item.deadline|datum }}{% endif %}</span>
+        {% if item.filename_problems %}<span class="item-sub attention">Let op: {{ item.filename_problems|join:" " }}</span>{% endif %}
+        {% if item.design_needed and not item.template %}<span class="item-sub">Voor de vormgever</span>{% elif item.design_needed and not item.can_render %}<span class="item-sub attention">Vul het formaat in, dan maakt de app het ontwerp.</span>{% endif %}
+      </div>
+      <div class="item-trail">
+        <form method="post" action="{% url 'festival_design_toggle' item.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}#drukwerk-{{ item.pk }}"><input type="hidden" name="done" value="{{ item.design_needed|yesno:'0,1' }}"><button class="icon-button" type="submit" aria-label="{% if item.design_needed %}Geen ontwerp nodig: {% else %}Ontwerp nodig: {% endif %}{{ item.name }}">{% if item.design_needed %}{% icoon "vink" %}{% else %}{% icoon "vakje" %}{% endif %}</button></form>
+        {% if item.can_render %}<a class="icon-button" href="{% url 'festival_design_file' item.pk %}" target="_blank" rel="noopener" aria-label="Ontwerp bekijken: {{ item.name }}">{% icoon "oog" %}</a>{% endif %}
+        <details class="menu" data-dismiss-on-outside>
+          <summary class="icon-button" aria-label="Meer voor {{ item.name }}">{% icoon "meer" %}</summary>
+          <div class="menu-panel">
+            <a class="menu-item" href="{% url 'festival_design_edit' item.pk %}">{% icoon "potlood" %}Aanpassen</a>
+            {% if item.can_render %}<a class="menu-item" href="{% url 'festival_design_file' item.pk %}?download=1">{% icoon "downloaden" %}Ontwerp downloaden</a>{% endif %}
+            <span class="menu-label">Status</span>
+            {% for value, label in statuses %}{% if value != item.status %}<form method="post" action="{% url 'festival_design_status' item.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}#drukwerk-{{ item.pk }}"><input type="hidden" name="status" value="{{ value }}"><button class="menu-item" type="submit">{{ label }}</button></form>{% endif %}{% endfor %}
+            <hr>
+            <form method="post" action="{% url 'festival_design_delete' item.pk %}" data-confirm="Regel verwijderen?&#10;{{ item.name }}" data-confirm-label="Verwijderen">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="menu-item danger" type="submit">{% icoon "prullenbak" %}Verwijderen</button></form>
+          </div>
+        </details>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% empty %}
+<div class="empty">{% icoon "afbeelding" %}<strong>{% if query or chosen %}Niets gevonden{% else %}Nog geen drukwerk{% endif %}</strong>{% if not query and not chosen %}<p>Lees de bestellijst in uit Excel, of voeg een regel toe met de knop Regel.</p>{% endif %}</div>
+{% endfor %}
+{% endblock %}

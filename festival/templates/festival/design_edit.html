@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ item.name }} · {{ platform_name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{% static 'festival/festival.css' %}">{% endblock %}
+{% block back %}{% terug 'festival_design' 'Vormgeving' %}{% endblock %}
+{% block page_title %}{{ item.name }}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="section-head"><h2>Bestand{{ files|length|pluralize:"en" }}</h2></div>
+  <ul class="list dense">
+    {% for name, number in files|slice:":5" %}
+    <li><div class="item-main"><span class="item-title print-file">{{ name }}</span></div>{% if item.can_render %}<div class="item-trail"><a class="icon-button" href="{% url 'festival_design_file' item.pk %}{% if number %}?nummer={{ number }}{% endif %}" target="_blank" rel="noopener" aria-label="Bekijken: {{ name }}">{% icoon "oog" %}</a><a class="icon-button" href="{% url 'festival_design_file' item.pk %}?download=1{% if number %}&amp;nummer={{ number }}{% endif %}" aria-label="Downloaden: {{ name }}">{% icoon "downloaden" %}</a></div>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% if files|length > 5 %}<p class="intro">En nog {{ files|length|add:"-5" }}. <a href="{% url 'festival_design_file' item.pk %}?download=1">Alle {{ files|length }} als zip</a></p>{% endif %}
+  {% if item.filename_problems %}<p class="banner warning" role="status">Let op: {{ item.filename_problems|join:" " }}</p>{% endif %}
+  {% if item.filename %}<p class="intro">Zonder ingevulde naam zou het zijn: <span class="print-file">{{ auto_filename }}</span></p>{% endif %}
+</section>
+<form method="post" class="form-card">
+  {% csrf_token %}
+  {% include "uren/partials/form_fields.html" %}
+  <div class="form-actions">
+    <span class="inline-feedback" aria-live="polite"></span>
+    <a class="button text" href="{% url 'festival_design' %}">Annuleren</a>
+    <button class="button filled" type="submit">Opslaan</button>
+  </div>
+</form>
+<form method="post" action="{% url 'festival_design_delete' item.pk %}" class="form-card" data-confirm="Regel verwijderen?&#10;{{ item.name }}" data-confirm-label="Verwijderen">
+  {% csrf_token %}
+  <div class="form-actions"><button class="button danger" type="submit">Verwijderen</button></div>
+</form>
+{% endblock %}

@@ -22,7 +22,7 @@ from uren.security import passkey_required
 from uren.timeutils import format_time
 
 from . import backstage
-from .access import can_see_bands, can_see_build, can_see_media, is_org_member
+from .access import can_see_bands, can_see_build, can_see_design, can_see_media, is_org_member
 from .models import Act, BuildList, Edition, EventDay, RunItem, Task
 from .views_activities import open_spots
 from .views_bands import in_running_order, with_progress
@@ -216,12 +216,16 @@ def start(request):
         if next_day:
             context["next_day"] = next_day
             context["days_until"] = (next_day.date - today).days
+    # Vormgeving: voor de vormgever die alleen deze module heeft (de
+    # organisatie komt er via Backstage).
+    context["show_design"] = (not show_org) and can_see_design(user)
     context["nothing"] = not (
         user.is_volunteer
         or show_org
         or show_build
         or show_bands
         or show_media
+        or context["show_design"]
         or user.is_controller
         or user.is_admin
     )

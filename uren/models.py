@@ -3021,6 +3021,8 @@ class AuditEvent(models.Model):
         "festival.contact_created": "Contact toegevoegd",
         "festival.contact_updated": "Contact aangepast",
         "festival.contact_deleted": "Contact verwijderd",
+        "festival.print_item_deleted": "Drukwerk verwijderd",
+        "festival.print_items_imported": "Drukwerk geïmporteerd",
         "festival.contacts_imported": "Contacten geïmporteerd",
         "festival.decision_updated": "Besluit aangepast",
         "festival.decision_deleted": "Besluit verwijderd",

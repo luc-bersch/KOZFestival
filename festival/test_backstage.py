@@ -660,3 +660,22 @@ def test_the_menu_groups_what_belongs_together(crew, stage, organiser):
     tabs = activities.split('aria-label="Taken"', 1)[1].split("</nav>", 1)[0]
     assert reverse("festival_tasks") in tabs and "Activiteiten</a>" in tabs
 
+
+
+def test_a_design_only_account_reaches_vormgeving_and_nothing_else(crew, stage):
+    """De vormgever (alleen de module Vormgeving) komt op Backstage bij de
+    bestellijst drukwerk, en nergens anders."""
+    user = make_user("vormgever")
+    give(user, "vormgeving")
+    crew.force_login(user)
+    assert f"https://{STAGE}/organisatie/vormgeving/" in crew.get("/").content.decode()
+    response = enter(crew, stage, "/organisatie/sponsoring/")
+    assert response["Location"] == "/organisatie/vormgeving/"
+    page = stage.get("/organisatie/vormgeving/")
+    assert page.status_code == 200
+    html = page.content.decode()
+    assert "<span>Vormgeving</span>" in html and ">Sponsoring<" not in html
+    for closed in (HOME, "/organisatie/vrijkaarten/", "/organisatie/contacten/", "/organisatie/bands/", "/organisatie/taken/"):
+        assert stage.get(closed).status_code == 403, closed
+    response = stage.get("/")
+    assert response.status_code == 302 and response["Location"] == "/organisatie/vormgeving/"

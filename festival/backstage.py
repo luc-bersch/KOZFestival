@@ -70,7 +70,7 @@ from django.views.decorators.http import require_GET
 
 from uren.audit import record_event
 
-from .access import can_see_bands, can_see_media, is_org_member
+from .access import can_see_bands, can_see_design, can_see_media, is_org_member
 from .models import HandoffNonce
 
 # Wat op Backstage staat. Alles daarbuiten is van de crew-app.
@@ -87,6 +87,7 @@ BACKSTAGE_PREFIXES = (
     "/organisatie/vergaderingen/",
     "/organisatie/draaiboek/",
     "/organisatie/bands/",
+    "/organisatie/vormgeving/",
     "/organisatie/bezoekers/",
     "/organisatie/inrichting/",
     "/organisatie/vraag/",
@@ -134,6 +135,7 @@ CHECK_HOME = "/controle/rondes/starten/"
 # Het startscherm met alle onderdelen; daar wijst het logo en de knop Start heen.
 START = "/organisatie/backstage/"
 BANDS_HOME = "/organisatie/bands/"
+DESIGN_HOME = "/organisatie/vormgeving/"
 NAME = "KOZ Backstage"
 
 SALT = "festival.backstage.overstap"
@@ -179,20 +181,25 @@ def _controller(user):
 def may_enter(user):
     """Wie op Backstage iets te zoeken heeft: de organisatie (beheerders horen
     daar altijd bij), wie de module Bands heeft en wie aanwezigheid
-    controleert. Elk scherm controleert daarna zelf zijn eigen recht."""
-    return is_org_member(user) or can_see_bands(user) or _controller(user)
+    controleert, en de vormgever (module Vormgeving). Elk scherm controleert
+    daarna zelf zijn eigen recht."""
+    return is_org_member(user) or can_see_bands(user) or can_see_design(user) or _controller(user)
 
 
 def home_for(user):
     if is_org_member(user):
         return HOME
-    return BANDS_HOME if can_see_bands(user) else CHECK_HOME
+    if can_see_bands(user):
+        return BANDS_HOME
+    return DESIGN_HOME if can_see_design(user) else CHECK_HOME
 
 
 def path_for(user, path):
     """Waar de overstap mag uitkomen voor wie niet bij de organisatie hoort:
     alleen bij de schermen die hij mag zien, anders bij zijn eigen begin."""
     if is_org_member(user):
+        return path
+    if path.startswith(DESIGN_HOME) and can_see_design(user):
         return path
     if path.startswith(BANDS_HOME) and can_see_bands(user):
         return path
@@ -443,6 +450,7 @@ def context(request):
         values["crew_url"] = f"https://{settings.CREW_HOST}/"
         values["backstage_url"] = f"https://{settings.BACKSTAGE_HOST}{HOME}"
         values["backstage_bands_url"] = f"https://{settings.BACKSTAGE_HOST}{BANDS_HOME}"
+        values["backstage_design_url"] = f"https://{settings.BACKSTAGE_HOST}{DESIGN_HOME}"
         values["backstage_origin"] = f"https://{settings.BACKSTAGE_HOST}"
         # Voor de links naar Beheer en Controle in de crew-app.
         if covers(settings.PASSKEY_RP_ID) and not on_backstage:

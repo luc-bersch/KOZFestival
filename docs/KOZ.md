@@ -11,6 +11,7 @@ daaraan toevoegt staat in de Django-app `festival/`.
 | Organisatie | taken, besluiten, Mijn week, draaiboek, contacten, checklists en bands klaarzetten | module `organisatie` |
 | Opbouw | checklists bekijken en afvinken | module `opbouw`, en de organisatie |
 | Bands | per act de rider afvinken in twee stappen: vooraf geregeld, op de dag klaar. Een riderregel is een taak in de categorie Riders (`Task.act`) en staat dus ook bij Taken: geregeld = bezig, klaar = klaar. Een AI-dienst kan de rider uitlezen en de regels voorstellen (`docs/BANDS.md`) | module `bands`, en de organisatie |
+| Vormgeving | de bestellijst drukwerk voor TVE met de juiste bestandsnamen, en drukklare ontwerpen in de huisstijl voor de vaste borden (`docs/VORMGEVING.md`) | module `vormgeving`, en de organisatie |
 | Sponsoring en vrijkaarten | pakketten, relaties, sponsordeals met factuur in WeFact, vrijkaartenlijst (`sponsoring/`, `docs/SPONSORING.md`) | module `organisatie` |
 
 Beheerders mogen alles. Modules stel je in onder Beheer, Crew, bij het account

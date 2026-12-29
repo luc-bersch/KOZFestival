@@ -44,6 +44,7 @@ class ModuleAccess(models.Model):
         BUILD = "opbouw", "Opbouw"
         BANDS = "bands", "Bands"
         MEDIA = "media", "Media"
+        DESIGN = "vormgeving", "Vormgeving"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -1149,3 +1150,140 @@ class WeeklyMail(models.Model):
 
     def __str__(self):
         return f"weekoverzicht van {self.user_id}"
+
+
+class PrintItem(models.Model):
+    """Een regel van de bestellijst voor drukwerk: wat er bij TVE besteld wordt
+    (een banner, een bord, een sticker), op welk formaat, in welk materiaal en
+    hoe vaak. Zie docs/VORMGEVING.md.
+
+    De bestandsnaam is de sleutel bij TVE: hun systeem koppelt een pdf aan een
+    regel op de naam. Een ingevulde naam blijft letterlijk staan; is hij leeg,
+    dan maakt de app hem uit naam, formaat, materiaal en aantal
+    (``festival/drukwerk/naming.py``).
+
+    Met ``design_needed`` en een ``template`` maakt de app het ontwerp zelf, in
+    de huisstijl (``festival/drukwerk/render.py``). Zonder template is het werk
+    voor de vormgever.
+    """
+
+    class Status(models.TextChoices):
+        BLOCKED = "niet_starten", "Kan niet starten"
+        READY = "kan_starten", "Kan starten"
+        DONE = "gereed", "Gereed"
+        ORDERED = "besteld", "Besteld"
+
+    class Template(models.TextChoices):
+        BOARD = "bord", "Bord met regels (dranklijst, huisregels)"
+        SIGN = "pictogram", "Grote tekst met pictogram (uitgang, niet roken)"
+        COINS = "munten", "Muntlijst"
+        NUMBERS = "nummers", "Genummerde reeks (fietsenstalling)"
+        PATTERN = "patroon", "KOZ herhaald (DJ-booth)"
+        TIMETABLE = "timetable", "Timetable van een dag"
+
+    class Icon(models.TextChoices):
+        EXIT_RIGHT = "uitgang_rechts", "Uitgang naar rechts"
+        EXIT_LEFT = "uitgang_links", "Uitgang naar links"
+        ARROW_RIGHT = "pijl_rechts", "Pijl naar rechts"
+        ARROW_LEFT = "pijl_links", "Pijl naar links"
+        NO_SMOKING = "niet_roken", "Verboden te roken"
+        BIKE = "fiets", "Fiets"
+
+    edition = models.ForeignKey(Edition, on_delete=models.CASCADE, related_name="print_items")
+    name = models.CharField("naam", max_length=120)
+    group = models.CharField(
+        "onderdeel", max_length=60, blank=True, help_text="Bijvoorbeeld Stages of Veiligheid."
+    )
+    filename = models.CharField(
+        "bestandsnaam",
+        max_length=160,
+        blank=True,
+        help_text="Laat leeg, dan maakt de app hem uit naam, formaat, materiaal en aantal.",
+    )
+    deadline = models.DateField("deadline", null=True, blank=True)
+    status = models.CharField(
+        "status", max_length=14, choices=Status.choices, default=Status.BLOCKED
+    )
+    checked = models.CharField("controle KOZ", max_length=120, blank=True)
+    note = models.TextField("opmerking", blank=True)
+    width = models.PositiveIntegerField("breedte (mm)", null=True, blank=True)
+    height = models.PositiveIntegerField("hoogte (mm)", null=True, blank=True)
+    size_note = models.CharField(
+        "formaat in woorden", max_length=60, blank=True, help_text="Als er nog geen maat is, zoals 'zie bijlage'."
+    )
+    quantity = models.PositiveIntegerField("aantal", null=True, blank=True)
+    quantity_note = models.CharField("aantal in woorden", max_length=60, blank=True)
+    material = models.CharField("materiaal", max_length=14, blank=True)
+    material_other = models.CharField(
+        "ander materiaal", max_length=40, blank=True, help_text="Wat TVE niet automatisch verwerkt, zoals sticker."
+    )
+    area = models.CharField(
+        "area", max_length=40, blank=True, help_text="Komt bij een gezoomde banner in een rood vlak achter op de zoom."
+    )
+    order = models.CharField("bestelling", max_length=120, blank=True)
+    design_needed = models.BooleanField("ontwerp nodig", default=False)
+    template = models.CharField("ontwerp", max_length=12, choices=Template.choices, blank=True)
+    title = models.CharField("grote tekst", max_length=80, blank=True, help_text="Leeg: de naam.")
+    content = models.TextField(
+        "tekst op het ontwerp",
+        blank=True,
+        help_text="Een regel per regel. 'Bier | 1' zet de 1 rechts met puntjes ertussen; een lege regel begint een nieuw blok.",
+    )
+    icon = models.CharField("pictogram", max_length=16, choices=Icon.choices, blank=True)
+    event_day = models.ForeignKey(
+        EventDay, verbose_name="dag", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+        help_text="Voor een timetable: de bands van deze dag.",
+    )
+    position = models.PositiveIntegerField(default=0, editable=False)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, editable=False, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["group", "position", "name", "pk"]
+        indexes = [models.Index(fields=["edition", "status"])]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def auto_filename(self):
+        from .drukwerk.naming import make_filename
+
+        return make_filename(self.name, self.width, self.height, self.material, self.quantity)
+
+    @property
+    def effective_filename(self):
+        return self.filename or self.auto_filename
+
+    @property
+    def filename_problems(self):
+        from .drukwerk.naming import problems
+
+        if not self.material and not self.filename:
+            # Geen materiaal van TVE (een sticker, een ticket): dan gaat het niet
+            # door hun automatische verwerking en is er niets te controleren.
+            return []
+        return problems(self.effective_filename, self.width, self.height, self.material, self.quantity)
+
+    @property
+    def size_label(self):
+        if self.width and self.height:
+            return f"{self.width} × {self.height} mm"
+        return self.size_note
+
+    @property
+    def quantity_label(self):
+        if self.quantity:
+            return f"{self.quantity}×" + (f" ({self.quantity_note})" if self.quantity_note else "")
+        return self.quantity_note
+
+    @property
+    def material_label(self):
+        return self.material or self.material_other
+
+    @property
+    def can_render(self):
+        return bool(self.template and self.width and self.height)

@@ -34,6 +34,7 @@ MODULE_HINTS = {
     Module.BUILD: "checklists bekijken en afvinken; krijgt als opbouwploeg de vrijwilligersvergoeding",
     Module.BANDS: "bands en riders bekijken en afvinken",
     Module.MEDIA: "voor fotografen: de shots zien, oppakken en afvinken",
+    Module.DESIGN: "voor de vormgever: de bestellijst voor drukwerk en de ontwerpen op Backstage",
 }
 # Een groepslink maakt accounts die meteen actief zijn; daarmee geef je geen
 # toegang tot de organisatie, net zomin als beheerrechten. Ook niet tot Bands:
@@ -60,7 +61,7 @@ def has_module(user, module):
     if user.is_admin:
         return True
     allowed = {module}
-    if module in (Module.BUILD, Module.BANDS, Module.MEDIA):
+    if module in (Module.BUILD, Module.BANDS, Module.MEDIA, Module.DESIGN):
         allowed.add(Module.ORGANISATION)
     return ModuleAccess.objects.filter(user=user, module__in=allowed).exists()
 
@@ -75,6 +76,10 @@ def can_see_build(user):
 
 def can_see_bands(user):
     return has_module(user, Module.BANDS)
+
+
+def can_see_design(user):
+    return has_module(user, Module.DESIGN)
 
 
 def can_see_media(user):
@@ -214,3 +219,4 @@ org_required = _module_required(Module.ORGANISATION)
 build_required = _module_required(Module.BUILD)
 bands_required = _module_required(Module.BANDS)
 media_required = _module_required(Module.MEDIA)
+design_required = _module_required(Module.DESIGN)

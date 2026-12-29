@@ -1,5 +1,27 @@
 # Changelog
 
+## Vormgeving: bestellijst drukwerk en ontwerpen — 2026-12-29
+
+- **Nieuwe module Vormgeving** op Backstage (`/organisatie/vormgeving/`), voor
+  de organisatie en voor de vormgever (een losse module onder Crew; die ziet
+  verder niets van de organisatie).
+- **De bestellijst voor drukwerk**: per regel formaat, aantal, materiaal,
+  deadline, status en de bestandsnaam voor TVE. Een ingevulde naam blijft
+  letterlijk staan; een lege maakt de app volgens het patroon van de lijst
+  (`KOZ_DJ_Booth_5000x1000mm_FRONTLIT_4x.pdf`). Wat TVE zou weigeren staat als
+  *Let op* bij de regel.
+- **Importeren uit Excel** (de lijst Vormgeving), en de **bestellijst voor
+  TVE** als Excel met hun kolommen, één regel per bestand.
+- **Ontwerpen maken**: met het vinkje *ontwerp nodig* maakt de app drukklare
+  pdf's in de huisstijl van 2026 voor de vaste borden (dranklijst, muntlijst,
+  uitgang, nooduitgang, verboden te roken, de genummerde fietsenstalling, de
+  DJ-booth, een timetable uit Bands). Volgens de aanleverspecificaties van
+  TVE: CMYK, tekst als contouren, afloop per materiaal, TrimBox en BleedBox,
+  en alles op 10% zodra één regel groter is dan 5 meter. Alles in één zip met
+  *Ontwerpen*.
+- Nieuwe pakketten: reportlab en fontTools.
+
+
 ## Onderbalk blijft in beeld op de iPhone — 2026-12-23
 
 - In de geïnstalleerde app op een iPhone kon na het inloggen de onderbalk

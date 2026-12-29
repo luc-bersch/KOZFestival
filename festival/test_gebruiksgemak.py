@@ -24,14 +24,14 @@ def test_the_backstage_start_lists_every_part(client, organiser):
     # In het scherm zelf, niet in het menu ernaast.
     main = html.split('<main', 1)[1]
     for name in ("sponsoring_home", "sponsoring_tickets", "festival_contacts", "festival_runsheet",
-                 "festival_acts", "bezoekers_timetable", "festival_decisions"):
+                 "festival_acts", "bezoekers_timetable", "festival_decisions", "festival_design"):
         assert f'href="{reverse(name)}"' in main, name
     assert f'href="{reverse("festival_setup")}"' not in main
     # Ingedeeld als het menu: wat bij elkaar hoort staat onder één regel.
     for name in ("festival_home", "festival_activities", "festival_meetings"):
         assert f'href="{reverse(name)}"' in main, name
     assert f'href="{reverse("festival_runsheet")}?soort=shots"' in main
-    assert main.count('class="item-link"') == 7
+    assert main.count('class="item-link"') == 8
 
 
 def test_the_backstage_start_gives_an_admin_one_row_for_beheer(client):
@@ -41,7 +41,7 @@ def test_the_backstage_start_gives_an_admin_one_row_for_beheer(client):
     main = client.get(START).content.decode().split("<main", 1)[1]
     for name in ("admin_dashboard", "festival_setup", "bezoekers_timetable"):
         assert f'href="{reverse(name)}"' in main, name
-    assert main.count('class="item-link"') == 7
+    assert main.count('class="item-link"') == 8
 
 
 def test_the_backstage_start_follows_the_modules(client):

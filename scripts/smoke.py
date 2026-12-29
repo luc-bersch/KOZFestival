@@ -42,6 +42,7 @@ PROTECTED = [
     "/organisatie/taken/bijlage/1/",
     "/organisatie/opbouw/bijlage/1/",
     "/organisatie/bands/",
+    "/organisatie/vormgeving/",
     "/organisatie/bands/1/",
     "/organisatie/bands/bijlage/1/",
     "/organisatie/inrichting/vergoedingen/",
@@ -96,6 +97,7 @@ BACKSTAGE_PREFIXES = (
     "/organisatie/vergaderingen/",
     "/organisatie/draaiboek/",
     "/organisatie/bands/",
+    "/organisatie/vormgeving/",
     "/organisatie/bezoekers/",
     "/organisatie/inrichting/",
 )
@@ -118,6 +120,7 @@ PAGES_AFTER_LOGIN = [
     "/organisatie/taken/lijsten/",
     "/organisatie/opbouw/",
     "/organisatie/bands/",
+    "/organisatie/vormgeving/",
     "/organisatie/draaiboek/",
     "/organisatie/contacten/",
     "/organisatie/besluiten/",

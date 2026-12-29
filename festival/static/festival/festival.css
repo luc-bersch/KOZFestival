@@ -255,3 +255,9 @@
 .shot-item > .build-text { flex: 1 1 10rem; }
 .shot-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .shot-actions form { margin: 0; }
+
+/* Vormgeving: de bestandsnaam is de sleutel bij de drukker, dus letterlijk
+   en goed leesbaar, en de knoppen bovenaan op één rij als het past. */
+.design-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 4px 12px; }
+.print-file { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: .8125rem; overflow-wrap: anywhere; }
+.tag.info { background: var(--info-container); color: var(--on-info-container); }

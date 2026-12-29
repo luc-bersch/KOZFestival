@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Drukwerk importeren · {{ platform_name }}{% endblock %}
+{% block back %}{% terug 'festival_design' 'Vormgeving' %}{% endblock %}
+{% block page_title %}Drukwerk importeren{% endblock %}
+{% block page_actions %}{% hulp "Een Excel-bestand (.xlsx) of CSV met op de eerste regel de kolomkoppen, zoals de lijst Vormgeving: Name, Subitems, Bestandsnaam, Deadline, Status KOZ, Controle KOZ, Opmerking, Formaat, Aantal, Materiaal en Bestelling. Alleen Name is verplicht. Een regel waarvan de naam er al staat, blijft zoals hij is." %}{% endblock %}
+{% block body_class %}page-narrow{% endblock %}
+{% block content %}
+<form method="post" enctype="multipart/form-data" class="form-card stack">
+  {% csrf_token %}
+  <div class="field"><label for="drukwerk-bestand">Excel- of CSV-bestand</label><input id="drukwerk-bestand" name="file" type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></div>
+  {% if problem %}<p class="form-error" role="alert">{{ problem }}</p>{% endif %}
+  <div class="form-actions"><a class="button text" href="{% url 'festival_design' %}">Annuleren</a><button class="button filled" type="submit">Inlezen</button></div>
+</form>
+<p class="intro">Bij het inlezen stelt de app voor bekende borden al een soort ontwerp voor (dranklijst, muntlijst, uitgang, verboden te roken, fietsenstalling, DJ-booth). Het vinkje Ontwerp nodig zet je zelf.</p>
+{% endblock %}

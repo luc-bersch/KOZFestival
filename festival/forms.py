@@ -27,6 +27,7 @@ from .models import (
     Edition,
     EventDay,
     Phase,
+    PrintItem,
     RiderKind,
     RunItem,
     Subtask,
@@ -666,3 +667,63 @@ class ProposedActionForm(forms.Form):
         if due and self.held_on and due < self.held_on - timezone.timedelta(days=7):
             raise forms.ValidationError("Die datum ligt voor de vergadering.")
         return due
+
+
+class PrintItemForm(forms.ModelForm):
+    """Eén regel van de bestellijst drukwerk (festival/views_design.py)."""
+
+    material = forms.ChoiceField(
+        label="Materiaal",
+        required=False,
+        help_text="Zoals TVE het in de bestandsnaam wil zien. Bij een plaat (forex, dibond) 3 mm afloop, bij doek 1 cm.",
+    )
+
+    class Meta:
+        model = PrintItem
+        fields = [
+            "name", "group", "status", "deadline", "width", "height", "size_note",
+            "quantity", "quantity_note", "material", "material_other", "area", "filename",
+            "note", "checked", "order",
+            "design_needed", "template", "title", "icon", "content", "event_day",
+        ]
+        widgets = {
+            "deadline": forms.DateInput(**DATE),
+            "width": forms.NumberInput(attrs={"min": 1, "max": 100000, "inputmode": "numeric"}),
+            "height": forms.NumberInput(attrs={"min": 1, "max": 100000, "inputmode": "numeric"}),
+            "quantity": forms.NumberInput(attrs={"min": 1, "max": 10000, "inputmode": "numeric"}),
+            "note": forms.Textarea(attrs={"rows": 3, "maxlength": MAX_TEXT}),
+            "content": forms.Textarea(attrs={"rows": 6, "maxlength": MAX_TEXT}),
+            "filename": forms.TextInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
+        }
+
+    def __init__(self, *args, edition, **kwargs):
+        from .drukwerk.naming import MATERIALS
+
+        super().__init__(*args, **kwargs)
+        self.fields["material"].choices = [("", "Geen of ander materiaal")] + [(m, m) for m in MATERIALS]
+        self.fields["event_day"].queryset = EventDay.objects.filter(edition=edition)
+        self.fields["event_day"].empty_label = "Geen dag"
+        self.fields["template"].empty_label = None
+        self.fields["template"].choices = [("", "Door de vormgever")] + list(self.fields["template"].choices)[1:]
+        self.fields["icon"].choices = [("", "Geen pictogram")] + list(self.fields["icon"].choices)[1:]
+        for name in ("note", "content"):
+            self.fields[name].validators.append(MaxLengthValidator(MAX_TEXT))
+
+    def clean_name(self):
+        return " ".join(self.cleaned_data["name"].split())
+
+    def clean_filename(self):
+        # Letterlijk overnemen; alleen spaties aan begin en eind weg. Wat er
+        # verder aan schort, meldt de lijst als waarschuwing.
+        name = self.cleaned_data["filename"].strip()
+        if "/" in name or "\\" in name:
+            raise forms.ValidationError("Een bestandsnaam zonder map, dus zonder / of \\.")
+        return name
+
+    def clean(self):
+        data = super().clean()
+        if bool(data.get("width")) != bool(data.get("height")):
+            self.add_error("height", "Vul breedte en hoogte allebei in, of geen van beide.")
+        if data.get("material") and data.get("material_other"):
+            data["material_other"] = ""
+        return data

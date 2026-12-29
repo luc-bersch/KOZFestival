@@ -30,6 +30,7 @@ MAX_CATEGORIES_PER_LIST = 40
 MAX_DECISIONS_PER_EDITION = 2000
 MAX_BUILD_LISTS_PER_EDITION = 300
 MAX_ACTS_PER_EDITION = 300
+MAX_PRINT_ITEMS = 500
 # Alle foto's en pdf's samen. Ze staan in de database; zonder plafond kan
 # één account die volschrijven en ligt de app plat.
 MAX_STORED_BYTES = 2 * 1024 * 1024 * 1024
